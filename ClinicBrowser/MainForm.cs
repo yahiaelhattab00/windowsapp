@@ -59,7 +59,13 @@ namespace ElhattabPortals
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) { quitting = true; Close(); return; }   // install a downloaded update first
                 string data = Path.Combine(AppConfig.Dir, "WebView2");
                 Directory.CreateDirectory(data);
-                env = await CoreWebView2Environment.CreateAsync(null, data);
+                try { env = await CoreWebView2Environment.CreateAsync(null, data); }
+                catch (Exception first)
+                {
+                    string folder = FindRuntimeFolder();
+                    if (folder == null) throw new Exception(first.Message + "\r\n\r\nSearched: " + string.Join("; ", RuntimeRoots()));
+                    env = await CoreWebView2Environment.CreateAsync(folder, data);
+                }
                 await shell.EnsureCoreWebView2Async(env);
                 var cw = shell.CoreWebView2;
                 cw.Settings.AreDefaultContextMenusEnabled = false;
@@ -77,6 +83,39 @@ namespace ElhattabPortals
                     "Elhattab Portals", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 quitting = true; Close();
             }
+        }
+
+        static List<string> RuntimeRoots()
+        {
+            var l = new List<string>();
+            foreach (var sf in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData })
+            {
+                string b = Environment.GetFolderPath(sf);
+                if (!string.IsNullOrEmpty(b)) l.Add(Path.Combine(b, @"Microsoft\EdgeWebView\Application"));
+            }
+            return l;
+        }
+
+        // newest folder that really contains msedgewebview2.exe
+        static string FindRuntimeFolder()
+        {
+            string best = null; Version bestV = null;
+            foreach (var root in RuntimeRoots())
+            {
+                try
+                {
+                    if (!Directory.Exists(root)) continue;
+                    foreach (var d in Directory.GetDirectories(root))
+                    {
+                        Version v;
+                        if (!Version.TryParse(Path.GetFileName(d), out v)) continue;
+                        if (!File.Exists(Path.Combine(d, "msedgewebview2.exe"))) continue;
+                        if (bestV == null || v > bestV) { bestV = v; best = d; }
+                    }
+                }
+                catch { }
+            }
+            return best;
         }
 
         bool shellReady;
