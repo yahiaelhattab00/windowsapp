@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elhattab Portals</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="chrome">
+  <div id="tabbar">
+    <img id="brand" src="logo.png" alt="Hattab Dental Clinic">
+    <div id="tabs" role="tablist"></div>
+  </div>
+  <div id="toolbar">
+    <button id="bBack" class="ib" title="Back (Alt+Left)"></button>
+    <button id="bFwd" class="ib" title="Forward (Alt+Right)"></button>
+    <button id="bReload" class="ib" title="Reload (F5)"></button>
+    <button id="bHome" class="ib" title="Back to the start page of this tab"></button>
+    <div id="addr"><span id="addrIcon"></span><span id="addrText"></span></div>
+    <button id="bUpd" class="upd" hidden></button>
+    <button id="bFull" class="ib" title="Full screen (F11)"></button>
+    <button id="bGear" class="ib" title="Admin: add or remove portals"></button>
+  </div>
+</div>
+<div id="admin" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

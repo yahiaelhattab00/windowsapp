@@ -1,0 +1,406 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace ElhattabPortals
+{
+    public class MainForm : Form
+    {
+        const int ChromeCss = 86;   // height of the tab strip + toolbar drawn by ui/index.html
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; }
+
+        readonly AppConfig cfg = AppConfig.Load();
+        readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        readonly List<Tab> tabs = new List<Tab>();
+        WebView2 shell;
+        CoreWebView2Environment env;
+        Tab active;
+        bool adminOpen, unlocked, full, quitting;
+        int fails; DateTime lockUntil = DateTime.MinValue;
+        FormWindowState prevState; FormBorderStyle prevBorder;
+        System.Windows.Forms.Timer updTimer;
+
+        public MainForm()
+        {
+            Text = "Elhattab Dental Clinic";
+            StartPosition = FormStartPosition.CenterScreen;
+            Size = new Size(1280, 800); MinimumSize = new Size(820, 540);
+            BackColor = Color.FromArgb(0xE4, 0xEA, 0xE2);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            shell = new WebView2 { Dock = DockStyle.Fill };
+            Controls.Add(shell);
+            Load += async (s, e) => await Boot();
+            Resize += (s, e) => LayoutViews();
+            DpiChanged += (s, e) => LayoutViews();
+            FormClosing += (s, e) => { quitting = true; };
+        }
+
+        int ChromePx { get { return (int)Math.Round(ChromeCss * DeviceDpi / 96.0); } }
+
+        void LayoutViews()
+        {
+            foreach (var t in tabs)
+                t.View.SetBounds(0, ChromePx, ClientSize.Width, Math.Max(0, ClientSize.Height - ChromePx));
+        }
+
+        // ------------------------------------------------------------------ start
+        async Task Boot()
+        {
+            try
+            {
+                if (Updater.PendingVersion() != null && Updater.ApplyPending()) { quitting = true; Close(); return; }   // install a downloaded update first
+                string data = Path.Combine(AppConfig.Dir, "WebView2");
+                Directory.CreateDirectory(data);
+                env = await CoreWebView2Environment.CreateAsync(null, data);
+                await shell.EnsureCoreWebView2Async(env);
+                var cw = shell.CoreWebView2;
+                cw.Settings.AreDefaultContextMenusEnabled = false;
+                cw.Settings.AreDevToolsEnabled = false;
+                cw.Settings.IsStatusBarEnabled = false;
+                cw.Settings.IsZoomControlEnabled = false;
+                cw.SetVirtualHostNameToFolderMapping("app.local", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Allow);
+                cw.WebMessageReceived += (s, e) => OnShellMessage(e.WebMessageAsJson);
+                cw.NavigationCompleted += async (s, e) => { await InitShell(); };
+                cw.Navigate("https://app.local/index.html");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("The app could not start.\r\n\r\nIf this PC says WebView2 is missing, install the 'Microsoft Edge WebView2 Runtime' from Microsoft (free), then open the app again.\r\n\r\n" + ex.Message,
+                    "Elhattab Portals", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                quitting = true; Close();
+            }
+        }
+
+        bool shellReady;
+        async Task InitShell()
+        {
+            if (shellReady) return;
+            shellReady = true;
+            await BuildTabs();
+            Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
+            foreach (var t in tabs) PushTab(t);
+            var _ = PullShared();
+            StartUpdates();
+        }
+
+        void Send(Dictionary<string, object> m)
+        {
+            try { if (!quitting && shell.CoreWebView2 != null) shell.CoreWebView2.PostWebMessageAsJson(ser.Serialize(m)); } catch { }
+        }
+        void SendOnUi(Dictionary<string, object> m) { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => Send(m))); }
+        void Toast(string msg) { Send(new Dictionary<string, object> { { "t", "toast" }, { "msg", msg } }); }
+
+        List<object> TabList()
+        {
+            var l = new List<object>();
+            foreach (var t in tabs) l.Add(new Dictionary<string, object> { { "id", t.Id }, { "title", t.Link.Title } });
+            return l;
+        }
+
+        // ------------------------------------------------------------------ tabs
+        async Task BuildTabs()
+        {
+            string keepUrl = active == null ? null : active.Link.Url;
+            foreach (var t in tabs) { Controls.Remove(t.View); t.View.Dispose(); }
+            tabs.Clear(); active = null;
+            int n = 0;
+            foreach (var l in cfg.Links)
+            {
+                var t = new Tab { Id = "t" + (++n), Link = l };
+                t.View = new WebView2();
+                Controls.Add(t.View);
+                tabs.Add(t);
+            }
+            LayoutViews();
+            foreach (var t in tabs) { var tt = t; await StartView(tt); }
+            active = tabs.Find(x => x.Link.Url == keepUrl) ?? (tabs.Count > 0 ? tabs[0] : null);
+            ShowActive();
+        }
+
+        void ShowActive()
+        {
+            foreach (var t in tabs) t.View.Visible = !adminOpen && t == active;
+            if (active != null && !adminOpen) { active.View.BringToFront(); }
+        }
+
+        async Task StartView(Tab t)
+        {
+            try
+            {
+                await t.View.EnsureCoreWebView2Async(env);
+                var cw = t.View.CoreWebView2;
+                cw.Settings.AreDevToolsEnabled = false;
+                cw.Settings.IsStatusBarEnabled = false;
+                await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
+                cw.NavigationStarting += (s, e) =>
+                {
+                    Uri u;
+                    if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out u)) return;
+                    if (u.Scheme == "tel" || u.Scheme == "mailto" || u.Scheme == "sms" || u.Scheme == "whatsapp") { e.Cancel = true; OpenExternal(e.Uri); return; }
+                    if (u.Scheme != "data") t.Offline = false;
+                    t.Loading = true; PushTab(t);
+                };
+                cw.NavigationCompleted += (s, e) =>
+                {
+                    t.Loading = false;
+                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
+                    {
+                        t.Offline = true; cw.NavigateToString(OfflineHtml);
+                    }
+                    PushTab(t);
+                };
+                cw.SourceChanged += (s, e) => PushTab(t);
+                cw.HistoryChanged += (s, e) => PushTab(t);
+                cw.NewWindowRequested += (s, e) => { e.Handled = true; OpenExternal(e.Uri); };
+                cw.WebMessageReceived += (s, e) =>
+                {
+                    string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
+                    if (m == "retry") { t.Offline = false; cw.Navigate(t.Link.Url); }
+                };
+                cw.Navigate(t.Link.Url);
+            }
+            catch { t.Loading = false; PushTab(t); }
+        }
+
+        void PushTab(Tab t)
+        {
+            if (quitting || t.View.CoreWebView2 == null) return;
+            string host = "";
+            try { Uri u; if (!t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
+            Send(new Dictionary<string, object> {
+                { "t", "tab" }, { "id", t.Id }, { "loading", t.Loading }, { "offline", t.Offline }, { "host", host },
+                { "canBack", t.View.CoreWebView2.CanGoBack && !t.Offline }, { "canForward", t.View.CoreWebView2.CanGoForward } });
+        }
+
+        static void OpenExternal(string url)
+        {
+            try
+            {
+                Uri u;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return;
+                var ok = new[] { "http", "https", "tel", "mailto", "sms", "whatsapp" };
+                if (Array.IndexOf(ok, u.Scheme) < 0) return;
+                Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        // ------------------------------------------------------------------ messages from the screen
+        void OnShellMessage(string json)
+        {
+            Dictionary<string, object> m;
+            try { m = ser.Deserialize<Dictionary<string, object>>(json); } catch { return; }
+            string a = Str(m, "a");
+            var cw = active == null ? null : active.View.CoreWebView2;
+            switch (a)
+            {
+                case "select":
+                    var t = tabs.Find(x => x.Id == Str(m, "id"));
+                    if (t != null) { active = t; ShowActive(); PushTab(t); }
+                    break;
+                case "back": if (cw != null && cw.CanGoBack) cw.GoBack(); break;
+                case "forward": if (cw != null && cw.CanGoForward) cw.GoForward(); break;
+                case "reload":
+                    if (active != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.Link.Url); } else cw.Reload(); }
+                    break;
+                case "home": if (active != null) { active.Offline = false; cw.Navigate(active.Link.Url); } break;
+                case "full": ToggleFull(); break;
+                case "gear":
+                    unlocked = false;
+                    Send(new Dictionary<string, object> { { "t", "needPin" }, { "hasPin", cfg.HasPin } });
+                    break;
+                case "pin": OnPin(Str(m, "pin")); break;
+                case "cancelAdmin": adminOpen = false; unlocked = false; ShowActive(); break;
+                case "saveAdmin": OnSave(m); break;
+                case "pull": var p1 = DoPull(Str(m, "url")); break;
+                case "publish": var p2 = DoPublish(m); break;
+                case "checkUpdate": var p3 = DoCheckUpdate(true); break;
+                case "applyUpdate":
+                    if (Updater.ApplyPending()) { quitting = true; Close(); }
+                    break;
+            }
+        }
+
+        static string Str(Dictionary<string, object> m, string k) { object v; return m.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
+
+        void OnPin(string pin)
+        {
+            if (DateTime.Now < lockUntil)
+            {
+                int mins = (int)Math.Ceiling((lockUntil - DateTime.Now).TotalMinutes);
+                Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", false }, { "msg", "Too many wrong tries. Wait " + mins + " minute(s)." } });
+                return;
+            }
+            bool ok;
+            if (!cfg.HasPin) { if ((pin ?? "").Length < 4) ok = false; else { cfg.SetPin(pin); cfg.Save(); ok = true; } }
+            else ok = cfg.CheckPin(pin);
+            if (!ok)
+            {
+                if (cfg.HasPin && ++fails >= 5) { fails = 0; lockUntil = DateTime.Now.AddMinutes(5); }
+                Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", false }, { "msg", "Wrong PIN." } });
+                return;
+            }
+            fails = 0; unlocked = true; adminOpen = true; ShowActive();
+            var links = new List<object>();
+            foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url } });
+            Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
+            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText } });
+        }
+
+        static List<LinkItem> ReadLinks(object o)
+        {
+            var res = new List<LinkItem>();
+            var arr = o as System.Collections.IEnumerable;
+            if (arr == null) return res;
+            foreach (var x in arr)
+            {
+                var d = x as Dictionary<string, object>; if (d == null) continue;
+                string title = Str(d, "title").Trim(), url = Str(d, "url").Trim();
+                Uri u;
+                if (title.Length == 0 || !Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) continue;
+                res.Add(new LinkItem(title, url));
+            }
+            return res;
+        }
+
+        async void OnSave(Dictionary<string, object> m)
+        {
+            if (!unlocked) return;
+            try
+            {
+                var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
+                cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
+                string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
+                cfg.Save();
+                SetStartup(m.ContainsKey("startWithWindows") && m["startWithWindows"] is bool && (bool)m["startWithWindows"]);
+                adminOpen = false; unlocked = false;
+                await BuildTabs();
+                Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
+                foreach (var t in tabs) PushTab(t);
+                Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", true } });
+            }
+            catch (Exception ex) { Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", false }, { "msg", ex.Message } }); }
+        }
+
+        async Task DoPull(string url)
+        {
+            try
+            {
+                var l = await Sync.Pull(url);
+                var arr = new List<object>();
+                foreach (var x in l) arr.Add(new Dictionary<string, object> { { "title", x.Title }, { "url", x.Url } });
+                SendOnUi(new Dictionary<string, object> { { "t", "syncResult" }, { "ok", true }, { "links", arr }, { "msg", arr.Count == 0 ? "The portal has no saved list yet." : "Got " + arr.Count + " link(s). Press Save to keep them." } });
+            }
+            catch (Exception ex) { SendOnUi(new Dictionary<string, object> { { "t", "syncResult" }, { "ok", false }, { "msg", ex.Message } }); }
+        }
+
+        async Task DoPublish(Dictionary<string, object> m)
+        {
+            try
+            {
+                var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
+                string msg = await Sync.Publish(Str(m, "url"), Str(m, "pw"), links);
+                SendOnUi(new Dictionary<string, object> { { "t", "syncResult" }, { "ok", true }, { "msg", string.IsNullOrEmpty(msg) ? "Published." : msg } });
+            }
+            catch (Exception ex) { SendOnUi(new Dictionary<string, object> { { "t", "syncResult" }, { "ok", false }, { "msg", ex.Message } }); }
+        }
+
+        // pick up the shared list from the portal at start
+        async Task PullShared()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(cfg.SyncUrl)) return;
+                var l = await Sync.Pull(cfg.SyncUrl);
+                if (l == null || l.Count == 0) return;
+                bool same = l.Count == cfg.Links.Count;
+                for (int i = 0; same && i < l.Count; i++) same = l[i].Title == cfg.Links[i].Title && l[i].Url == cfg.Links[i].Url;
+                if (same || adminOpen) return;
+                cfg.Links = l; cfg.Save();
+                await BuildTabs();
+                Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
+                foreach (var t in tabs) PushTab(t);
+            }
+            catch { }
+        }
+
+        // ------------------------------------------------------------------ updates
+        void StartUpdates()
+        {
+            var _ = DoCheckUpdate(false);
+            updTimer = new System.Windows.Forms.Timer { Interval = 4 * 60 * 60 * 1000 };
+            updTimer.Tick += (s, e) => { var __ = DoCheckUpdate(false); };
+            updTimer.Start();
+        }
+
+        async Task DoCheckUpdate(bool manual)
+        {
+            if (manual) SendOnUi(new Dictionary<string, object> { { "t", "update" }, { "state", "downloading" }, { "msg", "Checking..." } });
+            var r = await Task.Run(() => Updater.CheckAndDownload());
+            if (r.State == "none" && !manual) return;
+            if (r.State == "error" && !manual) return;
+            SendOnUi(new Dictionary<string, object> { { "t", "update" }, { "state", r.State }, { "version", r.Version ?? "" }, { "msg", r.Msg ?? "" } });
+        }
+
+        // ------------------------------------------------------------------ windows
+        void ToggleFull()
+        {
+            if (!full) { prevState = WindowState; prevBorder = FormBorderStyle; FormBorderStyle = FormBorderStyle.None; WindowState = FormWindowState.Normal; WindowState = FormWindowState.Maximized; full = true; }
+            else { FormBorderStyle = prevBorder; WindowState = prevState; full = false; }
+        }
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        static bool GetStartup() { try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("ElhattabPortals") != null; } catch { return false; } }
+        static void SetStartup(bool on)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (on) k.SetValue("ElhattabPortals", "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue("ElhattabPortals", false);
+                }
+            }
+            catch { }
+        }
+
+        const string HideBannerJs = @"(function(){try{
+if(window.top!==window)return;
+if(!/(^|\.)script\.google\.com$/i.test(location.hostname))return;
+function fix(){
+  var f=document.getElementById('userHtmlFrame'); if(!f)return;
+  var n=f;
+  while(n&&n!==document.body){
+    var p=n.parentNode; if(!p)break;
+    for(var i=0;i<p.children.length;i++){var c=p.children[i];
+      if(c!==n&&c.tagName!=='SCRIPT'&&c.tagName!=='STYLE'&&c.tagName!=='LINK')c.style.setProperty('display','none','important');}
+    n=p;
+  }
+  var s=f.style;
+  s.setProperty('position','fixed','important');s.setProperty('top','0','important');s.setProperty('left','0','important');
+  s.setProperty('width','100%','important');s.setProperty('height','100%','important');s.setProperty('border','0','important');
+  document.documentElement.style.setProperty('overflow','hidden','important');
+  if(document.body)document.body.style.setProperty('margin','0','important');
+}
+function start(){fix();new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true});}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+}catch(e){}})();";
+
+        const string OfflineHtml = @"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#F8F3E4;color:#334E3D;font-family:'Segoe UI',Tahoma,Arial,sans-serif;text-align:center}
+.b{max-width:420px;padding:30px}h1{font-size:22px;margin:0 0 8px}p{margin:4px 0;color:#555}
+button{margin-top:22px;background:#334E3D;color:#C2A44D;border:0;border-radius:10px;padding:14px 34px;font-size:17px;font-weight:bold;cursor:pointer}
+.rule{width:70px;height:3px;background:#C2A44D;margin:16px auto}</style></head><body><div class='b'>
+<h1>No internet connection</h1><h1 dir='rtl'>لا يوجد اتصال بالإنترنت</h1><div class='rule'></div>
+<p>Check the internet, then try again.</p><p dir='rtl'>تأكد من الإنترنت ثم حاول مرة أخرى.</p>
+<button onclick=""window.chrome.webview.postMessage('retry')"">Retry &nbsp;/&nbsp; إعادة المحاولة</button></div></body></html>";
+    }
+}

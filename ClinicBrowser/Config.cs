@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace ElhattabPortals
+{
+    public class LinkItem
+    {
+        public string Title { get; set; }
+        public string Url { get; set; }
+        public LinkItem() { Title = ""; Url = ""; }
+        public LinkItem(string title, string url) { Title = title; Url = url; }
+    }
+
+    public class AppConfig
+    {
+        public List<LinkItem> Links { get; set; }
+        public string SyncUrl { get; set; }
+        public string PinSalt { get; set; }
+        public string PinHash { get; set; }
+
+        public AppConfig()
+        {
+            Links = new List<LinkItem>();
+            SyncUrl = ""; PinSalt = ""; PinHash = "";
+        }
+
+        public static string Dir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ElhattabPortals"); }
+        }
+        static string FilePath { get { return Path.Combine(Dir, "config.json"); } }
+
+        public static AppConfig Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    string text = File.ReadAllText(FilePath, Encoding.UTF8);
+                    try
+                    {
+                        var c = new JavaScriptSerializer().Deserialize<AppConfig>(text);
+                        if (c != null)
+                        {
+                            if (c.Links == null) c.Links = new List<LinkItem>();
+                            if (c.SyncUrl == null) c.SyncUrl = "";
+                            if (c.PinSalt == null) c.PinSalt = "";
+                            if (c.PinHash == null) c.PinHash = "";
+                            return c;
+                        }
+                    }
+                    catch
+                    {
+                        File.Copy(FilePath, FilePath + ".bad", true);              // keep the unreadable file, never overwrite it silently
+                    }
+                }
+            }
+            catch { }
+            return new AppConfig();
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Dir);
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
+            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
+            else File.Move(tmp, FilePath);
+        }
+
+        /* ---------- local admin PIN (stored as a salted hash, never as text) ---------- */
+        static string Hash(string salt, string pin)
+        {
+            using (var kdf = new Rfc2898DeriveBytes(pin, Encoding.UTF8.GetBytes(salt), 10000))
+                return Convert.ToBase64String(kdf.GetBytes(32));
+        }
+        public bool HasPin { get { return !string.IsNullOrEmpty(PinHash); } }
+        public void SetPin(string pin)
+        {
+            var b = new byte[16];
+            using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
+            PinSalt = Convert.ToBase64String(b);
+            PinHash = Hash(PinSalt, pin);
+        }
+        public bool CheckPin(string pin)
+        {
+            return HasPin && Hash(PinSalt, pin ?? "") == PinHash;
+        }
+    }
+
+    /// <summary>Talks to AppLinks.gs in the clinic's Apps Script project (optional).</summary>
+    public static class Sync
+    {
+        static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+
+        static async Task<Dictionary<string, object>> Post(string url, Dictionary<string, object> body)
+        {
+            var ser = new JavaScriptSerializer();
+            using (var content = new StringContent(ser.Serialize(body), Encoding.UTF8, "text/plain"))
+            using (var resp = await Http.PostAsync(url, content).ConfigureAwait(false))
+            {
+                string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                try { return ser.Deserialize<Dictionary<string, object>>(text); }
+                catch
+                {
+                    throw new Exception("The portal did not answer correctly. Check the link, and that AppLinks.gs is added and the script is deployed as a NEW VERSION.");
+                }
+            }
+        }
+
+        static void Require(Dictionary<string, object> r)
+        {
+            object ok;
+            if (r == null || !r.TryGetValue("ok", out ok) || !(ok is bool) || !(bool)ok)
+            {
+                object m;
+                string msg = (r != null && r.TryGetValue("msg", out m)) ? Convert.ToString(m) : "The portal refused the request.";
+                throw new Exception(msg);
+            }
+        }
+
+        public static async Task<List<LinkItem>> Pull(string url)
+        {
+            var r = await Post(url, new Dictionary<string, object> { { "action", "applinks_get" } }).ConfigureAwait(false);
+            Require(r);
+            var list = new List<LinkItem>();
+            object arrObj;
+            var arr = r.TryGetValue("links", out arrObj) ? arrObj as System.Collections.IEnumerable : null;
+            if (arr != null)
+            {
+                foreach (object o in arr)
+                {
+                    var d = o as Dictionary<string, object>;
+                    if (d == null) continue;
+                    string t = d.ContainsKey("title") ? Convert.ToString(d["title"]) : "";
+                    string u = d.ContainsKey("url") ? Convert.ToString(d["url"]) : "";
+                    if (!string.IsNullOrWhiteSpace(u)) list.Add(new LinkItem(t, u));
+                }
+            }
+            return list;
+        }
+
+        public static async Task<string> Publish(string url, string adminPassword, List<LinkItem> links)
+        {
+            var payload = links.Select(l => (object)new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url } }).ToList();
+            var r = await Post(url, new Dictionary<string, object>
+            {
+                { "action", "applinks_save" }, { "pw", adminPassword }, { "links", payload }
+            }).ConfigureAwait(false);
+            Require(r);
+            object m;
+            return r.TryGetValue("msg", out m) ? Convert.ToString(m) : "Published.";
+        }
+    }
+}

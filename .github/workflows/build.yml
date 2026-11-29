@@ -1,0 +1,55 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v') } else { $v = '0.0.1' }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build ClinicBrowser/ClinicBrowser.csproj -c Release -o dist -p:Version=$env:VERSION
+
+      - name: Check output
+        shell: pwsh
+        run: |
+          foreach ($f in 'ElhattabPortals.exe','Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','ui\index.html','ui\app.js','Install.cmd') {
+            if (-not (Test-Path "dist\$f")) { throw "Missing $f in build output" }
+          }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\* -DestinationPath ElhattabPortals.zip -Force
+          $h = (Get-FileHash ElhattabPortals.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  ElhattabPortals.zip" | Out-File -FilePath ElhattabPortals.zip.sha256 -Encoding ascii -NoNewline
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElhattabPortals
+          path: |
+            ElhattabPortals.zip
+            ElhattabPortals.zip.sha256
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ElhattabPortals.zip
+            ElhattabPortals.zip.sha256
