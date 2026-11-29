@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to publish, e.g. 1.0.1 (leave empty to only build)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -18,8 +23,13 @@ jobs:
       - name: Work out version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v') } else { $v = '0.0.1' }
+          $rel = ''
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $rel = $env:GITHUB_REF_NAME.TrimStart('v') }
+          elseif ('${{ github.event.inputs.version }}' -ne '') { $rel = '${{ github.event.inputs.version }}'.TrimStart('v') }
+          if ($rel -ne '' -and $rel -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version: $rel" }
+          $v = if ($rel -ne '') { $rel } else { '0.0.1' }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build
         shell: pwsh
@@ -47,9 +57,11 @@ jobs:
             ElhattabPortals.zip.sha256
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.RELEASE }}
+          target_commitish: ${{ github.sha }}
           files: |
             ElhattabPortals.zip
             ElhattabPortals.zip.sha256
