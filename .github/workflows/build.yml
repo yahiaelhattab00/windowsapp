@@ -38,9 +38,17 @@ jobs:
       - name: Check output
         shell: pwsh
         run: |
-          foreach ($f in 'ElhattabPortals.exe','Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','ui\index.html','ui\app.js','Install.cmd') {
+          foreach ($f in 'ElhattabPortals.exe','Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','WebView2Loader.dll','ui\index.html','ui\app.js','Install.cmd') {
             if (-not (Test-Path "dist\$f")) { throw "Missing $f in build output" }
           }
+
+      - name: Check loader is 64-bit
+        shell: pwsh
+        run: |
+          $b = [IO.File]::ReadAllBytes('dist\WebView2Loader.dll')
+          $pe = [BitConverter]::ToInt32($b, 0x3C)
+          $m = [BitConverter]::ToUInt16($b, $pe + 4)
+          if ($m -ne 0x8664) { throw ('WebView2Loader.dll is not 64-bit (machine 0x{0:X})' -f $m) }
 
       - name: Package
         shell: pwsh
