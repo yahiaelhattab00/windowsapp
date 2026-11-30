@@ -41,7 +41,7 @@ namespace ElhattabPortals
             Load += async (s, e) => await Boot();
             Resize += (s, e) => LayoutViews();
             DpiChanged += (s, e) => LayoutViews();
-            FormClosing += (s, e) => { try { if (notify != null) { notify.Visible = false; notify.Dispose(); } } catch { } SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
+            FormClosing += (s, e) => { try { if (toast != null) toast.Dispose(); } catch { } BoardSignOutOnExit(); SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
         }
 
         void RestoreWindow()
@@ -674,23 +674,26 @@ namespace ElhattabPortals
         }
 
         // ---- WhatsApp-style alerts: a Windows pop-up + taskbar flash when a note arrives and you are not looking at the Messages tab
-        NotifyIcon notify;
         int boardNotified = -1;
+        ToastForm toast;
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO p);
 
-        void EnsureNotify()
+        // Closing the app signs you out of Messages (so the next person on this PC must sign in again).
+        void BoardSignOutOnExit()
         {
-            if (notify != null) return;
             try
             {
-                notify = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Elhattab Dental Clinic", Visible = true };
-                EventHandler open = (s, e) => ShowBoard();
-                notify.BalloonTipClicked += open;
-                notify.DoubleClick += open;
+                string url = cfg.SyncUrl, name = cfg.BoardName, tk = cfg.BoardToken;
+                if (!string.IsNullOrEmpty(tk) && !string.IsNullOrWhiteSpace(url))
+                {
+                    var body = new Dictionary<string, object> { { "action", "board_logout" }, { "name", name }, { "pw", "~tk~" + tk }, { "pc", Environment.MachineName } };
+                    Task.Run(() => Sync.Post(url, body)).Wait(2000);          // best effort, never blocks closing for long
+                }
             }
-            catch (Exception ex) { Log.Write("Notification icon", ex); notify = null; }
+            catch { }
+            cfg.BoardToken = ""; cfg.Save();
         }
 
         void ShowBoard()
@@ -727,11 +730,10 @@ namespace ElhattabPortals
                 if (newest > boardNotified) boardNotified = newest;
                 if (newCount == 0) return;
                 if (viewing && Form.ActiveForm == this) return;                       // you are reading the board right now
-                EnsureNotify();
-                if (notify == null) return;
                 string title = newCount == 1 && !first ? "Message from " + who : newCount + " new message" + (newCount > 1 ? "s" : "") + " in Messages";
                 string body = newCount == 1 ? Clip(what, 110) : "Click to open";
-                notify.ShowBalloonTip(8000, title, body, ToolTipIcon.Info);
+                if (toast == null || toast.IsDisposed) toast = new ToastForm();
+                toast.Present(title, body, ShowBoard);
                 if (Form.ActiveForm != this)
                 {
                     var f = new FLASHWINFO { hwnd = Handle, dwFlags = 14, uCount = 3, dwTimeout = 0 };     // flash taskbar button until you come back

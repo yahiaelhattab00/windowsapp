@@ -1,2 +1,2 @@
-One app: the window now opens the Elhattab One App directly (patients, schedule, inventory, admin in one place). No more tabs.
-Messages are a button at the top right, with Windows pop-ups for new notes. Sign in to Messages once more (they moved to the new sheet).
+Messages: a pop-up appears in the bottom-right corner of the screen when someone else writes a note. Click it to open the message.
+Messages: closing the app signs you out of Messages. Sign in again next time.
