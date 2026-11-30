@@ -39,6 +39,7 @@ jobs:
           $v = if ($rel -ne '') { $rel } else { '0.0.1' }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
 
       - name: Build
         shell: pwsh
