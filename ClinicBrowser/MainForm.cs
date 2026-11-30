@@ -253,7 +253,7 @@ namespace ElhattabPortals
                 case "home": if (active != null) { active.Offline = false; cw.Navigate(active.Link.Url); } break;
                 case "full": ToggleFull(); break;
                 case "gear":
-                    unlocked = false;
+                    unlocked = false; adminOpen = true; ShowActive();   // hide the portal views so the PIN box is not covered
                     Send(new Dictionary<string, object> { { "t", "needPin" }, { "hasPin", cfg.HasPin } });
                     break;
                 case "pin": OnPin(Str(m, "pin")); break;
@@ -415,7 +415,9 @@ namespace ElhattabPortals
 if(window.top!==window)return;
 if(!/(^|\.)script\.google\.com$/i.test(location.hostname))return;
 function fix(){
-  var f=document.getElementById('userHtmlFrame'); if(!f)return;
+  var f=document.getElementById('sandboxFrame')||document.getElementById('userHtmlFrame');
+  if(!f){var fs=document.getElementsByTagName('iframe');var bw=0;for(var k=0;k<fs.length;k++){var r=fs[k].getBoundingClientRect();if(r.width*r.height>bw){bw=r.width*r.height;f=fs[k];}}}
+  if(!f)return;
   var n=f;
   while(n&&n!==document.body){
     var p=n.parentNode; if(!p)break;

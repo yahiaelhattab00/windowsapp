@@ -97,8 +97,9 @@ function pinModal(hasPin) {
     else if (!a.value) { err.textContent = 'Type the PIN.'; return; }
     ok.disabled = true; post({ a: 'pin', pin: a.value });
   }
-  ok.onclick = go; cancel.onclick = closeModal;
-  d.onkeydown = function (e) { if (e.key === 'Enter') go(); if (e.key === 'Escape') closeModal(); };
+  function quit() { closeModal(); post({ a: 'cancelAdmin' }); }
+  ok.onclick = go; cancel.onclick = quit;
+  d.onkeydown = function (e) { if (e.key === 'Enter') go(); if (e.key === 'Escape') quit(); };
   S.pinErr = function (msg) { ok.disabled = false; err.textContent = msg || 'Wrong PIN.'; a.select(); };
   setTimeout(function () { a.focus(); }, 30);
 }
