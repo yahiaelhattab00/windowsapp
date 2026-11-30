@@ -42,6 +42,7 @@ namespace ElhattabPortals
         public bool BoardOff { get; set; }          // hide the Messages tab on this PC
         public string BoardName { get; set; }
         public string BoardToken { get; set; }
+        public string LaunchId { get; set; }          // changes on every normal start: the website sign-in is cleared when it changes
         public int BoardSeen { get; set; }
         public int WinX { get; set; }
         public int WinY { get; set; }
@@ -52,7 +53,7 @@ namespace ElhattabPortals
         public AppConfig()
         {
             Links = new List<LinkItem>();
-            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = ""; BoardName = ""; BoardToken = "";
+            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = ""; BoardName = ""; BoardToken = ""; LaunchId = "";
         }
 
         public static string Dir
@@ -81,6 +82,7 @@ namespace ElhattabPortals
                             if (c.LastTab == null) c.LastTab = "";
                             if (c.BoardName == null) c.BoardName = "";
                             if (c.BoardToken == null) c.BoardToken = "";
+                            if (c.LaunchId == null) c.LaunchId = "";
                             if (c.SyncUrl != OneAppUrl) { c.BoardToken = ""; c.BoardName = ""; c.BoardSeen = 0; }   // Messages moved to the new sheet: sign in again once
                             c.Normalize();
                             return c;

@@ -36,6 +36,7 @@ namespace ElhattabPortals
             BackColor = Color.FromArgb(0xE4, 0xEA, 0xE2);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             RestoreWindow();
+            if (string.IsNullOrEmpty(cfg.LaunchId)) { cfg.LaunchId = Guid.NewGuid().ToString("N"); cfg.Save(); }
             shell = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(shell);
             Load += async (s, e) => await Boot();
@@ -87,7 +88,7 @@ namespace ElhattabPortals
         {
             try
             {
-                if (Updater.PendingVersion() != null && Updater.ApplyPending()) { quitting = true; Close(); return; }   // install a downloaded update first
+                if (Updater.PendingVersion() != null && Updater.ApplyPending()) { keepLogin = true; quitting = true; Close(); return; }   // install a downloaded update first
                 string data = Path.Combine(AppConfig.Dir, "WebView2");
                 Directory.CreateDirectory(data);
                 try { env = await CoreWebView2Environment.CreateAsync(null, data); }
@@ -98,6 +99,7 @@ namespace ElhattabPortals
                     env = await CoreWebView2Environment.CreateAsync(folder, data);
                 }
                 await shell.EnsureCoreWebView2Async(env);
+                HookKeys(shell);
                 var cw = shell.CoreWebView2;
                 cw.Settings.AreDefaultContextMenusEnabled = false;
                 cw.Settings.AreDevToolsEnabled = false;
@@ -225,6 +227,8 @@ namespace ElhattabPortals
                 cw.Settings.IsStatusBarEnabled = false;
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
+                await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId));
+                HookKeys(t.View);
                 cw.DocumentTitleChanged += (s, e) => PushTab(t);
                 cw.ProcessFailed += (s, e) => OnProcessFailed(t, e);
                 SetupAutoRefresh(t);
@@ -256,6 +260,7 @@ namespace ElhattabPortals
                 {
                     string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
                     if (m == "retry") { t.Offline = false; cw.Navigate(t.Link.Url); }
+                    else if (m != null && m.StartsWith("clinicAuth:")) OnPortalAuth(m.Substring(11), cw.Source);
                 };
                 cw.Navigate(t.Link.Url);
             }
@@ -339,7 +344,7 @@ namespace ElhattabPortals
                     try { if (!File.Exists(Log.FilePath)) Log.Write("Log opened"); Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + Log.FilePath + "\"") { UseShellExecute = false }); } catch { }
                     break;
                 case "applyUpdate":
-                    if (Updater.ApplyPending()) { quitting = true; Close(); }
+                    if (Updater.ApplyPending()) { keepLogin = true; quitting = true; Close(); }
                     break;
             }
         }
@@ -493,7 +498,7 @@ namespace ElhattabPortals
                 Log.Write("Restarting: " + why);
                 string exe = Application.ExecutablePath;
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & start \"\" \"" + exe + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
-                quitting = true; Close();
+                keepLogin = true; quitting = true; Close();
             }
             catch (Exception ex) { Log.Write("Restart failed", ex); }
         }
@@ -545,6 +550,7 @@ namespace ElhattabPortals
             {
                 await t.View.EnsureCoreWebView2Async(env);
                 var cw = t.View.CoreWebView2;
+                HookKeys(t.View);
                 cw.Settings.AreDevToolsEnabled = false;
                 cw.Settings.IsStatusBarEnabled = false;
                 cw.Settings.IsZoomControlEnabled = false;
@@ -681,8 +687,11 @@ namespace ElhattabPortals
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO p);
 
         // Closing the app signs you out of Messages (so the next person on this PC must sign in again).
+        bool keepLogin;
         void BoardSignOutOnExit()
         {
+            if (keepLogin) return;                         // restarting for an update: stay signed in
+            cfg.LaunchId = "";                             // next start = new launch id = the website sign-in is cleared too
             try
             {
                 string url = cfg.SyncUrl, name = cfg.BoardName, tk = cfg.BoardToken;
@@ -796,6 +805,86 @@ namespace ElhattabPortals
         }
 
         // ------------------------------------------------------------------ windows
+        // ---- keyboard shortcuts: handled here because the key presses go to whichever page has focus (usually the portal), not to the toolbar
+        void HookKeys(WebView2 v)
+        {
+            try
+            {
+                v.CoreWebView2Controller.AcceleratorKeyPressed += (s, e) =>
+                {
+                    try
+                    {
+                        if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown && e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown) return;
+                        if (e.PhysicalKeyStatus.WasKeyDown) return;                       // ignore key repeat
+                        var k = (Keys)e.VirtualKey;
+                        bool ctrl = (Control.ModifierKeys & Keys.Control) != 0, alt = (Control.ModifierKeys & Keys.Alt) != 0, shift = (Control.ModifierKeys & Keys.Shift) != 0;
+                        string act = null;
+                        if (!ctrl && !alt && !shift && k == Keys.F5) act = "reload";
+                        else if (ctrl && !alt && !shift && k == Keys.R) act = "reload";
+                        else if (!ctrl && !alt && !shift && k == Keys.F11) act = "full";
+                        else if (alt && !ctrl && k == Keys.Left) act = "back";
+                        else if (alt && !ctrl && k == Keys.Right) act = "forward";
+                        else if (ctrl && shift && !alt && k == Keys.A) act = "gear";
+                        if (act == null) return;
+                        e.Handled = true;
+                        BeginInvoke((Action)(() => OnShellMessage("{\"a\":\"" + act + "\"}")));
+                    }
+                    catch (Exception ex) { Log.Write("Shortcut", ex); }
+                };
+            }
+            catch (Exception ex) { Log.Write("Shortcuts could not be hooked", ex); }
+        }
+
+        // ---- one sign-in: the website (One App page) tells the app who is signed in, and when they sign out
+        async void OnPortalAuth(string json, string src)
+        {
+            try
+            {
+                Uri u; if (!Uri.TryCreate(src, UriKind.Absolute, out u) || !u.Host.EndsWith("script.google.com", StringComparison.OrdinalIgnoreCase)) return;
+                object o = ser.DeserializeObject(json);
+                var d = o as Dictionary<string, object>;
+                var bt = BoardTab();
+                if (d == null)                                                  // signed out on the website
+                {
+                    if (!string.IsNullOrEmpty(cfg.BoardToken))
+                    {
+                        cfg.BoardToken = ""; cfg.Save();
+                        if (bt != null) { bt.Unread = 0; PushTab(bt); }
+                        await BoardShowState(null);
+                    }
+                    return;
+                }
+                string name = Str(d, "name"), tk = Str(d, "tk");
+                if (name.Length == 0 || tk.Length == 0) return;
+                if (cfg.BoardName == name && cfg.BoardToken == tk) return;
+                if (cfg.BoardName != name) { cfg.BoardSeen = 0; }
+                cfg.BoardName = name; cfg.BoardToken = tk; boardFirst = true; cfg.Save();
+                await BoardPoll();
+            }
+            catch (Exception ex) { Log.Write("Portal sign-in sync", ex); }
+        }
+
+        // runs in every frame of the portal page. Top frame: passes the page's messages to the app.
+        // Page frame: clears the saved sign-in once per app launch (so closing the app signs you out) and reports sign-in / sign-out.
+        const string AuthJs = @"(function(){try{
+var LID='{{LID}}';
+if(window.top===window){
+  window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object'||typeof d.clinicAuth==='undefined')return;
+    try{window.chrome.webview.postMessage('clinicAuth:'+JSON.stringify(d.clinicAuth));}catch(x){}});
+  return;
+}
+var ls; try{ls=window.localStorage;ls.getItem('x');}catch(e){return;}
+if(ls.getItem('clinic_launch')!==LID){['app_nm','app_tk','nm','tk','inv2_nm','inv2_tk'].forEach(function(k){ls.removeItem(k);});ls.setItem('clinic_launch',LID);}
+var last='';
+function tick(){
+  if(!document.getElementById('outb'))return;
+  var n=ls.getItem('app_nm')||'',t=ls.getItem('tk')||ls.getItem('app_tk')||'',k=(n&&t)?n+'|'+t:'';
+  if(k===last)return; last=k;
+  try{window.top.postMessage({clinicAuth:k?{name:n,tk:t}:null},'*');}catch(e){}
+}
+setInterval(tick,1500);tick();
+}catch(e){}})();";
+
         void ToggleFull()
         {
             if (!full) { prevState = WindowState; prevBorder = FormBorderStyle; FormBorderStyle = FormBorderStyle.None; WindowState = FormWindowState.Normal; WindowState = FormWindowState.Maximized; full = true; }
