@@ -99,7 +99,6 @@ namespace ElhattabPortals
                     env = await CoreWebView2Environment.CreateAsync(folder, data);
                 }
                 await shell.EnsureCoreWebView2Async(env);
-                HookKeys(shell);
                 var cw = shell.CoreWebView2;
                 cw.Settings.AreDefaultContextMenusEnabled = false;
                 cw.Settings.AreDevToolsEnabled = false;
@@ -228,7 +227,6 @@ namespace ElhattabPortals
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId));
-                HookKeys(t.View);
                 cw.DocumentTitleChanged += (s, e) => PushTab(t);
                 cw.ProcessFailed += (s, e) => OnProcessFailed(t, e);
                 SetupAutoRefresh(t);
@@ -261,6 +259,7 @@ namespace ElhattabPortals
                     string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
                     if (m == "retry") { t.Offline = false; cw.Navigate(t.Link.Url); }
                     else if (m != null && m.StartsWith("clinicAuth:")) OnPortalAuth(m.Substring(11), cw.Source);
+                    else if (m != null && m.StartsWith("clinicKey:")) { string ka = m.Substring(10); if (ka == "reload" || ka == "full" || ka == "back" || ka == "forward" || ka == "gear") OnShellMessage("{\"a\":\"" + ka + "\"}"); }
                 };
                 cw.Navigate(t.Link.Url);
             }
@@ -550,7 +549,6 @@ namespace ElhattabPortals
             {
                 await t.View.EnsureCoreWebView2Async(env);
                 var cw = t.View.CoreWebView2;
-                HookKeys(t.View);
                 cw.Settings.AreDevToolsEnabled = false;
                 cw.Settings.IsStatusBarEnabled = false;
                 cw.Settings.IsZoomControlEnabled = false;
@@ -607,6 +605,7 @@ namespace ElhattabPortals
                 switch (Str(m, "a"))
                 {
                     case "init": await BoardShowState(null); break;
+                    case "key": { string kk = Str(m, "k"); if (kk == "reload" || kk == "full" || kk == "back" || kk == "forward" || kk == "gear") OnShellMessage("{\"a\":\"" + kk + "\"}"); break; }
                     case "login":
                         {
                             var r = await Sync.Post(cfg.SyncUrl, new Dictionary<string, object> { { "action", "board_login" }, { "name", Str(m, "name") }, { "pw", Str(m, "pw") } });
@@ -805,36 +804,6 @@ namespace ElhattabPortals
         }
 
         // ------------------------------------------------------------------ windows
-        // ---- keyboard shortcuts: handled here because the key presses go to whichever page has focus (usually the portal), not to the toolbar
-        void HookKeys(WebView2 v)
-        {
-            try
-            {
-                v.CoreWebView2Controller.AcceleratorKeyPressed += (s, e) =>
-                {
-                    try
-                    {
-                        if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown && e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown) return;
-                        if (e.PhysicalKeyStatus.WasKeyDown) return;                       // ignore key repeat
-                        var k = (Keys)e.VirtualKey;
-                        bool ctrl = (Control.ModifierKeys & Keys.Control) != 0, alt = (Control.ModifierKeys & Keys.Alt) != 0, shift = (Control.ModifierKeys & Keys.Shift) != 0;
-                        string act = null;
-                        if (!ctrl && !alt && !shift && k == Keys.F5) act = "reload";
-                        else if (ctrl && !alt && !shift && k == Keys.R) act = "reload";
-                        else if (!ctrl && !alt && !shift && k == Keys.F11) act = "full";
-                        else if (alt && !ctrl && k == Keys.Left) act = "back";
-                        else if (alt && !ctrl && k == Keys.Right) act = "forward";
-                        else if (ctrl && shift && !alt && k == Keys.A) act = "gear";
-                        if (act == null) return;
-                        e.Handled = true;
-                        BeginInvoke((Action)(() => OnShellMessage("{\"a\":\"" + act + "\"}")));
-                    }
-                    catch (Exception ex) { Log.Write("Shortcut", ex); }
-                };
-            }
-            catch (Exception ex) { Log.Write("Shortcuts could not be hooked", ex); }
-        }
-
         // ---- one sign-in: the website (One App page) tells the app who is signed in, and when they sign out
         async void OnPortalAuth(string json, string src)
         {
@@ -868,9 +837,21 @@ namespace ElhattabPortals
         // Page frame: clears the saved sign-in once per app launch (so closing the app signs you out) and reports sign-in / sign-out.
         const string AuthJs = @"(function(){try{
 var LID='{{LID}}';
+function sendKey(a){try{if(window.top===window)window.chrome.webview.postMessage('clinicKey:'+a);else window.top.postMessage({clinicKey:a},'*');}catch(x){}}
+window.addEventListener('keydown',function(e){
+  if(e.repeat)return; var k=e.key,a=null;
+  if(!e.ctrlKey&&!e.altKey&&!e.shiftKey&&k==='F5')a='reload';
+  else if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&(k==='r'||k==='R'))a='reload';
+  else if(!e.ctrlKey&&!e.altKey&&!e.shiftKey&&k==='F11')a='full';
+  else if(e.altKey&&!e.ctrlKey&&k==='ArrowLeft')a='back';
+  else if(e.altKey&&!e.ctrlKey&&k==='ArrowRight')a='forward';
+  else if(e.ctrlKey&&e.shiftKey&&!e.altKey&&(k==='a'||k==='A'))a='gear';
+  if(!a)return; e.preventDefault(); e.stopPropagation(); sendKey(a);
+},true);
 if(window.top===window){
-  window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object'||typeof d.clinicAuth==='undefined')return;
-    try{window.chrome.webview.postMessage('clinicAuth:'+JSON.stringify(d.clinicAuth));}catch(x){}});
+  window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object')return;
+    if(typeof d.clinicKey==='string'){try{window.chrome.webview.postMessage('clinicKey:'+d.clinicKey);}catch(x){}return;}
+    if(typeof d.clinicAuth!=='undefined'){try{window.chrome.webview.postMessage('clinicAuth:'+JSON.stringify(d.clinicAuth));}catch(x){}}});
   return;
 }
 var ls; try{ls=window.localStorage;ls.getItem('x');}catch(e){return;}

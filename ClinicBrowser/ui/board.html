@@ -162,6 +162,11 @@ wv.addEventListener('message',function(e){
     case 'err':$('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
   }
 });
+document.addEventListener('keydown',function(e){if(e.repeat)return;var k=e.key,a=null;
+  if(!e.ctrlKey&&!e.altKey&&!e.shiftKey&&k==='F5')a='reload';else if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&(k==='r'||k==='R'))a='reload';
+  else if(!e.ctrlKey&&!e.altKey&&!e.shiftKey&&k==='F11')a='full';else if(e.altKey&&!e.ctrlKey&&k==='ArrowLeft')a='back';
+  else if(e.altKey&&!e.ctrlKey&&k==='ArrowRight')a='forward';else if(e.ctrlKey&&e.shiftKey&&!e.altKey&&(k==='a'||k==='A'))a='gear';
+  if(a){e.preventDefault();post({a:'key',k:a});}},true);
 post({a:'init'});
 })();
 </script>
