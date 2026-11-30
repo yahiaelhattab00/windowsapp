@@ -1,5 +1,2 @@
-New: a Messages tab. Assistants and the Doctor leave notes for each other, each with who wrote it, the date and the time.
-Sign in once with your portal name and password; new notes show as a number on the tab. Mark a note Done when handled.
-Notes can be for everyone or for one person only.
-Admin: you can hide the Messages tab on a PC.
-New app icon and logo with rounded corners.
+Messages: a Windows pop-up and a flashing taskbar button when a new note arrives (like WhatsApp).
+Messages: "online" list shows who is signed in, on which computer, and when they were last active.

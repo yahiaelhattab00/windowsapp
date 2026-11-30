@@ -90,7 +90,8 @@ function boardHandle_(d) {
     var pw = String(d.pw || '');
     return pw.indexOf(TKP_) === 0 ? { ok: true } : { ok: true, token: newToken_(name) };
   }
-  if (act === 'board_list') return boardList_(name);
+  if (act === 'board_list') { var L = boardList_(name); boardTouch_(name, d, L); return L; }
+  if (act === 'board_logout') { boardDrop_(name, d); return { ok: true }; }
   if (act === 'board_post') return boardPost_(name, d);
   if (act === 'board_done') return boardDone_(name, d);
   if (act === 'board_delete') return boardDelete_(name, d);
@@ -162,5 +163,37 @@ function boardDelete_(me, d) {
     if (from !== me && me !== CFG.DOCTOR) return { ok: false, msg: 'Only the writer or the Doctor can delete a message.' };
     sh.deleteRow(row);
     return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+
+/* ---------- who is signed in to the app right now (kept in the script cache, no sheet needed) ---------- */
+var BOARD_PRES_KEY_ = 'board_presence';
+
+function boardPresLoad_() {
+  try { return JSON.parse(CacheService.getScriptCache().get(BOARD_PRES_KEY_) || '{}'); } catch (e) { return {}; }
+}
+
+function boardTouch_(me, d, out) {
+  var lock = LockService.getScriptLock(), now = Date.now(), p, list = [];
+  lock.waitLock(10000);
+  try {
+    p = boardPresLoad_();
+    p[me + '|' + String(d.pc || '?').slice(0, 30)] = { n: me, pc: String(d.pc || '?').slice(0, 30), v: String(d.ver || '').slice(0, 12), t: now };
+    Object.keys(p).forEach(function (k) { if (now - p[k].t > 600000) delete p[k]; });        // forget after 10 minutes
+    CacheService.getScriptCache().put(BOARD_PRES_KEY_, JSON.stringify(p), 21600);
+  } finally { lock.releaseLock(); }
+  Object.keys(p).forEach(function (k) { var x = p[k]; list.push({ name: x.n, pc: x.pc, ver: x.v, ago: Math.round((now - x.t) / 1000), online: now - x.t < 180000 }); });
+  list.sort(function (a, b) { return a.ago - b.ago; });
+  out.sessions = list;
+}
+
+function boardDrop_(me, d) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var p = boardPresLoad_();
+    delete p[me + '|' + String(d.pc || '?').slice(0, 30)];
+    CacheService.getScriptCache().put(BOARD_PRES_KEY_, JSON.stringify(p), 21600);
   } finally { lock.releaseLock(); }
 }

@@ -41,7 +41,7 @@ namespace ElhattabPortals
             Load += async (s, e) => await Boot();
             Resize += (s, e) => LayoutViews();
             DpiChanged += (s, e) => LayoutViews();
-            FormClosing += (s, e) => { SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
+            FormClosing += (s, e) => { try { if (notify != null) { notify.Visible = false; notify.Dispose(); } } catch { } SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
         }
 
         void RestoreWindow()
@@ -610,7 +610,7 @@ namespace ElhattabPortals
                             else ToBoard(new Dictionary<string, object> { { "t", "loginResult" }, { "ok", false }, { "msg", MsgOf(r, "Could not sign in.") } });
                             break;
                         }
-                    case "logout": cfg.BoardToken = ""; cfg.Save(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
+                    case "logout": try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { } cfg.BoardToken = ""; cfg.Save(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
                     case "post":
                         {
                             var r = await BoardCall("board_post", new Dictionary<string, object> { { "text", Str(m, "text") }, { "to", Str(m, "to") } });
@@ -639,7 +639,7 @@ namespace ElhattabPortals
             boardBusy = true;
             try
             {
-                var r = await BoardCall("board_list", null);
+                var r = await BoardCall("board_list", new Dictionary<string, object> { { "pc", Environment.MachineName }, { "ver", Updater.CurrentText } });
                 if (!IsOk(r)) return;
                 int maxId = 0, unread = 0;
                 var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
@@ -663,10 +663,80 @@ namespace ElhattabPortals
                 bool viewing = bt != null && active == bt && !adminOpen;
                 if (viewing) { if (maxId > cfg.BoardSeen) { cfg.BoardSeen = maxId; cfg.Save(); } unread = 0; }
                 if (bt != null) { bt.Unread = unread; PushTab(bt); }
-                ToBoard(new Dictionary<string, object> { { "t", "list" }, { "me", Str(r, "me") }, { "msgs", r["msgs"] }, { "names", r.ContainsKey("names") ? r["names"] : null } });
+                ToBoard(new Dictionary<string, object> { { "t", "list" }, { "me", Str(r, "me") }, { "msgs", r["msgs"] }, { "names", r.ContainsKey("names") ? r["names"] : null }, { "sessions", r.ContainsKey("sessions") ? r["sessions"] : null } });
+                BoardNotify(r, viewing);
             }
             catch (Exception ex) { Log.Write("Message check failed", ex); }
             finally { boardBusy = false; }
+        }
+
+        // ---- WhatsApp-style alerts: a Windows pop-up + taskbar flash when a note arrives and you are not looking at the Messages tab
+        NotifyIcon notify;
+        int boardNotified = -1;
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO p);
+
+        void EnsureNotify()
+        {
+            if (notify != null) return;
+            try
+            {
+                notify = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "Elhattab Dental Clinic", Visible = true };
+                EventHandler open = (s, e) => ShowBoard();
+                notify.BalloonTipClicked += open;
+                notify.DoubleClick += open;
+            }
+            catch (Exception ex) { Log.Write("Notification icon", ex); notify = null; }
+        }
+
+        void ShowBoard()
+        {
+            try
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+                var bt = BoardTab();
+                if (bt == null) return;
+                adminOpen = false; active = bt; ShowActive();
+                cfg.BoardSeen = Math.Max(cfg.BoardSeen, boardMax); cfg.Save(); bt.Unread = 0; PushTab(bt);
+            }
+            catch (Exception ex) { Log.Write("Open Messages", ex); }
+        }
+
+        static string Clip(string s, int n) { s = (s ?? "").Replace("\r", " ").Replace("\n", " ").Trim(); return s.Length > n ? s.Substring(0, n - 1) + "…" : s; }
+
+        void BoardNotify(Dictionary<string, object> r, bool viewing)
+        {
+            try
+            {
+                var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
+                if (list == null) return;
+                int newCount = 0, newest = 0; string who = "", what = "";
+                foreach (var x in list)
+                {
+                    var d = x as Dictionary<string, object>; if (d == null) continue;
+                    int id; int.TryParse(Convert.ToString(d["id"]), out id);
+                    if (id > newest) newest = id;
+                    if (id > boardNotified && id > cfg.BoardSeen && Str(d, "from") != cfg.BoardName) { newCount++; who = Str(d, "from"); what = Str(d, "text"); }
+                }
+                bool first = boardNotified < 0;
+                if (newest > boardNotified) boardNotified = newest;
+                if (newCount == 0) return;
+                if (viewing && Form.ActiveForm == this) return;                       // you are reading the board right now
+                EnsureNotify();
+                if (notify == null) return;
+                string title = newCount == 1 && !first ? "Message from " + who : newCount + " new message" + (newCount > 1 ? "s" : "") + " in Messages";
+                string body = newCount == 1 ? Clip(what, 110) : "Click to open";
+                notify.ShowBalloonTip(8000, title, body, ToolTipIcon.Info);
+                if (Form.ActiveForm != this)
+                {
+                    var f = new FLASHWINFO { hwnd = Handle, dwFlags = 14, uCount = 3, dwTimeout = 0 };     // flash taskbar button until you come back
+                    f.cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf(f);
+                    FlashWindowEx(ref f);
+                }
+            }
+            catch (Exception ex) { Log.Write("Notification", ex); }
         }
 
         void StartBoardTimer()
