@@ -200,7 +200,7 @@ namespace KPSensorHelper
 
             // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" while the
             // button stayed on screen means an X-ray was just taken.
-            if ((DateTime.Now - lastSawClose).TotalSeconds < 1.5)
+            if (lastSawClose != DateTime.MinValue && (DateTime.Now - lastSawClose).TotalSeconds < 10)
             {
                 lastSawClose = DateTime.MinValue;
                 pendingNewAt = DateTime.Now;
@@ -348,12 +348,6 @@ namespace KPSensorHelper
                 pendingNewAt = DateTime.MinValue;
                 isNew = true;
             }
-            else if (S.Thumb.Mode == 1)
-            {
-                int count = CountThumbs(win);
-                if (count >= 0 && lastCount >= 0 && count > lastCount) isNew = true;
-                if (count >= 0) lastCount = count;
-            }
             if (!isNew || (DateTime.Now - lastNewImage).TotalSeconds < 4) return;
 
             lastNewImage = DateTime.Now;
@@ -385,13 +379,26 @@ namespace KPSensorHelper
             return null;
         }
 
+        AutomationElement FindById(AutomationElement win, string id)
+        {
+            try
+            {
+                var el = win.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+                if (el == null) return null;
+                var c = el.Current;
+                return (c.IsOffscreen || c.BoundingRectangle.IsEmpty || c.BoundingRectangle.Width < 50) ? null : el;
+            }
+            catch { return null; }
+        }
+
         static int CenterX(System.Windows.Rect r) { return (int)(r.X + r.Width / 2); }
         static int CenterY(System.Windows.Rect r) { return (int)(r.Y + r.Height / 2); }
 
         /// <summary>True when the Viewer tab is showing: its toolbar has "Upload to PACS", or the Viewer icon is red.</summary>
         bool OnViewer(AutomationElement win)
         {
-            if (FindAny(win, "Upload to PACS") != null || FindAny(win, "Share") != null) return true;
+            if (FindById(win, "MainInterface.widget_maininterface_interface.DiagnoseInterface.widget_diagnose") != null) return true;
+            if (FindAny(win, "Upload to PACS") != null) return true;
             try
             {
                 var wr = win.Current.BoundingRectangle; double k = Scale(win);
@@ -428,17 +435,29 @@ namespace KPSensorHelper
             try
             {
                 AutomationElement best = null; double bestY = double.MaxValue;
-                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Image)))
+                var listTop = wr.Y + 60 * k;
+                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, Condition.TrueCondition))
                 {
-                    var r = el.Current.BoundingRectangle;
-                    if (r.IsEmpty || el.Current.IsOffscreen) continue;
-                    if (r.X - wr.X > 384 * k || r.Y - wr.Y < 70 * k || r.Y - wr.Y > 240 * k) continue;
-                    if (r.Width < 60 * k || r.Height < 60 * k) continue;        // a thumbnail, not an icon
+                    string id; System.Windows.Rect r;
+                    try { var c = el.Current; if (c.IsOffscreen) continue; id = c.AutomationId ?? ""; r = c.BoundingRectangle; } catch { continue; }
+                    if (r.IsEmpty || r.X - wr.X > 400 * k || r.Y < listTop) continue;
+                    if (r.Width < 60 * k || r.Height < 60 * k) continue;
+                    bool item = id.IndexOf("DiagnoseInterfacePreview", StringComparison.Ordinal) >= 0 && id.EndsWith(".widget", StringComparison.Ordinal)
+                                && id.IndexOf("scrollAreaWidgetContents.", StringComparison.Ordinal) >= 0;
+                    if (!item) continue;
                     if (r.Y < bestY) { bestY = r.Y; best = el; }
                 }
-                if (best != null) { var r = best.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
+                if (best != null)
+                {
+                    var r = best.Current.BoundingRectangle;
+                    x = CenterX(r); y = (int)(r.Y + Math.Min(r.Height * 0.35, 70 * k));   // upper part = the picture, far from the bin icon
+                    Log.Write("Top thumbnail found at " + x + "," + y);
+                }
+                else Log.Write("Top thumbnail not found by name, using the usual spot " + x + "," + y);
             }
             catch { }
+            var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x, y)).Bounds;
+            if (!scr.Contains(x, y)) { Log.Write("Thumbnail spot is off screen, not clicking"); return false; }
             return SafeClick(win, x, y);
         }
 

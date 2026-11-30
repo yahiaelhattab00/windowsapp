@@ -1,1 +1,1 @@
-New X-rays now open in the Viewer tab, big, like you open them yourself. No teaching needed. The view is cleared automatically every 6 images (images stay saved).
+Better at spotting each new X-ray and finding the newest image in Viewer.
