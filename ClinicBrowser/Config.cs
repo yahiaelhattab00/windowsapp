@@ -21,6 +21,18 @@ namespace ElhattabPortals
 
     public class AppConfig
     {
+        public const string OneAppUrl = "https://script.google.com/macros/s/AKfycbzl6Rw5tQ__9smmU-s_eIWTbZXGFqfYO43mii-fcK315TH2PgH19bf_iwG9T_Vn-tuy/exec";
+        public const string OneAppTitle = "Elhattab One App";
+
+        // the app now shows ONE page: the Elhattab One App. Old tab lists are replaced by it.
+        public void Normalize()
+        {
+            int refresh = 0;
+            if (Links != null) foreach (var l in Links) if (l != null && l.Url == OneAppUrl) refresh = l.Refresh;
+            Links = new List<LinkItem> { new LinkItem(OneAppTitle, OneAppUrl) { Refresh = refresh } };
+            SyncUrl = OneAppUrl;
+        }
+
         public List<LinkItem> Links { get; set; }
         public string SyncUrl { get; set; }
         public string PinSalt { get; set; }
@@ -69,6 +81,8 @@ namespace ElhattabPortals
                             if (c.LastTab == null) c.LastTab = "";
                             if (c.BoardName == null) c.BoardName = "";
                             if (c.BoardToken == null) c.BoardToken = "";
+                            if (c.SyncUrl != OneAppUrl) { c.BoardToken = ""; c.BoardName = ""; c.BoardSeen = 0; }   // Messages moved to the new sheet: sign in again once
+                            c.Normalize();
                             return c;
                         }
                     }
@@ -79,7 +93,8 @@ namespace ElhattabPortals
                 }
             }
             catch { }
-            return new AppConfig();
+            var d = new AppConfig(); d.Normalize();
+            return d;
         }
 
         public void Save()

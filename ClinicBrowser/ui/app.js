@@ -70,7 +70,15 @@ function renderToolbar() {
   var ck = $('bCheck'); ck.hidden = (s === 'ready' || s === 'downloading'); ck.disabled = (s === 'checking'); ck.title = s === 'checking' ? 'Checking...' : 'Check for updates (you have v' + S.version + ')';
   u.textContent = s === 'ready' ? 'Update ready – restart' : 'Updating...';
 }
-function renderAll() { renderTabs(); renderToolbar(); }
+function boardTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title === 'Messages') return S.tabs[i]; return null; }
+function mainTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title !== 'Messages') return S.tabs[i]; return null; }
+function renderMsg() {
+  var b = boardTab(), btn = $('bMsg'), c = $('msgCnt'); btn.hidden = !b; if (!b) return;
+  btn.className = 'msgb' + (S.active === b.id ? ' on' : '');
+  c.hidden = !(b.badge > 0); c.textContent = b.badge > 99 ? '99+' : String(b.badge || '');
+}
+function goTab(t) { if (!t) return; S.active = t.id; renderAll(); post({ a: 'select', id: t.id }); }
+function renderAll() { renderTabs(); renderMsg(); renderToolbar(); }
 
 function setupToolbar() {
   $('bBack').innerHTML = svg('back'); $('bFwd').innerHTML = svg('fwd'); $('bReload').innerHTML = svg('reload');
@@ -78,7 +86,11 @@ function setupToolbar() {
   $('bBack').onclick = function () { post({ a: 'back' }); };
   $('bFwd').onclick = function () { post({ a: 'forward' }); };
   $('bReload').onclick = function () { post({ a: 'reload' }); };
-  $('bHome').onclick = function () { post({ a: 'home' }); };
+  $('bHome').onclick = function () { var m = mainTab(); if (m && S.active !== m.id) goTab(m); post({ a: 'home' }); };
+  $('brand').onclick = function () { var m = mainTab(); if (m && S.active !== m.id) goTab(m); post({ a: 'home' }); };
+  P.msg = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z';
+  $('bMsg').querySelector('.mi').innerHTML = svg('msg');
+  $('bMsg').onclick = function () { var b = boardTab(); if (!b) return; goTab(S.active === b.id ? mainTab() : b); };
   $('bFull').onclick = function () { post({ a: 'full' }); };
   $('bGear').onclick = function () { post({ a: 'gear' }); };
   $('bUpd').onclick = function () { post({ a: 'applyUpdate' }); };
@@ -143,7 +155,7 @@ function renderAdmin() {
   var A = S.admin, root = $('admin'); root.innerHTML = '';
   var w = el('div', 'wrap');
   var head = el('div', 'head'), hl = el('div');
-  hl.appendChild(el('h1', '', 'Admin')); hl.appendChild(el('p', '', 'Choose which portals appear as tabs on this PC.'));
+  hl.appendChild(el('h1', '', 'Admin')); hl.appendChild(el('p', '', 'This app opens the Elhattab One App. Settings for this PC.'));
   head.appendChild(hl); w.appendChild(head);
 
   // links
@@ -163,10 +175,10 @@ function renderAdmin() {
     r.appendChild(mini); c1.appendChild(r);
   });
   var add = el('button', 'btn', '+ Add portal'); add.onclick = function () { grabAdmin(); A.links.push({ title: '', url: 'https://', refresh: 0 }); renderAdmin(); var ins = document.querySelectorAll('.lrow input'); if (ins.length) ins[ins.length - 2].focus(); };
-  c1.appendChild(add); w.appendChild(c1);
+  c1.appendChild(add); c1.hidden = true; w.appendChild(c1);   // one fixed link now: the portal list is not used
 
   // sharing
-  var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Share with the other PCs (optional)'));
+  var c2 = el('div', 'card'); c2.appendChild(el('h2', '', 'Messages'));
   c2.appendChild(el('p', 'sub', 'Paste your Assistant Portal link (ends with /exec). Publish once, and every PC that has the same link will get your list when it opens.'));
   var si = el('input'); si.type = 'url'; si.id = 'fSync'; si.value = A.syncUrl; si.placeholder = 'https://script.google.com/macros/s/.../exec'; c2.appendChild(si);
   var l2 = el('div', 'line'), pull = el('button', 'btn', 'Get links from portal');
@@ -174,10 +186,10 @@ function renderAdmin() {
   var pw = el('input'); pw.type = 'password'; pw.id = 'fPw'; pw.placeholder = 'Portal admin password'; pw.style.maxWidth = '240px';
   var pub = el('button', 'btn pri', 'Publish to all PCs');
   pub.onclick = function () { grabAdmin(); var p = $('fPw').value; if (!p) { setSync('Type the portal admin password first.', 'bad'); return; } setSync('Working...', ''); post({ a: 'publish', url: A.syncUrl, pw: p, links: A.links }); $('fPw').value = ''; };
-  l2.appendChild(pull); c2.appendChild(l2);
-  var l3 = el('div', 'line'); l3.appendChild(pw); l3.appendChild(pub); c2.appendChild(l3);
+  l2.appendChild(pull); c2.appendChild(l2); l2.hidden = true; si.hidden = true; c2.querySelector('.sub').hidden = true;
+  var l3 = el('div', 'line'); l3.appendChild(pw); l3.appendChild(pub); c2.appendChild(l3); l3.hidden = true;
   var st = el('div', 'status ' + A.sync.cls, A.sync.msg); st.id = 'sSync'; c2.appendChild(st);
-  var lb2 = el('label', 'chk'), cb2 = el('input'); cb2.type = 'checkbox'; cb2.id = 'fBoard'; cb2.checked = A.board; lb2.appendChild(cb2); lb2.appendChild(el('span', '', 'Show the Messages tab (team notes, needs the portal link above)')); lb2.style.marginTop = '14px'; c2.appendChild(lb2); w.appendChild(c2);
+  var lb2 = el('label', 'chk'), cb2 = el('input'); cb2.type = 'checkbox'; cb2.id = 'fBoard'; cb2.checked = A.board; lb2.appendChild(cb2); lb2.appendChild(el('span', '', 'Show the Messages button (team notes, with a Windows pop-up for new notes)')); lb2.style.marginTop = '14px'; c2.appendChild(lb2); w.appendChild(c2);
 
   // this PC
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'This PC'));

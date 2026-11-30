@@ -14,7 +14,7 @@ namespace ElhattabPortals
 {
     public class MainForm : Form
     {
-        const int ChromeCss = 86;   // height of the tab strip + toolbar drawn by ui/index.html
+        const int ChromeCss = 52;   // height of the toolbar drawn by ui/index.html (no tab strip any more)
         class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
@@ -397,6 +397,7 @@ namespace ElhattabPortals
                 cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
+                cfg.Normalize();
                 cfg.Save();
                 SetStartup(m.ContainsKey("startWithWindows") && m["startWithWindows"] is bool && (bool)m["startWithWindows"]);
                 adminOpen = false; unlocked = false;
@@ -514,7 +515,8 @@ namespace ElhattabPortals
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(cfg.SyncUrl)) return;
+                await Task.Delay(0); return;                          // one fixed link (the One App): nothing to pull
+#pragma warning disable 0162
                 var l = await Sync.Pull(cfg.SyncUrl);
                 if (l == null || l.Count == 0) return;
                 bool same = l.Count == cfg.Links.Count;
@@ -525,6 +527,7 @@ namespace ElhattabPortals
                 await BuildTabs();
                 Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
                 foreach (var t in tabs) PushTab(t);
+#pragma warning restore 0162
             }
             catch { }
         }

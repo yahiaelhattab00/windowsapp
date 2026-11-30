@@ -8,16 +8,15 @@
 </head>
 <body>
 <div id="chrome">
-  <div id="tabbar">
-    <img id="brand" src="logo-mark.png" alt="Hattab Dental Clinic">
-    <div id="tabs" role="tablist"></div>
-  </div>
+  <div id="tabbar" hidden><div id="tabs" role="tablist"></div></div>
   <div id="toolbar">
+    <img id="brand" src="logo-mark.png" alt="Elhattab Dental Clinic" title="Home">
     <button id="bBack" class="ib" title="Back (Alt+Left)"></button>
     <button id="bFwd" class="ib" title="Forward (Alt+Right)"></button>
     <button id="bReload" class="ib" title="Reload (F5)"></button>
     <button id="bHome" class="ib" title="Back to the start page of this tab"></button>
     <div id="addr"><span id="addrIcon"></span><span id="addrText"></span></div>
+    <button id="bMsg" class="msgb" title="Messages" hidden><span class="mi"></span><span class="ml">Messages</span><span id="msgCnt" class="cnt" hidden></span></button>
     <button id="bCheck" class="ib" title="Check for updates"></button>
     <button id="bUpd" class="upd" hidden></button>
     <button id="bFull" class="ib" title="Full screen (F11)"></button>

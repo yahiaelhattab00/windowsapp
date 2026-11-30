@@ -6,9 +6,9 @@ button{font-family:inherit;cursor:pointer}
 [hidden]{display:none!important}
 
 /* ---------- browser chrome ---------- */
-#chrome{height:86px;display:flex;flex-direction:column;background:var(--strip);position:relative;z-index:5}
+#chrome{height:52px;display:flex;flex-direction:column;background:var(--strip);position:relative;z-index:5}
 #tabbar{height:40px;display:flex;align-items:flex-end;padding-right:10px}
-#brand{height:34px;width:34px;align-self:center;margin:0 12px 1px 10px}
+#brand{height:36px;width:36px;margin:0 8px 0 0;cursor:pointer;flex:none}
 #tabs{display:flex;align-items:flex-end;gap:3px;flex:1;min-width:0;height:34px;overflow:hidden}
 .tab{position:relative;display:flex;align-items:center;gap:9px;height:34px;padding:0 16px 0 12px;min-width:96px;max-width:230px;flex:0 1 210px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--mute);font-size:13px;white-space:nowrap;text-align:start;transition:background .15s,color .15s}
 .tab:hover{background:rgba(255,255,255,.55);color:var(--ink)}
@@ -20,7 +20,7 @@ button{font-family:inherit;cursor:pointer}
 .spin{width:17px;height:17px;border:2.5px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:sp .7s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
 
-#toolbar{height:46px;background:#fff;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line)}
+#toolbar{height:52px;background:#fff;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line)}
 .ib{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--green);display:grid;place-items:center;flex:none;transition:background .12s}
 .ib:hover:not(:disabled){background:#EDF2EB}
 .ib:active:not(:disabled){background:#E1E9DE}
@@ -36,7 +36,7 @@ button{font-family:inherit;cursor:pointer}
 .upd:disabled{opacity:.7;cursor:default}
 
 /* ---------- admin ---------- */
-#admin{position:fixed;top:86px;left:0;right:0;bottom:0;background:var(--cream);overflow:auto;padding:26px 16px 60px;z-index:4;-webkit-user-select:text;user-select:text}
+#admin{position:fixed;top:52px;left:0;right:0;bottom:0;background:var(--cream);overflow:auto;padding:26px 16px 60px;z-index:4;-webkit-user-select:text;user-select:text}
 .wrap{max-width:800px;margin:0 auto}
 .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .head h1{margin:0;font-size:22px;color:var(--green)}
@@ -78,3 +78,9 @@ input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(194,164,77,.25)}
 
 select{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:var(--ink);outline:0;min-width:0}
 select:focus{border-color:var(--gold)}
+
+/* ---------- one app: Messages button instead of tabs ---------- */
+.msgb{height:34px;display:flex;align-items:center;gap:7px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--green);font-weight:600;font-size:13px;flex:none}
+.msgb:hover{background:#EDF2EB}.msgb.on{background:var(--green);color:var(--gold);border-color:var(--green)}
+.msgb .mi svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.msgb .cnt{margin:0}
