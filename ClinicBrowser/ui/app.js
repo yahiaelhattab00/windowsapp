@@ -31,15 +31,15 @@ function post(o) { try { wv.postMessage(o); } catch (e) {} }
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 var P = { back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
-  full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
+  full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', dl: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' };
 function svg(name) { var d = P[name]; return '<svg viewBox="0 0 24 24">' + (d.charAt(0) === '<' ? d : '<path d="' + d + '"/>') + '</svg>'; }
 var toastTimer = 0;
-function toast(msg) { var t = $('toast'); t.textContent = msg; t.className = 'show'; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = ''; }, 3200); }
+function toast(msg) { var t = $('toast'); t.textContent = msg; t.className = 'show'; clearTimeout(toastTimer); S.flash = msg; renderToolbar(); toastTimer = setTimeout(function () { t.className = ''; S.flash = ''; renderToolbar(); }, 3500); }
 
 /* ------------------------------------------------------------------ state + browser chrome */
-var S = { tabs: [], active: '', upd: { state: 'none' }, adminOpen: false, admin: null };
+var S = { tabs: [], active: '', upd: { state: 'none' }, adminOpen: false, admin: null, version: '', manual: false, flash: '' };
 
 function cur() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].id === S.active) return S.tabs[i]; return null; }
 
@@ -59,10 +59,11 @@ function renderToolbar() {
   $('bReload').disabled = !t; $('bHome').disabled = !t;
   var a = $('addr'); a.className = (t && t.loading ? 'loading' : '') + (t && t.offline ? ' off' : '');
   $('addrIcon').innerHTML = svg('lock');
-  $('addrText').textContent = !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.host || (t.loading ? 'Loading...' : t.title)));
+  $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.host || (t.loading ? 'Loading...' : t.title)));
   var u = $('bUpd'), s = S.upd.state;
   u.hidden = !(s === 'ready' || s === 'downloading');
   u.disabled = s !== 'ready';
+  var ck = $('bCheck'); ck.hidden = (s === 'ready' || s === 'downloading'); ck.disabled = (s === 'checking'); ck.title = s === 'checking' ? 'Checking...' : 'Check for updates (you have v' + S.version + ')';
   u.textContent = s === 'ready' ? 'Update ready – restart' : 'Updating...';
 }
 function renderAll() { renderTabs(); renderToolbar(); }
@@ -77,6 +78,8 @@ function setupToolbar() {
   $('bFull').onclick = function () { post({ a: 'full' }); };
   $('bGear').onclick = function () { post({ a: 'gear' }); };
   $('bUpd').onclick = function () { post({ a: 'applyUpdate' }); };
+  $('bCheck').innerHTML = svg('dl');
+  $('bCheck').onclick = function () { S.manual = true; S.upd = { state: 'checking' }; renderToolbar(); toast('Checking for updates...'); post({ a: 'checkUpdate' }); };
 }
 
 /* ------------------------------------------------------------------ PIN dialog */
@@ -190,6 +193,7 @@ wv.addEventListener('message', function (e) {
   if (!m || !m.t) return;
   switch (m.t) {
     case 'init': case 'tabs':
+      if (m.version) S.version = m.version;
       S.tabs = (m.tabs || []).map(function (x) { return { id: x.id, title: x.title }; }); S.active = m.active || ''; renderAll();
       if (m.t === 'init' && m.firstRun) post({ a: 'gear' }); break;
     case 'active': S.active = m.id; renderAll(); break;
@@ -204,6 +208,8 @@ wv.addEventListener('message', function (e) {
       break;
     case 'update':
       S.upd = { state: m.state, version: m.version }; renderToolbar();
+      if (S.manual && m.state === 'ready') { S.manual = false; toast('Installing ' + m.version + ' and restarting...'); setTimeout(function () { post({ a: 'applyUpdate' }); }, 700); }
+      else if (S.manual && (m.state === 'none' || m.state === 'error')) { S.manual = false; toast(m.msg || 'You have the latest version.'); }
       if (S.admin) { var good = m.state === 'ready' || m.state === 'none'; setUpd(m.state === 'ready' ? 'Version ' + m.version + ' is ready. Use the "Update ready" button at the top.' : (m.msg || (m.state === 'downloading' ? 'Downloading ' + m.version + '...' : '')), m.state === 'error' ? 'bad' : (good ? 'good' : '')); }
       break;
     case 'toast': toast(m.msg); break;
