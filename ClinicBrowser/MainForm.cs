@@ -35,12 +35,43 @@ namespace ElhattabPortals
             Size = new Size(1280, 800); MinimumSize = new Size(820, 540);
             BackColor = Color.FromArgb(0xE4, 0xEA, 0xE2);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            RestoreWindow();
             shell = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(shell);
             Load += async (s, e) => await Boot();
             Resize += (s, e) => LayoutViews();
             DpiChanged += (s, e) => LayoutViews();
-            FormClosing += (s, e) => { quitting = true; };
+            FormClosing += (s, e) => { SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
+        }
+
+        void RestoreWindow()
+        {
+            try
+            {
+                if (cfg.WinW < 400 || cfg.WinH < 300) return;
+                var r = new Rectangle(cfg.WinX, cfg.WinY, cfg.WinW, cfg.WinH);
+                bool visible = false;
+                foreach (var sc in Screen.AllScreens) { var i = Rectangle.Intersect(sc.WorkingArea, r); if (i.Width >= 200 && i.Height >= 100) visible = true; }
+                if (!visible) return;                                           // saved position is on a screen that is gone
+                StartPosition = FormStartPosition.Manual;
+                Bounds = r;
+                if (cfg.WinMax) WindowState = FormWindowState.Maximized;
+            }
+            catch { }
+        }
+
+        void SaveWindow()
+        {
+            try
+            {
+                if (full) return;
+                var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                cfg.WinX = b.X; cfg.WinY = b.Y; cfg.WinW = b.Width; cfg.WinH = b.Height;
+                cfg.WinMax = WindowState == FormWindowState.Maximized;
+                if (active != null) cfg.LastTab = active.Link.Url;
+                cfg.Save();
+            }
+            catch { }
         }
 
         int ChromePx { get { return (int)Math.Round(ChromeCss * DeviceDpi / 96.0); } }
@@ -129,6 +160,9 @@ namespace ElhattabPortals
             ShowWhatsNew();
             var _ = PullShared();
             StartUpdates();
+            var ok = new System.Windows.Forms.Timer { Interval = 8000 };
+            ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); };      // still running after 8 seconds = the update is good
+            ok.Start();
         }
 
         void Send(Dictionary<string, object> m)
@@ -148,7 +182,7 @@ namespace ElhattabPortals
         // ------------------------------------------------------------------ tabs
         async Task BuildTabs()
         {
-            string keepUrl = active == null ? null : active.Link.Url;
+            string keepUrl = active == null ? cfg.LastTab : active.Link.Url;
             foreach (var t in tabs) { Controls.Remove(t.View); t.View.Dispose(); }
             tabs.Clear(); active = null;
             int n = 0;
@@ -180,6 +214,8 @@ namespace ElhattabPortals
                 cw.Settings.AreDevToolsEnabled = false;
                 cw.Settings.IsStatusBarEnabled = false;
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
+                await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
+                cw.DocumentTitleChanged += (s, e) => PushTab(t);
                 cw.NavigationStarting += (s, e) =>
                 {
                     Uri u;
@@ -216,8 +252,21 @@ namespace ElhattabPortals
             string host = "";
             try { Uri u; if (!t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
             Send(new Dictionary<string, object> {
-                { "t", "tab" }, { "id", t.Id }, { "loading", t.Loading }, { "offline", t.Offline }, { "host", host },
+                { "t", "tab" }, { "id", t.Id }, { "loading", t.Loading }, { "offline", t.Offline }, { "host", host }, { "badge", BadgeOf(t) },
                 { "canBack", t.View.CoreWebView2.CanGoBack && !t.Offline }, { "canForward", t.View.CoreWebView2.CanGoForward } });
+        }
+
+        // "(3) Assistant" or "[3] Assistant" in the page title -> 3
+        static readonly System.Text.RegularExpressions.Regex BadgeRx = new System.Text.RegularExpressions.Regex(@"^\s*[\(\[](\d{1,4})\+?[\)\]]");
+        static int BadgeOf(Tab t)
+        {
+            try
+            {
+                if (t.Offline) return 0;
+                var m = BadgeRx.Match(t.View.CoreWebView2.DocumentTitle ?? "");
+                return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+            }
+            catch { return 0; }
         }
 
         static void OpenExternal(string url)
@@ -431,6 +480,18 @@ namespace ElhattabPortals
             }
             catch { }
         }
+
+        // lets a portal page show a number on its tab:  window.top.postMessage({clinicBadge: 3}, '*')
+        const string BadgeJs = @"(function(){try{
+if(window.top!==window)return;
+var base=null;
+window.addEventListener('message',function(e){
+  var d=e.data; if(!d||typeof d.clinicBadge!=='number')return;
+  if(base===null||!/^\(\d+\)\s/.test(document.title))base=document.title.replace(/^\(\d+\)\s*/,'');
+  var n=Math.max(0,Math.floor(d.clinicBadge));
+  document.title=n>0?'('+n+') '+base:base;
+});
+}catch(e){}})();";
 
         const string HideBannerJs = @"(function(){try{
 if(window.top!==window)return;

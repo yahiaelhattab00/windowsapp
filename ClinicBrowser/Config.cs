@@ -25,11 +25,17 @@ namespace ElhattabPortals
         public string PinSalt { get; set; }
         public string PinHash { get; set; }
         public string LastVersion { get; set; }
+        public string LastTab { get; set; }
+        public int WinX { get; set; }
+        public int WinY { get; set; }
+        public int WinW { get; set; }
+        public int WinH { get; set; }
+        public bool WinMax { get; set; }
 
         public AppConfig()
         {
             Links = new List<LinkItem>();
-            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = "";
+            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = "";
         }
 
         public static string Dir
@@ -55,6 +61,7 @@ namespace ElhattabPortals
                             if (c.PinSalt == null) c.PinSalt = "";
                             if (c.PinHash == null) c.PinHash = "";
                             if (c.LastVersion == null) c.LastVersion = "";
+                            if (c.LastTab == null) c.LastTab = "";
                             return c;
                         }
                     }

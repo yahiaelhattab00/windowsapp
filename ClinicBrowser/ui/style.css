@@ -16,6 +16,7 @@ button{font-family:inherit;cursor:pointer}
 .tab.on:before{content:"";position:absolute;top:0;left:14px;right:14px;height:3px;border-radius:0 0 4px 4px;background:var(--gold)}
 .tab .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .badge{width:20px;height:20px;border-radius:6px;background:var(--green);color:var(--gold);font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.cnt{margin-inline-start:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--gold);color:var(--green2);font-size:11.5px;font-weight:800;display:grid;place-items:center;flex:none}
 .spin{width:17px;height:17px;border:2.5px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:sp .7s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
 

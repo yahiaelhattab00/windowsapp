@@ -16,10 +16,17 @@ namespace ElhattabPortals
             using (var mutex = new Mutex(true, "ElhattabPortals.SingleInstance", out created))
             {
                 if (!created) return;                                            // already open
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm());
+                if (Updater.Guard()) return;                                     // restores the old version if the new one keeps failing
+                RunApp();
             }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void RunApp()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm());
         }
     }
 }

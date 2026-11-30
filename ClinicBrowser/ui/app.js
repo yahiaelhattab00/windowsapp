@@ -49,6 +49,7 @@ function renderTabs() {
     var b = el('button', 'tab' + (t.id === S.active ? ' on' : '')); b.setAttribute('role', 'tab');
     b.appendChild(t.loading ? el('span', 'spin') : el('span', 'badge', (t.title || '?').trim().charAt(0).toUpperCase() || '?'));
     b.appendChild(el('span', 't', t.title || 'Portal'));
+    if (t.badge > 0) b.appendChild(el('span', 'cnt', t.badge > 99 ? '99+' : String(t.badge)));
     b.onclick = function () { S.active = t.id; renderAll(); post({ a: 'select', id: t.id }); };
     box.appendChild(b);
   });
@@ -197,7 +198,7 @@ function setSync(msg, cls) { if (!S.admin) return; S.admin.sync = { msg: msg, cl
 function setUpd(msg, cls) { if (!S.admin) return; S.admin.upd = { msg: msg, cls: cls }; var e = $('sUpd'); if (e) { e.textContent = msg; e.className = 'status ' + cls; } }
 
 /* ------------------------------------------------------------------ messages from the app */
-function mergeTab(m) { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].id === m.id) { var t = S.tabs[i]; t.loading = !!m.loading; t.canBack = !!m.canBack; t.canForward = !!m.canForward; t.host = m.host || ''; t.offline = !!m.offline; } }
+function mergeTab(m) { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].id === m.id) { var t = S.tabs[i]; t.loading = !!m.loading; t.canBack = !!m.canBack; t.canForward = !!m.canForward; t.host = m.host || ''; t.offline = !!m.offline; t.badge = m.badge || 0; } }
 wv.addEventListener('message', function (e) {
   var m = e.data; if (typeof m === 'string') { try { m = JSON.parse(m); } catch (x) { return; } }
   if (!m || !m.t) return;

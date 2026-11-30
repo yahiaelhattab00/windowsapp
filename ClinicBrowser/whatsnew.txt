@@ -1,4 +1,3 @@
-New "Check for updates" button next to the full screen button: one click updates the app.
-This note appears once after every update.
-Fixed the admin PIN box that stayed hidden behind the portal.
-Improved hiding of the Google Apps Script banner.
+The app now opens where and how big you left it, on the tab you used last.
+Tabs can show a number badge (for example new bookings) when the portal reports one.
+If a new version fails to start, the app goes back to the previous version by itself.
