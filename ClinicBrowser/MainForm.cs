@@ -15,7 +15,7 @@ namespace ElhattabPortals
     public class MainForm : Form
     {
         const int ChromeCss = 86;   // height of the tab strip + toolbar drawn by ui/index.html
-        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public DateTime RecoverStart = DateTime.MinValue; }
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -161,6 +161,7 @@ namespace ElhattabPortals
             ShowWhatsNew();
             var _ = PullShared();
             StartUpdates();
+            StartBoardTimer();
             var ok = new System.Windows.Forms.Timer { Interval = 8000 };
             ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); };      // still running after 8 seconds = the update is good
             ok.Start();
@@ -194,6 +195,13 @@ namespace ElhattabPortals
                 Controls.Add(t.View);
                 tabs.Add(t);
             }
+            if (BoardEnabled)
+            {
+                var bt = new Tab { Id = "t" + (++n), Link = new LinkItem("Messages", "about:board"), IsBoard = true };
+                bt.View = new WebView2();
+                Controls.Add(bt.View);
+                tabs.Add(bt);
+            }
             LayoutViews();
             foreach (var t in tabs) { var tt = t; await StartView(tt); }
             active = tabs.Find(x => x.Link.Url == keepUrl) ?? (tabs.Count > 0 ? tabs[0] : null);
@@ -208,6 +216,7 @@ namespace ElhattabPortals
 
         async Task StartView(Tab t)
         {
+            if (t.IsBoard) { await StartBoardView(t); return; }
             try
             {
                 await t.View.EnsureCoreWebView2Async(env);
@@ -257,7 +266,7 @@ namespace ElhattabPortals
         {
             if (quitting || t.View.CoreWebView2 == null) return;
             string host = "";
-            try { Uri u; if (!t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
+            try { Uri u; if (!t.IsBoard && !t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
             Send(new Dictionary<string, object> {
                 { "t", "tab" }, { "id", t.Id }, { "loading", t.Loading }, { "offline", t.Offline }, { "host", host }, { "badge", BadgeOf(t) },
                 { "canBack", t.View.CoreWebView2.CanGoBack && !t.Offline }, { "canForward", t.View.CoreWebView2.CanGoForward } });
@@ -269,6 +278,7 @@ namespace ElhattabPortals
         {
             try
             {
+                if (t.IsBoard) return t.Unread;
                 if (t.Offline) return 0;
                 var m = BadgeRx.Match(t.View.CoreWebView2.DocumentTitle ?? "");
                 return m.Success ? int.Parse(m.Groups[1].Value) : 0;
@@ -300,14 +310,19 @@ namespace ElhattabPortals
             {
                 case "select":
                     var t = tabs.Find(x => x.Id == Str(m, "id"));
-                    if (t != null) { active = t; ShowActive(); PushTab(t); }
+                    if (t != null)
+                    {
+                        active = t; ShowActive();
+                        if (t.IsBoard) { cfg.BoardSeen = Math.Max(cfg.BoardSeen, boardMax); cfg.Save(); t.Unread = 0; var pb = BoardPoll(); }
+                        PushTab(t);
+                    }
                     break;
                 case "back": if (cw != null && cw.CanGoBack) cw.GoBack(); break;
                 case "forward": if (cw != null && cw.CanGoForward) cw.GoForward(); break;
                 case "reload":
                     if (active != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.Link.Url); } else cw.Reload(); }
                     break;
-                case "home": if (active != null) { active.Offline = false; cw.Navigate(active.Link.Url); } break;
+                case "home": if (active != null) { active.Offline = false; cw.Navigate(active.IsBoard ? "https://app.local/board.html" : active.Link.Url); } break;
                 case "full": ToggleFull(); break;
                 case "gear":
                     unlocked = false; adminOpen = true; ShowActive();   // hide the portal views so the PIN box is not covered
@@ -352,7 +367,7 @@ namespace ElhattabPortals
             var links = new List<object>();
             foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url }, { "refresh", l.Refresh } });
             Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
-            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText } });
+            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff } });
         }
 
         static List<LinkItem> ReadLinks(object o)
@@ -380,6 +395,7 @@ namespace ElhattabPortals
             {
                 var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
                 cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
+                cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
                 cfg.Save();
                 SetStartup(m.ContainsKey("startWithWindows") && m["startWithWindows"] is bool && (bool)m["startWithWindows"]);
@@ -511,6 +527,158 @@ namespace ElhattabPortals
                 foreach (var t in tabs) PushTab(t);
             }
             catch { }
+        }
+
+        // ------------------------------------------------------------------ message board (the "Messages" tab)
+        bool BoardEnabled { get { return !cfg.BoardOff && !string.IsNullOrWhiteSpace(cfg.SyncUrl); } }
+        Tab BoardTab() { return tabs.Find(x => x.IsBoard); }
+        System.Windows.Forms.Timer boardTimer;
+        bool boardBusy, boardFirst;
+        int boardMax;
+
+        async Task StartBoardView(Tab t)
+        {
+            try
+            {
+                await t.View.EnsureCoreWebView2Async(env);
+                var cw = t.View.CoreWebView2;
+                cw.Settings.AreDevToolsEnabled = false;
+                cw.Settings.IsStatusBarEnabled = false;
+                cw.Settings.IsZoomControlEnabled = false;
+                cw.SetVirtualHostNameToFolderMapping("app.local", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Allow);
+                cw.WebMessageReceived += (s, e) => OnBoardMessage(e.WebMessageAsJson);
+                cw.NewWindowRequested += (s, e) => { e.Handled = true; };
+                cw.Navigate("https://app.local/board.html");
+            }
+            catch (Exception ex) { Log.Write("Messages tab failed to start", ex); }
+        }
+
+        void ToBoard(Dictionary<string, object> m)
+        {
+            try { var t = BoardTab(); if (!quitting && t != null && t.View.CoreWebView2 != null) t.View.CoreWebView2.PostWebMessageAsJson(ser.Serialize(m)); } catch { }
+        }
+
+        async Task<Dictionary<string, object>> BoardCall(string action, Dictionary<string, object> extra)
+        {
+            var body = new Dictionary<string, object> { { "action", action }, { "name", cfg.BoardName }, { "pw", "~tk~" + cfg.BoardToken } };
+            if (extra != null) foreach (var kv in extra) body[kv.Key] = kv.Value;
+            var r = await Sync.Post(cfg.SyncUrl, body);
+            object ex;
+            if (r != null && r.TryGetValue("expired", out ex) && ex is bool && (bool)ex)
+            {
+                cfg.BoardToken = ""; cfg.Save();
+                await BoardShowState("Please sign in again.");
+                throw new Exception("Please sign in again.");
+            }
+            return r;
+        }
+
+        static bool IsOk(Dictionary<string, object> r) { object o; return r != null && r.TryGetValue("ok", out o) && o is bool && (bool)o; }
+        static string MsgOf(Dictionary<string, object> r, string def) { object o; return r != null && r.TryGetValue("msg", out o) && o != null ? Convert.ToString(o) : def; }
+
+        async Task BoardShowState(string note)
+        {
+            if (!BoardEnabled) { ToBoard(new Dictionary<string, object> { { "t", "nolink" } }); return; }
+            if (string.IsNullOrEmpty(cfg.BoardToken) || string.IsNullOrEmpty(cfg.BoardName))
+            {
+                var r = await Sync.Post(cfg.SyncUrl, new Dictionary<string, object> { { "action", "board_names" } });
+                object names; r.TryGetValue("names", out names);
+                ToBoard(new Dictionary<string, object> { { "t", "login" }, { "names", names ?? new List<object>() }, { "lastName", cfg.BoardName ?? "" }, { "msg", note ?? "" } });
+                return;
+            }
+            await BoardPoll();
+        }
+
+        async void OnBoardMessage(string json)
+        {
+            Dictionary<string, object> m;
+            try { m = ser.Deserialize<Dictionary<string, object>>(json); } catch { return; }
+            try
+            {
+                switch (Str(m, "a"))
+                {
+                    case "init": await BoardShowState(null); break;
+                    case "login":
+                        {
+                            var r = await Sync.Post(cfg.SyncUrl, new Dictionary<string, object> { { "action", "board_login" }, { "name", Str(m, "name") }, { "pw", Str(m, "pw") } });
+                            object tk;
+                            if (IsOk(r) && r.TryGetValue("token", out tk) && tk != null)
+                            {
+                                cfg.BoardName = Str(m, "name"); cfg.BoardToken = Convert.ToString(tk); boardFirst = true; cfg.Save();
+                                await BoardPoll();
+                            }
+                            else ToBoard(new Dictionary<string, object> { { "t", "loginResult" }, { "ok", false }, { "msg", MsgOf(r, "Could not sign in.") } });
+                            break;
+                        }
+                    case "logout": cfg.BoardToken = ""; cfg.Save(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
+                    case "post":
+                        {
+                            var r = await BoardCall("board_post", new Dictionary<string, object> { { "text", Str(m, "text") }, { "to", Str(m, "to") } });
+                            ToBoard(new Dictionary<string, object> { { "t", "postResult" }, { "ok", IsOk(r) }, { "msg", MsgOf(r, "") } });
+                            if (IsOk(r)) await BoardPoll();
+                            break;
+                        }
+                    case "done":
+                        await BoardCall("board_done", new Dictionary<string, object> { { "id", m["id"] }, { "done", m.ContainsKey("done") && m["done"] is bool && (bool)m["done"] } });
+                        await BoardPoll(); break;
+                    case "del":
+                        await BoardCall("board_delete", new Dictionary<string, object> { { "id", m["id"] } });
+                        await BoardPoll(); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Messages", ex);
+                ToBoard(new Dictionary<string, object> { { "t", "err" }, { "msg", ex.Message } });
+            }
+        }
+
+        async Task BoardPoll()
+        {
+            if (boardBusy || !BoardEnabled || string.IsNullOrEmpty(cfg.BoardToken)) return;
+            boardBusy = true;
+            try
+            {
+                var r = await BoardCall("board_list", null);
+                if (!IsOk(r)) return;
+                int maxId = 0, unread = 0;
+                var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
+                if (list != null)
+                    foreach (var x in list)
+                    {
+                        var d = x as Dictionary<string, object>; if (d == null) continue;
+                        int id; int.TryParse(Convert.ToString(d["id"]), out id);
+                        if (id > maxId) maxId = id;
+                    }
+                if (boardFirst) { cfg.BoardSeen = maxId; boardFirst = false; cfg.Save(); }        // old messages are not "new" on a first sign-in
+                if (list != null)
+                    foreach (var x in list)
+                    {
+                        var d = x as Dictionary<string, object>; if (d == null) continue;
+                        int id; int.TryParse(Convert.ToString(d["id"]), out id);
+                        if (id > cfg.BoardSeen && Str(d, "from") != cfg.BoardName) unread++;
+                    }
+                boardMax = maxId;
+                var bt = BoardTab();
+                bool viewing = bt != null && active == bt && !adminOpen;
+                if (viewing) { if (maxId > cfg.BoardSeen) { cfg.BoardSeen = maxId; cfg.Save(); } unread = 0; }
+                if (bt != null) { bt.Unread = unread; PushTab(bt); }
+                ToBoard(new Dictionary<string, object> { { "t", "list" }, { "me", Str(r, "me") }, { "msgs", r["msgs"] }, { "names", r.ContainsKey("names") ? r["names"] : null } });
+            }
+            catch (Exception ex) { Log.Write("Message check failed", ex); }
+            finally { boardBusy = false; }
+        }
+
+        void StartBoardTimer()
+        {
+            boardTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            boardTimer.Tick += async (s, e) =>
+            {
+                var bt = BoardTab();
+                boardTimer.Interval = (bt != null && active == bt && !adminOpen) ? 20000 : 60000;     // gentle on the Google quota
+                await BoardPoll();
+            };
+            boardTimer.Start();
         }
 
         // ------------------------------------------------------------------ what's new (shown once after an update)

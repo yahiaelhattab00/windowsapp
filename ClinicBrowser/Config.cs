@@ -27,6 +27,10 @@ namespace ElhattabPortals
         public string PinHash { get; set; }
         public string LastVersion { get; set; }
         public string LastTab { get; set; }
+        public bool BoardOff { get; set; }          // hide the Messages tab on this PC
+        public string BoardName { get; set; }
+        public string BoardToken { get; set; }
+        public int BoardSeen { get; set; }
         public int WinX { get; set; }
         public int WinY { get; set; }
         public int WinW { get; set; }
@@ -36,7 +40,7 @@ namespace ElhattabPortals
         public AppConfig()
         {
             Links = new List<LinkItem>();
-            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = "";
+            SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = ""; BoardName = ""; BoardToken = "";
         }
 
         public static string Dir
@@ -63,6 +67,8 @@ namespace ElhattabPortals
                             if (c.PinHash == null) c.PinHash = "";
                             if (c.LastVersion == null) c.LastVersion = "";
                             if (c.LastTab == null) c.LastTab = "";
+                            if (c.BoardName == null) c.BoardName = "";
+                            if (c.BoardToken == null) c.BoardToken = "";
                             return c;
                         }
                     }
@@ -110,7 +116,7 @@ namespace ElhattabPortals
     {
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
 
-        static async Task<Dictionary<string, object>> Post(string url, Dictionary<string, object> body)
+        public static async Task<Dictionary<string, object>> Post(string url, Dictionary<string, object> body)
         {
             var ser = new JavaScriptSerializer();
             using (var content = new StringContent(ser.Serialize(body), Encoding.UTF8, "text/plain"))

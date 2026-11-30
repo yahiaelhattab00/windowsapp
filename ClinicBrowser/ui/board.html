@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Messages</title>
+<style>
+:root{--green:#334E3D;--green2:#27402F;--gold:#C2A44D;--cream:#F8F3E4;--line:#D7DED5;--ink:#1F2D25;--mute:#69786E;--red:#B3261E;--ok:#2E7D4F}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:var(--cream);color:var(--ink);font-size:14px;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+button{font-family:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:10px;padding:12px 18px;background:#fff;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:18px;color:var(--green);flex:1}
+.top .me{color:var(--mute);font-size:13px}
+.lnk{background:none;border:0;color:var(--green);text-decoration:underline;font-size:13px}
+#list{flex:1;overflow:auto;padding:16px 18px}
+.wrap{max-width:760px;margin:0 auto}
+.empty{text-align:center;color:var(--mute);margin-top:60px}
+.msg{background:#fff;border:1px solid #EFE6C8;border-radius:16px;padding:12px 14px;margin:0 0 10px;box-shadow:0 2px 10px rgba(51,78,61,.07);border-inline-start:5px solid var(--gold)}
+.msg.mine{border-inline-start-color:var(--green)}
+.msg.private{background:#FBF8EE}
+.msg.done{opacity:.72;border-inline-start-color:var(--ok)}
+.msg.done .txt{text-decoration:line-through}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;font-size:12px;color:var(--mute);margin-bottom:6px}
+.meta b{color:var(--green);font-size:14px}
+.to{background:#EEF2EC;border-radius:999px;padding:1px 9px}
+.to.p{background:#F1E9FA;color:#4B2A78}
+.txt{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5;unicode-bidi:plaintext}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.btn{height:34px;padding:0 14px;border-radius:9px;border:1.5px solid var(--green);background:#fff;color:var(--green);font-weight:600;font-size:13px}
+.btn:hover{background:#F1F5EF}
+.btn.pri{background:var(--green);color:var(--gold);height:42px;padding:0 22px;font-size:15px}
+.btn.pri:disabled{opacity:.55}
+.btn.del{border-color:var(--red);color:var(--red)}
+.who{color:var(--ok);font-size:12px;font-weight:600}
+.day{text-align:center;color:var(--mute);font-size:12px;margin:14px 0 8px}
+#comp{background:#fff;border-top:1px solid var(--line);padding:12px 18px}
+#comp .row{display:flex;gap:10px;align-items:flex-end}
+textarea,select,input{font:inherit;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);outline:0}
+textarea{flex:1;min-height:44px;max-height:140px;padding:10px 12px;resize:none;unicode-bidi:plaintext}
+select{height:34px;padding:0 8px}
+input{height:42px;padding:0 12px;width:100%}
+textarea:focus,select:focus,input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(194,164,77,.25)}
+.sub{display:flex;gap:8px;align-items:center;margin-bottom:8px;color:var(--mute);font-size:13px}
+#login{flex:1;display:grid;place-items:center;padding:20px}
+.card{background:#fff;border-radius:20px;padding:26px;width:380px;max-width:94vw;box-shadow:0 14px 40px rgba(51,78,61,.14);border:1px solid #EFE6C8}
+.card h2{margin:0 0 4px;color:var(--green)}
+.card p{margin:0 0 14px;color:var(--mute);font-size:13px}
+.card label{display:block;font-weight:600;font-size:13px;margin:8px 0 4px;color:var(--green)}
+.card select{width:100%;height:42px}
+.err{color:var(--red);font-weight:600;font-size:13px;min-height:18px;margin:8px 0}
+.cnt{margin-inline-start:auto;font-size:11px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <div class="card">
+    <h2>Messages</h2>
+    <p id="lsub">Sign in with your name and password (the same ones you use in the portal).</p>
+    <label for="nm">Name</label><select id="nm"></select>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="off">
+    <div class="err" id="lerr"></div>
+    <button class="btn pri" id="go" style="width:100%">Sign in</button>
+  </div>
+</div>
+<div id="nolink" hidden style="flex:1;display:grid;place-items:center;padding:20px"><div class="card"><h2>Messages are not set up</h2><p>Open Admin (gear icon) and paste the portal link in the “Share with the other PCs” box, then Save.</p></div></div>
+<div id="main" style="display:none;flex:1;min-height:0;flex-direction:column">
+  <div class="top"><h1>Messages</h1><span class="me" id="me"></span><button class="lnk" id="out">Sign out</button></div>
+  <div id="list"><div class="wrap" id="wrap"></div></div>
+  <div id="comp"><div class="wrap">
+    <div class="sub">To <select id="to"></select><span class="cnt" id="cnt"></span></div>
+    <div class="row"><textarea id="txt" rows="1" maxlength="500" placeholder="Write a note for the team…  (Enter to send, Shift+Enter for a new line)"></textarea><button class="btn pri" id="send">Send</button></div>
+    <div class="err" id="perr"></div>
+  </div></div>
+</div>
+<script>
+(function(){
+'use strict';
+var wv=window.chrome&&window.chrome.webview;
+function post(o){try{wv.postMessage(o)}catch(e){}}
+function $(i){return document.getElementById(i)}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+var S={me:'',msgs:[],names:[],lastId:0,stick:true,toVal:'Everyone'};
+
+function show(which){
+  $('login').hidden=which!=='login';$('nolink').hidden=which!=='nolink';
+  $('main').style.display=which==='main'?'flex':'none';
+}
+function drawNames(names,sel){sel.innerHTML='';names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)})}
+
+function draw(){
+  var w=$('wrap');w.innerHTML='';
+  if(!S.msgs.length){w.appendChild(el('div','empty','No messages yet. Write the first one below.'));return}
+  var lastDay='';
+  S.msgs.forEach(function(m){
+    var day=m.t.slice(0,6);
+    if(day!==lastDay){w.appendChild(el('div','day',day));lastDay=day}
+    var c=el('div','msg'+(m.from===S.me?' mine':'')+(m.to!=='Everyone'?' private':'')+(m.done?' done':''));
+    var meta=el('div','meta');meta.appendChild(el('b','',m.from));
+    meta.appendChild(el('span','',m.t.slice(7)));
+    var to=el('span','to'+(m.to!=='Everyone'?' p':''),'to '+(m.to==='Everyone'?'everyone':m.to));meta.appendChild(to);
+    c.appendChild(meta);c.appendChild(el('div','txt',m.text));
+    var a=el('div','acts');
+    var d=el('button','btn',m.done?'Undo done':'✔ Done');d.onclick=function(){post({a:'done',id:m.id,done:!m.done})};a.appendChild(d);
+    if(m.done)a.appendChild(el('span','who','Done by '+m.doneBy+(m.doneAt?' · '+m.doneAt:'')));
+    if(m.from===S.me||S.me==='Doctor'){var x=el('button','btn del','Delete');x.onclick=function(){if(confirm('Delete this message?'))post({a:'del',id:m.id})};a.appendChild(x)}
+    c.appendChild(a);w.appendChild(c);
+  });
+  if(S.stick){var l=$('list');l.scrollTop=l.scrollHeight}
+}
+
+function send(){
+  var t=$('txt').value.trim();if(!t){$('perr').textContent='Write a message first.';return}
+  $('perr').textContent='';$('send').disabled=true;S.toVal=$('to').value;
+  post({a:'post',text:t,to:S.toVal});
+}
+$('send').onclick=send;
+$('txt').onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$('txt').oninput=function(){$('cnt').textContent=$('txt').value.length+' / 500';var t=$('txt');t.style.height='auto';t.style.height=Math.min(140,t.scrollHeight)+'px'};
+$('list').onscroll=function(){var l=$('list');S.stick=l.scrollHeight-l.scrollTop-l.clientHeight<80};
+$('out').onclick=function(){post({a:'logout'})};
+$('go').onclick=function(){$('lerr').textContent='';$('go').disabled=true;post({a:'login',name:$('nm').value,pw:$('pw').value})};
+$('pw').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
+
+wv.addEventListener('message',function(e){
+  var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m)}catch(x){return}}if(!m||!m.t)return;
+  switch(m.t){
+    case 'nolink':show('nolink');break;
+    case 'login':show('login');$('go').disabled=false;$('pw').value='';
+      if(m.names&&m.names.length)drawNames(m.names,$('nm'));if(m.msg)$('lerr').textContent=m.msg;
+      if(m.lastName){$('nm').value=m.lastName}break;
+    case 'loginResult':$('go').disabled=false;if(!m.ok)$('lerr').textContent=m.msg||'Could not sign in.';break;
+    case 'list':
+      S.me=m.me;S.msgs=m.msgs||[];S.names=m.names||[];show('main');$('me').textContent='Signed in as '+S.me;
+      var sel=$('to'),keep=sel.value||S.toVal;sel.innerHTML='';
+      var ev=document.createElement('option');ev.value='Everyone';ev.textContent='Everyone';sel.appendChild(ev);
+      S.names.forEach(function(n){if(n!==S.me){var o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)}});
+      sel.value=keep;if(sel.value!==keep)sel.value='Everyone';
+      draw();break;
+    case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else $('perr').textContent=m.msg||'Could not send.';break;
+    case 'err':$('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
+  }
+});
+post({a:'init'});
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ button{font-family:inherit;cursor:pointer}
 /* ---------- browser chrome ---------- */
 #chrome{height:86px;display:flex;flex-direction:column;background:var(--strip);position:relative;z-index:5}
 #tabbar{height:40px;display:flex;align-items:flex-end;padding-right:10px}
-#brand{height:28px;width:auto;align-self:center;margin:0 14px 2px 12px;border-radius:7px;box-shadow:0 1px 3px rgba(39,64,47,.25)}
+#brand{height:34px;width:34px;align-self:center;margin:0 12px 1px 10px}
 #tabs{display:flex;align-items:flex-end;gap:3px;flex:1;min-width:0;height:34px;overflow:hidden}
 .tab{position:relative;display:flex;align-items:center;gap:9px;height:34px;padding:0 16px 0 12px;min-width:96px;max-width:230px;flex:0 1 210px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--mute);font-size:13px;white-space:nowrap;text-align:start;transition:background .15s,color .15s}
 .tab:hover{background:rgba(255,255,255,.55);color:var(--ink)}

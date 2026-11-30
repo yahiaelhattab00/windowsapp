@@ -124,7 +124,7 @@ function whatsNew(m) {
 /* ------------------------------------------------------------------ admin panel */
 function openAdmin(d) {
   S.adminOpen = true;
-  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
+  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', board: d.boardOn !== false, newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
   closeModal(); $('admin').hidden = false; renderAdmin();
 }
 function closeAdmin() { S.adminOpen = false; S.admin = null; $('admin').hidden = true; $('admin').innerHTML = ''; }
@@ -134,6 +134,7 @@ function grabAdmin() {   // copy what is typed into memory before any redraw
   for (var i = 0; i < rows.length && i < A.links.length; i++) { var ins = rows[i].querySelectorAll('input'); A.links[i].title = ins[0].value; A.links[i].url = ins[1].value; var sl = rows[i].querySelector('select'); A.links[i].refresh = sl ? Number(sl.value) : 0; }
   var s = $('fSync'); if (s) A.syncUrl = s.value;
   var c = $('fStart'); if (c) A.start = c.checked;
+  var bd = $('fBoard'); if (bd) A.board = bd.checked;
   var p = $('fNewPin'); if (p) A.newPin = p.value;
 }
 function iconBtn(name, title, fn, cls) { var b = el('button', 'ib' + (cls ? ' ' + cls : '')); b.title = title; b.innerHTML = svg(name); b.onclick = fn; return b; }
@@ -175,7 +176,8 @@ function renderAdmin() {
   pub.onclick = function () { grabAdmin(); var p = $('fPw').value; if (!p) { setSync('Type the portal admin password first.', 'bad'); return; } setSync('Working...', ''); post({ a: 'publish', url: A.syncUrl, pw: p, links: A.links }); $('fPw').value = ''; };
   l2.appendChild(pull); c2.appendChild(l2);
   var l3 = el('div', 'line'); l3.appendChild(pw); l3.appendChild(pub); c2.appendChild(l3);
-  var st = el('div', 'status ' + A.sync.cls, A.sync.msg); st.id = 'sSync'; c2.appendChild(st); w.appendChild(c2);
+  var st = el('div', 'status ' + A.sync.cls, A.sync.msg); st.id = 'sSync'; c2.appendChild(st);
+  var lb2 = el('label', 'chk'), cb2 = el('input'); cb2.type = 'checkbox'; cb2.id = 'fBoard'; cb2.checked = A.board; lb2.appendChild(cb2); lb2.appendChild(el('span', '', 'Show the Messages tab (team notes, needs the portal link above)')); lb2.style.marginTop = '14px'; c2.appendChild(lb2); w.appendChild(c2);
 
   // this PC
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'This PC'));
@@ -197,7 +199,7 @@ function renderAdmin() {
   save.onclick = function () {
     grabAdmin();
     for (var i = 0; i < A.links.length; i++) { if (!A.links[i].title.trim()) { toast('Portal ' + (i + 1) + ' needs a tab name.'); return; } if (!/^https?:\/\/\S+$/i.test(A.links[i].url.trim())) { toast('Portal ' + (i + 1) + ': the link must start with https://'); return; } }
-    post({ a: 'saveAdmin', links: A.links, syncUrl: A.syncUrl.trim(), startWithWindows: A.start, newPin: A.newPin });
+    post({ a: 'saveAdmin', links: A.links, syncUrl: A.syncUrl.trim(), startWithWindows: A.start, boardOn: A.board, newPin: A.newPin });
   };
   foot.appendChild(cancel); foot.appendChild(save); w.appendChild(foot);
   root.appendChild(w);
