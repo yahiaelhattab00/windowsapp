@@ -17,3 +17,25 @@ Any push to `main` that raises `<Version>` in `ClinicBrowser/ClinicBrowser.cspro
 Gear icon (or Ctrl+Shift+A), PIN protected: add/remove/reorder portals, share the list with other PCs, start with Windows, check for updates.
 
 `server_AppLinks.gs` is the file to add to the clinic Apps Script project (for sharing the list between PCs).
+
+---
+
+# KP Sensor Helper
+
+Small app by the clock (system tray) for the X-ray PC running KP Dental:
+
+- **Keep sensor open** – presses *Open* on the Acquisition tab whenever the sensor isn't open (never presses *Close*).
+- **Full screen new X-rays** – clicks each new X-ray so KP Dental shows it big.
+- **Clear view when 6 images** – presses KP Dental's *Clear* when the view is full. Clear only hides images; nothing is deleted.
+
+Right-click the icon to tick/untick each option. Shortcuts: Ctrl+Alt+O / F / A toggle the three options, Ctrl+Alt+S open sensor now, Ctrl+Alt+L show newest X-ray, Ctrl+Alt+C clear now.
+
+## Install (once, on the X-ray PC)
+1. Releases → newest **KP Sensor Helper** (tag `kp-v…`) → download `KPSensorHelper.zip`, extract.
+2. Double-click **Install.cmd**, click **Yes** once. It runs as admin at every log-on with no more prompts (needed because KP Dental runs as admin).
+3. Right-click the icon → **Setup → Teach: newest X-ray**, then **Teach: Clear button** (one time).
+
+## Updates
+Checks Releases tagged `kp-v*` at start and every 4 hours; installs when no X-ray has been taken for a few minutes. To publish: raise `<Version>` in `KPHelper/KPHelper.csproj` (and edit `KPHelper/whatsnew.txt`), push to `main`. These releases are not marked "latest", so Elhattab Portals keeps updating normally.
+
+Settings and log: `C:\ProgramData\KPSensorHelper`.
