@@ -1,1 +1,1 @@
-Better at spotting each new X-ray and finding the newest image in Viewer.
+Works whichever KP Dental tab you are on: keeps the sensor ready and shows each new X-ray in Viewer.

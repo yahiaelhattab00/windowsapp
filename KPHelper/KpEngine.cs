@@ -175,8 +175,38 @@ namespace KPSensorHelper
         string ReadButton()
         {
             if (btn == null) return null;
-            try { var c = btn.Current; return c.IsOffscreen ? null : Clean(c.Name); }
+            try { return Clean(btn.Current.Name); }              // read it even while another tab is showing
             catch { btn = null; return null; }
+        }
+
+        bool BtnHidden() { try { return btn != null && btn.Current.IsOffscreen; } catch { return false; } }
+
+        /// <summary>The sensor's Open/Close button on the Acquisition page. Found even while another tab
+        /// is showing (Qt keeps the page alive), so the sensor works whichever tab you are on.</summary>
+        AutomationElement FindSensorButton(AutomationElement win)
+        {
+            AutomationElement hidden = null;
+            try
+            {
+                double top = win.Current.BoundingRectangle.Y;
+                var c = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, c))
+                {
+                    var cur = el.Current;
+                    string n = Clean(cur.Name);
+                    if (!string.Equals(n, S.OpenName, StringComparison.OrdinalIgnoreCase) && !string.Equals(n, S.OpenedName, StringComparison.OrdinalIgnoreCase)) continue;
+                    string id = cur.AutomationId ?? "";
+                    if (id.IndexOf("DiagnoseInterface", StringComparison.Ordinal) >= 0) continue;          // Viewer page
+                    if (!cur.IsOffscreen)
+                    {
+                        if (cur.BoundingRectangle.Y - top < 90) continue;                              // window's own title-bar buttons
+                        return el;
+                    }
+                    if (hidden == null && id.IndexOf("widget_maininterface_interface", StringComparison.Ordinal) >= 0) hidden = el;
+                }
+            }
+            catch { }
+            return hidden;
         }
 
         void SensorTick()
@@ -187,15 +217,16 @@ namespace KPSensorHelper
                 lastScan = DateTime.Now;
                 var win = MainWindow();
                 if (win == null) { KpClosed(); return; }
-                btn = FindByName(win, ControlType.Button, S.OpenName) ?? FindByName(win, ControlType.Button, S.OpenedName);
+                btn = FindSensorButton(win);
                 if (btn == null && FindByName(win, ControlType.Text, S.OpenedTextPrefix, true) != null) { SetStatus("Sensor open"); pressCount = 0; return; }
-                if (btn == null) { SetStatus("KP Dental open (not on Acquisition)"); return; }
+                if (btn == null) { SetStatus("Sensor button not found (open Acquisition once)"); return; }
+                try { Log.Write("Sensor button: " + btn.Current.AutomationId + (btn.Current.IsOffscreen ? " (on a hidden tab)" : "")); } catch { }
                 mainWin = win;
                 name = ReadButton();
             }
             if (name == null) return;
 
-            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus("Sensor open"); pressCount = 0; lastSawClose = DateTime.Now; return; }
+            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus(BtnHidden() ? "Sensor open (another tab showing)" : "Sensor open"); pressCount = 0; lastSawClose = DateTime.Now; return; }
             if (!string.Equals(name, S.OpenName, StringComparison.OrdinalIgnoreCase)) { btn = null; return; }
 
             // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" while the
@@ -212,8 +243,9 @@ namespace KPSensorHelper
             if (!enabled) { SetStatus("Open button greyed out (sensor unplugged?)"); return; }
             if (pressCount >= 3) { SetStatus("Sensor did not open after 3 tries"); return; }
             if (pressCount > 0 && (DateTime.Now - lastPress).TotalSeconds < 7) return;   // the sensor can take a few seconds to open
-            Press(btn);
             pressCount++; lastPress = DateTime.Now;
+            try { Press(btn); }
+            catch (Exception ex) { Log.Write("Could not press Open" + (BtnHidden() ? " while another tab is showing" : ""), ex); SetStatus("Sensor closed - go to Acquisition"); return; }
             Log.Write("Pressed Open #" + pressCount);
             SetStatus("Opening sensor");
         }
@@ -411,8 +443,21 @@ namespace KPSensorHelper
             catch { return false; }
         }
 
+        /// <summary>Already on Viewer: hop to Acquisition and back so the image list shows the new X-ray.</summary>
+        void ReloadViewer(AutomationElement win)
+        {
+            double k = Scale(win);
+            var tab = FindAny(win, "Acquisition", 130 * k);
+            var wr = win.Current.BoundingRectangle;
+            int x, y;
+            if (tab != null) { var r = tab.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
+            else { x = (int)(wr.X + wr.Width / 2 - 73 * k); y = (int)(wr.Y + 40 * k); }
+            if (SafeClick(win, x, y)) Thread.Sleep(700);
+        }
+
         bool GoToViewer(AutomationElement win)
         {
+            if (OnViewer(win)) ReloadViewer(win);
             if (OnViewer(win)) return true;
             double k = Scale(win);
             var tab = FindAny(win, "Viewer", 130 * k);
