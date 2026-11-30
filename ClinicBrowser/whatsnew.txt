@@ -1,2 +1,1 @@
-The "No internet" page now retries by itself and returns to the portal when the connection is back.
-While the portal is unreachable it waits a little longer between tries (5 to 60 seconds).
+The bar under the tabs now shows the portal name and the clinic name instead of the Google web address.

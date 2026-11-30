@@ -28,7 +28,7 @@ button{font-family:inherit;cursor:pointer}
 .ib svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #addr{flex:1;min-width:0;height:32px;margin:0 8px;border-radius:999px;background:#F1F4EF;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--mute);font-size:13px;position:relative;overflow:hidden;direction:ltr}
 #addr svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#addrText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#addrText{unicode-bidi:plaintext;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #addr.loading:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:35%;background:var(--gold);border-radius:3px;animation:ld 1.1s ease-in-out infinite}
 @keyframes ld{0%{left:-35%}100%{left:100%}}
 #addr.off{background:#FBEAE8;color:var(--red)}

@@ -60,7 +60,9 @@ function renderToolbar() {
   $('bReload').disabled = !t; $('bHome').disabled = !t;
   var a = $('addr'); a.className = (t && t.loading ? 'loading' : '') + (t && t.offline ? ' off' : '');
   $('addrIcon').innerHTML = svg('lock');
-  $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.host || (t.loading ? 'Loading...' : t.title)));
+  var nm = t ? (t.title || 'Portal') : '';
+  $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.loading ? 'Loading ' + nm + '...' : nm + ' \u00b7 Elhattab Dental Clinic'));
+  a.title = t && t.host ? t.host : '';
   var u = $('bUpd'), s = S.upd.state;
   u.hidden = !(s === 'ready' || s === 'downloading');
   u.disabled = s !== 'ready';
