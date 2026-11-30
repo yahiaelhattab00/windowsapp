@@ -32,7 +32,8 @@ namespace KPSensorHelper
         AutomationElement container; DateTime lastContainerScan = DateTime.MinValue;
         int lastCount = -1;
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
-        DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue, lastTeachHint = DateTime.MinValue;
+        DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
+        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
         public DateTime LastNewImage { get { return lastNewImage; } }
@@ -194,8 +195,17 @@ namespace KPSensorHelper
             }
             if (name == null) return;
 
-            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus("Sensor open"); pressCount = 0; return; }
+            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus("Sensor open"); pressCount = 0; lastSawClose = DateTime.Now; return; }
             if (!string.Equals(name, S.OpenName, StringComparison.OrdinalIgnoreCase)) { btn = null; return; }
+
+            // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" while the
+            // button stayed on screen means an X-ray was just taken.
+            if ((DateTime.Now - lastSawClose).TotalSeconds < 1.5)
+            {
+                lastSawClose = DateTime.MinValue;
+                pendingNewAt = DateTime.Now;
+                Log.Write("Sensor closed after an X-ray");
+            }
 
             if (!S.KeepSensorOpen) { SetStatus("Sensor closed (auto-open is off)"); return; }
             bool enabled; try { enabled = btn.Current.IsEnabled; } catch { btn = null; return; }
@@ -332,96 +342,154 @@ namespace KPSensorHelper
             var win = MainWindow();
             if (win == null) return;
 
-            int count = CountThumbs(win);
             bool isNew = false;
-            if (count >= 0)
+            if (pendingNewAt != DateTime.MinValue && (DateTime.Now - pendingNewAt).TotalSeconds >= 2.5)   // give KP Dental time to save it
             {
-                if (lastCount >= 0 && count > lastCount) isNew = true;
-                if (count < lastCount) shownSinceClear = count;       // someone cleared
-                lastCount = count;
-                fileEvents = 0;
+                pendingNewAt = DateTime.MinValue;
+                isNew = true;
             }
-            else if (fileEvents > 0)
+            else if (S.Thumb.Mode == 1)
             {
-                fileEvents = 0;
-                isNew = (DateTime.Now - lastNewImage).TotalSeconds > 3;
+                int count = CountThumbs(win);
+                if (count >= 0 && lastCount >= 0 && count > lastCount) isNew = true;
+                if (count >= 0) lastCount = count;
             }
+            if (!isNew || (DateTime.Now - lastNewImage).TotalSeconds < 4) return;
 
-            if (isNew)
-            {
-                lastNewImage = DateTime.Now;
-                shownSinceClear++;
-                Log.Write("New X-ray detected" + (count >= 0 ? " (" + count + " on screen)" : ""));
-                if (S.FullScreenNew && S.Thumb.Mode == 0 && (DateTime.Now - lastTeachHint).TotalMinutes > 30)
-                {
-                    lastTeachHint = DateTime.Now;
-                    Say("New X-ray, but I can't open it full screen yet. Right-click my icon > Setup > Teach: newest X-ray (one time).", true);
-                }
-                else if (S.FullScreenNew)
-                {
-                    Thread.Sleep(700);                                  // let KP Dental finish drawing it
-                    ShowNewest(win, false);
-                }
-            }
-
-            // clear the view when it is full and the doctor has finished looking
-            int shown = count >= 0 ? count : shownSinceClear;
-            if (S.AutoClear && shown >= S.ImageLimit && (DateTime.Now - lastClear).TotalSeconds > 20)
-            {
-                double since = (DateTime.Now - lastNewImage).TotalSeconds;
-                bool ready = S.Thumb.ViewerIsWindow ? (since > 3 && !ViewerOpen()) : since > S.ClearAfterSec;
-                if (ready && Native.IdleSeconds() > 2) ClearView(win, false);
-            }
+            lastNewImage = DateTime.Now;
+            Log.Write("New X-ray detected");
+            if (S.FullScreenNew) ShowNewest(win, false);
         }
 
-        /// <summary>Clicks the newest thumbnail so KP Dental shows it full screen.</summary>
-        public bool ShowNewest(AutomationElement win, bool fromUser)
+        // ------------------------------------------------------------------ KP Dental layout (from the X-ray PC, 1920x1080)
+        double Scale(AutomationElement win)
         {
-            var t = S.Thumb;
-            if (t.Mode == 0) { if (fromUser) Say("Teach me first: tray icon > Setup > Teach: newest X-ray.", true); return false; }
-            if (win == null) win = MainWindow();
-            if (win == null) return false;
+            try { int d = Native.DpiOf(new IntPtr(win.Current.NativeWindowHandle)); return d > 0 ? d / 96.0 : 1.0; } catch { return 1.0; }
+        }
+
+        /// <summary>Any visible element with exactly this name (KP Dental's tabs and toolbar are not all "buttons").</summary>
+        AutomationElement FindAny(AutomationElement win, string name, double maxRelY = double.MaxValue)
+        {
+            try
+            {
+                double top = win.Current.BoundingRectangle.Y;
+                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)))
+                {
+                    var c = el.Current;
+                    if (c.IsOffscreen || c.BoundingRectangle.IsEmpty) continue;
+                    if (c.BoundingRectangle.Y - top > maxRelY) continue;
+                    return el;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        static int CenterX(System.Windows.Rect r) { return (int)(r.X + r.Width / 2); }
+        static int CenterY(System.Windows.Rect r) { return (int)(r.Y + r.Height / 2); }
+
+        /// <summary>True when the Viewer tab is showing: its toolbar has "Upload to PACS", or the Viewer icon is red.</summary>
+        bool OnViewer(AutomationElement win)
+        {
+            if (FindAny(win, "Upload to PACS") != null || FindAny(win, "Share") != null) return true;
+            try
+            {
+                var wr = win.Current.BoundingRectangle; double k = Scale(win);
+                int cx = (int)(wr.X + wr.Width / 2 + 63 * k), cy = (int)(wr.Y + 28 * k);
+                int red = 0;
+                foreach (var d in new[] { new[] { -14, -10 }, new[] { 14, -10 }, new[] { -14, 10 }, new[] { 14, 10 }, new[] { 0, -15 } })
+                    if (Native.IsRed(cx + (int)(d[0] * k), cy + (int)(d[1] * k))) red++;
+                return red >= 2;
+            }
+            catch { return false; }
+        }
+
+        bool GoToViewer(AutomationElement win)
+        {
+            if (OnViewer(win)) return true;
+            double k = Scale(win);
+            var tab = FindAny(win, "Viewer", 130 * k);
             var wr = win.Current.BoundingRectangle;
             int x, y;
-            if (t.Mode == 1)
+            if (tab != null) { var r = tab.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
+            else { x = (int)(wr.X + wr.Width / 2 + 66 * k); y = (int)(wr.Y + 40 * k); }
+            if (!SafeClick(win, x, y)) return false;
+            for (int i = 0; i < 12; i++) { Thread.Sleep(250); if (OnViewer(win)) return true; }
+            Log.Write("Viewer tab did not open");
+            return false;
+        }
+
+        /// <summary>Newest X-ray = top thumbnail in the Viewer's left list (never the bin icon under it).</summary>
+        bool ClickTopThumbnail(AutomationElement win)
+        {
+            double k = Scale(win);
+            var wr = win.Current.BoundingRectangle;
+            int x = (int)(wr.X + 190 * k), y = (int)(wr.Y + 150 * k);
+            try
             {
-                if (container == null) container = FindContainer(win);
-                var th = Thumbnails(container);
-                if (th.Count == 0) { Log.Write("No thumbnails found to open"); return false; }
-                var el = t.NewestLast ? th[th.Count - 1] : th[0];
-                var r = el.Current.BoundingRectangle;
-                if (r.IsEmpty) return false;
-                x = (int)(r.X + r.Width / 2); y = (int)(r.Y + r.Height / 2);
+                AutomationElement best = null; double bestY = double.MaxValue;
+                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Image)))
+                {
+                    var r = el.Current.BoundingRectangle;
+                    if (r.IsEmpty || el.Current.IsOffscreen) continue;
+                    if (r.X - wr.X > 384 * k || r.Y - wr.Y < 70 * k || r.Y - wr.Y > 240 * k) continue;
+                    if (r.Width < 60 * k || r.Height < 60 * k) continue;        // a thumbnail, not an icon
+                    if (r.Y < bestY) { bestY = r.Y; best = el; }
+                }
+                if (best != null) { var r = best.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
             }
-            else { x = (int)(wr.X + t.ClickRelX); y = (int)(wr.Y + t.ClickRelY); }
-            bool ok = SafeClick(win, x, y);
-            if (ok) Log.Write("Opened newest X-ray full screen");
+            catch { }
+            return SafeClick(win, x, y);
+        }
+
+        /// <summary>Opens the Viewer tab and shows the newest X-ray big. Clears first when the view is full.</summary>
+        public bool ShowNewest(AutomationElement win, bool fromUser)
+        {
+            if (win == null) win = MainWindow();
+            if (win == null) { if (fromUser) Say("KP Dental is not open.", true); return false; }
+            Thread.Sleep(300);
+            if (!GoToViewer(win)) { if (fromUser) Say("Couldn't open the Viewer tab.", true); return false; }
+            Thread.Sleep(900);                                              // let the image list load
+            if (!OnViewer(win)) return false;                               // never click the left list on another tab (it's the patient list there)
+
+            if (S.AutoClear && shownSinceClear >= S.ImageLimit) { ClearView(win, false); Thread.Sleep(700); }
+
+            bool ok;
+            var t = S.Thumb;
+            if (t.Mode == 2)
+            {
+                var wr = win.Current.BoundingRectangle;
+                ok = SafeClick(win, (int)(wr.X + t.ClickRelX), (int)(wr.Y + t.ClickRelY));
+            }
+            else ok = ClickTopThumbnail(win);
+            if (ok) { shownSinceClear++; Log.Write("Opened newest X-ray in Viewer (" + shownSinceClear + " shown since clear)"); }
             return ok;
         }
 
         public void ShowNewestNow() { lock (gate) { ShowNewest(null, true); } }
 
-        /// <summary>Presses KP Dental's Clear button. Clear only hides images from the view; they stay saved.</summary>
+        /// <summary>Presses KP Dental's Clear button (Viewer toolbar). Clear only hides images from the view; they stay saved.</summary>
         public bool ClearView(AutomationElement win, bool fromUser)
         {
             if (win == null) win = MainWindow();
             if (win == null) { if (fromUser) Say("KP Dental is not open.", true); return false; }
-            var c = S.Clear;
+            if (!OnViewer(win)) { if (fromUser) Say("Clear is on the Viewer tab. Open Viewer first.", true); return false; }
+            var c = S.Clear; var wr = win.Current.BoundingRectangle; double k = Scale(win);
             bool ok = false;
-            if (c.Mode == 2)
-            {
-                var wr = win.Current.BoundingRectangle;
-                ok = SafeClick(win, (int)(wr.X + c.RelX), (int)(wr.Y + c.RelY));
-            }
+            if (c.Mode == 2) ok = SafeClick(win, (int)(wr.X + c.RelX), (int)(wr.Y + c.RelY));
             else
             {
-                var b = FindByName(win, ControlType.Button, c.Name);
-                if (b != null) { Press(b); ok = true; }
+                var b = FindAny(win, string.IsNullOrEmpty(c.Name) ? "Clear" : c.Name, 160 * k);
+                if (b != null)
+                {
+                    object pat;
+                    if (b.TryGetCurrentPattern(InvokePattern.Pattern, out pat)) { ((InvokePattern)pat).Invoke(); ok = true; }
+                    else { var r = b.Current.BoundingRectangle; ok = SafeClick(win, CenterX(r), CenterY(r)); }
+                }
+                else ok = SafeClick(win, (int)(wr.X + 793 * k), (int)(wr.Y + 108 * k));
             }
             lastClear = DateTime.Now;
-            if (ok) { shownSinceClear = 0; Say("View cleared (images are still saved)."); }
-            else if (fromUser) Say("Couldn't find the Clear button. Teach it: tray icon > Setup > Teach: Clear button.", true);
-            else Log.Write("Clear button not found");
+            if (ok) { shownSinceClear = 0; Log.Write("View cleared"); if (fromUser) Say("View cleared (images are still saved).", true); }
             return ok;
         }
 
@@ -499,7 +567,7 @@ namespace KPSensorHelper
             lock (gate)
             {
                 t.ViewerIsWindow = KpWindows().Count > windowsBefore;
-                if (t.Mode == 0) t.Mode = 2;
+                t.Mode = 2;                                              // the Viewer flow clicks this exact spot
                 S.Thumb = t; S.Save(); container = null; lastCount = -1; mainWin = win;
                 Log.Write("Taught thumbnail: mode=" + t.Mode + " container=" + t.ContainerClass + "/" + t.ContainerAutoId + " newestLast=" + t.NewestLast + " viewerWindow=" + t.ViewerIsWindow);
                 Say(t.Mode == 1

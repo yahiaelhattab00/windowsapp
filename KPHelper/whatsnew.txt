@@ -1,1 +1,1 @@
-Waits a little longer before pressing Open again, and reminds you to teach the newest X-ray spot if full screen isn't set up.
+New X-rays now open in the Viewer tab, big, like you open them yourself. No teaching needed. The view is cleared automatically every 6 images (images stay saved).

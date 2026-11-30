@@ -25,6 +25,27 @@ namespace KPSensorHelper
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
 
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+
+        public static int DpiOf(IntPtr h) { try { return (int)GetDpiForWindow(h); } catch { return 96; } }
+
+        /// <summary>Is the screen pixel KP Dental's red (selected tab)?</summary>
+        public static bool IsRed(int x, int y)
+        {
+            IntPtr dc = GetDC(IntPtr.Zero);
+            try
+            {
+                uint c = GetPixel(dc, x, y);
+                if (c == 0xFFFFFFFF) return false;
+                int r = (int)(c & 0xFF), g = (int)((c >> 8) & 0xFF), b = (int)((c >> 16) & 0xFF);
+                return r > 170 && g < 90 && b < 90;
+            }
+            finally { ReleaseDC(IntPtr.Zero, dc); }
+        }
+
         public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_NOREPEAT = 0x4000;
 
         /// <summary>Process id that owns the top-level window under a screen point.</summary>

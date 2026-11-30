@@ -60,8 +60,6 @@ namespace KPSensorHelper
                 Balloon(string.IsNullOrEmpty(S.LastVersion) ? "Running. Right-click the icon by the clock for options." : "Updated to v" + Updater.CurrentText + (note != "" ? ": " + note : ""), true);
                 S.LastVersion = Updater.CurrentText; S.Save();
             }
-            if (S.Thumb.Mode == 0 && S.FullScreenNew)
-                Balloon("One-time setup: right-click this icon > Setup > Teach: newest X-ray, so I know where new X-rays appear.", true);
 
             updTimer.Interval = 4 * 60 * 60 * 1000;
             updTimer.Tick += (s, e) => CheckUpdate(false);
@@ -122,8 +120,8 @@ namespace KPSensorHelper
             m.Items.Add(new ToolStripSeparator());
 
             miOpen = Check("Keep sensor open", "Ctrl+Alt+O", S.KeepSensorOpen, v => S.KeepSensorOpen = v);
-            miFull = Check("Full screen new X-rays", "Ctrl+Alt+F", S.FullScreenNew, v => S.FullScreenNew = v);
-            miClear = Check("Clear view when " + S.ImageLimit + " images", "Ctrl+Alt+A", S.AutoClear, v => S.AutoClear = v);
+            miFull = Check("Show new X-ray in Viewer", "Ctrl+Alt+F", S.FullScreenNew, v => S.FullScreenNew = v);
+            miClear = Check("Clear view at " + S.ImageLimit + " images", "Ctrl+Alt+A", S.AutoClear, v => S.AutoClear = v);
             m.Items.AddRange(new ToolStripItem[] { miOpen, miFull, miClear, new ToolStripSeparator() });
 
             m.Items.Add(Item("Open sensor now", "Ctrl+Alt+S", () => Task.Run(() => engine.OpenSensorNow())));
@@ -132,8 +130,8 @@ namespace KPSensorHelper
             m.Items.Add(new ToolStripSeparator());
 
             var setup = new ToolStripMenuItem("Setup");
-            setup.DropDownItems.Add(Item("Teach: newest X-ray...", null, TeachThumb));
-            setup.DropDownItems.Add(Item("Teach: Clear button...", null, TeachClear));
+            setup.DropDownItems.Add(Item("Teach: newest X-ray (only if the default spot is wrong)...", null, TeachThumb));
+            setup.DropDownItems.Add(Item("Teach: Clear button (only if needed)...", null, TeachClear));
             miLimit = new ToolStripMenuItem("Images before clearing");
             for (int n = 3; n <= 10; n++)
             {
@@ -143,7 +141,7 @@ namespace KPSensorHelper
                 {
                     S.ImageLimit = k; S.Save();
                     foreach (ToolStripMenuItem x in miLimit.DropDownItems) x.Checked = x == it;
-                    miClear.Text = "Clear view when " + k + " images";
+                    miClear.Text = "Clear view at " + k + " images";
                 };
                 miLimit.DropDownItems.Add(it);
             }
@@ -189,7 +187,7 @@ namespace KPSensorHelper
 
         void TeachThumb()
         {
-            MessageBox.Show("Take an X-ray (or have at least 2 images showing), press OK, then click the NEWEST X-ray in KP Dental's image list the way you normally do to see it big.\n\nI'll remember where it was.",
+            MessageBox.Show("Only needed if the newest X-ray isn't opened correctly.\n\nGo to the Viewer tab, press OK, then click the NEWEST X-ray in the left list. I'll click that spot from now on.",
                 "Teach: newest X-ray", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Balloon("Now click the newest X-ray in KP Dental (30 seconds).", true);
             Task.Run(() => engine.TeachThumbnail());
