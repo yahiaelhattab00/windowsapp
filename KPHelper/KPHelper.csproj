@@ -8,7 +8,7 @@
     <AssemblyName>KPSensorHelper</AssemblyName>
     <RootNamespace>KPSensorHelper</RootNamespace>
     <Product>KP Sensor Helper</Product>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -1,1 +1,1 @@
-Works whichever KP Dental tab you are on: keeps the sensor ready and shows each new X-ray in Viewer.
+Opens the sensor straight away when you go to Acquisition.

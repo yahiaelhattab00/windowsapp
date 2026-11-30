@@ -33,7 +33,8 @@ namespace KPSensorHelper
         int lastCount = -1;
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
         DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
-        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue;
+        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue, lastHiddenPress = DateTime.MinValue;
+        bool wasHidden;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
         public DateTime LastNewImage { get { return lastNewImage; } }
@@ -241,11 +242,26 @@ namespace KPSensorHelper
             if (!S.KeepSensorOpen) { SetStatus("Sensor closed (auto-open is off)"); return; }
             bool enabled; try { enabled = btn.Current.IsEnabled; } catch { btn = null; return; }
             if (!enabled) { SetStatus("Open button greyed out (sensor unplugged?)"); return; }
+            // Another tab is showing: try to arm the sensor quietly, but never use up the retries,
+            // so the moment Acquisition comes back on screen it is pressed straight away.
+            bool hidden = BtnHidden();
+            if (!hidden && wasHidden) { pressCount = 0; lastPress = DateTime.MinValue; }
+            wasHidden = hidden;
+            if (hidden)
+            {
+                if ((DateTime.Now - lastHiddenPress).TotalSeconds < 30) return;
+                lastHiddenPress = DateTime.Now;
+                try { Press(btn); Log.Write("Pressed Open (another tab showing)"); }
+                catch (Exception ex) { Log.Write("Could not press Open while another tab is showing", ex); }
+                SetStatus("Sensor closed (another tab showing)");
+                return;
+            }
+
             if (pressCount >= 3) { SetStatus("Sensor did not open after 3 tries"); return; }
             if (pressCount > 0 && (DateTime.Now - lastPress).TotalSeconds < 7) return;   // the sensor can take a few seconds to open
             pressCount++; lastPress = DateTime.Now;
             try { Press(btn); }
-            catch (Exception ex) { Log.Write("Could not press Open" + (BtnHidden() ? " while another tab is showing" : ""), ex); SetStatus("Sensor closed - go to Acquisition"); return; }
+            catch (Exception ex) { Log.Write("Could not press Open", ex); return; }
             Log.Write("Pressed Open #" + pressCount);
             SetStatus("Opening sensor");
         }
