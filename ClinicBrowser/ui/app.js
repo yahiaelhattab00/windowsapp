@@ -51,6 +51,7 @@ function renderTabs() {
     b.appendChild(el('span', 't', t.title || 'Portal'));
     if (t.badge > 0) b.appendChild(el('span', 'cnt', t.badge > 99 ? '99+' : String(t.badge)));
     b.onclick = function () { S.active = t.id; renderAll(); post({ a: 'select', id: t.id }); };
+    b.oncontextmenu = function (e) { e.preventDefault(); post({ a: 'tabMenu', id: t.id }); };
     box.appendChild(b);
   });
 }
@@ -123,14 +124,14 @@ function whatsNew(m) {
 /* ------------------------------------------------------------------ admin panel */
 function openAdmin(d) {
   S.adminOpen = true;
-  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
+  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
   closeModal(); $('admin').hidden = false; renderAdmin();
 }
 function closeAdmin() { S.adminOpen = false; S.admin = null; $('admin').hidden = true; $('admin').innerHTML = ''; }
 function grabAdmin() {   // copy what is typed into memory before any redraw
   var A = S.admin; if (!A) return;
   var rows = document.querySelectorAll('.lrow');
-  for (var i = 0; i < rows.length && i < A.links.length; i++) { var ins = rows[i].querySelectorAll('input'); A.links[i].title = ins[0].value; A.links[i].url = ins[1].value; }
+  for (var i = 0; i < rows.length && i < A.links.length; i++) { var ins = rows[i].querySelectorAll('input'); A.links[i].title = ins[0].value; A.links[i].url = ins[1].value; var sl = rows[i].querySelector('select'); A.links[i].refresh = sl ? Number(sl.value) : 0; }
   var s = $('fSync'); if (s) A.syncUrl = s.value;
   var c = $('fStart'); if (c) A.start = c.checked;
   var p = $('fNewPin'); if (p) A.newPin = p.value;
@@ -145,19 +146,22 @@ function renderAdmin() {
   head.appendChild(hl); w.appendChild(head);
 
   // links
-  var c1 = el('div', 'card'); c1.appendChild(el('h2', '', 'Portals')); c1.appendChild(el('p', 'sub', 'Each one becomes a tab, in this order. Use any link that starts with https://'));
+  var c1 = el('div', 'card'); c1.appendChild(el('h2', '', 'Portals')); c1.appendChild(el('p', 'sub', 'Each one becomes a tab, in this order. Use any link that starts with https://. Auto-refresh only reloads when nobody has used the PC for a minute, so typing is never lost.'));
   if (!A.links.length) c1.appendChild(el('p', 'sub', 'No portals yet. Press "Add portal".'));
   A.links.forEach(function (l, i) {
     var r = el('div', 'lrow'); r.appendChild(el('span', 'num', String(i + 1)));
     var t = el('input'); t.type = 'text'; t.value = l.title; t.placeholder = 'Tab name'; t.maxLength = 40; r.appendChild(t);
     var u = el('input'); u.type = 'url'; u.value = l.url; u.placeholder = 'https://...'; r.appendChild(u);
+    var sel = el('select'); sel.title = 'Reload this portal automatically when the PC is idle';
+    [[0, 'No auto-refresh'], [1, 'Every 1 min'], [2, 'Every 2 min'], [5, 'Every 5 min'], [10, 'Every 10 min'], [15, 'Every 15 min'], [30, 'Every 30 min'], [60, 'Every hour']].forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; if (Number(l.refresh || 0) === o[0]) op.selected = true; sel.appendChild(op); });
+    r.appendChild(sel);
     var mini = el('div', 'mini');
     mini.appendChild(iconBtn('up', 'Move left', function () { grabAdmin(); if (i > 0) { var x = A.links[i]; A.links[i] = A.links[i - 1]; A.links[i - 1] = x; } renderAdmin(); }));
     mini.appendChild(iconBtn('down', 'Move right', function () { grabAdmin(); if (i < A.links.length - 1) { var x = A.links[i]; A.links[i] = A.links[i + 1]; A.links[i + 1] = x; } renderAdmin(); }));
     mini.appendChild(iconBtn('x', 'Remove', function () { grabAdmin(); A.links.splice(i, 1); renderAdmin(); }, 'del'));
     r.appendChild(mini); c1.appendChild(r);
   });
-  var add = el('button', 'btn', '+ Add portal'); add.onclick = function () { grabAdmin(); A.links.push({ title: '', url: 'https://' }); renderAdmin(); var ins = document.querySelectorAll('.lrow input'); if (ins.length) ins[ins.length - 2].focus(); };
+  var add = el('button', 'btn', '+ Add portal'); add.onclick = function () { grabAdmin(); A.links.push({ title: '', url: 'https://', refresh: 0 }); renderAdmin(); var ins = document.querySelectorAll('.lrow input'); if (ins.length) ins[ins.length - 2].focus(); };
   c1.appendChild(add); w.appendChild(c1);
 
   // sharing
@@ -184,7 +188,9 @@ function renderAdmin() {
   var c4 = el('div', 'card'); c4.appendChild(el('h2', '', 'Updates'));
   c4.appendChild(el('div', 'ver', 'Version ' + A.version + ' – updates are downloaded automatically and installed when the app opens.'));
   var cu = el('button', 'btn', 'Check for updates now'); cu.onclick = function () { setUpd('Checking...', ''); post({ a: 'checkUpdate' }); };
-  c4.appendChild(cu); var su = el('div', 'status ' + A.upd.cls, A.upd.msg); su.id = 'sUpd'; c4.appendChild(su); w.appendChild(c4);
+  c4.appendChild(cu);
+  var lg = el('button', 'btn', 'Open problem log'); lg.style.marginInlineStart = '8px'; lg.onclick = function () { post({ a: 'openLog' }); }; c4.appendChild(lg);
+  var su = el('div', 'status ' + A.upd.cls, A.upd.msg); su.id = 'sUpd'; c4.appendChild(su); w.appendChild(c4);
 
   var foot = el('div', 'foot'), cancel = el('button', 'btn', 'Cancel'), save = el('button', 'btn pri', 'Save');
   cancel.onclick = function () { post({ a: 'cancelAdmin' }); closeAdmin(); };
@@ -216,7 +222,7 @@ wv.addEventListener('message', function (e) {
     case 'adminData': openAdmin(m); break;
     case 'saveResult': if (m.ok) { closeAdmin(); toast('Saved'); } else toast(m.msg || 'Could not save.'); break;
     case 'syncResult':
-      if (m.ok && m.links && m.links.length && S.admin) { S.admin.links = m.links.map(function (l) { return { title: l.title, url: l.url }; }); grabAdminKeepSync(m.msg); }
+      if (m.ok && m.links && m.links.length && S.admin) { var old = S.admin.links; S.admin.links = m.links.map(function (l) { var o = old.filter(function (x) { return x.url === l.url; })[0]; return { title: l.title, url: l.url, refresh: o ? o.refresh : 0 }; }); grabAdminKeepSync(m.msg); }
       else setSync(m.msg || '', m.ok ? 'good' : 'bad');
       break;
     case 'update':

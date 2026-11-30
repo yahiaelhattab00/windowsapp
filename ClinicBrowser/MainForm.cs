@@ -15,7 +15,7 @@ namespace ElhattabPortals
     public class MainForm : Form
     {
         const int ChromeCss = 86;   // height of the tab strip + toolbar drawn by ui/index.html
-        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; }
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -30,7 +30,7 @@ namespace ElhattabPortals
 
         public MainForm()
         {
-            Text = "Elhattab Dental Clinic";
+            Text = "Elhattab Dental Clinic v" + Updater.CurrentText;
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1280, 800); MinimumSize = new Size(820, 540);
             BackColor = Color.FromArgb(0xE4, 0xEA, 0xE2);
@@ -110,6 +110,7 @@ namespace ElhattabPortals
             }
             catch (Exception ex)
             {
+                Log.Write("Start failed", ex);
                 MessageBox.Show("The app could not start.\r\n\r\nIf this PC says WebView2 is missing, install the 'Microsoft Edge WebView2 Runtime' from Microsoft (free), then open the app again.\r\n\r\n" + ex.Message,
                     "Elhattab Portals", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 quitting = true; Close();
@@ -183,7 +184,7 @@ namespace ElhattabPortals
         async Task BuildTabs()
         {
             string keepUrl = active == null ? cfg.LastTab : active.Link.Url;
-            foreach (var t in tabs) { Controls.Remove(t.View); t.View.Dispose(); }
+            foreach (var t in tabs) { if (t.Auto != null) { t.Auto.Stop(); t.Auto.Dispose(); } Controls.Remove(t.View); t.View.Dispose(); }
             tabs.Clear(); active = null;
             int n = 0;
             foreach (var l in cfg.Links)
@@ -216,6 +217,8 @@ namespace ElhattabPortals
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
                 cw.DocumentTitleChanged += (s, e) => PushTab(t);
+                cw.ProcessFailed += (s, e) => OnProcessFailed(t, e);
+                SetupAutoRefresh(t);
                 cw.NavigationStarting += (s, e) =>
                 {
                     Uri u;
@@ -230,6 +233,7 @@ namespace ElhattabPortals
                     if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
                     {
                         t.Offline = true; t.Fails++;
+                        Log.Write("Could not load " + t.Link.Title + " (" + e.WebErrorStatus + ")");
                         int wait = Math.Min(60, 5 * (1 << Math.Min(t.Fails - 1, 4)));      // 5, 10, 20, 40, 60 seconds
                         cw.NavigateToString(OfflineHtml.Replace("{{WAIT}}", wait.ToString()));
                     }
@@ -246,7 +250,7 @@ namespace ElhattabPortals
                 };
                 cw.Navigate(t.Link.Url);
             }
-            catch { t.Loading = false; PushTab(t); }
+            catch (Exception ex) { Log.Write("Tab failed to start: " + t.Link.Title, ex); t.Loading = false; PushTab(t); }
         }
 
         void PushTab(Tab t)
@@ -315,6 +319,10 @@ namespace ElhattabPortals
                 case "pull": var p1 = DoPull(Str(m, "url")); break;
                 case "publish": var p2 = DoPublish(m); break;
                 case "checkUpdate": var p3 = DoCheckUpdate(true); break;
+                case "tabMenu": ShowTabMenu(Str(m, "id")); break;
+                case "openLog":
+                    try { if (!File.Exists(Log.FilePath)) Log.Write("Log opened"); Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + Log.FilePath + "\"") { UseShellExecute = false }); } catch { }
+                    break;
                 case "applyUpdate":
                     if (Updater.ApplyPending()) { quitting = true; Close(); }
                     break;
@@ -342,7 +350,7 @@ namespace ElhattabPortals
             }
             fails = 0; unlocked = true; adminOpen = true; ShowActive();
             var links = new List<object>();
-            foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url } });
+            foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url }, { "refresh", l.Refresh } });
             Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
             Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText } });
         }
@@ -358,7 +366,9 @@ namespace ElhattabPortals
                 string title = Str(d, "title").Trim(), url = Str(d, "url").Trim();
                 Uri u;
                 if (title.Length == 0 || !Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) continue;
-                res.Add(new LinkItem(title, url));
+                int rf; int.TryParse(Str(d, "refresh"), out rf);
+                if (rf < 0 || rf > 240) rf = 0;
+                res.Add(new LinkItem(title, url) { Refresh = rf });
             }
             return res;
         }
@@ -379,7 +389,7 @@ namespace ElhattabPortals
                 foreach (var t in tabs) PushTab(t);
                 Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", true } });
             }
-            catch (Exception ex) { Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", false }, { "msg", ex.Message } }); }
+            catch (Exception ex) { Log.Write("Save failed", ex); Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", false }, { "msg", ex.Message } }); }
         }
 
         async Task DoPull(string url)
@@ -405,6 +415,84 @@ namespace ElhattabPortals
             catch (Exception ex) { SendOnUi(new Dictionary<string, object> { { "t", "syncResult" }, { "ok", false }, { "msg", ex.Message } }); }
         }
 
+        // ------------------------------------------------------------------ auto-refresh, auto-recover, right-click menu
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO p);
+        static double IdleSeconds()
+        {
+            var i = new LASTINPUTINFO(); i.cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref i)) return 9999;
+            return (uint)Environment.TickCount - i.dwTime > int.MaxValue ? 0 : ((uint)Environment.TickCount - i.dwTime) / 1000.0;
+        }
+
+        // reloads a portal every N minutes, but only when nobody has used the PC for a minute (so typing is never lost)
+        void SetupAutoRefresh(Tab t)
+        {
+            if (t.Link.Refresh <= 0) return;
+            t.Auto = new System.Windows.Forms.Timer { Interval = t.Link.Refresh * 60 * 1000 };
+            t.Auto.Tick += (s, e) =>
+            {
+                try
+                {
+                    if (adminOpen || t.Offline || t.Loading || t.View.CoreWebView2 == null) return;
+                    if (IdleSeconds() < 60) { t.Auto.Interval = 30 * 1000; return; }       // someone is using the PC: try again in 30 s
+                    t.Auto.Interval = t.Link.Refresh * 60 * 1000;
+                    t.View.CoreWebView2.Reload();
+                }
+                catch (Exception ex) { Log.Write("Auto-refresh failed", ex); }
+            };
+            t.Auto.Start();
+        }
+
+        void OnProcessFailed(Tab t, CoreWebView2ProcessFailedEventArgs e)
+        {
+            try
+            {
+                Log.Write("Portal process problem in " + t.Link.Title + ": " + e.ProcessFailedKind);
+                if (quitting) return;
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { RestartApp("browser engine stopped"); return; }
+                if ((DateTime.Now - t.RecoverStart).TotalMinutes > 2) { t.RecoverStart = DateTime.Now; t.Recoveries = 0; }
+                if (++t.Recoveries > 3) { Log.Write("Giving up reloading " + t.Link.Title); return; }   // avoid an endless reload loop
+                var tm = new System.Windows.Forms.Timer { Interval = 1500 };
+                tm.Tick += (s, a) =>
+                {
+                    tm.Stop(); tm.Dispose();
+                    try { t.Offline = false; t.View.CoreWebView2.Reload(); } catch (Exception ex) { Log.Write("Reload after failure failed", ex); }
+                };
+                tm.Start();
+            }
+            catch { }
+        }
+
+        void RestartApp(string why)
+        {
+            try
+            {
+                string f = Path.Combine(AppConfig.Dir, "lastrestart.txt");
+                DateTime last; 
+                if (File.Exists(f) && DateTime.TryParse(File.ReadAllText(f), out last) && (DateTime.Now - last).TotalMinutes < 5) { Log.Write("Restart skipped (already restarted recently): " + why); return; }
+                File.WriteAllText(f, DateTime.Now.ToString("o"));
+                Log.Write("Restarting: " + why);
+                string exe = Application.ExecutablePath;
+                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & start \"\" \"" + exe + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+                quitting = true; Close();
+            }
+            catch (Exception ex) { Log.Write("Restart failed", ex); }
+        }
+
+        void ShowTabMenu(string id)
+        {
+            var t = tabs.Find(x => x.Id == id); if (t == null) return;
+            string cur = t.Link.Url;
+            try { var src = t.View.CoreWebView2.Source; if (!t.Offline && !string.IsNullOrEmpty(src) && src.StartsWith("http")) cur = src; } catch { }
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Reload", null, (s, e) => { try { t.Offline = false; t.View.CoreWebView2.Reload(); } catch { } });
+            menu.Items.Add("Open in my browser", null, (s, e) => OpenExternal(cur));
+            menu.Items.Add("Copy link", null, (s, e) => { try { Clipboard.SetText(cur); Toast("Link copied"); } catch { } });
+            menu.Show(Control.MousePosition);
+        }
+
         // pick up the shared list from the portal at start
         async Task PullShared()
         {
@@ -416,6 +504,7 @@ namespace ElhattabPortals
                 bool same = l.Count == cfg.Links.Count;
                 for (int i = 0; same && i < l.Count; i++) same = l[i].Title == cfg.Links[i].Title && l[i].Url == cfg.Links[i].Url;
                 if (same || adminOpen) return;
+                foreach (var x in l) { var o = cfg.Links.Find(y => y.Url == x.Url); if (o != null) x.Refresh = o.Refresh; }
                 cfg.Links = l; cfg.Save();
                 await BuildTabs();
                 Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
@@ -458,6 +547,7 @@ namespace ElhattabPortals
             if (manual) SendOnUi(new Dictionary<string, object> { { "t", "update" }, { "state", "downloading" }, { "msg", "Checking..." } });
             var r = await Task.Run(() => Updater.CheckAndDownload());
             if (r.State == "none" && !manual) return;
+            if (r.State == "error") Log.Write("Update check: " + r.Msg);
             if (r.State == "error" && !manual) return;
             SendOnUi(new Dictionary<string, object> { { "t", "update" }, { "state", r.State }, { "version", r.Version ?? "" }, { "msg", r.Msg ?? "" } });
         }

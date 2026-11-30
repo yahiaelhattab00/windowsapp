@@ -1,1 +1,5 @@
-The bar under the tabs now shows the portal name and the clinic name instead of the Google web address.
+Admin: each portal can now reload by itself every few minutes (only when the PC is idle).
+Right-click a tab: Reload, Open in my browser, Copy link.
+A portal that freezes or crashes is reloaded automatically.
+Problems are written to a small log file (Admin > Open problem log).
+The window title now shows the app version.

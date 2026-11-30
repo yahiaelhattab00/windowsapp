@@ -44,7 +44,7 @@ button{font-family:inherit;cursor:pointer}
 .card{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(51,78,61,.10);padding:20px 22px;margin-bottom:16px;border:1px solid #EFE6C8}
 .card h2{margin:0 0 2px;font-size:16px;color:var(--green)}
 .card .sub{margin:0 0 14px;color:var(--mute);font-size:13px}
-.lrow{display:grid;grid-template-columns:28px 180px 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.lrow{display:grid;grid-template-columns:28px 150px 1fr 140px auto;gap:8px;align-items:center;margin-bottom:8px}
 .num{width:26px;height:26px;border-radius:50%;background:var(--green);color:var(--gold);font-size:12px;font-weight:700;display:grid;place-items:center}
 .mini{display:flex;gap:2px}
 .mini .ib{width:30px;height:30px}
@@ -75,3 +75,6 @@ input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(194,164,77,.25)}
 .dlg .line{justify-content:flex-end;margin-top:4px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--green);color:#fff;padding:11px 20px;border-radius:12px;font-weight:600;font-size:13px;opacity:0;pointer-events:none;transition:all .25s;z-index:60;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+select{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:var(--ink);outline:0;min-width:0}
+select:focus{border-color:var(--gold)}

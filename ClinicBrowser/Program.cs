@@ -11,6 +11,9 @@ namespace ElhattabPortals
         static void Main()
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Log.Write("Unexpected error", e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("Fatal error", e.ExceptionObject as Exception);
 
             bool created;
             using (var mutex = new Mutex(true, "ElhattabPortals.SingleInstance", out created))

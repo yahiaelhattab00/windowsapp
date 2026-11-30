@@ -192,4 +192,30 @@ namespace ElhattabPortals
             catch { return false; }
         }
     }
+
+    /// <summary>Small error log in %AppData%\ElhattabPortals\log.txt (kept under about 400 KB).</summary>
+    public static class Log
+    {
+        static readonly object L = new object();
+        public static string FilePath { get { return Path.Combine(AppConfig.Dir, "log.txt"); } }
+
+        public static void Write(string msg, Exception ex = null)
+        {
+            try
+            {
+                lock (L)
+                {
+                    Directory.CreateDirectory(AppConfig.Dir);
+                    string f = FilePath;
+                    if (File.Exists(f) && new FileInfo(f).Length > 200000)
+                    {
+                        string o = f + ".old"; if (File.Exists(o)) File.Delete(o); File.Move(f, o);
+                    }
+                    File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [v" + Updater.CurrentText + "] " + msg +
+                        (ex != null ? " :: " + ex.GetType().Name + ": " + ex.Message : "") + "\r\n");
+                }
+            }
+            catch { }
+        }
+    }
 }

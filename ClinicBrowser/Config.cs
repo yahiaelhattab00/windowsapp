@@ -14,6 +14,7 @@ namespace ElhattabPortals
     {
         public string Title { get; set; }
         public string Url { get; set; }
+        public int Refresh { get; set; }      // auto-refresh in minutes, 0 = off (kept on this PC only)
         public LinkItem() { Title = ""; Url = ""; }
         public LinkItem(string title, string url) { Title = title; Url = url; }
     }
