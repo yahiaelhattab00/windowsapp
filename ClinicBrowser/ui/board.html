@@ -59,6 +59,12 @@ textarea:focus,select:focus,input:focus{border-color:var(--gold);box-shadow:0 0 
 #sess table{border-collapse:collapse;width:100%;max-width:760px;margin:0 auto;font-size:13px}
 #sess td,#sess th{text-align:start;padding:5px 8px;border-bottom:1px solid #EEF2EC}
 #sess th{color:var(--mute);font-weight:600;font-size:12px}
+.msg.urgent{border-inline-start-color:#D64535;background:#FDF1EF}
+.tag{font-size:10px;font-weight:700;border-radius:8px;padding:1px 7px;margin-inline-start:6px}
+.tag.u{background:#D64535;color:#fff}.tag.r{background:#EFE3B8;color:#6b5a1c}
+a.pl{color:#1a5fb4;font-weight:600;text-decoration:underline;cursor:pointer}
+.sub.opt{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.sub.opt input[type=datetime-local]{font:inherit;padding:2px 4px}.sub.opt .hint{color:#7a8a7e;margin-inline-start:auto}
 </style>
 </head>
 <body>
@@ -79,6 +85,7 @@ textarea:focus,select:focus,input:focus{border-color:var(--gold);box-shadow:0 0 
   <div id="list"><div class="wrap" id="wrap"></div></div>
   <div id="comp"><div class="wrap">
     <div class="sub">To <select id="to"></select><span class="cnt" id="cnt"></span></div>
+    <div class="sub opt"><label><input type="checkbox" id="urg"> Urgent</label><label>Remind <input type="datetime-local" id="rem"></label><span class="hint">Patient ID: write #123 to make it a link</span></div>
     <div class="row"><textarea id="txt" rows="1" maxlength="500" placeholder="Write a note for the team…  (Enter to send, Shift+Enter for a new line)"></textarea><button class="btn pri" id="send">Send</button></div>
     <div class="err" id="perr"></div>
   </div></div>
@@ -96,6 +103,10 @@ function show(which){
   $('login').hidden=which!=='login';$('nolink').hidden=which!=='nolink';
   $('main').style.display=which==='main'?'flex':'none';
 }
+function linkify(box,txt){var re=/(#|\bP-?|\bID[:\s#]*)(\d{1,8})\b/gi,i=0,m;
+  while((m=re.exec(txt))){if(m.index>i)box.appendChild(document.createTextNode(txt.slice(i,m.index)));
+    (function(pid,lab){var a=el('a','pl',lab);a.href='#';a.title='Open patient file';a.onclick=function(ev){ev.preventDefault();post({a:'patient',pid:pid})};box.appendChild(a)})(m[2],m[0]);i=re.lastIndex}
+  if(i<txt.length)box.appendChild(document.createTextNode(txt.slice(i)))}
 function drawNames(names,sel){sel.innerHTML='';names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)})}
 
 function draw(){
@@ -105,15 +116,18 @@ function draw(){
   S.msgs.forEach(function(m){
     var day=m.t.slice(0,6);
     if(day!==lastDay){w.appendChild(el('div','day',day));lastDay=day}
-    var c=el('div','msg'+(m.from===S.me?' mine':'')+(m.to!=='Everyone'?' private':'')+(m.done?' done':''));
+    var c=el('div','msg'+(m.from===S.me?' mine':'')+(m.to!=='Everyone'?' private':'')+(m.done?' done':'')+(m.urgent?' urgent':''));
     var meta=el('div','meta');meta.appendChild(el('b','',m.from));
     meta.appendChild(el('span','',m.t.slice(7)));
-    var to=el('span','to'+(m.to!=='Everyone'?' p':''),'to '+(m.to==='Everyone'?'everyone':m.to));meta.appendChild(to);
-    c.appendChild(meta);c.appendChild(el('div','txt',m.text));
+    var to=el('span','to'+(m.to!=='Everyone'?' p':''),'to '+(m.to==='Everyone'?'everyone':m.to===S.me&&m.from===S.me?'myself':m.to));meta.appendChild(to);
+    if(m.urgent)meta.appendChild(el('span','tag u','URGENT'));
+    if(m.remind)meta.appendChild(el('span','tag r','⏰ '+new Date(m.remind).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})));
+    var tx=el('div','txt');linkify(tx,m.text);c.appendChild(meta);c.appendChild(tx);
     var a=el('div','acts');
     var d=el('button','btn',m.done?'Undo done':'✔ Done');d.onclick=function(){post({a:'done',id:m.id,done:!m.done})};a.appendChild(d);
     if(m.done)a.appendChild(el('span','who','Done by '+m.doneBy+(m.doneAt?' · '+m.doneAt:'')));
     if(m.from===S.me||S.me==='Doctor'){var x=el('button','btn del','Delete');x.onclick=function(){if(confirm('Delete this message?'))post({a:'del',id:m.id})};a.appendChild(x)}
+    if(m.seen&&m.seen.length)a.appendChild(el('span','who','Seen by '+m.seen.map(function(x){return x.n+' '+x.t}).join(', ')));
     c.appendChild(a);w.appendChild(c);
   });
   if(S.stick){var l=$('list');l.scrollTop=l.scrollHeight}
@@ -133,7 +147,8 @@ $('sbtn').onclick=function(){S.showSess=!S.showSess;drawSess()};
 function send(){
   var t=$('txt').value.trim();if(!t){$('perr').textContent='Write a message first.';return}
   $('perr').textContent='';$('send').disabled=true;S.toVal=$('to').value;
-  post({a:'post',text:t,to:S.toVal});
+  var rv=$('rem').value,rm=rv?new Date(rv).getTime():0;if(rv&&!(rm>Date.now())){$('perr').textContent='Pick a reminder time in the future.';$('send').disabled=false;return}
+  post({a:'post',text:t,to:S.toVal,urgent:$('urg').checked,remind:rm});
 }
 $('send').onclick=send;
 $('txt').onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
@@ -155,10 +170,10 @@ wv.addEventListener('message',function(e){
       S.me=m.me;S.msgs=m.msgs||[];S.names=m.names||[];show('main');$('me').textContent='Signed in as '+S.me;
       var sel=$('to'),keep=sel.value||S.toVal;sel.innerHTML='';
       var ev=document.createElement('option');ev.value='Everyone';ev.textContent='Everyone';sel.appendChild(ev);
-      S.names.forEach(function(n){if(n!==S.me){var o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)}});
+      S.names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n===S.me?'Myself (reminder)':n;sel.appendChild(o)});
       sel.value=keep;if(sel.value!==keep)sel.value='Everyone';
       S.sess=m.sessions||[];drawSess();draw();break;
-    case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else $('perr').textContent=m.msg||'Could not send.';break;
+    case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('urg').checked=false;$('rem').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else $('perr').textContent=m.msg||'Could not send.';break;
     case 'err':$('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
   }
 });

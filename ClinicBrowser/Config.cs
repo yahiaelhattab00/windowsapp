@@ -44,6 +44,10 @@ namespace ElhattabPortals
         public string BoardToken { get; set; }
         public string LaunchId { get; set; }          // changes on every normal start: the website sign-in is cleared when it changes
         public int BoardSeen { get; set; }
+        public int IdleMinutes { get; set; } = 30;       // sign out after this many idle minutes (0 = never)
+        public bool TrayOn { get; set; } = true;         // closing the window keeps the app running in the tray
+        public double Zoom { get; set; } = 1.0;          // page zoom (Ctrl + mouse wheel), remembered
+        public List<int> BoardFired { get; set; } = new List<int>();     // reminders already shown on this PC
         public int WinX { get; set; }
         public int WinY { get; set; }
         public int WinW { get; set; }

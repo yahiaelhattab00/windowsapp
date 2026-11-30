@@ -1,4 +1,7 @@
-The page gets the keyboard by itself: the One App shortcuts (Ctrl+K search, Alt+H home, Alt+S schedule, Alt+N new entry, Alt+I inventory, ? for the full list) work right away, without clicking the page first.
-Keyboard shortcuts now work on every page: F5 or Ctrl+R reload, F11 full screen, Alt+Left / Alt+Right back and forward, Ctrl+Shift+A admin.
-One sign-in: when you sign in on the main page, Messages signs in as the same person. Signing out there signs out of Messages too.
-Closing the app signs you out of everything. You sign in again when you open it (updates keep you signed in).
+Reply from the pop-up: press Reply on a message pop-up and type your answer without opening the app.
+Seen by: every note shows who has read it and when.
+Urgent notes (red, louder sound, the pop-up stays until you click it) and reminder notes (pop up for the right person at the time you choose, or for yourself).
+Patient link: write #123 (or P123) in a note and it becomes a link that opens that patient's file.
+Keep running in the tray: closing the window hides the app so pop-ups keep arriving. Right-click the tray icon to Open, Sign out or Quit.
+Auto sign-out when the PC is idle (set in Admin, default 30 minutes).
+Unread number on the taskbar icon, and your page zoom (Ctrl + mouse wheel) is remembered.

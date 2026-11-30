@@ -136,7 +136,7 @@ function whatsNew(m) {
 /* ------------------------------------------------------------------ admin panel */
 function openAdmin(d) {
   S.adminOpen = true;
-  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', board: d.boardOn !== false, newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
+  S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', board: d.boardOn !== false, tray: d.trayOn !== false, idle: d.idleMin == null ? 30 : d.idleMin, newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
   closeModal(); $('admin').hidden = false; renderAdmin();
 }
 function closeAdmin() { S.adminOpen = false; S.admin = null; $('admin').hidden = true; $('admin').innerHTML = ''; }
@@ -147,6 +147,7 @@ function grabAdmin() {   // copy what is typed into memory before any redraw
   var s = $('fSync'); if (s) A.syncUrl = s.value;
   var c = $('fStart'); if (c) A.start = c.checked;
   var bd = $('fBoard'); if (bd) A.board = bd.checked;
+  var tr = $('fTray'); if (tr) A.tray = tr.checked; var id = $('fIdle'); if (id) A.idle = parseInt(id.value, 10) || 0;
   var p = $('fNewPin'); if (p) A.newPin = p.value;
 }
 function iconBtn(name, title, fn, cls) { var b = el('button', 'ib' + (cls ? ' ' + cls : '')); b.title = title; b.innerHTML = svg(name); b.onclick = fn; return b; }
@@ -194,6 +195,8 @@ function renderAdmin() {
   // this PC
   var c3 = el('div', 'card'); c3.appendChild(el('h2', '', 'This PC'));
   var lab = el('label', 'chk'), cb = el('input'); cb.type = 'checkbox'; cb.id = 'fStart'; cb.checked = A.start; lab.appendChild(cb); lab.appendChild(el('span', '', 'Open this app when Windows starts')); c3.appendChild(lab);
+  var lt = el('label', 'chk'), ct = el('input'); ct.type = 'checkbox'; ct.id = 'fTray'; ct.checked = A.tray; lt.appendChild(ct); lt.appendChild(el('span', '', 'Keep running in the tray when I close the window (so pop-ups keep arriving)')); c3.appendChild(lt);
+  var li = el('div', 'line'), si2 = el('select'); si2.id = 'fIdle'; [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours']].forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; si2.appendChild(op); }); si2.value = A.idle; li.appendChild(el('span', '', 'Sign out automatically when nobody uses this PC for ')); li.appendChild(si2); li.style.margin = '8px 0'; c3.appendChild(li);
   if (!A.showPin) { var cp = el('button', 'btn', 'Change admin PIN'); cp.onclick = function () { grabAdmin(); A.showPin = true; renderAdmin(); $('fNewPin').focus(); }; c3.appendChild(cp); }
   else { var np = el('input'); np.type = 'password'; np.id = 'fNewPin'; np.value = A.newPin; np.placeholder = 'New PIN (at least 4 characters) – applied when you press Save'; c3.appendChild(np); }
   w.appendChild(c3);
@@ -211,7 +214,7 @@ function renderAdmin() {
   save.onclick = function () {
     grabAdmin();
     for (var i = 0; i < A.links.length; i++) { if (!A.links[i].title.trim()) { toast('Portal ' + (i + 1) + ' needs a tab name.'); return; } if (!/^https?:\/\/\S+$/i.test(A.links[i].url.trim())) { toast('Portal ' + (i + 1) + ': the link must start with https://'); return; } }
-    post({ a: 'saveAdmin', links: A.links, syncUrl: A.syncUrl.trim(), startWithWindows: A.start, boardOn: A.board, newPin: A.newPin });
+    post({ a: 'saveAdmin', links: A.links, syncUrl: A.syncUrl.trim(), startWithWindows: A.start, boardOn: A.board, trayOn: A.tray, idleMin: A.idle, newPin: A.newPin });
   };
   foot.appendChild(cancel); foot.appendChild(save); w.appendChild(foot);
   root.appendChild(w);

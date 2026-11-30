@@ -34,7 +34,7 @@ namespace ElhattabPortals
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1280, 800); MinimumSize = new Size(820, 540);
             BackColor = Color.FromArgb(0xE4, 0xEA, 0xE2);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); baseIcon = Icon; } catch { }
             RestoreWindow();
             if (string.IsNullOrEmpty(cfg.LaunchId)) { cfg.LaunchId = Guid.NewGuid().ToString("N"); cfg.Save(); }
             shell = new WebView2 { Dock = DockStyle.Fill };
@@ -43,7 +43,27 @@ namespace ElhattabPortals
             Resize += (s, e) => LayoutViews();
             Activated += (s, e) => FocusActive();
             DpiChanged += (s, e) => LayoutViews();
-            FormClosing += (s, e) => { try { if (toast != null) toast.Dispose(); } catch { } BoardSignOutOnExit(); SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
+            SetupTray();
+            idleTimer = new System.Windows.Forms.Timer { Interval = 30000 };
+            idleTimer.Tick += async (s, e) =>
+            {
+                double sec = IdleSeconds();
+                if (sec < 60) { idleDone = false; return; }
+                if (sec >= 9999 || idleDone || cfg.IdleMinutes <= 0 || quitting) return;
+                if (sec >= cfg.IdleMinutes * 60) { idleDone = true; await SignOutAll(); }
+            };
+            idleTimer.Start();
+            FormClosing += (s, e) =>
+            {
+                if (!quitting && !trayQuit && cfg.TrayOn && tray != null && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true; Hide();                                   // keep running in the tray so pop-ups keep arriving
+                    if (!trayHinted) { trayHinted = true; try { tray.ShowBalloonTip(3000, "Still running", "The app keeps running here. Right-click the icon to quit.", ToolTipIcon.Info); } catch { } }
+                    return;
+                }
+                try { if (tray != null) { tray.Visible = false; tray.Dispose(); } } catch { }
+                try { if (toast != null) toast.Dispose(); } catch { } BoardSignOutOnExit(); SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true;
+            };
         }
 
         void RestoreWindow()
@@ -231,6 +251,7 @@ namespace ElhattabPortals
                 var cw = t.View.CoreWebView2;
                 cw.Settings.AreDevToolsEnabled = false;
                 cw.Settings.IsStatusBarEnabled = false;
+                HookZoom(t.View);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId));
@@ -276,6 +297,7 @@ namespace ElhattabPortals
         void PushTab(Tab t)
         {
             if (quitting || t.View.CoreWebView2 == null) return;
+            if (t.IsBoard) UpdateBadge(t.Unread);
             string host = "";
             try { Uri u; if (!t.IsBoard && !t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
             Send(new Dictionary<string, object> {
@@ -378,7 +400,7 @@ namespace ElhattabPortals
             var links = new List<object>();
             foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url }, { "refresh", l.Refresh } });
             Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
-            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff } });
+            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff }, { "trayOn", cfg.TrayOn }, { "idleMin", cfg.IdleMinutes } });
         }
 
         static List<LinkItem> ReadLinks(object o)
@@ -407,6 +429,8 @@ namespace ElhattabPortals
                 var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
                 cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
+                cfg.TrayOn = !(m.ContainsKey("trayOn") && m["trayOn"] is bool && !(bool)m["trayOn"]);
+                int im; if (int.TryParse(Str(m, "idleMin"), out im) && im >= 0 && im <= 600) cfg.IdleMinutes = im;
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
                 cfg.Normalize();
                 cfg.Save();
@@ -626,9 +650,10 @@ namespace ElhattabPortals
                             break;
                         }
                     case "logout": try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { } cfg.BoardToken = ""; cfg.Save(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
+                    case "patient": { string pid = Str(m, "pid"); if (System.Text.RegularExpressions.Regex.IsMatch(pid, @"^\d{1,8}$")) OpenPatient(pid); break; }
                     case "post":
                         {
-                            var r = await BoardCall("board_post", new Dictionary<string, object> { { "text", Str(m, "text") }, { "to", Str(m, "to") } });
+                            var r = await BoardCall("board_post", new Dictionary<string, object> { { "text", Str(m, "text") }, { "to", Str(m, "to") }, { "urgent", m.ContainsKey("urgent") && m["urgent"] is bool && (bool)m["urgent"] }, { "remind", m.ContainsKey("remind") && m["remind"] != null ? Convert.ToInt64(m["remind"]) : 0L } });
                             ToBoard(new Dictionary<string, object> { { "t", "postResult" }, { "ok", IsOk(r) }, { "msg", MsgOf(r, "") } });
                             if (IsOk(r)) await BoardPoll();
                             break;
@@ -654,7 +679,9 @@ namespace ElhattabPortals
             boardBusy = true;
             try
             {
-                var r = await BoardCall("board_list", new Dictionary<string, object> { { "pc", Environment.MachineName }, { "ver", Updater.CurrentText } });
+                var bt1 = BoardTab();
+                bool looking = bt1 != null && active == bt1 && !adminOpen && Visible && Form.ActiveForm == this;
+                var r = await BoardCall("board_list", new Dictionary<string, object> { { "pc", Environment.MachineName }, { "ver", Updater.CurrentText }, { "seen", looking } });
                 if (!IsOk(r)) return;
                 int maxId = 0, unread = 0;
                 var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
@@ -715,6 +742,7 @@ namespace ElhattabPortals
         {
             try
             {
+                if (!Visible) Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate();
                 var bt = BoardTab();
@@ -733,22 +761,25 @@ namespace ElhattabPortals
             {
                 var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
                 if (list == null) return;
-                int newCount = 0, newest = 0; string who = "", what = "";
+                int newCount = 0, newest = 0; string who = "", what = ""; bool urgent = false;
                 foreach (var x in list)
                 {
                     var d = x as Dictionary<string, object>; if (d == null) continue;
                     int id; int.TryParse(Convert.ToString(d["id"]), out id);
                     if (id > newest) newest = id;
-                    if (id > boardNotified && id > cfg.BoardSeen && Str(d, "from") != cfg.BoardName) { newCount++; who = Str(d, "from"); what = Str(d, "text"); }
+                    if (id > boardNotified && id > cfg.BoardSeen && Str(d, "from") != cfg.BoardName) { newCount++; who = Str(d, "from"); what = Str(d, "text"); if (d.ContainsKey("urgent") && d["urgent"] is bool && (bool)d["urgent"]) urgent = true; }
                 }
                 bool first = boardNotified < 0;
                 if (newest > boardNotified) boardNotified = newest;
+                Reminders(list);
                 if (newCount == 0) return;
                 if (viewing && Form.ActiveForm == this) return;                       // you are reading the board right now
                 string title = newCount == 1 && !first ? "Message from " + who : newCount + " new message" + (newCount > 1 ? "s" : "") + " in Messages";
                 string body = newCount == 1 ? Clip(what, 110) : "Click to open";
                 if (toast == null || toast.IsDisposed) toast = new ToastForm();
-                toast.Present(title, body, ShowBoard);
+                if (urgent) title = "URGENT · " + title;
+                string rw = newCount == 1 ? who : null;
+                toast.Present(title, body, ShowBoard, urgent, rw == null ? (Action)null : () => ReplyTo(rw));
                 if (Form.ActiveForm != this)
                 {
                     var f = new FLASHWINFO { hwnd = Handle, dwFlags = 14, uCount = 3, dwTimeout = 0 };     // flash taskbar button until you come back
@@ -757,6 +788,141 @@ namespace ElhattabPortals
                 }
             }
             catch (Exception ex) { Log.Write("Notification", ex); }
+        }
+
+        // ---- reminders: a note with a time pops up (and stays) at that time for the right person
+        void Reminders(System.Collections.IEnumerable list)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); bool fired = false;
+            foreach (var x in list)
+            {
+                var d = x as Dictionary<string, object>; if (d == null || !d.ContainsKey("remind") || d["remind"] == null) continue;
+                long rm; try { rm = Convert.ToInt64(d["remind"]); } catch { continue; }
+                int id; int.TryParse(Convert.ToString(d["id"]), out id);
+                bool done = d.ContainsKey("done") && d["done"] is bool && (bool)d["done"];
+                string to = Str(d, "to"), from = Str(d, "from");
+                bool mine = to == cfg.BoardName || (to == "Everyone" && from == cfg.BoardName);
+                if (rm <= 0 || rm > now || now - rm > 12L * 3600 * 1000 || done || !mine || cfg.BoardFired.Contains(id)) continue;
+                cfg.BoardFired.Add(id); fired = true;
+                if (toast == null || toast.IsDisposed) toast = new ToastForm();
+                toast.Present("⏰ Reminder", Clip(Str(d, "text"), 110), ShowBoard, true, null);
+            }
+            if (fired) { while (cfg.BoardFired.Count > 200) cfg.BoardFired.RemoveAt(0); cfg.Save(); }
+        }
+
+        void ReplyTo(string who)
+        {
+            try
+            {
+                var f = new ReplyForm(who, async text =>
+                {
+                    var r = await BoardCall("board_post", new Dictionary<string, object> { { "text", text }, { "to", who } });
+                    if (!IsOk(r)) return MsgOf(r, "Could not send.");
+                    var pb = BoardPoll(); return "";
+                });
+                f.Show();
+            }
+            catch (Exception ex) { Log.Write("Reply", ex); }
+        }
+
+        // patient ID in a note -> opens that patient's file in the One App tab
+        void OpenPatient(string pid)
+        {
+            try
+            {
+                var t = tabs.Find(x => !x.IsBoard); if (t == null || t.View.CoreWebView2 == null) return;
+                adminOpen = false; active = t; ShowActive(); t.Offline = false;
+                t.View.CoreWebView2.Navigate(AppConfig.OneAppUrl + "?app=file&pid=" + pid);
+                PushTab(t);
+            }
+            catch (Exception ex) { Log.Write("Open patient", ex); }
+        }
+
+        // ---- tray icon, unread badge, idle sign-out, zoom
+        NotifyIcon tray; bool trayQuit, trayHinted, idleDone;
+        System.Windows.Forms.Timer idleTimer;
+        Icon baseIcon; IntPtr badgeHandle = IntPtr.Zero; int badgeShown = 0;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+        void SetupTray()
+        {
+            try
+            {
+                var menu = new ContextMenuStrip();
+                menu.Items.Add("Open", null, (s, e) => OpenFromTray());
+                menu.Items.Add("Sign out", null, async (s, e) => await SignOutAll());
+                menu.Items.Add("Quit", null, (s, e) => { trayQuit = true; Close(); });
+                tray = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "Elhattab One App", ContextMenuStrip = menu, Visible = true };
+                tray.DoubleClick += (s, e) => OpenFromTray();
+            }
+            catch (Exception ex) { Log.Write("Tray", ex); }
+        }
+
+        void OpenFromTray() { try { if (!Visible) Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); } catch { } }
+
+        void UpdateBadge(int n)
+        {
+            try
+            {
+                if (n == badgeShown || baseIcon == null) return;
+                badgeShown = n;
+                Icon ic; IntPtr h = IntPtr.Zero;
+                if (n <= 0) ic = baseIcon;
+                else
+                {
+                    using (var bmp = new Bitmap(32, 32))
+                    {
+                        using (var g = Graphics.FromImage(bmp))
+                        {
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            using (var bi = baseIcon.ToBitmap()) g.DrawImage(bi, 0, 0, 32, 32);
+                            var rc = new Rectangle(15, 15, 17, 17);
+                            using (var br = new SolidBrush(Color.FromArgb(0xE0, 0x30, 0x30))) g.FillEllipse(br, rc);
+                            using (var f = new Font("Segoe UI", 8f, FontStyle.Bold))
+                            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                                g.DrawString(n > 9 ? "9+" : n.ToString(), f, Brushes.White, new RectangleF(rc.X - 2, rc.Y, rc.Width + 4, rc.Height), sf);
+                        }
+                        h = bmp.GetHicon(); ic = Icon.FromHandle(h);
+                    }
+                }
+                Icon = ic; if (tray != null) tray.Icon = ic;
+                if (badgeHandle != IntPtr.Zero) DestroyIcon(badgeHandle);
+                badgeHandle = h;
+            }
+            catch (Exception ex) { Log.Write("Badge", ex); }
+        }
+
+        void HookZoom(WebView2 v)
+        {
+            try
+            {
+                v.ZoomFactor = cfg.Zoom >= 0.25 && cfg.Zoom <= 5 ? cfg.Zoom : 1.0;
+                v.ZoomFactorChanged += (s, e) => { try { if (Math.Abs(v.ZoomFactor - cfg.Zoom) > 0.001) { cfg.Zoom = v.ZoomFactor; cfg.Save(); } } catch { } };
+            }
+            catch (Exception ex) { Log.Write("Zoom", ex); }
+        }
+
+        // sign out of Messages and of the main page (idle timeout or tray menu); the page reloads to its sign-in screen
+        async Task SignOutAll()
+        {
+            try
+            {
+                try { if (toast != null && !toast.IsDisposed) toast.Hide(); } catch { }
+                if (!string.IsNullOrEmpty(cfg.BoardToken))
+                {
+                    try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { }
+                    cfg.BoardToken = ""; cfg.Save();
+                }
+                foreach (var t in tabs.ToArray())
+                    if (!t.IsBoard && !t.Offline && t.View.CoreWebView2 != null)
+                        try { await t.View.CoreWebView2.ExecuteScriptAsync("window.postMessage({clinicOut:1},'*')"); } catch { }
+                await Task.Delay(700);
+                foreach (var t in tabs.ToArray())
+                    if (!t.IsBoard && t.View.CoreWebView2 != null) try { t.View.CoreWebView2.Reload(); } catch { }
+                var bt = BoardTab(); if (bt != null) { bt.Unread = 0; PushTab(bt); }
+                await BoardShowState(null);
+            }
+            catch (Exception ex) { Log.Write("Sign out", ex); }
         }
 
         void StartBoardTimer()
@@ -855,6 +1021,9 @@ window.addEventListener('keydown',function(e){
   else if(e.ctrlKey&&e.shiftKey&&!e.altKey&&(k==='a'||k==='A'))a='gear';
   if(!a)return; e.preventDefault(); e.stopPropagation(); sendKey(a);
 },true);
+window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object'||!d.clinicOut)return;
+  try{['app_nm','app_tk','nm','tk','inv2_nm','inv2_tk'].forEach(function(k){window.localStorage.removeItem(k);});}catch(x){}
+  try{var f=document.getElementsByTagName('iframe');for(var i=0;i<f.length;i++)f[i].contentWindow.postMessage({clinicOut:1},'*');}catch(x){}});
 if(window.top===window){
   window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object')return;
     if(typeof d.clinicKey==='string'){try{window.chrome.webview.postMessage('clinicKey:'+d.clinicKey);}catch(x){}return;}

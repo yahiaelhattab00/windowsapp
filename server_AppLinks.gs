@@ -66,10 +66,17 @@ var BOARD_MAX_TEXT_ = 500;
 
 function boardSheet_(ss) {
   var sh = ss.getSheetByName(BOARD_SHEET_);
-  if (sh) return sh;
+  if (sh) {                                                        // older sheet: add the new columns I:L (existing data is never touched)
+    if (!String(sh.getRange(1, 9).getValue())) {
+      sh.getRange(1, 9, 1, 4).setValues([['Urgent', 'Remind at', 'Seen by', 'Reminded']]).setBackground('#334E3D').setFontColor('#C2A44D').setFontWeight('bold');
+      sh.getRange('J:J').setNumberFormat('dd mmm yyyy hh:mm');
+    }
+    return sh;
+  }
   sh = ss.insertSheet(BOARD_SHEET_);
-  sh.getRange(1, 1, 1, 8).setValues([['ID', 'Time', 'From', 'To', 'Message', 'Done', 'Done by', 'Done at']])
+  sh.getRange(1, 1, 1, 12).setValues([['ID', 'Time', 'From', 'To', 'Message', 'Done', 'Done by', 'Done at', 'Urgent', 'Remind at', 'Seen by', 'Reminded']])
     .setBackground('#334E3D').setFontColor('#C2A44D').setFontWeight('bold');
+  sh.getRange('J:J').setNumberFormat('dd mmm yyyy hh:mm');
   sh.setFrozenRows(1);
   sh.getRange('B:B').setNumberFormat('dd mmm yyyy hh:mm');
   sh.getRange('H:H').setNumberFormat('dd mmm yyyy hh:mm');
@@ -90,7 +97,7 @@ function boardHandle_(d) {
     var pw = String(d.pw || '');
     return pw.indexOf(TKP_) === 0 ? { ok: true } : { ok: true, token: newToken_(name) };
   }
-  if (act === 'board_list') { var L = boardList_(name); boardTouch_(name, d, L); return L; }
+  if (act === 'board_list') { var L = boardList_(name, d); boardTouch_(name, d, L); return L; }
   if (act === 'board_logout') { boardDrop_(name, d); return { ok: true }; }
   if (act === 'board_post') return boardPost_(name, d);
   if (act === 'board_done') return boardDone_(name, d);
@@ -98,16 +105,24 @@ function boardHandle_(d) {
   return { ok: false, msg: 'Unknown request.' };
 }
 
-function boardList_(me) {
+function boardList_(me, d) {
   var sh = boardSheet_(ss_()), last = sh.getLastRow(), tz = tz_(), out = [];
   if (last >= 2) {
     var from = Math.max(2, last - 149);
-    sh.getRange(from, 1, last - from + 1, 8).getValues().forEach(function (r) {
+    var markSeen = !!(d && d.seen), now = Date.now();
+    sh.getRange(from, 1, last - from + 1, 12).getValues().forEach(function (r, i) {
       if (!r[0] || !(r[1] instanceof Date)) return;
       var to = String(r[3]);
       if (to !== 'Everyone' && to !== me && String(r[2]) !== me) return;          // private notes are only returned to sender / receiver
+      var seen = String(r[10] || '').split(';').filter(String).map(function (x) { var q = x.split('|'); return { n: q[0], ms: Number(q[1]) || 0 }; });
+      if (markSeen && String(r[2]) !== me && !seen.some(function (x) { return x.n === me; })) {      // "seen by": only the reader's own name is added
+        seen.push({ n: me, ms: now });
+        sh.getRange(from + i, 11).setValue(seen.map(function (x) { return x.n + '|' + x.ms; }).join(';'));
+      }
       out.push({ id: Number(r[0]), ts: r[1].getTime(), t: Utilities.formatDate(r[1], tz, 'dd MMM HH:mm'), from: String(r[2]), to: to, text: String(r[4]),
-        done: String(r[5]) === 'Yes', doneBy: String(r[6]), doneAt: r[7] instanceof Date ? Utilities.formatDate(r[7], tz, 'dd MMM HH:mm') : '' });
+        done: String(r[5]) === 'Yes', doneBy: String(r[6]), doneAt: r[7] instanceof Date ? Utilities.formatDate(r[7], tz, 'dd MMM HH:mm') : '',
+        urgent: String(r[8]) === 'Yes', remind: r[9] instanceof Date ? r[9].getTime() : 0,
+        seen: seen.map(function (x) { return { n: x.n, t: Utilities.formatDate(new Date(x.ms), tz, 'HH:mm') }; }) });
     });
   }
   return { ok: true, me: me, now: Date.now(), msgs: out, names: boardNames_() };
@@ -125,8 +140,11 @@ function boardPost_(me, d) {
     var sh = boardSheet_(ss_()), last = sh.getLastRow(), id = 1;
     if (last >= 2) id = Number(sh.getRange(last, 1).getValue()) + 1 || last;
     var row = last + 1;
-    sh.getRange(row, 1, 1, 8).setValues([[id, new Date(), me, to, text, '', '', '']]);
+    var rem = Number(d.remind) || 0, remD = '';
+    if (rem && rem > Date.now() - 60000 && rem < Date.now() + 30 * 86400000) remD = new Date(rem);      // reminder time (at most 30 days ahead)
+    sh.getRange(row, 1, 1, 10).setValues([[id, new Date(), me, to, text, '', '', '', d.urgent ? 'Yes' : '', remD]]);
     sh.getRange(row, 2).setNumberFormat('dd mmm yyyy hh:mm');
+    if (remD) sh.getRange(row, 10).setNumberFormat('dd mmm yyyy hh:mm');
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
