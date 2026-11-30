@@ -33,7 +33,7 @@ namespace KPSensorHelper
         int lastCount = -1;
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
         DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
-        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue, lastHiddenPress = DateTime.MinValue;
+        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue, lastHiddenPress = DateTime.MinValue, lastHiddenLog = DateTime.MinValue;
         bool wasHidden;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
@@ -245,20 +245,22 @@ namespace KPSensorHelper
             // Another tab is showing: try to arm the sensor quietly, but never use up the retries,
             // so the moment Acquisition comes back on screen it is pressed straight away.
             bool hidden = BtnHidden();
-            if (!hidden && wasHidden) { pressCount = 0; lastPress = DateTime.MinValue; }
+            if (!hidden && wasHidden) { pressCount = 0; }
             wasHidden = hidden;
             if (hidden)
             {
-                if ((DateTime.Now - lastHiddenPress).TotalSeconds < 30) return;
-                lastHiddenPress = DateTime.Now;
-                try { Press(btn); Log.Write("Pressed Open (another tab showing)"); }
-                catch (Exception ex) { Log.Write("Could not press Open while another tab is showing", ex); }
+                // every 2 seconds, but leave 6 seconds after a press: the sensor needs ~4 s to open,
+                // and pressing again while it is still opening could interrupt it
+                if ((DateTime.Now - lastHiddenPress).TotalSeconds < 2 || (DateTime.Now - lastPress).TotalSeconds < 6) return;
+                lastHiddenPress = DateTime.Now; lastPress = DateTime.Now;
+                try { Press(btn); if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Pressed Open (another tab showing)"); } }
+                catch (Exception ex) { if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Could not press Open while another tab is showing", ex); } }
                 SetStatus("Sensor closed (another tab showing)");
                 return;
             }
 
             if (pressCount >= 3) { SetStatus("Sensor did not open after 3 tries"); return; }
-            if (pressCount > 0 && (DateTime.Now - lastPress).TotalSeconds < 7) return;   // the sensor can take a few seconds to open
+            if ((DateTime.Now - lastPress).TotalSeconds < 6) return;   // the sensor needs ~4 s to open; don't interrupt it   // the sensor can take a few seconds to open
             pressCount++; lastPress = DateTime.Now;
             try { Press(btn); }
             catch (Exception ex) { Log.Write("Could not press Open", ex); return; }

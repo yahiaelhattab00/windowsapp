@@ -1,1 +1,1 @@
-Opens the sensor straight away when you go to Acquisition.
+Tries to open the sensor every 2 seconds on any tab (waits 6 s after each press so it never interrupts the sensor).
