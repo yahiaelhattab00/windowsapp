@@ -32,7 +32,7 @@ namespace KPSensorHelper
         AutomationElement container; DateTime lastContainerScan = DateTime.MinValue;
         int lastCount = -1;
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
-        DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
+        DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue, lastTeachHint = DateTime.MinValue;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
         public DateTime LastNewImage { get { return lastNewImage; } }
@@ -201,7 +201,7 @@ namespace KPSensorHelper
             bool enabled; try { enabled = btn.Current.IsEnabled; } catch { btn = null; return; }
             if (!enabled) { SetStatus("Open button greyed out (sensor unplugged?)"); return; }
             if (pressCount >= 3) { SetStatus("Sensor did not open after 3 tries"); return; }
-            if (pressCount > 0 && (DateTime.Now - lastPress).TotalSeconds < 3) return;
+            if (pressCount > 0 && (DateTime.Now - lastPress).TotalSeconds < 7) return;   // the sensor can take a few seconds to open
             Press(btn);
             pressCount++; lastPress = DateTime.Now;
             Log.Write("Pressed Open #" + pressCount);
@@ -352,7 +352,12 @@ namespace KPSensorHelper
                 lastNewImage = DateTime.Now;
                 shownSinceClear++;
                 Log.Write("New X-ray detected" + (count >= 0 ? " (" + count + " on screen)" : ""));
-                if (S.FullScreenNew)
+                if (S.FullScreenNew && S.Thumb.Mode == 0 && (DateTime.Now - lastTeachHint).TotalMinutes > 30)
+                {
+                    lastTeachHint = DateTime.Now;
+                    Say("New X-ray, but I can't open it full screen yet. Right-click my icon > Setup > Teach: newest X-ray (one time).", true);
+                }
+                else if (S.FullScreenNew)
                 {
                     Thread.Sleep(700);                                  // let KP Dental finish drawing it
                     ShowNewest(win, false);

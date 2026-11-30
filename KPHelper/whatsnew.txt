@@ -1,1 +1,1 @@
-First version: keeps the sensor open, opens new X-rays full screen, clears the view at 6 images.
+Waits a little longer before pressing Open again, and reminds you to teach the newest X-ray spot if full screen isn't set up.
