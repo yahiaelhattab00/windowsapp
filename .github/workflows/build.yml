@@ -22,11 +22,20 @@ jobs:
 
       - name: Work out version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $rel = ''
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $rel = $env:GITHUB_REF_NAME.TrimStart('v') }
           elseif ('${{ github.event.inputs.version }}' -ne '') { $rel = '${{ github.event.inputs.version }}'.TrimStart('v') }
           if ($rel -ne '' -and $rel -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version: $rel" }
+          if ($rel -eq '' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            $pv = ([xml](Get-Content ClinicBrowser/ClinicBrowser.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+            if ($pv -match '^\d+\.\d+\.\d+$') {
+              gh release view "v$pv" 2>$null | Out-Null
+              if ($LASTEXITCODE -ne 0) { $rel = $pv }
+            }
+          }
           $v = if ($rel -ne '') { $rel } else { '0.0.1' }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

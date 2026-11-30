@@ -1,0 +1,4 @@
+New "Check for updates" button next to the full screen button: one click updates the app.
+This note appears once after every update.
+Fixed the admin PIN box that stayed hidden behind the portal.
+Improved hiding of the Google Apps Script banner.

@@ -107,6 +107,16 @@ function pinModal(hasPin) {
   setTimeout(function () { a.focus(); }, 30);
 }
 
+function whatsNew(m) {
+  var md = $('modal'); md.innerHTML = ''; md.hidden = false;
+  var d = el('div', 'dlg'); d.appendChild(el('h3', '', 'Updated to version ' + m.version)); d.appendChild(el('p', '', "What's new:"));
+  var ul = el('ul'); ul.style.cssText = 'margin:0 0 16px;padding-left:20px;line-height:1.6;font-size:14px';
+  (m.lines || []).forEach(function (t) { ul.appendChild(el('li', '', t)); }); d.appendChild(ul);
+  var line = el('div', 'line'), ok = el('button', 'btn pri', 'OK'); line.appendChild(ok); d.appendChild(line); md.appendChild(d);
+  function done() { closeModal(); post({ a: 'cancelAdmin' }); }
+  ok.onclick = done; d.onkeydown = function (e) { if (e.key === 'Enter' || e.key === 'Escape') done(); }; setTimeout(function () { ok.focus(); }, 30);
+}
+
 /* ------------------------------------------------------------------ admin panel */
 function openAdmin(d) {
   S.adminOpen = true;
@@ -213,6 +223,7 @@ wv.addEventListener('message', function (e) {
       if (S.admin) { var good = m.state === 'ready' || m.state === 'none'; setUpd(m.state === 'ready' ? 'Version ' + m.version + ' is ready. Use the "Update ready" button at the top.' : (m.msg || (m.state === 'downloading' ? 'Downloading ' + m.version + '...' : '')), m.state === 'error' ? 'bad' : (good ? 'good' : '')); }
       break;
     case 'toast': toast(m.msg); break;
+    case 'whatsnew': whatsNew(m); break;
   }
 });
 function grabAdminKeepSync(msg) { if (S.admin) S.admin.sync = { msg: msg || '', cls: 'good' }; renderAdmin(); }

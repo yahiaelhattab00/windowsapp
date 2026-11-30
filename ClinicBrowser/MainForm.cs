@@ -126,6 +126,7 @@ namespace ElhattabPortals
             await BuildTabs();
             Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
             foreach (var t in tabs) PushTab(t);
+            ShowWhatsNew();
             var _ = PullShared();
             StartUpdates();
         }
@@ -367,6 +368,26 @@ namespace ElhattabPortals
                 await BuildTabs();
                 Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
                 foreach (var t in tabs) PushTab(t);
+            }
+            catch { }
+        }
+
+        // ------------------------------------------------------------------ what's new (shown once after an update)
+        void ShowWhatsNew()
+        {
+            try
+            {
+                string cur = Updater.CurrentText;
+                if (cfg.LastVersion == cur) return;
+                bool existing = cfg.HasPin || cfg.Links.Count > 0;
+                cfg.LastVersion = cur; cfg.Save();
+                string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "whatsnew.txt");
+                if (!existing || !File.Exists(f)) return;
+                var lines = new List<object>();
+                foreach (var ln in File.ReadAllLines(f, System.Text.Encoding.UTF8)) if (ln.Trim().Length > 0) lines.Add(ln.Trim());
+                if (lines.Count == 0) return;
+                adminOpen = true; ShowActive();                       // hide the portal so the note is visible
+                Send(new Dictionary<string, object> { { "t", "whatsnew" }, { "version", cur }, { "lines", lines } });
             }
             catch { }
         }
