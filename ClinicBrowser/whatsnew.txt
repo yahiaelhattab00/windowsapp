@@ -1,3 +1,2 @@
-The app now opens where and how big you left it, on the tab you used last.
-Tabs can show a number badge (for example new bookings) when the portal reports one.
-If a new version fails to start, the app goes back to the previous version by itself.
+The "No internet" page now retries by itself and returns to the portal when the connection is back.
+While the portal is unreachable it waits a little longer between tries (5 to 60 seconds).

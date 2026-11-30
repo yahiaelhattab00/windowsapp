@@ -15,7 +15,7 @@ namespace ElhattabPortals
     public class MainForm : Form
     {
         const int ChromeCss = 86;   // height of the tab strip + toolbar drawn by ui/index.html
-        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; }
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; }
 
         readonly AppConfig cfg = AppConfig.Load();
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -229,8 +229,11 @@ namespace ElhattabPortals
                     t.Loading = false;
                     if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
                     {
-                        t.Offline = true; cw.NavigateToString(OfflineHtml);
+                        t.Offline = true; t.Fails++;
+                        int wait = Math.Min(60, 5 * (1 << Math.Min(t.Fails - 1, 4)));      // 5, 10, 20, 40, 60 seconds
+                        cw.NavigateToString(OfflineHtml.Replace("{{WAIT}}", wait.ToString()));
                     }
+                    else if (e.IsSuccess && !t.Offline) t.Fails = 0;
                     PushTab(t);
                 };
                 cw.SourceChanged += (s, e) => PushTab(t);
@@ -524,6 +527,16 @@ button{margin-top:22px;background:#334E3D;color:#C2A44D;border:0;border-radius:1
 .rule{width:70px;height:3px;background:#C2A44D;margin:16px auto}</style></head><body><div class='b'>
 <h1>No internet connection</h1><h1 dir='rtl'>لا يوجد اتصال بالإنترنت</h1><div class='rule'></div>
 <p>Check the internet, then try again.</p><p dir='rtl'>تأكد من الإنترنت ثم حاول مرة أخرى.</p>
-<button onclick=""window.chrome.webview.postMessage('retry')"">Retry &nbsp;/&nbsp; إعادة المحاولة</button></div></body></html>";
+<button onclick=""window.chrome.webview.postMessage('retry')"">Retry &nbsp;/&nbsp; إعادة المحاولة</button>
+<p id='w' style='margin-top:18px;font-size:13px'></p><p id='wa' dir='rtl' style='font-size:13px'></p></div>
+<script>
+var N={{WAIT}},left=N;
+function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائياً بعد '+left+' ث';}
+function go(){window.chrome.webview.postMessage('retry');}
+function check(){var c=new AbortController();var t=setTimeout(function(){c.abort();},6000);
+  fetch('https://www.gstatic.com/generate_204',{mode:'no-cors',cache:'no-store',signal:c.signal}).then(function(){clearTimeout(t);go();}).catch(function(){clearTimeout(t);left=N;show();});}
+window.addEventListener('online',go);
+show();setInterval(function(){if(left>0){left--;show();if(left===0){document.getElementById('w').textContent='Checking...';check();}}},1000);
+</script></body></html>";
     }
 }
