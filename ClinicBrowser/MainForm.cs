@@ -41,6 +41,7 @@ namespace ElhattabPortals
             Controls.Add(shell);
             Load += async (s, e) => await Boot();
             Resize += (s, e) => LayoutViews();
+            Activated += (s, e) => FocusActive();
             DpiChanged += (s, e) => LayoutViews();
             FormClosing += (s, e) => { try { if (toast != null) toast.Dispose(); } catch { } BoardSignOutOnExit(); SaveWindow(); if (shellReady) Updater.MarkHealthy(); quitting = true; };
         }
@@ -212,7 +213,13 @@ namespace ElhattabPortals
         void ShowActive()
         {
             foreach (var t in tabs) t.View.Visible = !adminOpen && t == active;
-            if (active != null && !adminOpen) { active.View.BringToFront(); }
+            if (active != null && !adminOpen) { active.View.BringToFront(); FocusActive(); }
+        }
+
+        // keyboard goes to the open page (not the toolbar), so the app's own shortcuts work right away
+        void FocusActive()
+        {
+            try { if (!quitting && active != null && !adminOpen && active.View.Visible) active.View.Focus(); } catch { }
         }
 
         async Task StartView(Tab t)
@@ -248,7 +255,7 @@ namespace ElhattabPortals
                         int wait = Math.Min(60, 5 * (1 << Math.Min(t.Fails - 1, 4)));      // 5, 10, 20, 40, 60 seconds
                         cw.NavigateToString(OfflineHtml.Replace("{{WAIT}}", wait.ToString()));
                     }
-                    else if (e.IsSuccess && !t.Offline) t.Fails = 0;
+                    else if (e.IsSuccess && !t.Offline) { t.Fails = 0; if (t == active && ContainsFocus) FocusActive(); }
                     PushTab(t);
                 };
                 cw.SourceChanged += (s, e) => PushTab(t);

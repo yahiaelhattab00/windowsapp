@@ -1,3 +1,4 @@
+The page gets the keyboard by itself: the One App shortcuts (Ctrl+K search, Alt+H home, Alt+S schedule, Alt+N new entry, Alt+I inventory, ? for the full list) work right away, without clicking the page first.
 Keyboard shortcuts now work on every page: F5 or Ctrl+R reload, F11 full screen, Alt+Left / Alt+Right back and forward, Ctrl+Shift+A admin.
 One sign-in: when you sign in on the main page, Messages signs in as the same person. Signing out there signs out of Messages too.
 Closing the app signs you out of everything. You sign in again when you open it (updates keep you signed in).
