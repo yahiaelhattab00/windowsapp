@@ -180,6 +180,8 @@ namespace ElhattabPortals
             await BuildTabs();
             Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
             foreach (var t in tabs) PushTab(t);
+            if (!cfg.AutoStartSet) { cfg.AutoStartSet = true; cfg.Save(); SetStartup(true); }       // start with Windows by default (can be switched off in Admin)
+            if (cfg.StartFull && !full) ToggleFull();
             ShowWhatsNew();
             var _ = PullShared();
             StartUpdates();
@@ -400,7 +402,7 @@ namespace ElhattabPortals
             var links = new List<object>();
             foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url }, { "refresh", l.Refresh } });
             Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
-            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff }, { "trayOn", cfg.TrayOn }, { "idleMin", cfg.IdleMinutes } });
+            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff }, { "trayOn", cfg.TrayOn }, { "startFull", cfg.StartFull }, { "idleMin", cfg.IdleMinutes } });
         }
 
         static List<LinkItem> ReadLinks(object o)
@@ -429,6 +431,7 @@ namespace ElhattabPortals
                 var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
                 cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
+                cfg.StartFull = !(m.ContainsKey("startFull") && m["startFull"] is bool && !(bool)m["startFull"]);
                 cfg.TrayOn = !(m.ContainsKey("trayOn") && m["trayOn"] is bool && !(bool)m["trayOn"]);
                 int im; if (int.TryParse(Str(m, "idleMin"), out im) && im >= 0 && im <= 600) cfg.IdleMinutes = im;
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
