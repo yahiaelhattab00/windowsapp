@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>Elhattab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Elhattab">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#334E3D">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#334E3D}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}
+</style>
+</head>
+<body>
+<iframe id="f" allow="clipboard-write" title="Elhattab One App"></iframe>
+<script>
+// The admin key is never stored in this page. Open this page once as  .../#ak=KEY
+// and it is kept on that device only (localStorage), then removed from the address bar.
+(function () {
+  var EXEC = "https://script.google.com/macros/s/AKfycbzl6Rw5tQ__9smmU-s_eIWTbZXGFqfYO43mii-fcK315TH2PgH19bf_iwG9T_Vn-tuy/exec";
+  var ak = "";
+  try {
+    var m = /[#&]ak=([0-9a-f]{20,64})/.exec(location.hash || "");
+    if (m) { localStorage.setItem("one_ak", m[1]); history.replaceState(null, "", location.pathname); }
+    ak = localStorage.getItem("one_ak") || "";
+  } catch (e) {}
+  document.getElementById("f").src = EXEC + (ak ? "?ak=" + ak : "");
+})();
+</script>
+</body>
+</html>
