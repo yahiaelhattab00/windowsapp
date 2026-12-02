@@ -34,7 +34,7 @@ namespace KPSensorHelper
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
         DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
         DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue, lastHiddenPress = DateTime.MinValue, lastHiddenLog = DateTime.MinValue;
-        bool wasHidden;
+        bool wasHidden; int hiddenTries; DateTime lastArm = DateTime.MinValue;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
         public DateTime LastNewImage { get { return lastNewImage; } }
@@ -168,7 +168,7 @@ namespace KPSensorHelper
                     }
                 }
                 catch (Exception ex) { btn = null; container = null; Log.Write("Engine error", ex); }
-                Thread.Sleep(250);
+                Thread.Sleep(400);
             }
         }
 
@@ -213,21 +213,27 @@ namespace KPSensorHelper
         void SensorTick()
         {
             string name = ReadButton();
-            if (name == null && (DateTime.Now - lastScan).TotalSeconds >= 1)
+            if (name == null && (DateTime.Now - lastScan).TotalSeconds >= 3)      // searching KP Dental is slow for it, so not often
             {
                 lastScan = DateTime.Now;
                 var win = MainWindow();
                 if (win == null) { KpClosed(); return; }
                 btn = FindSensorButton(win);
-                if (btn == null && FindByName(win, ControlType.Text, S.OpenedTextPrefix, true) != null) { SetStatus("Sensor open"); pressCount = 0; return; }
-                if (btn == null) { SetStatus("Sensor button not found (open Acquisition once)"); return; }
+                if (btn == null)
+                {
+                    // KP Dental opens on the Patient tab and only creates the sensor button once Acquisition
+                    // has been opened. Open it ourselves, switch the sensor on, and go back.
+                    SetStatus("Sensor not ready - opening Acquisition");
+                    if (S.KeepSensorOpen) ArmSensor(win);
+                    return;
+                }
                 try { Log.Write("Sensor button: " + btn.Current.AutomationId + (btn.Current.IsOffscreen ? " (on a hidden tab)" : "")); } catch { }
                 mainWin = win;
                 name = ReadButton();
             }
             if (name == null) return;
 
-            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus(BtnHidden() ? "Sensor open (another tab showing)" : "Sensor open"); pressCount = 0; lastSawClose = DateTime.Now; return; }
+            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus(BtnHidden() ? "Sensor open (another tab showing)" : "Sensor open"); pressCount = 0; hiddenTries = 0; lastSawClose = DateTime.Now; return; }
             if (!string.Equals(name, S.OpenName, StringComparison.OrdinalIgnoreCase)) { btn = null; return; }
 
             // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" while the
@@ -246,12 +252,20 @@ namespace KPSensorHelper
             // so the moment Acquisition comes back on screen it is pressed straight away.
             bool hidden = BtnHidden();
             if (!hidden && wasHidden) { pressCount = 0; }
+            if (!hidden) hiddenTries = 0;
             wasHidden = hidden;
             if (hidden)
             {
                 // every 2 seconds, but leave 6 seconds after a press: the sensor needs ~4 s to open,
                 // and pressing again while it is still opening could interrupt it
                 if ((DateTime.Now - lastHiddenPress).TotalSeconds < 2 || (DateTime.Now - lastPress).TotalSeconds < 6) return;
+                if (hiddenTries >= 2)
+                {
+                    // quiet presses don't work on this PC: visit Acquisition briefly (only when nobody is using the mouse/keyboard)
+                    if (Native.IdleSeconds() >= 3 && (DateTime.Now - lastNewImage).TotalSeconds > 8) { var w = MainWindow(); if (w != null) ArmSensor(w); hiddenTries = 0; }
+                    return;
+                }
+                hiddenTries++;
                 lastHiddenPress = DateTime.Now; lastPress = DateTime.Now;
                 try { Press(btn); if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Pressed Open (another tab showing)"); } }
                 catch (Exception ex) { if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Could not press Open while another tab is showing", ex); } }
@@ -393,7 +407,7 @@ namespace KPSensorHelper
             if (win == null) return;
 
             bool isNew = false;
-            if (pendingNewAt != DateTime.MinValue && (DateTime.Now - pendingNewAt).TotalSeconds >= 2.5)   // give KP Dental time to save it
+            if (pendingNewAt != DateTime.MinValue && (DateTime.Now - pendingNewAt).TotalSeconds >= 1.5)   // give KP Dental time to save it
             {
                 pendingNewAt = DateTime.MinValue;
                 isNew = true;
@@ -405,122 +419,114 @@ namespace KPSensorHelper
             if (S.FullScreenNew) ShowNewest(win, false);
         }
 
-        // ------------------------------------------------------------------ KP Dental layout (from the X-ray PC, 1920x1080)
+        // ------------------------------------------------------------------ KP Dental layout (measured on the X-ray PC, 1920x1080)
+        // Positions and colours instead of searching KP Dental's window: searching makes KP Dental lag.
         double Scale(AutomationElement win)
         {
             try { int d = Native.DpiOf(new IntPtr(win.Current.NativeWindowHandle)); return d > 0 ? d / 96.0 : 1.0; } catch { return 1.0; }
         }
 
-        /// <summary>Any visible element with exactly this name (KP Dental's tabs and toolbar are not all "buttons").</summary>
-        AutomationElement FindAny(AutomationElement win, string name, double maxRelY = double.MaxValue)
+        enum Tab { Patient = 0, Acquisition = 1, Viewer = 2, Report = 3, Gallery = 4, Setting = 5, None = -1 }
+        static readonly int[] TabIconX = { -217, -77, 63, 202, 342, 482 };       // from the window's centre
+
+        /// <summary>Visible part of KP Dental's window (a maximised window pokes a few pixels off screen).</summary>
+        System.Drawing.Rectangle Frame(AutomationElement win)
+        {
+            var r = win.Current.BoundingRectangle;
+            var rect = new System.Drawing.Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height);
+            var scr = System.Windows.Forms.Screen.FromRectangle(rect).Bounds;
+            return System.Drawing.Rectangle.Intersect(rect, scr);
+        }
+
+        System.Drawing.Point TabPoint(AutomationElement win, Tab t, bool icon)
+        {
+            var f = Frame(win); double k = Scale(win);
+            int cx = f.X + f.Width / 2 + (int)(TabIconX[(int)t] * k);
+            return new System.Drawing.Point(cx, f.Y + (int)((icon ? 28 : 36) * k));
+        }
+
+        /// <summary>The selected tab has a red icon.</summary>
+        Tab ActiveTab(AutomationElement win)
         {
             try
             {
-                double top = win.Current.BoundingRectangle.Y;
-                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)))
+                double k = Scale(win);
+                for (int i = 0; i < TabIconX.Length; i++)
                 {
-                    var c = el.Current;
-                    if (c.IsOffscreen || c.BoundingRectangle.IsEmpty) continue;
-                    if (c.BoundingRectangle.Y - top > maxRelY) continue;
-                    return el;
+                    var p = TabPoint(win, (Tab)i, true);
+                    int red = 0;
+                    foreach (var d in new[] { new[] { -14, -10 }, new[] { 14, -10 }, new[] { -14, 10 }, new[] { 14, 10 }, new[] { 0, -15 } })
+                        if (Native.IsRed(p.X + (int)(d[0] * k), p.Y + (int)(d[1] * k))) red++;
+                    if (red >= 2) return (Tab)i;
                 }
             }
             catch { }
-            return null;
+            return Tab.None;
         }
 
-        AutomationElement FindById(AutomationElement win, string id)
+        bool OnViewer(AutomationElement win) { return ActiveTab(win) == Tab.Viewer; }
+
+        bool GoToTab(AutomationElement win, Tab t)
         {
-            try
+            if (ActiveTab(win) == t) return true;
+            var p = TabPoint(win, t, false);
+            if (!SafeClick(win, p.X, p.Y)) return false;
+            for (int i = 0; i < 16; i++) { Thread.Sleep(200); if (ActiveTab(win) == t) return true; }
+            Log.Write(t + " tab did not open");
+            return false;
+        }
+
+        /// <summary>Opens Acquisition, switches the sensor on, waits until it's ready, then returns to the tab you were on.</summary>
+        void ArmSensor(AutomationElement win)
+        {
+            if ((DateTime.Now - lastArm).TotalSeconds < 20) return;
+            lastArm = DateTime.Now;
+            var was = ActiveTab(win);
+            Log.Write("Switching the sensor on from the " + was + " tab");
+            if (!GoToTab(win, Tab.Acquisition)) return;
+            for (int i = 0; i < 10 && btn == null; i++) { Thread.Sleep(400); btn = FindSensorButton(win); }
+            if (btn == null) { Log.Write("Sensor button not found on Acquisition"); return; }
+            mainWin = win;
+            string n = ReadButton();
+            if (string.Equals(n, S.OpenName, StringComparison.OrdinalIgnoreCase))
             {
-                var el = win.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
-                if (el == null) return null;
-                var c = el.Current;
-                return (c.IsOffscreen || c.BoundingRectangle.IsEmpty || c.BoundingRectangle.Width < 50) ? null : el;
+                try { Press(btn); lastPress = DateTime.Now; pressCount = 1; } catch (Exception ex) { Log.Write("Could not press Open", ex); }
+                for (int i = 0; i < 20; i++)                                     // the sensor needs ~4 s
+                {
+                    Thread.Sleep(400);
+                    if (string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase)) break;
+                }
             }
-            catch { return null; }
-        }
-
-        static int CenterX(System.Windows.Rect r) { return (int)(r.X + r.Width / 2); }
-        static int CenterY(System.Windows.Rect r) { return (int)(r.Y + r.Height / 2); }
-
-        /// <summary>True when the Viewer tab is showing: its toolbar has "Upload to PACS", or the Viewer icon is red.</summary>
-        bool OnViewer(AutomationElement win)
-        {
-            if (FindById(win, "MainInterface.widget_maininterface_interface.DiagnoseInterface.widget_diagnose") != null) return true;
-            if (FindAny(win, "Upload to PACS") != null) return true;
-            try
+            bool ready = string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase);
+            Log.Write(ready ? "Sensor is ready" : "Sensor did not get ready");
+            if (ready) { lastSawClose = DateTime.Now; pressCount = 0; }
+            if (was != Tab.None && was != Tab.Acquisition)
             {
-                var wr = win.Current.BoundingRectangle; double k = Scale(win);
-                int cx = (int)(wr.X + wr.Width / 2 + 63 * k), cy = (int)(wr.Y + 28 * k);
-                int red = 0;
-                foreach (var d in new[] { new[] { -14, -10 }, new[] { 14, -10 }, new[] { -14, 10 }, new[] { 14, 10 }, new[] { 0, -15 } })
-                    if (Native.IsRed(cx + (int)(d[0] * k), cy + (int)(d[1] * k))) red++;
-                return red >= 2;
+                GoToTab(win, was);
+                Thread.Sleep(1500);
+                Log.Write("Back on " + was + ": sensor " + (string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase) ? "still ready" : "switched off by KP Dental"));
             }
-            catch { return false; }
-        }
-
-        /// <summary>Already on Viewer: hop to Acquisition and back so the image list shows the new X-ray.</summary>
-        void ReloadViewer(AutomationElement win)
-        {
-            double k = Scale(win);
-            var tab = FindAny(win, "Acquisition", 130 * k);
-            var wr = win.Current.BoundingRectangle;
-            int x, y;
-            if (tab != null) { var r = tab.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
-            else { x = (int)(wr.X + wr.Width / 2 - 73 * k); y = (int)(wr.Y + 40 * k); }
-            if (SafeClick(win, x, y)) Thread.Sleep(700);
         }
 
         bool GoToViewer(AutomationElement win)
         {
-            if (OnViewer(win)) ReloadViewer(win);
-            if (OnViewer(win)) return true;
-            double k = Scale(win);
-            var tab = FindAny(win, "Viewer", 130 * k);
-            var wr = win.Current.BoundingRectangle;
-            int x, y;
-            if (tab != null) { var r = tab.Current.BoundingRectangle; x = CenterX(r); y = CenterY(r); }
-            else { x = (int)(wr.X + wr.Width / 2 + 66 * k); y = (int)(wr.Y + 40 * k); }
-            if (!SafeClick(win, x, y)) return false;
-            for (int i = 0; i < 12; i++) { Thread.Sleep(250); if (OnViewer(win)) return true; }
-            Log.Write("Viewer tab did not open");
-            return false;
+            // pass through Acquisition: it reloads the Viewer's image list and lets us switch the sensor back on
+            if (GoToTab(win, Tab.Acquisition))
+            {
+                Thread.Sleep(300);
+                if (S.KeepSensorOpen && btn != null && string.Equals(ReadButton(), S.OpenName, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Press(btn); lastPress = DateTime.Now; Log.Write("Pressed Open on the way to Viewer"); } catch { }
+                }
+            }
+            return GoToTab(win, Tab.Viewer);
         }
 
-        /// <summary>Newest X-ray = top thumbnail in the Viewer's left list (never the bin icon under it).</summary>
+        /// <summary>Newest X-ray = top thumbnail in the Viewer's left list. Clicks the picture, far above its bin icon.</summary>
         bool ClickTopThumbnail(AutomationElement win)
         {
-            double k = Scale(win);
-            var wr = win.Current.BoundingRectangle;
-            int x = (int)(wr.X + 190 * k), y = (int)(wr.Y + 150 * k);
-            try
-            {
-                AutomationElement best = null; double bestY = double.MaxValue;
-                var listTop = wr.Y + 60 * k;
-                foreach (AutomationElement el in win.FindAll(TreeScope.Descendants, Condition.TrueCondition))
-                {
-                    string id; System.Windows.Rect r;
-                    try { var c = el.Current; if (c.IsOffscreen) continue; id = c.AutomationId ?? ""; r = c.BoundingRectangle; } catch { continue; }
-                    if (r.IsEmpty || r.X - wr.X > 400 * k || r.Y < listTop) continue;
-                    if (r.Width < 60 * k || r.Height < 60 * k) continue;
-                    bool item = id.IndexOf("DiagnoseInterfacePreview", StringComparison.Ordinal) >= 0 && id.EndsWith(".widget", StringComparison.Ordinal)
-                                && id.IndexOf("scrollAreaWidgetContents.", StringComparison.Ordinal) >= 0;
-                    if (!item) continue;
-                    if (r.Y < bestY) { bestY = r.Y; best = el; }
-                }
-                if (best != null)
-                {
-                    var r = best.Current.BoundingRectangle;
-                    x = CenterX(r); y = (int)(r.Y + Math.Min(r.Height * 0.35, 70 * k));   // upper part = the picture, far from the bin icon
-                    Log.Write("Top thumbnail found at " + x + "," + y);
-                }
-                else Log.Write("Top thumbnail not found by name, using the usual spot " + x + "," + y);
-            }
-            catch { }
-            var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x, y)).Bounds;
-            if (!scr.Contains(x, y)) { Log.Write("Thumbnail spot is off screen, not clicking"); return false; }
+            var f = Frame(win); double k = Scale(win);
+            int x = f.X + (int)(190 * k), y = f.Y + (int)(150 * k);
             return SafeClick(win, x, y);
         }
 
@@ -529,12 +535,11 @@ namespace KPSensorHelper
         {
             if (win == null) win = MainWindow();
             if (win == null) { if (fromUser) Say("KP Dental is not open.", true); return false; }
-            Thread.Sleep(300);
             if (!GoToViewer(win)) { if (fromUser) Say("Couldn't open the Viewer tab.", true); return false; }
-            Thread.Sleep(900);                                              // let the image list load
+            Thread.Sleep(500);                                              // let the image list load
             if (!OnViewer(win)) return false;                               // never click the left list on another tab (it's the patient list there)
 
-            if (S.AutoClear && shownSinceClear >= S.ImageLimit) { ClearView(win, false); Thread.Sleep(700); }
+            if (S.AutoClear && shownSinceClear >= S.ImageLimit) { ClearView(win, false); Thread.Sleep(500); }
 
             bool ok;
             var t = S.Thumb;
@@ -556,20 +561,10 @@ namespace KPSensorHelper
             if (win == null) win = MainWindow();
             if (win == null) { if (fromUser) Say("KP Dental is not open.", true); return false; }
             if (!OnViewer(win)) { if (fromUser) Say("Clear is on the Viewer tab. Open Viewer first.", true); return false; }
-            var c = S.Clear; var wr = win.Current.BoundingRectangle; double k = Scale(win);
-            bool ok = false;
-            if (c.Mode == 2) ok = SafeClick(win, (int)(wr.X + c.RelX), (int)(wr.Y + c.RelY));
-            else
-            {
-                var b = FindAny(win, string.IsNullOrEmpty(c.Name) ? "Clear" : c.Name, 160 * k);
-                if (b != null)
-                {
-                    object pat;
-                    if (b.TryGetCurrentPattern(InvokePattern.Pattern, out pat)) { ((InvokePattern)pat).Invoke(); ok = true; }
-                    else { var r = b.Current.BoundingRectangle; ok = SafeClick(win, CenterX(r), CenterY(r)); }
-                }
-                else ok = SafeClick(win, (int)(wr.X + 793 * k), (int)(wr.Y + 108 * k));
-            }
+            var c = S.Clear; var f = Frame(win); double k = Scale(win);
+            bool ok = c.Mode == 2
+                ? SafeClick(win, (int)(win.Current.BoundingRectangle.X + c.RelX), (int)(win.Current.BoundingRectangle.Y + c.RelY))
+                : SafeClick(win, f.X + (int)(793 * k), f.Y + (int)(108 * k));
             lastClear = DateTime.Now;
             if (ok) { shownSinceClear = 0; Log.Write("View cleared"); if (fromUser) Say("View cleared (images are still saved).", true); }
             return ok;

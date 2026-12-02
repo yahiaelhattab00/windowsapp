@@ -1,1 +1,1 @@
-Tries to open the sensor every 2 seconds on any tab (waits 6 s after each press so it never interrupts the sensor).
+No need to open Acquisition: the helper opens it by itself, switches the sensor on and returns to your tab. Much lighter on KP Dental (no more lag).
