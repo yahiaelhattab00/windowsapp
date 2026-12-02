@@ -44,7 +44,8 @@ namespace ElhattabPortals
         public string BoardToken { get; set; }
         public string LaunchId { get; set; }          // changes on every normal start: the website sign-in is cleared when it changes
         public int BoardSeen { get; set; }
-        public int IdleMinutes { get; set; } = 30;       // sign out after this many idle minutes (0 = never)
+        public int IdleMinutes { get; set; } = 0;        // sign out after this many idle minutes (0 = never: stays signed in until the app is closed)
+        public bool IdleOff1 { get; set; }               // idle sign-out was switched off once for every existing PC (v1.2.2)
         public bool StartFull { get; set; } = true;      // open in full screen
         public bool AutoStartSet { get; set; }           // Windows start-up was switched on once automatically
         public bool TrayOn { get; set; } = true;         // closing the window keeps the app running in the tray
@@ -90,6 +91,7 @@ namespace ElhattabPortals
                             if (c.BoardToken == null) c.BoardToken = "";
                             if (c.LaunchId == null) c.LaunchId = "";
                             if (c.SyncUrl != OneAppUrl) { c.BoardToken = ""; c.BoardName = ""; c.BoardSeen = 0; }   // Messages moved to the new sheet: sign in again once
+                            if (!c.IdleOff1) { c.IdleMinutes = 0; c.IdleOff1 = true; }
                             c.Normalize();
                             return c;
                         }
