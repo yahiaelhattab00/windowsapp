@@ -187,7 +187,7 @@ namespace KPSensorHelper
 
         void TeachThumb()
         {
-            MessageBox.Show("Only needed if the newest X-ray isn't opened correctly.\n\nGo to the Viewer tab, press OK, then click the NEWEST X-ray in the left list. I'll click that spot from now on.",
+            MessageBox.Show("Only needed if the newest X-ray isn't opened big.\n\nPress OK: I'll open the Viewer tab. Then click the NEWEST X-ray in the Viewer's left list, the way you do to make it big. I'll click that spot from now on.",
                 "Teach: newest X-ray", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Balloon("Now click the newest X-ray in KP Dental (30 seconds).", true);
             Task.Run(() => engine.TeachThumbnail());

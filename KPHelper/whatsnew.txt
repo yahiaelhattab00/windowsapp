@@ -1,1 +1,1 @@
-No need to open Acquisition: the helper opens it by itself, switches the sensor on and returns to your tab. Much lighter on KP Dental (no more lag).
+KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when you are not using the PC. Much lighter on KP Dental. New X-rays open big in Viewer again.

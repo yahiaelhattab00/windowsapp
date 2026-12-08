@@ -33,20 +33,66 @@ namespace KPSensorHelper
         int lastCount = -1;
         int shownSinceClear;                                // fallback count when Windows can't count thumbnails
         DateTime lastNewImage = DateTime.MinValue, lastClear = DateTime.MinValue;
-        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue, lastHiddenPress = DateTime.MinValue, lastHiddenLog = DateTime.MinValue;
-        bool wasHidden; int hiddenTries; DateTime lastArm = DateTime.MinValue;
+        DateTime lastSawClose = DateTime.MinValue, pendingNewAt = DateTime.MinValue;
+        DateTime lastArm = DateTime.MinValue;
         volatile int fileEvents; DateTime lastFileEvent = DateTime.MinValue;
         FileSystemWatcher watcher;
         public DateTime LastNewImage { get { return lastNewImage; } }
 
         static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".dcm", ".raw" };
 
+        // tab tracking (so the helper always knows which tab to go back to)
+        Tab lastKnownTab = Tab.Patient;                    // KP Dental opens on Patient
+        volatile bool selfNav;                             // true while the helper itself is clicking tabs
+        System.Drawing.Rectangle kpRect; double kpScale = 1.0;
+        DateTime lastTabRead = DateTime.MinValue, lastBtnRead = DateTime.MinValue;
+        bool armUseless; int armFails;
+        const string SensorAutoId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
+
         public void Start()
         {
+            // a "newest X-ray" spot taught on the Acquisition tab is wrong (the list is on the Viewer tab): forget it
+            if (S.Thumb != null && S.Thumb.Mode != 0 && (S.Thumb.ContainerClass ?? "").IndexOf("Acquisition", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Log.Write("Forgetting the newest X-ray spot taught on the Acquisition tab; using the Viewer's top thumbnail");
+                S.Thumb = new ThumbInfo(); S.Save();
+            }
             StartWatcher();
             worker = new Thread(Loop) { IsBackground = true, Name = "KP engine" };
             worker.SetApartmentState(ApartmentState.MTA);
             worker.Start();
+            new Thread(TrackClicks) { IsBackground = true, Name = "KP tab clicks" }.Start();
+        }
+
+        /// <summary>Remembers which KP Dental tab you click, so the helper can bring you back to it.</summary>
+        void TrackClicks()
+        {
+            bool down = false;
+            while (!stop)
+            {
+                bool now = (Native.GetAsyncKeyState(0x01) & 0x8000) != 0;
+                if (now && !down && !selfNav)
+                {
+                    try
+                    {
+                        var r = kpRect; double k = kpScale;
+                        Native.POINT p; Native.GetCursorPos(out p);
+                        if (r.Width > 0 && r.Contains(p.X, p.Y) && p.Y - r.Y < 70 * k)
+                        {
+                            int cx = r.X + r.Width / 2, best = -1; double bd = 65 * k;
+                            for (int i = 0; i < TabIconX.Length; i++)
+                            {
+                                double d = Math.Abs(p.X - (cx + TabIconX[i] * k));
+                                if (d < bd) { bd = d; best = i; }
+                            }
+                            if (best >= 0) lastKnownTab = (Tab)best;
+                        }
+                    }
+                    catch { }
+                }
+                down = now;
+                Thread.Sleep(25);
+            }
         }
 
         public void Stop() { stop = true; try { if (watcher != null) watcher.Dispose(); } catch { } }
@@ -163,6 +209,7 @@ namespace KPSensorHelper
                 {
                     lock (gate)
                     {
+                        RememberTab();
                         SensorTick();
                         ImagesTick();
                     }
@@ -170,6 +217,18 @@ namespace KPSensorHelper
                 catch (Exception ex) { btn = null; container = null; Log.Write("Engine error", ex); }
                 Thread.Sleep(400);
             }
+        }
+
+        void RememberTab()
+        {
+            if ((DateTime.Now - lastTabRead).TotalSeconds < 1) return;
+            lastTabRead = DateTime.Now;
+            var w = MainWindow();
+            if (w == null) { kpRect = System.Drawing.Rectangle.Empty; return; }
+            try { kpRect = Frame(w); kpScale = Scale(w); } catch { }
+            if (selfNav) return;
+            var t = ActiveTab(w);
+            if (t != Tab.None) lastKnownTab = t;
         }
 
         // ------------------------------------------------------------------ 1. keep the sensor open
@@ -181,6 +240,18 @@ namespace KPSensorHelper
         }
 
         bool BtnHidden() { try { return btn != null && btn.Current.IsOffscreen; } catch { return false; } }
+
+        /// <summary>Looks the sensor button up by its exact id (much lighter on KP Dental than walking every control).</summary>
+        AutomationElement FindSensorButtonFast(AutomationElement win)
+        {
+            try
+            {
+                var el = win.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, SensorAutoId));
+                if (el != null) return el;
+            }
+            catch { }
+            return FindSensorButton(win);
+        }
 
         /// <summary>The sensor's Open/Close button on the Acquisition page. Found even while another tab
         /// is showing (Qt keeps the page alive), so the sensor works whichever tab you are on.</summary>
@@ -210,20 +281,25 @@ namespace KPSensorHelper
             return hidden;
         }
 
+        static bool Is(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
         void SensorTick()
         {
+            if (btn != null && (DateTime.Now - lastBtnRead).TotalSeconds < 1) return;   // reading KP Dental once a second is enough
+            lastBtnRead = DateTime.Now;
             string name = ReadButton();
-            if (name == null && (DateTime.Now - lastScan).TotalSeconds >= 3)      // searching KP Dental is slow for it, so not often
+            if (name == null)
             {
-                lastScan = DateTime.Now;
                 var win = MainWindow();
                 if (win == null) { KpClosed(); return; }
-                btn = FindSensorButton(win);
+                if ((DateTime.Now - lastScan).TotalSeconds < 10) return;           // searching KP Dental is slow for it, so not often
+                lastScan = DateTime.Now;
+                btn = FindSensorButtonFast(win);
                 if (btn == null)
                 {
-                    // KP Dental opens on the Patient tab and only creates the sensor button once Acquisition
-                    // has been opened. Open it ourselves, switch the sensor on, and go back.
-                    SetStatus("Sensor not ready - opening Acquisition");
+                    // KP Dental only creates the sensor button once Acquisition has been opened:
+                    // open it, switch the sensor on, and go back to the tab you were on.
+                    SetStatus(S.KeepSensorOpen ? "Sensor not ready - opening Acquisition" : "Sensor button not found (open Acquisition once)");
                     if (S.KeepSensorOpen) ArmSensor(win);
                     return;
                 }
@@ -233,11 +309,10 @@ namespace KPSensorHelper
             }
             if (name == null) return;
 
-            if (string.Equals(name, S.OpenedName, StringComparison.OrdinalIgnoreCase)) { SetStatus(BtnHidden() ? "Sensor open (another tab showing)" : "Sensor open"); pressCount = 0; hiddenTries = 0; lastSawClose = DateTime.Now; return; }
-            if (!string.Equals(name, S.OpenName, StringComparison.OrdinalIgnoreCase)) { btn = null; return; }
+            if (Is(name, S.OpenedName)) { SetStatus(BtnHidden() ? "Sensor open (another tab showing)" : "Sensor open"); pressCount = 0; armFails = 0; lastSawClose = DateTime.Now; return; }
+            if (!Is(name, S.OpenName)) { btn = null; return; }
 
-            // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" while the
-            // button stayed on screen means an X-ray was just taken.
+            // KP Dental closes the sensor after each X-ray: "Close" turning into "Open" means an X-ray was just taken.
             if (lastSawClose != DateTime.MinValue && (DateTime.Now - lastSawClose).TotalSeconds < 10)
             {
                 lastSawClose = DateTime.MinValue;
@@ -248,33 +323,19 @@ namespace KPSensorHelper
             if (!S.KeepSensorOpen) { SetStatus("Sensor closed (auto-open is off)"); return; }
             bool enabled; try { enabled = btn.Current.IsEnabled; } catch { btn = null; return; }
             if (!enabled) { SetStatus("Open button greyed out (sensor unplugged?)"); return; }
-            // Another tab is showing: try to arm the sensor quietly, but never use up the retries,
-            // so the moment Acquisition comes back on screen it is pressed straight away.
-            bool hidden = BtnHidden();
-            if (!hidden && wasHidden) { pressCount = 0; }
-            if (!hidden) hiddenTries = 0;
-            wasHidden = hidden;
-            if (hidden)
+
+            if (BtnHidden())
             {
-                // every 2 seconds, but leave 6 seconds after a press: the sensor needs ~4 s to open,
-                // and pressing again while it is still opening could interrupt it
-                if ((DateTime.Now - lastHiddenPress).TotalSeconds < 2 || (DateTime.Now - lastPress).TotalSeconds < 6) return;
-                if (hiddenTries >= 2)
-                {
-                    // quiet presses don't work on this PC: visit Acquisition briefly (only when nobody is using the mouse/keyboard)
-                    if (Native.IdleSeconds() >= 3 && (DateTime.Now - lastNewImage).TotalSeconds > 8) { var w = MainWindow(); if (w != null) ArmSensor(w); hiddenTries = 0; }
-                    return;
-                }
-                hiddenTries++;
-                lastHiddenPress = DateTime.Now; lastPress = DateTime.Now;
-                try { Press(btn); if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Pressed Open (another tab showing)"); } }
-                catch (Exception ex) { if ((DateTime.Now - lastHiddenLog).TotalSeconds > 60) { lastHiddenLog = DateTime.Now; Log.Write("Could not press Open while another tab is showing", ex); } }
+                // Another tab is showing. Don't press hidden buttons (that made KP Dental lag): visit Acquisition
+                // briefly when nobody is using the PC, then come straight back.
+                if (armUseless) { SetStatus("Sensor closed - it opens when you go to Acquisition"); return; }
                 SetStatus("Sensor closed (another tab showing)");
+                var w = MainWindow(); if (w != null) ArmSensor(w);
                 return;
             }
 
             if (pressCount >= 3) { SetStatus("Sensor did not open after 3 tries"); return; }
-            if ((DateTime.Now - lastPress).TotalSeconds < 6) return;   // the sensor needs ~4 s to open; don't interrupt it   // the sensor can take a few seconds to open
+            if ((DateTime.Now - lastPress).TotalSeconds < 6) return;   // the sensor needs ~4 s to open; don't interrupt it
             pressCount++; lastPress = DateTime.Now;
             try { Press(btn); }
             catch (Exception ex) { Log.Write("Could not press Open", ex); return; }
@@ -284,7 +345,7 @@ namespace KPSensorHelper
 
         void KpClosed()
         {
-            btn = null; container = null; lastCount = -1; mainWin = null;
+            btn = null; container = null; lastCount = -1; mainWin = null; armUseless = false; armFails = 0; lastKnownTab = Tab.Patient;
             if (!S.StartKpIfClosed || (DateTime.Now - lastAppStart).TotalSeconds < 30) { SetStatus("KP Dental is closed"); return; }
             if (KpProcesses().Length > 0) { SetStatus("Waiting for KP Dental window"); return; }
             lastAppStart = DateTime.Now;
@@ -406,13 +467,20 @@ namespace KPSensorHelper
             var win = MainWindow();
             if (win == null) return;
 
+            if (fileEvents > 0)
+            {
+                fileEvents = 0;
+                // a new image file while the sensor was recently open = an X-ray (covers the case where the button flip was missed)
+                if (pendingNewAt == DateTime.MinValue && (DateTime.Now - lastNewImage).TotalSeconds > 8 && (DateTime.Now - lastPress).TotalSeconds < 600)
+                    pendingNewAt = DateTime.Now;
+            }
             bool isNew = false;
             if (pendingNewAt != DateTime.MinValue && (DateTime.Now - pendingNewAt).TotalSeconds >= 1.5)   // give KP Dental time to save it
             {
                 pendingNewAt = DateTime.MinValue;
                 isNew = true;
             }
-            if (!isNew || (DateTime.Now - lastNewImage).TotalSeconds < 4) return;
+            if (!isNew || (DateTime.Now - lastNewImage).TotalSeconds < 8) return;
 
             lastNewImage = DateTime.Now;
             Log.Write("New X-ray detected");
@@ -471,40 +539,93 @@ namespace KPSensorHelper
             if (ActiveTab(win) == t) return true;
             var p = TabPoint(win, t, false);
             if (!SafeClick(win, p.X, p.Y)) return false;
+            lastKnownTab = t;
             for (int i = 0; i < 16; i++) { Thread.Sleep(200); if (ActiveTab(win) == t) return true; }
             Log.Write(t + " tab did not open");
             return false;
         }
 
-        /// <summary>Opens Acquisition, switches the sensor on, waits until it's ready, then returns to the tab you were on.</summary>
-        void ArmSensor(AutomationElement win)
+        /// <summary>Clicks a tab. True once the click went in (confirmed by the red icon when it can be seen).</summary>
+        bool ClickTab(AutomationElement win, Tab t)
         {
-            if ((DateTime.Now - lastArm).TotalSeconds < 20) return;
-            lastArm = DateTime.Now;
-            var was = ActiveTab(win);
-            Log.Write("Switching the sensor on from the " + was + " tab");
-            if (!GoToTab(win, Tab.Acquisition)) return;
-            for (int i = 0; i < 10 && btn == null; i++) { Thread.Sleep(400); btn = FindSensorButton(win); }
-            if (btn == null) { Log.Write("Sensor button not found on Acquisition"); return; }
-            mainWin = win;
-            string n = ReadButton();
-            if (string.Equals(n, S.OpenName, StringComparison.OrdinalIgnoreCase))
+            var p = TabPoint(win, t, false);
+            if (!SafeClick(win, p.X, p.Y)) return false;
+            for (int i = 0; i < 15; i++) { Thread.Sleep(200); if (ActiveTab(win) == t) return true; }
+            Log.Write(t + " tab clicked (could not confirm by colour)");
+            return true;
+        }
+
+        /// <summary>Goes back to the tab you were on. Tries twice; clicking a tab that is already open does nothing.</summary>
+        void ReturnToTab(AutomationElement win, Tab t)
+        {
+            if (t == Tab.None || t == Tab.Acquisition) return;
+            for (int attempt = 1; attempt <= 2; attempt++)
             {
-                try { Press(btn); lastPress = DateTime.Now; pressCount = 1; } catch (Exception ex) { Log.Write("Could not press Open", ex); }
-                for (int i = 0; i < 20; i++)                                     // the sensor needs ~4 s
+                var p = TabPoint(win, t, false);
+                SafeClick(win, p.X, p.Y);
+                for (int i = 0; i < 15; i++)
                 {
-                    Thread.Sleep(400);
-                    if (string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase)) break;
+                    Thread.Sleep(200);
+                    var now = ActiveTab(win);
+                    if (now == t) { Log.Write("Back on " + t); return; }
+                    if (now == Tab.None && attempt == 2) { Log.Write("Back on " + t + " (could not confirm by colour)"); return; }
                 }
             }
-            bool ready = string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase);
-            Log.Write(ready ? "Sensor is ready" : "Sensor did not get ready");
-            if (ready) { lastSawClose = DateTime.Now; pressCount = 0; }
-            if (was != Tab.None && was != Tab.Acquisition)
+            Log.Write("Could not confirm going back to " + t);
+        }
+
+        /// <summary>Opens Acquisition, switches the sensor on, then ALWAYS returns to the tab you were on.</summary>
+        void ArmSensor(AutomationElement win)
+        {
+            if ((DateTime.Now - lastArm).TotalSeconds < 45) return;
+            if (armFails >= 3) { SetStatus("Couldn't switch the sensor on by itself - open Acquisition"); return; }
+            if (Native.IdleSeconds() < 3) return;                                  // never move KP Dental while you're using the mouse/keyboard
+            if ((DateTime.Now - lastNewImage).TotalSeconds < 10) return;           // let you look at a new X-ray first
+            lastArm = DateTime.Now;
+
+            var was = ActiveTab(win);
+            if (was == Tab.None) was = lastKnownTab;
+            Log.Write("Switching the sensor on (you were on " + was + ")");
+            bool moved = false, ready = false;
+            selfNav = true;
+            try
             {
-                GoToTab(win, was);
+                if (was != Tab.Acquisition)
+                {
+                    if (!ClickTab(win, Tab.Acquisition)) { armFails++; return; }
+                    moved = true;
+                }
+                for (int i = 0; i < 12 && (btn == null || ReadButton() == null); i++) { Thread.Sleep(400); btn = FindSensorButtonFast(win); }
+                if (btn == null) { Log.Write("Sensor button not found on Acquisition"); armFails++; return; }
+                mainWin = win;
+                if (Is(ReadButton(), S.OpenName))
+                {
+                    try { Press(btn); lastPress = DateTime.Now; pressCount = 1; } catch (Exception ex) { Log.Write("Could not press Open", ex); }
+                    for (int i = 0; i < 20; i++)                                       // the sensor needs ~4 s
+                    {
+                        Thread.Sleep(400);
+                        if (Is(ReadButton(), S.OpenedName)) break;
+                    }
+                }
+                ready = Is(ReadButton(), S.OpenedName);
+                Log.Write(ready ? "Sensor is ready" : "Sensor did not get ready");
+                if (ready) { lastSawClose = DateTime.Now; pressCount = 0; armFails = 0; } else armFails++;
+            }
+            catch (Exception ex) { Log.Write("Switching the sensor on failed", ex); armFails++; }
+            finally
+            {
+                if (moved) ReturnToTab(win, was);                                  // whatever happened above
+                selfNav = false;
+            }
+            if (moved && ready)
+            {
                 Thread.Sleep(1500);
-                Log.Write("Back on " + was + ": sensor " + (string.Equals(ReadButton(), S.OpenedName, StringComparison.OrdinalIgnoreCase) ? "still ready" : "switched off by KP Dental"));
+                if (Is(ReadButton(), S.OpenedName)) Log.Write("Sensor still ready on " + was);
+                else
+                {
+                    armUseless = true;   // don't keep flipping tabs for nothing
+                    Log.Write("KP Dental switches the sensor off when you leave Acquisition: it will be opened when you go to Acquisition instead");
+                }
             }
         }
 
@@ -536,7 +657,7 @@ namespace KPSensorHelper
             if (win == null) win = MainWindow();
             if (win == null) { if (fromUser) Say("KP Dental is not open.", true); return false; }
             if (!GoToViewer(win)) { if (fromUser) Say("Couldn't open the Viewer tab.", true); return false; }
-            Thread.Sleep(500);                                              // let the image list load
+            Thread.Sleep(1200);                                             // let the image list load
             if (!OnViewer(win)) return false;                               // never click the left list on another tab (it's the patient list there)
 
             if (S.AutoClear && shownSinceClear >= S.ImageLimit) { ClearView(win, false); Thread.Sleep(500); }
@@ -594,12 +715,18 @@ namespace KPSensorHelper
         public void TeachThumbnail()
         {
             AutomationElement win; System.Windows.Rect wr; int windowsBefore;
-            lock (gate) { win = MainWindow(); windowsBefore = KpWindows().Count; }
+            lock (gate)
+            {
+                win = MainWindow(); windowsBefore = KpWindows().Count;
+                if (win != null) GoToTab(win, Tab.Viewer);
+            }
             if (win == null) { Say("Open KP Dental first, then teach again.", true); return; }
             wr = win.Current.BoundingRectangle;
             int x, y;
             if (!WaitForClick(30, out x, out y)) { Say("Teaching cancelled (no click within 30 seconds).", true); return; }
             if (!IsKpPid(Native.ProcessAt(x, y))) { Say("That click wasn't in KP Dental. Try again.", true); return; }
+            var tabNow = ActiveTab(win);
+            if (tabNow != Tab.Viewer && tabNow != Tab.None) { Say("Please click the X-ray on the Viewer tab (you were on " + tabNow + "). Teach again.", true); return; }
 
             var t = new ThumbInfo { ClickRelX = x - wr.X, ClickRelY = y - wr.Y };
             try
