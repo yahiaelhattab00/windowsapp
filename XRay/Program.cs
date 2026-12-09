@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Security.Principal;
 using System.Threading;
@@ -45,13 +44,12 @@ namespace ElhattabXRay
             }
         }
 
+        /// <summary>True when the app is already open (its mutex exists, even if this copy isn't allowed to open it).</summary>
         static bool OtherInstance()
         {
-            try
-            {
-                int me = Process.GetCurrentProcess().Id;
-                return Process.GetProcessesByName("ElhattabXRay").Any(p => p.Id != me);
-            }
+            try { using (Mutex.OpenExisting(@"Global\ElhattabXRay")) return true; }
+            catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return true; }
             catch { return false; }
         }
 
