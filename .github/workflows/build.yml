@@ -7,6 +7,8 @@ on:
     paths-ignore:
       - 'KPHelper/**'
       - '.github/workflows/kphelper.yml'
+      - 'XRay/**'
+      - '.github/workflows/xray.yml'
   workflow_dispatch:
     inputs:
       version:

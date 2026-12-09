@@ -1,0 +1,132 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace ElhattabXRay
+{
+    /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
+    public static class ImageOps
+    {
+        public static GrayImage Render(GrayImage src, XImage a)
+        {
+            var g = Adjust(src, a.Brightness, a.Contrast, a.Gamma, a.Invert);
+            if (a.Sharpen > 0) g = Sharpen(g, a.Sharpen);
+            return Orient(g, a.Rotation, a.FlipH);
+        }
+
+        public static GrayImage Adjust(GrayImage src, int brightness, int contrast, int gamma, bool invert)
+        {
+            var lut = new byte[256];
+            double cf = contrast >= 0 ? 1 + contrast / 25.0 : 1 + contrast / 100.0;     // up to 5x / down to 0
+            double bo = brightness / 200.0;
+            double ge = 100.0 / Math.Max(10, gamma);
+            for (int i = 0; i < 256; i++)
+            {
+                double v = i / 255.0;
+                v = (v - 0.5) * cf + 0.5 + bo;
+                if (v < 0) v = 0; else if (v > 1) v = 1;
+                v = Math.Pow(v, ge);
+                int o = (int)Math.Round(v * 255);
+                lut[i] = (byte)(invert ? 255 - o : o);
+            }
+            var g = new GrayImage(src.W, src.H);
+            for (int i = 0; i < src.Px.Length; i++) g.Px[i] = lut[src.Px[i]];
+            return g;
+        }
+
+        public static GrayImage Sharpen(GrayImage s, int level)
+        {
+            double amt = 0.6 * level;
+            int w = s.W, h = s.H;
+            var g = new GrayImage(w, h);
+            Buffer.BlockCopy(s.Px, 0, g.Px, 0, s.Px.Length);
+            for (int y = 1; y < h - 1; y++)
+            {
+                int r = y * w;
+                for (int x = 1; x < w - 1; x++)
+                {
+                    int i = r + x;
+                    int sum = s.Px[i - w - 1] + s.Px[i - w] + s.Px[i - w + 1] + s.Px[i - 1] + s.Px[i] + s.Px[i + 1] + s.Px[i + w - 1] + s.Px[i + w] + s.Px[i + w + 1];
+                    double v = s.Px[i] + amt * (s.Px[i] - sum / 9.0);
+                    g.Px[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : v);
+                }
+            }
+            return g;
+        }
+
+        /// <summary>Rotates clockwise by 0/90/180/270, then mirrors left-right if asked.</summary>
+        public static GrayImage Orient(GrayImage s, int rotation, bool flip)
+        {
+            rotation = Settings.Norm(rotation);
+            if (rotation == 0 && !flip) return s;
+            int w = s.W, h = s.H;
+            bool swap = rotation == 90 || rotation == 270;
+            var g = new GrayImage(swap ? h : w, swap ? w : h);
+            int nw = g.W, nh = g.H;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int nx, ny;
+                    switch (rotation)
+                    {
+                        case 90: nx = h - 1 - y; ny = x; break;
+                        case 180: nx = w - 1 - x; ny = h - 1 - y; break;
+                        case 270: nx = y; ny = w - 1 - x; break;
+                        default: nx = x; ny = y; break;
+                    }
+                    if (flip) nx = nw - 1 - nx;
+                    g.Px[ny * nw + nx] = s.Px[y * w + x];
+                }
+            return g;
+        }
+
+        public static GrayImage Downscale(GrayImage s, int maxSide)
+        {
+            int big = Math.Max(s.W, s.H);
+            if (big <= maxSide) return s;
+            int f = (int)Math.Ceiling(big / (double)maxSide);
+            int w = s.W / f, h = s.H / f;
+            if (w < 1) w = 1; if (h < 1) h = 1;
+            var g = new GrayImage(w, h);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int sum = 0;
+                    for (int yy = 0; yy < f; yy++)
+                    {
+                        int r = (y * f + yy) * s.W + x * f;
+                        for (int xx = 0; xx < f; xx++) sum += s.Px[r + xx];
+                    }
+                    g.Px[y * w + x] = (byte)(sum / (f * f));
+                }
+            return g;
+        }
+
+        public static Bitmap ToBitmap(GrayImage g)
+        {
+            var bmp = new Bitmap(g.W, g.H, PixelFormat.Format8bppIndexed);
+            var pal = bmp.Palette;
+            for (int i = 0; i < 256; i++) pal.Entries[i] = Color.FromArgb(i, i, i);
+            bmp.Palette = pal;
+            var bd = bmp.LockBits(new Rectangle(0, 0, g.W, g.H), ImageLockMode.WriteOnly, PixelFormat.Format8bppIndexed);
+            try
+            {
+                for (int y = 0; y < g.H; y++) Marshal.Copy(g.Px, y * g.W, bd.Scan0 + y * bd.Stride, g.W);
+            }
+            finally { bmp.UnlockBits(bd); }
+            return bmp;
+        }
+
+        /// <summary>24-bit copy, for saving as JPEG, the clipboard and printing.</summary>
+        public static Bitmap ToRgb(GrayImage g)
+        {
+            using (var b8 = ToBitmap(g))
+            {
+                var rgb = new Bitmap(g.W, g.H, PixelFormat.Format24bppRgb);
+                using (var gr = Graphics.FromImage(rgb)) gr.DrawImage(b8, 0, 0, g.W, g.H);
+                return rgb;
+            }
+        }
+    }
+}

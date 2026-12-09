@@ -1,0 +1,72 @@
+name: Elhattab X-Ray - build and release
+
+on:
+  push:
+    branches: [main, 'xray-*']
+    paths:
+      - 'XRay/**'
+      - '.github/workflows/xray.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pv = ([xml](Get-Content XRay/XRay.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($pv -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version in XRay.csproj: $pv" }
+          $rel = ''
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; exit 0 }
+          gh release view "xr-v$pv" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) { $rel = $pv }
+          "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build XRay/XRay.csproj -c Release -o xrdist -p:Version=$env:VERSION
+
+      - name: Check output
+        shell: pwsh
+        run: |
+          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt') {
+            if (-not (Test-Path "xrdist\$f")) { throw "Missing $f in build output" }
+          }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Remove-Item xrdist\*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path xrdist\* -DestinationPath ElhattabXRay.zip -Force
+          $h = (Get-FileHash ElhattabXRay.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  ElhattabXRay.zip" | Out-File -FilePath ElhattabXRay.zip.sha256 -Encoding ascii -NoNewline
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElhattabXRay
+          path: |
+            ElhattabXRay.zip
+            ElhattabXRay.zip.sha256
+
+      - name: Publish release
+        if: env.RELEASE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: xr-v${{ env.RELEASE }}
+          name: Elhattab X-Ray ${{ env.RELEASE }}
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body_path: XRay/whatsnew.txt
+          files: |
+            ElhattabXRay.zip
+            ElhattabXRay.zip.sha256

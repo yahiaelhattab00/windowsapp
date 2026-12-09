@@ -1,0 +1,1 @@
+First version: patients, automatic filing of new X-rays from KP Dental, bitewing and full-mouth series, viewer with zoom, contrast, measuring and export.

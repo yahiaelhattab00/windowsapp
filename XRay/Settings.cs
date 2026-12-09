@@ -1,0 +1,111 @@
+using System;
+using System.IO;
+using System.Web.Script.Serialization;
+
+namespace ElhattabXRay
+{
+    public class Settings
+    {
+        // where X-rays and patients are kept (back this folder up)
+        public string DataDir { get; set; }
+
+        // KP Dental (keeps driving the sensor in the background)
+        public string KpFolder { get; set; }              // watched for new X-ray files (sub-folders included)
+        public string KpProcess { get; set; }
+        public string KpExe { get; set; }
+        public string KpServerExe { get; set; }
+        public string KpServerProcess { get; set; }
+        public bool StartKpIfClosed { get; set; }
+        public string SensorButtonId { get; set; }       // KP Dental's sensor Open/Close button
+        public string SensorOpenName { get; set; }       // shown when the sensor is closed ("Open")
+        public string SensorClosedName { get; set; }     // shown when the sensor is ready ("Close")
+
+        // capture
+        public bool AutoFile { get; set; }               // file new X-rays into the open patient automatically
+        public bool ShowNewBig { get; set; }             // open each new X-ray in the viewer
+        public bool BringToFront { get; set; }           // come to the front when an X-ray arrives
+
+        // orientation (degrees clockwise, applied to new X-rays by where the tooth is)
+        public int RotateUpper { get; set; }
+        public int RotateLower { get; set; }
+        public int RotateBitewing { get; set; }
+        public bool MirrorLeft { get; set; }             // flip X-rays of the patient's left side
+
+        // measuring
+        public double MmPerPixel { get; set; }           // 0 = not calibrated
+
+        public string LastVersion { get; set; }
+
+        public Settings()
+        {
+            DataDir = @"C:\Elhattab X-Ray Data";
+            KpFolder = @"C:\KP Dental";
+            KpProcess = "KP Dental";
+            KpExe = @"C:\KP Dental\KP Dental-Client\KP Dental.exe";
+            KpServerExe = @"C:\KP Dental\KP Dental-Server\kp-dental-server.exe";
+            KpServerProcess = "kp-dental-server";
+            StartKpIfClosed = true;
+            SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
+            SensorOpenName = "Open"; SensorClosedName = "Close";
+            AutoFile = true; ShowNewBig = true; BringToFront = true;
+            RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
+            MmPerPixel = 0;
+            LastVersion = "";
+        }
+
+        public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }
+        static string FilePath { get { return Path.Combine(Dir, "settings.json"); } }
+
+        public static Settings Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
+                    if (s != null) return s;
+                }
+            }
+            catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }
+            return new Settings();
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                Store.WriteAtomic(FilePath, new JavaScriptSerializer().Serialize(this));
+            }
+            catch (Exception ex) { Log.Write("Settings could not be saved", ex); }
+        }
+
+        public static int Norm(int deg) { deg %= 360; if (deg < 0) deg += 360; return deg / 90 * 90; }
+    }
+
+    /// <summary>Log in C:\ProgramData\ElhattabXRay\log.txt (kept small).</summary>
+    public static class Log
+    {
+        static readonly object L = new object();
+        public static string FilePath { get { return Path.Combine(Settings.Dir, "log.txt"); } }
+
+        public static void Write(string msg, Exception ex = null)
+        {
+            try
+            {
+                lock (L)
+                {
+                    Directory.CreateDirectory(Settings.Dir);
+                    string f = FilePath;
+                    if (File.Exists(f) && new FileInfo(f).Length > 300000)
+                    {
+                        string o = f + ".old"; if (File.Exists(o)) File.Delete(o); File.Move(f, o);
+                    }
+                    File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [v" + Updater.CurrentText + "] " + msg +
+                        (ex != null ? " :: " + ex.GetType().Name + ": " + ex.Message : "") + "\r\n");
+                }
+            }
+            catch { }
+        }
+    }
+}

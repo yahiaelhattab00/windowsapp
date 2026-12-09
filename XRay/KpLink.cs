@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows.Automation;
+
+namespace ElhattabXRay
+{
+    public enum SensorState { KpClosed, Unknown, Preparing, Ready, Captured }
+
+    /// <summary>The link to KP Dental, which keeps driving the sensor in the background:
+    /// notices each new X-ray file it saves and reads the sensor's state from its Open/Close button.
+    /// Only reads KP Dental; never clicks it and never changes or deletes its files.</summary>
+    public class KpLink
+    {
+        readonly Settings S;
+        public event Action<string> NewXray;              // full path of the new file (background thread)
+        public event Action<string> Problem;              // message for the user
+        public event Action<SensorState> StateChanged;
+
+        public SensorState State { get; private set; }
+        FileSystemWatcher watcher;
+        readonly object gate = new object();
+        readonly List<string> pending = new List<string>();
+        DateTime lastEvent = DateTime.MinValue, capturedAt = DateTime.MinValue, lastStart = DateTime.MinValue;
+        volatile bool stop;
+        AutomationElement btn; DateTime lastScan = DateTime.MinValue;
+        bool warnedUnsupported;
+
+        public KpLink(Settings s) { S = s; State = SensorState.Unknown; }
+
+        public void Start()
+        {
+            StartWatcher();
+            new Thread(FileLoop) { IsBackground = true, Name = "KP files" }.Start();
+            var t = new Thread(SensorLoop) { IsBackground = true, Name = "KP sensor" };
+            t.SetApartmentState(ApartmentState.MTA);
+            t.Start();
+        }
+
+        public void Stop() { stop = true; try { if (watcher != null) watcher.Dispose(); } catch { } }
+
+        public void Restart() { try { if (watcher != null) watcher.Dispose(); } catch { } StartWatcher(); }
+
+        public bool Watching { get { return watcher != null && watcher.EnableRaisingEvents; } }
+
+        void StartWatcher()
+        {
+            watcher = null;
+            try
+            {
+                if (!Directory.Exists(S.KpFolder)) { Say("KP Dental's folder was not found: " + S.KpFolder + ". Set it in Settings."); return; }
+                var w = new FileSystemWatcher(S.KpFolder) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size, InternalBufferSize = 65536 };
+                w.Created += (s, e) => Seen(e.FullPath);
+                w.Renamed += (s, e) => Seen(e.FullPath);
+                w.Error += (s, e) => { Log.Write("Folder watch error, restarting", e.GetException()); Thread.Sleep(2000); Restart(); };
+                w.EnableRaisingEvents = true;
+                watcher = w;
+                Log.Write("Watching " + S.KpFolder);
+            }
+            catch (Exception ex) { Log.Write("Cannot watch " + S.KpFolder, ex); Say("Can't watch KP Dental's folder: " + ex.Message); }
+        }
+
+        void Seen(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (!ImageLoader.Supported(path) && ext != ".raw") return;
+            if (path.IndexOf("thumb", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            if (!string.IsNullOrEmpty(Store.DataDir) && path.StartsWith(Store.DataDir, StringComparison.OrdinalIgnoreCase)) return;
+            lock (gate) { if (!pending.Contains(path)) pending.Add(path); lastEvent = DateTime.Now; }
+        }
+
+        /// <summary>One X-ray can be saved as several files: wait until KP Dental has finished, then take the best one.</summary>
+        void FileLoop()
+        {
+            while (!stop)
+            {
+                Thread.Sleep(500);
+                List<string> batch = null;
+                lock (gate)
+                {
+                    if (pending.Count > 0 && (DateTime.Now - lastEvent).TotalSeconds >= 2.5) { batch = pending.ToList(); pending.Clear(); }
+                }
+                if (batch == null) continue;
+                try { Pick(batch); } catch (Exception ex) { Log.Write("Could not take the new X-ray", ex); }
+            }
+        }
+
+        static int Rank(string path)
+        {
+            switch (Path.GetExtension(path).ToLowerInvariant())
+            {
+                case ".tif": case ".tiff": case ".png": return 0;    // usually full quality
+                case ".dcm": return 1;
+                case ".bmp": return 2;
+                default: return 3;                                   // jpg
+            }
+        }
+
+        void Pick(List<string> batch)
+        {
+            var files = new List<FileInfo>();
+            foreach (var p in batch)
+            {
+                var fi = new FileInfo(p);
+                if (!WaitReady(fi)) continue;
+                if ((DateTime.Now - fi.LastWriteTime).TotalMinutes > 2) continue;    // an old X-ray copied or opened, not a new one
+                if (Store.HasSource(p)) continue;
+                files.Add(fi);
+            }
+            var ok = files.Where(f => ImageLoader.Supported(f.FullName)).OrderBy(f => Rank(f.FullName)).ThenByDescending(f => f.Length).ToList();
+            if (ok.Count == 0)
+            {
+                if (files.Count > 0 && !warnedUnsupported)
+                {
+                    warnedUnsupported = true;
+                    Say("KP Dental saved an X-ray as " + Path.GetExtension(files[0].FullName) + ", which this app can't open yet. Send me that file so support can be added.");
+                    Log.Write("Unsupported X-ray file: " + files[0].FullName);
+                }
+                return;
+            }
+            var best = ok[0];
+            Log.Write("New X-ray: " + best.FullName + (ok.Count > 1 ? " (" + ok.Count + " files saved together)" : ""));
+            capturedAt = DateTime.Now;
+            SetState(SensorState.Captured);
+            var h = NewXray; if (h != null) h(best.FullName);
+        }
+
+        static bool WaitReady(FileInfo fi)
+        {
+            long last = -1;
+            for (int i = 0; i < 40; i++)
+            {
+                try
+                {
+                    fi.Refresh();
+                    if (!fi.Exists) return false;
+                    if (fi.Length > 0 && fi.Length == last)
+                        using (fi.Open(FileMode.Open, FileAccess.Read, FileShare.Read)) return true;
+                    last = fi.Length;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { return false; }
+                Thread.Sleep(250);
+            }
+            return false;
+        }
+
+        // ------------------------------------------------------------------ sensor state
+        Process[] Kp() { try { return Process.GetProcessesByName(S.KpProcess); } catch { return new Process[0]; } }
+
+        void SensorLoop()
+        {
+            while (!stop)
+            {
+                Thread.Sleep(1500);
+                try { ReadSensor(); } catch (Exception ex) { btn = null; Log.Write("Sensor read failed", ex); }
+            }
+        }
+
+        void ReadSensor()
+        {
+            if ((DateTime.Now - capturedAt).TotalSeconds < 4) return;           // keep showing red briefly
+            var procs = Kp();
+            if (procs.Length == 0)
+            {
+                btn = null;
+                SetState(SensorState.KpClosed);
+                StartKp();
+                return;
+            }
+            if (btn == null && (DateTime.Now - lastScan).TotalSeconds >= 15)
+            {
+                lastScan = DateTime.Now;
+                foreach (var p in procs)
+                {
+                    var win = AutomationElement.RootElement.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, p.Id));
+                    if (win == null) continue;
+                    btn = win.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, S.SensorButtonId));
+                    if (btn != null) break;
+                }
+            }
+            if (btn == null) { SetState(SensorState.Unknown); return; }
+            string name;
+            try { name = btn.Current.Name ?? ""; if (btn.Current.IsOffscreen) { SetState(SensorState.Unknown); return; } }
+            catch { btn = null; SetState(SensorState.Unknown); return; }
+            if (string.Equals(name, S.SensorClosedName, StringComparison.OrdinalIgnoreCase)) SetState(SensorState.Ready);
+            else if (string.Equals(name, S.SensorOpenName, StringComparison.OrdinalIgnoreCase)) SetState(SensorState.Preparing);
+            else SetState(SensorState.Unknown);
+        }
+
+        void StartKp()
+        {
+            if (!S.StartKpIfClosed || (DateTime.Now - lastStart).TotalSeconds < 60) return;
+            // KP Sensor Helper starts KP Dental itself; don't race it
+            try { if (Process.GetProcessesByName("KPSensorHelper").Length > 0) return; } catch { }
+            lastStart = DateTime.Now;
+            try
+            {
+                if (File.Exists(S.KpServerExe) && Process.GetProcessesByName(S.KpServerProcess).Length == 0)
+                    Process.Start(new ProcessStartInfo(S.KpServerExe) { WorkingDirectory = Path.GetDirectoryName(S.KpServerExe) });
+                if (File.Exists(S.KpExe))
+                {
+                    Thread.Sleep(3000);
+                    Process.Start(new ProcessStartInfo(S.KpExe) { WorkingDirectory = Path.GetDirectoryName(S.KpExe) });
+                    Log.Write("Started KP Dental");
+                }
+            }
+            catch (Exception ex) { Log.Write("Could not start KP Dental", ex); }
+        }
+
+        void SetState(SensorState s)
+        {
+            if (s == State) return;
+            State = s;
+            var h = StateChanged; if (h != null) h(s);
+        }
+
+        void Say(string msg) { var h = Problem; if (h != null) h(msg); }
+    }
+}
