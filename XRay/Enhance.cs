@@ -3,32 +3,38 @@ using System.Collections.Generic;
 
 namespace ElhattabXRay
 {
-    /// <summary>Makes sensor X-rays clear and sharp, the way KP Dental shows them:
-    /// mid-tone curve and two-scale edge sharpening (tuned against Victor Ray). Display only: files are never changed.
-    /// Styles: 0 Original (as taken), 1 Natural, 2 Crisp.</summary>
+    /// <summary>Makes sensor X-rays clear and sharp. Display only: files are never changed.
+    /// The sensor's picture is optically soft (about 6 pixels of blur), so the blur is undone first (a Wiener
+    /// deconvolution done with an FFT), with a little noise smoothing before it. Then a mid-tone curve, local
+    /// contrast that lifts flat areas (bone) more than busy ones, a level stretch and a gentle S-curve.
+    /// Tuned on the clinic's own X-rays against KP Dental's and Victor Ray's processed pictures of the same shots.
+    /// Styles: 0 Original (like KP / Victor Ray), 1 Natural (softer), 2 Crisp (strongest detail).
+    /// Filter 1 Endo: extra local contrast at a small scale, for canals, files and apices.</summary>
     public static class Enhance
     {
         /// <summary>Extra sharpening 0–5 from Settings (on top of the style).</summary>
         public static int Extra;
         public static readonly string[] StyleNames = { "Original", "Natural", "Crisp" };
 
-        // Tuned against Victor Ray's picture of the same KP X-ray (tone and detail matched band by band):
-        // a darker mid-tone curve, then a wide and a fine unsharp mask, then the levels stretched again.
-        static readonly double[] Gam = { 1.4, 1.6, 1.8 };
-        static readonly int[] WideR = { 0, 12, 12 }, FineR = { 0, 3, 3 };
-        static readonly float[] WideK = { 0f, 1.5f, 2.5f }, FineK = { 0f, 0.5f, 1.2f };
+        class P { public double Sig, K, Gam, Lc, Ls, S, Den, Lo, Hi; }
+        static readonly P[] Styles =
+        {
+            new P { Sig = 6.0, K = 0.006, Gam = 2.1, Lc = 0.6, Ls = 40, S = 4.0, Den = 0.8, Lo = 0.8, Hi = 99.6 },   // Original
+            new P { Sig = 5.0, K = 0.012, Gam = 1.8, Lc = 0.35, Ls = 40, S = 2.5, Den = 0.9, Lo = 0.5, Hi = 99.7 },  // Natural
+            new P { Sig = 6.5, K = 0.0035, Gam = 2.2, Lc = 1.0, Ls = 40, S = 4.5, Den = 0.8, Lo = 1.0, Hi = 99.5 },  // Crisp
+        };
+        static readonly P Endo = new P { Sig = 6.0, K = 0.005, Gam = 1.6, Lc = 1.6, Ls = 15, S = 3.0, Den = 0.8, Lo = 0.5, Hi = 99.7 };
 
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
-        public static GrayImage Apply(GrayImage g, int style, double scale = 1.0)
+        public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0)
         {
             style = Math.Max(0, Math.Min(2, style));
+            var p = filter == 1 ? Endo : Styles[style];
             int w = g.W, h = g.H, n = w * h;
             var f = new float[n];
-            var lut = new float[256];
-            for (int i = 0; i < 256; i++) lut[i] = (float)Math.Pow(i / 255.0, Gam[style]);
-            for (int i = 0; i < n; i++) f[i] = lut[g.Px[i]];
+            if (g.F != null) Array.Copy(g.F, f, n); else for (int i = 0; i < n; i++) f[i] = g.Px[i] / 255f;
 
-            // fill the masked corners with the middle grey so they don't disturb the sharpening around them
+            // the cut corners: middle grey so they don't disturb anything around them
             if (g.Mask != null)
             {
                 var vals = new List<float>();
@@ -38,29 +44,67 @@ namespace ElhattabXRay
                 for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
             }
 
-            foreach (var pass in new[] { new { r = WideR[style], k = WideK[style] }, new { r = 3, k = FineK[style] + 0.3f * Math.Max(0, Math.Min(5, Extra)) } })
+            double sc = Math.Max(0.05, scale);
+            if (p.Den * sc >= 0.35) f = Gauss(f, w, h, p.Den * sc);
+            if (p.Sig * sc >= 0.6) f = Fft.Wiener(f, w, h, p.Sig * sc, p.K);
+
+            // mid-tone curve
+            for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = (float)Math.Pow(v, p.Gam); }
+
+            // extra sharpening from Settings
+            if (Extra > 0)
             {
-                if (pass.k <= 0) continue;
-                int r = Math.Max(1, (int)Math.Round(pass.r * scale));
-                var b = Blur(f, w, h, r);
-                for (int i = 0; i < n; i++) f[i] += pass.k * (f[i] - b[i]);
+                var bl = Gauss(f, w, h, Math.Max(0.5, 1.2 * sc));
+                float k = 0.25f * Math.Min(5, Extra);
+                for (int i = 0; i < n; i++) f[i] += k * (f[i] - bl[i]);
             }
 
-            // stretch between the 0.5% and 99.8% levels of the picture
-            var sample = new List<float>();
-            for (int i = 0; i < n; i += 5) if (g.Mask == null || !g.Mask[i]) sample.Add(f[i]);
+            // local contrast: flat areas get more
+            {
+                double ls = Math.Max(2, p.Ls * sc);
+                var b = Gauss(f, w, h, ls);
+                var d2 = new float[n];
+                for (int i = 0; i < n; i++) { float d = f[i] - b[i]; d2[i] = d * d; }
+                d2 = Gauss(d2, w, h, ls);
+                for (int i = 0; i < n; i++)
+                {
+                    float d = f[i] - b[i];
+                    float sd = (float)Math.Sqrt(Math.Max(0, d2[i])) + 0.03f;
+                    float gain = 0.10f / sd; if (gain > 2.5f) gain = 2.5f;
+                    f[i] = b[i] + d * (1 + (float)p.Lc * gain);
+                }
+            }
+
+            // level stretch (ignoring the cut corners), then a gentle S-curve
+            var sample = new List<float>(n / 3 + 1);
+            for (int i = 0; i < n; i += 3) if (g.Mask == null || !g.Mask[i]) sample.Add(f[i]);
             sample.Sort();
-            float lo = sample.Count > 0 ? sample[(int)(sample.Count * 0.005)] : 0, hi = sample.Count > 0 ? sample[Math.Min(sample.Count - 1, (int)(sample.Count * 0.998))] : 1;
+            float lo = sample.Count > 0 ? sample[(int)(sample.Count * p.Lo / 100)] : 0;
+            float hi = sample.Count > 0 ? sample[Math.Min(sample.Count - 1, (int)(sample.Count * p.Hi / 100))] : 1;
             if (hi <= lo) hi = lo + 1e-3f;
-            float k2 = 255f / (hi - lo);
+            double s = p.S, s0 = Sig(0, s), s1 = Sig(1, s);
+            var lut = new byte[4096];
+            for (int i = 0; i < 4096; i++) { double x = i / 4095.0; lut[i] = (byte)Math.Round(255 * (Sig(x, s) - s0) / (s1 - s0)); }
             var o = new GrayImage(w, h) { Mask = g.Mask };
+            float kk = 4095f / (hi - lo);
             for (int i = 0; i < n; i++)
             {
-                int x = (int)((f[i] - lo) * k2 + 0.5f);
-                o.Px[i] = (byte)(x < 0 ? 0 : x > 255 ? 255 : x);
+                int x = (int)((f[i] - lo) * kk);
+                o.Px[i] = lut[x < 0 ? 0 : x > 4095 ? 4095 : x];
             }
             if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
             return o;
+        }
+
+        static double Sig(double x, double s) { return s <= 0 ? x : 1 / (1 + Math.Exp(-s * (x - 0.5))); }
+
+        /// <summary>Gaussian blur of the given sigma (three box blurs).</summary>
+        public static float[] Gauss(float[] src, int w, int h, double sigma)
+        {
+            // box radius for 3 passes: w = sqrt(12 s^2 / 3 + 1)
+            int r = (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) / 2);
+            if (r < 1) r = 1;
+            return Blur(src, w, h, r);
         }
 
         static byte[] ToBytes(float[] f)

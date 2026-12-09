@@ -34,6 +34,7 @@ namespace ElhattabXRay
         public event Action ZoomChanged, MarksChanged;
         public event Action<int, int> Adjust;                 // right-drag: dx (contrast), dy (brightness)
         public event Func<string> AskText;
+        public event Action<double, double> PointerAt;        // original-file pixel under the mouse, (-1,-1) when off the X-ray
         public float Zoom { get { return zoom; } }
 
         public ImageCanvas()
@@ -184,6 +185,11 @@ namespace ElhattabXRay
         protected override void OnMouseMove(MouseEventArgs e)
         {
             mouse = e.Location;
+            if (bmp != null && PointerAt != null)
+            {
+                double sx, sy; SrcFromShown(ToShown(e.Location), out sx, out sy);
+                if (sx >= 0 && sy >= 0 && sx < SrcW && sy < SrcH) PointerAt(sx, sy); else PointerAt(-1, -1);
+            }
             if (adjusting)
             {
                 int dx = e.X - adjustFrom.X, dy = e.Y - adjustFrom.Y;
@@ -337,6 +343,10 @@ namespace ElhattabXRay
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
         readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
+        Pill bEndo, bColour;
+        readonly Label lSize = new Label { AutoSize = false, Size = new Size(268, 22), Font = Theme.Bold },
+                       lMm = new Label { AutoSize = false, Size = new Size(268, 20), Font = Theme.UiFont },
+                       lPix = new Label { AutoSize = false, Size = new Size(268, 20), Font = Theme.UiFont, Text = "Point at the X-ray to read values" };
         readonly Label lWho = new Label { AutoSize = false, Height = 24, Font = new Font("Segoe UI Semibold", 11.5f), AutoEllipsis = true };
         readonly Label lWhen = new Label { AutoSize = false, Height = 20, Font = Theme.Small, AutoEllipsis = true };
         readonly Label lZoom = new Label { AutoSize = false, Size = new Size(48, 36), TextAlign = ContentAlignment.MiddleCenter, Font = Theme.Small };
@@ -441,16 +451,30 @@ namespace ElhattabXRay
             styleSeg.SetBounds(70, y, 198, 32); styleSeg.BackColor = Theme.VPanel; stack.Controls.Add(styleSeg); y += 40;
             var lsh = new Label { Text = "Sharpen", AutoSize = false, Size = new Size(70, 32), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
             lsh.Location = new Point(0, y); stack.Controls.Add(lsh);
-            sharpSeg.SetBounds(70, y, 198, 32); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 50;
+            sharpSeg.SetBounds(70, y, 198, 32); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 44;
+            var rf = row(); rf.Height = 44;
+            bEndo = new Pill { Text = "Endo", OnDark = true, Glyph = "\uE81E", Height = 36, Width = 126, Margin = new Padding(0, 0, 10, 0) };
+            bColour = new Pill { Text = "Colour", OnDark = true, Glyph = "\uE790", Height = 36, Width = 126, Margin = new Padding(0) };
+            tips.SetToolTip(bEndo, "Endo: canals, files and apices stand out (E)");
+            tips.SetToolTip(bColour, "Colour: densities in colour, from soft tissue (blue) to enamel and metal (red)");
+            bEndo.Click += (a, b) => SetFilter(1); bColour.Click += (a, b) => SetFilter(2);
+            rf.Controls.Add(bEndo); rf.Controls.Add(bColour);
+            put(rf, 56);
+
+            put(caps("X-RAY INFO"), 22);
+            foreach (var l in new[] { lSize, lMm, lPix }) { l.BackColor = Theme.VPanel; l.ForeColor = l == lSize ? Theme.VText : Theme.VDim; }
+            put(lSize, 24); put(lMm, 22); put(lPix, 34);
+            canvas.PointerAt += (px, py) => ShowPixel(px, py);
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Changed(true); };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
             Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 130, Margin = new Padding(0, 0, 8, 8) }; p.Click += h; return p; };
-            var r5 = new FlowLayoutPanel { Width = 276, Height = 96, BackColor = Theme.VPanel };
+            var r5 = new FlowLayoutPanel { Width = 276, Height = 144, BackColor = Theme.VPanel };
             r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
             r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
             r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
+            r5.Controls.Add(ex("To phone", "\uE8EA", (a, b) => ToPhone()));
             var more = ex("More", "", null);
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
@@ -458,7 +482,7 @@ namespace ElhattabXRay
             moreMenu.Items.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
             r5.Controls.Add(more);
-            put(r5, 100);
+            put(r5, 148);
 
             // ---------------------------------------------------------- right strip and centre
             var right = new Panel { Dock = DockStyle.Right, Width = 150, BackColor = Theme.VBack, Padding = new Padding(10, 0, 0, 0) };
@@ -609,6 +633,7 @@ namespace ElhattabXRay
             sGamma.SetQuiet(img.Gamma == 0 ? 100 : img.Gamma);
             styleSeg.SetQuiet(ImageOps.StyleOf(img));
             sharpSeg.SetQuiet(Math.Max(0, Math.Min(3, img.Sharpen)));
+            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bEndo.Invalidate(); bColour.Invalidate();
             loading = false;
         }
 
@@ -617,15 +642,53 @@ namespace ElhattabXRay
             if (src == null || img == null) return;
             canvas.SrcW = src.W; canvas.SrcH = src.H; canvas.Rotation = img.Rotation; canvas.Flip = img.FlipH;
             canvas.MmPerPixel = S.MmPerPixel > 0 ? S.MmPerPixel : img.MmPerPixel;
-            canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img)), keepView);
+            canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img), img.Filter == 2), keepView);
             bInvert.Checked = img.Invert; bInvert.Invalidate();
             lZoom.Text = Math.Round(canvas.Zoom * 100) + "%";
             UpdateInfo();
         }
 
+        void SetFilter(int f)
+        {
+            if (img == null) return;
+            img.Filter = img.Filter == f ? 0 : f;
+            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bEndo.Invalidate(); bColour.Invalidate();
+            Changed(true);
+        }
+
+        void ShowPixel(double x, double y)
+        {
+            if (src == null || x < 0) { lPix.Text = "Point at the X-ray to read values"; return; }
+            int i = (int)y * src.W + (int)x;
+            if (i < 0 || i >= src.W * src.H) return;
+            if (src.Mask != null && src.Mask[i]) { lPix.Text = "Outside the sensor"; return; }
+            double v = src.F != null ? src.F[i] : src.Px[i] / 255.0;
+            double mm = canvas.MmPerPixel > 0 ? canvas.MmPerPixel : 0;
+            lPix.Text = "Density " + Math.Round(Math.Max(0, Math.Min(1, v)) * 100) + "%   ·   " +
+                        (mm > 0 ? (x * mm).ToString("0.0") + ", " + (y * mm).ToString("0.0") + " mm" : (int)x + ", " + (int)y + " px");
+        }
+
+        void ToPhone()
+        {
+            if (img == null || src == null) return;
+            var p = Store.GetPatient(img.PatientId);
+            try
+            {
+                using (var b = Picture())
+                    if (b != null) PhoneShare.Show(this, b, Settings.FileName(S, "", p != null ? p.Name : "", img.TakenAt, img.Teeth));
+            }
+            catch (Exception ex) { Log.Write("To phone failed", ex); MessageBox.Show(this, "Couldn't send to the phone: " + ex.Message, "To phone"); }
+        }
+
         void UpdateInfo()
         {
             if (img == null || list == null) return;
+            if (src != null)
+            {
+                lSize.Text = src.W + " × " + src.H + " px";
+                double mmpp = canvas.MmPerPixel > 0 ? canvas.MmPerPixel : 0;
+                lMm.Text = mmpp > 0 ? (src.W * mmpp).ToString("0.0") + " × " + (src.H * mmpp).ToString("0.0") + " mm" : "Not calibrated";
+            }
             var p = Store.GetPatient(img.PatientId);
             string who = p != null ? p.Name : "Inbox (not filed)";
             lWho.Text = who;
@@ -717,7 +780,7 @@ namespace ElhattabXRay
         Bitmap Picture()
         {
             if (src == null || img == null) return null;
-            var b = ImageOps.ToRgb(ImageOps.Render(src, img));
+            var b = ImageOps.ToRgb(ImageOps.Render(src, img), img.Filter == 2);
             if (canvas.ShowMarks && canvas.Marks.Count > 0)
                 using (var g = Graphics.FromImage(b))
                 using (var tmp = new ImageCanvas { SrcW = src.W, SrcH = src.H, Rotation = img.Rotation, Flip = img.FlipH, MmPerPixel = canvas.MmPerPixel, Marks = canvas.Marks })
@@ -817,6 +880,7 @@ namespace ElhattabXRay
                 case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(0.8f, Mid()); return true;
                 case Keys.R: Turn(90); return true;
                 case Keys.I: img.Invert = !img.Invert; Changed(true); return true;
+                case Keys.E: SetFilter(1); return true;
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;

@@ -13,6 +13,7 @@ namespace ElhattabXRay
         public int W, H;
         public byte[] Px;
         public bool[] Mask;          // pixels outside the sensor's picture (KP's cut corners), shown black
+        public float[] F;            // full-precision picture (0..1) when the file is 16-bit; used for the enhancement
         public GrayImage(int w, int h) { W = w; H = h; Px = new byte[w * h]; }
     }
 
@@ -90,8 +91,12 @@ namespace ElhattabXRay
             if (hi <= lo) { hi = lo + 1; }
             var g = new GrayImage(w, h);
             double k = 255.0 / (hi - lo);
+            g.F = new float[raw.Length];
+            float kf = 1f / (hi - lo);
             for (int i = 0; i < raw.Length; i++)
             {
+                float fv = (raw[i] - lo) * kf; if (invert) fv = 1 - fv;
+                g.F[i] = fv < -0.1f ? -0.1f : fv > 1.2f ? 1.2f : fv;
                 int v = (int)((raw[i] - lo) * k);
                 if (v < 0) v = 0; else if (v > 255) v = 255;
                 g.Px[i] = (byte)(invert ? 255 - v : v);

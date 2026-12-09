@@ -8,17 +8,17 @@ namespace ElhattabXRay
     /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
     public static class ImageOps
     {
-        static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1; static double lastScale;
+        static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1, lastFilter = -1; static double lastScale;
         static readonly object cacheLock = new object();
 
         /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
-        public static GrayImage Styled(GrayImage src, int style, double scale = 1.0)
+        public static GrayImage Styled(GrayImage src, int style, double scale = 1.0, int filter = 0)
         {
-            if (scale != 1.0) return Enhance.Apply(src, style, scale);     // previews: not cached here
+            if (scale != 1.0) return Enhance.Apply(src, style, scale, filter);     // previews: not cached here
             lock (cacheLock)
-                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra) return lastOut;
-            var o = Enhance.Apply(src, style, scale);
-            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastScale = scale; lastOut = o; }
+                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter) return lastOut;
+            var o = Enhance.Apply(src, style, scale, filter);
+            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastScale = scale; lastOut = o; }
             return o;
         }
 
@@ -26,7 +26,7 @@ namespace ElhattabXRay
 
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {
-            var styled = Styled(src, StyleOf(a), scale);
+            var styled = Styled(src, StyleOf(a), scale, a.Filter == 1 ? 1 : 0);
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
             if (a.Sharpen > 0) g = Sharpen(g, a.Sharpen);
@@ -107,6 +107,17 @@ namespace ElhattabXRay
             int w = s.W / f, h = s.H / f;
             if (w < 1) w = 1; if (h < 1) h = 1;
             var g = new GrayImage(w, h);
+            if (s.F != null)
+            {
+                g.F = new float[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float sum = 0;
+                        for (int yy = 0; yy < f; yy++) { int r = (y * f + yy) * s.W + x * f; for (int xx = 0; xx < f; xx++) sum += s.F[r + xx]; }
+                        g.F[y * w + x] = sum / (f * f);
+                    }
+            }
             if (s.Mask != null) { g.Mask = new bool[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g.Mask[y * w + x] = s.Mask[(y * f) * s.W + x * f]; }
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -122,11 +133,24 @@ namespace ElhattabXRay
             return g;
         }
 
-        public static Bitmap ToBitmap(GrayImage g)
+        /// <summary>Colour view: densities from dark blue (soft tissue) through green and yellow to red/white (metal, enamel).</summary>
+        public static Color Density(int i)
+        {
+            double t = i / 255.0;
+            // "turbo"-style colour scale (Google, Apache 2.0 polynomial approximation)
+            double r = 0.13572138 + t * (4.61539260 + t * (-42.66032258 + t * (132.13108234 + t * (-152.94239396 + t * 59.28637943))));
+            double gg = 0.09140261 + t * (2.19418839 + t * (4.84296658 + t * (-14.18503333 + t * (4.27729857 + t * 2.82956604))));
+            double b = 0.10667330 + t * (12.64194608 + t * (-60.58204836 + t * (110.36276771 + t * (-89.90310912 + t * 27.34824973))));
+            Func<double, int> c = v => (int)Math.Max(0, Math.Min(255, v * 255));
+            if (i == 0) return Color.Black;
+            return Color.FromArgb(c(r), c(gg), c(b));
+        }
+
+        public static Bitmap ToBitmap(GrayImage g, bool colour = false)
         {
             var bmp = new Bitmap(g.W, g.H, PixelFormat.Format8bppIndexed);
             var pal = bmp.Palette;
-            for (int i = 0; i < 256; i++) pal.Entries[i] = Color.FromArgb(i, i, i);
+            for (int i = 0; i < 256; i++) pal.Entries[i] = colour ? Density(i) : Color.FromArgb(i, i, i);
             bmp.Palette = pal;
             var bd = bmp.LockBits(new Rectangle(0, 0, g.W, g.H), ImageLockMode.WriteOnly, PixelFormat.Format8bppIndexed);
             try
@@ -138,9 +162,9 @@ namespace ElhattabXRay
         }
 
         /// <summary>24-bit copy, for saving as JPEG, the clipboard and printing.</summary>
-        public static Bitmap ToRgb(GrayImage g)
+        public static Bitmap ToRgb(GrayImage g, bool colour = false)
         {
-            using (var b8 = ToBitmap(g))
+            using (var b8 = ToBitmap(g, colour))
             {
                 var rgb = new Bitmap(g.W, g.H, PixelFormat.Format24bppRgb);
                 using (var gr = Graphics.FromImage(rgb)) gr.DrawImage(b8, 0, 0, g.W, g.H);

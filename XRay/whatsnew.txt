@@ -1,1 +1,1 @@
-App icon now carries the clinic's own tooth-and-H mark.
+Much clearer X-rays: the sensor's blur is undone (like KP and Victor Ray, with less grain). New Endo and Colour filters, X-ray info with density readout, and To phone (QR code).

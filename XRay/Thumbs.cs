@@ -19,7 +19,7 @@ namespace ElhattabXRay
         static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
         static readonly ConcurrentDictionary<string, double> scales = new ConcurrentDictionary<string, double>();
-        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x) + "x" + Enhance.Extra; }
+        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x) + "x" + Enhance.Extra + "f" + x.Filter + "v3"; }
 
         /// <summary>Returns the preview if ready; otherwise starts making it and calls back on the UI thread.</summary>
         public static Bitmap Get(XImage x, Control ui, Action done)
@@ -46,9 +46,9 @@ namespace ElhattabXRay
                         g = ImageOps.Downscale(full, 400);
                         small[copy.Id] = g; scales[copy.Id] = (double)g.W / full.W;
                     }
-                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = 0, Style = copy.Style };
+                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = 0, Style = copy.Style, Filter = copy.Filter };
                     double sc; if (!scales.TryGetValue(copy.Id, out sc)) sc = 1.0;
-                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc));
+                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter == 2);
                 }
                 catch (Exception ex) { failed[copy.Id] = true; Log.Write("No preview for " + copy.FullPath, ex); }
                 finally { gate.Release(); }

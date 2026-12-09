@@ -49,7 +49,7 @@ namespace ElhattabXRay
             if (!S.ScreenShowXrays || x == null) return;
             Task.Run(() =>
             {
-                try { return ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x)); }
+                try { return ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter == 2); }
                 catch (Exception ex) { Log.Write("Patient screen could not show the X-ray", ex); return null; }
             }).ContinueWith(t =>
             {

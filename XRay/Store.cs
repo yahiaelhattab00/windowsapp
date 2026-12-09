@@ -86,6 +86,7 @@ namespace ElhattabXRay
         public bool Hidden { get; set; }           // "removed" from view; the file is kept
         public double MmPerPixel { get; set; }     // 0 = use the setting
         public int Style { get; set; }             // -1 = the default style (Settings), 0 Original, 1 Natural, 2 Crisp
+        public int Filter { get; set; }            // 0 none, 1 Endo (canals and apices), 2 Colour (density colours)
         public List<Mark> Marks { get; set; }
 
         public XImage()
