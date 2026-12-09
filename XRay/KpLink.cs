@@ -17,6 +17,7 @@ namespace ElhattabXRay
     {
         readonly Settings S;
         public event Action<string> NewXray;              // full path of the new file (background thread)
+        public event Action<XImage> NewKpXray;            // an X-ray KP Dental saved into its own data folder (background thread)
         public event Action<string> Problem;              // message for the user
         public event Action<SensorState> StateChanged;
 
@@ -46,21 +47,28 @@ namespace ElhattabXRay
 
         public bool Watching { get { return watcher != null && watcher.EnableRaisingEvents; } }
 
+        string WatchRoot()
+        {
+            var kp = Store.Lib as KpLibrary;
+            return kp != null ? kp.PatientsDir : S.KpFolder;
+        }
+
         void StartWatcher()
         {
             watcher = null;
+            string dir = WatchRoot();
             try
             {
-                if (!Directory.Exists(S.KpFolder)) { Say("KP Dental's folder was not found: " + S.KpFolder + ". Set it in Settings."); return; }
-                var w = new FileSystemWatcher(S.KpFolder) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size, InternalBufferSize = 65536 };
+                if (!Directory.Exists(dir)) { Say("KP Dental's folder was not found: " + dir + ". Set it in Settings."); return; }
+                var w = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size, InternalBufferSize = 65536 };
                 w.Created += (s, e) => Seen(e.FullPath);
                 w.Renamed += (s, e) => Seen(e.FullPath);
                 w.Error += (s, e) => { Log.Write("Folder watch error, restarting", e.GetException()); Thread.Sleep(2000); Restart(); };
                 w.EnableRaisingEvents = true;
                 watcher = w;
-                Log.Write("Watching " + S.KpFolder);
+                Log.Write("Watching " + dir);
             }
-            catch (Exception ex) { Log.Write("Cannot watch " + S.KpFolder, ex); Say("Can't watch KP Dental's folder: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Cannot watch " + dir, ex); Say("Can't watch KP Dental's folder: " + ex.Message); }
         }
 
         void Seen(string path)
@@ -68,6 +76,9 @@ namespace ElhattabXRay
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (!ImageLoader.Supported(path) && ext != ".raw") return;
             if (path.IndexOf("thumb", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            string lower = path.ToLowerInvariant();
+            if (lower.EndsWith("-zoom.png") || lower.EndsWith("-small.png")) return;
+            if (KpLibrary.IsMine(path)) return;
             if (!string.IsNullOrEmpty(Store.DataDir) && path.StartsWith(Store.DataDir, StringComparison.OrdinalIgnoreCase)) return;
             lock (gate) { if (!pending.Contains(path)) pending.Add(path); lastEvent = DateTime.Now; }
         }
@@ -106,7 +117,7 @@ namespace ElhattabXRay
             {
                 var fi = new FileInfo(p);
                 if (!WaitReady(fi)) continue;
-                if ((DateTime.Now - fi.LastWriteTime).TotalMinutes > 2) continue;    // an old X-ray copied or opened, not a new one
+                if (!(Store.Lib is KpLibrary) && (DateTime.Now - fi.LastWriteTime).TotalMinutes > 2) continue;    // an old X-ray copied or opened, not a new one
                 if (Store.HasSource(p)) continue;
                 files.Add(fi);
             }
@@ -125,6 +136,25 @@ namespace ElhattabXRay
             Log.Write("New X-ray: " + best.FullName + (ok.Count > 1 ? " (" + ok.Count + " files saved together)" : ""));
             capturedAt = DateTime.Now;
             SetState(SensorState.Captured);
+            var kp = Store.Lib as KpLibrary;
+            if (kp != null && best.FullName.StartsWith(kp.PatientsDir, StringComparison.OrdinalIgnoreCase))
+            {
+                // KP writes the file first and its database record a moment later
+                XImage x = null;
+                for (int i = 0; i < 30 && x == null; i++)
+                {
+                    try { x = kp.FindByFile(best.FullName); } catch (Exception ex) { Log.Write("KP record lookup failed", ex); }
+                    if (x == null) Thread.Sleep(500);
+                }
+                if (x == null)
+                {
+                    string pid = Path.GetFileName(Path.GetDirectoryName(best.FullName));
+                    x = kp.GetImage("kpf:" + pid + "/" + best.Name);
+                    Log.Write("KP has no record for " + best.Name + " yet; showing the file");
+                }
+                var hk = NewKpXray; if (hk != null && x != null) hk(x);
+                return;
+            }
             var h = NewXray; if (h != null) h(best.FullName);
         }
 

@@ -39,3 +39,16 @@ Right-click the icon to tick/untick each option. Shortcuts: Ctrl+Alt+O / F / A t
 Checks Releases tagged `kp-v*` at start and every 4 hours; installs when no X-ray has been taken for a few minutes. To publish: raise `<Version>` in `KPHelper/KPHelper.csproj` (and edit `KPHelper/whatsnew.txt`), push to `main`. These releases are not marked "latest", so Elhattab Portals keeps updating normally.
 
 Settings and log: `C:\ProgramData\KPSensorHelper`.
+
+---
+
+# Elhattab X-Ray
+
+X-ray viewer and patient list for the X-ray PC, working on KP Dental's own data.
+
+- **KP Dental data folder** (Settings): the folder with KP's `sqlite\ypb.db` and `patients\`. When set, patients, X-rays, tooth labels, turns and notes are KP's own, read and written in KP's database, so both programs show the same. KP's database is backed up to `<app folder>\kp-backup` before the first change of each session and every 20 minutes. Nothing is ever deleted.
+- **Recover old KP patients**: copies back patients and X-ray records from KP's own hourly backup (`db\...\DB_*.zip`) that KP's current database lacks (only adds).
+- X-rays KP saves are picked up as they are written and filed to the patient open in this app.
+- Viewer: length, canal length, angle, calibration, arrows and text, loupe, right-drag brightness/contrast, styles, thumbnail strip, copy/save/print.
+
+Install: Releases → newest **Elhattab X-Ray** (tag `xr-v…`) → `ElhattabXRay.zip` → Install.cmd. Updates itself.

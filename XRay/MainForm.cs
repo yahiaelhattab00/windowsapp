@@ -25,6 +25,9 @@ namespace ElhattabXRay
 
         // left
         readonly TextBox search = new TextBox { Dock = DockStyle.Top };
+        string sort = "recent";
+        readonly FlowLayoutPanel sortRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
+        readonly Label lNotes = new Label { AutoSize = false, ForeColor = Theme.Orange, Location = new Point(16, 66), Height = 20, Width = 900, AutoEllipsis = true };
         readonly ListBox patients = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 50, BorderStyle = BorderStyle.None, IntegralHeight = false };
         // header
         readonly Label lName = new Label { AutoSize = true, Font = Theme.Big, Location = new Point(14, 8) };
@@ -54,6 +57,7 @@ namespace ElhattabXRay
         ViewerForm viewer;
         DateTime lastXray = DateTime.MinValue;
         bool refreshQueued, reallyExit, updateReady, hintShown;
+        readonly Timer kpTimer = new Timer { Interval = 3000 };
         readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 4 * 60 * 60 * 1000 }, applyTimer = new Timer { Interval = 5 * 60 * 1000 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
@@ -64,7 +68,8 @@ namespace ElhattabXRay
             AutoScaleMode = AutoScaleMode.Dpi; MinimumSize = new Size(1000, 640); Size = new Size(1400, 860); StartPosition = FormStartPosition.CenterScreen;
             WindowState = FormWindowState.Maximized; KeyPreview = true;
 
-            Store.Open(S.DataDir);
+            Store.Open(S.DataDir, S);
+            UpdateTitle();
             BuildUi();
             Theme.Apply(this);
             dot.ForeColor = Theme.Grey;
@@ -72,6 +77,7 @@ namespace ElhattabXRay
 
             kp = new KpLink(S);
             kp.NewXray += path => OnUi(() => OnNewXray(path));
+            kp.NewKpXray += x => OnUi(() => OnKpXray(x));
             kp.StateChanged += st => OnUi(() => ShowState(st));
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
@@ -111,6 +117,16 @@ namespace ElhattabXRay
             };
             showTimer.Start();
 
+            // KP Dental may add patients or X-rays at any time: refresh when its database changes
+            kpTimer.Tick += (s, e) =>
+            {
+                var kl = Store.Lib as KpLibrary;
+                if (kl != null && kl.ChangedOnDisk()) QueueRefresh();
+            };
+            kpTimer.Start();
+            if (Store.OpenError != null) { Balloon("KP Dental's data folder can't be used: " + Store.OpenError); Store.OpenError = null; }
+            else if (Store.Lib.IsKp && !S.KpRecoveryAsked) BeginInvoke((Action)(() => AskRecovery(false)));
+
             updTimer.Tick += (s, e) => CheckUpdate(false);
             updTimer.Start();
             var first = new Timer { Interval = 30000 };
@@ -134,7 +150,15 @@ namespace ElhattabXRay
             var hint = new Label { Text = "Search name, code or phone", Dock = DockStyle.Top, Height = 24, ForeColor = Theme.Dim, Font = Theme.Small, Padding = new Padding(0, 6, 0, 0) };
             var gap = new Panel { Dock = DockStyle.Top, Height = 8 };
             var gap2 = new Panel { Dock = DockStyle.Top, Height = 8 };
-            left.Controls.Add(patients); left.Controls.Add(gap2); left.Controls.Add(search); left.Controls.Add(hint); left.Controls.Add(gap); left.Controls.Add(newBtn);
+            foreach (var so in new[] { new[] { "recent", "Recent" }, new[] { "az", "A–Z" }, new[] { "code", "Code" } })
+            {
+                var key = so[0];
+                var b = new RadioButton { Text = so[1], Appearance = Appearance.Button, AutoSize = true, FlatStyle = FlatStyle.Flat, Checked = key == sort, Margin = new Padding(0, 2, 4, 2), Padding = new Padding(6, 0, 6, 0) };
+                b.FlatAppearance.BorderColor = Theme.Field; b.FlatAppearance.CheckedBackColor = Theme.Accent;
+                b.CheckedChanged += (s2, e2) => { if (((RadioButton)s2).Checked) { sort = key; FillPatients(); } };
+                sortRow.Controls.Add(b);
+            }
+            left.Controls.Add(patients); left.Controls.Add(sortRow); left.Controls.Add(gap2); left.Controls.Add(search); left.Controls.Add(hint); left.Controls.Add(gap); left.Controls.Add(newBtn);
             search.TextChanged += (s, e) => FillPatients();
             search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Down && patients.Items.Count > 0) { patients.Focus(); e.Handled = true; } if (e.KeyCode == Keys.Enter && patients.Items.Count > 1) { patients.SelectedIndex = 1; e.SuppressKeyPress = true; } };
             patients.DrawItem += DrawPatient;
@@ -144,7 +168,8 @@ namespace ElhattabXRay
             // right
             var right = new Panel { Dock = DockStyle.Fill };
             var header = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Back };
-            header.Controls.Add(lName); header.Controls.Add(lInfo); header.Controls.Add(headButtons);
+            header.Height = 92;
+            header.Controls.Add(lName); header.Controls.Add(lInfo); header.Controls.Add(lNotes); header.Controls.Add(headButtons);
 
             var capture = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, BackColor = Theme.Panel, WrapContents = false, Padding = new Padding(6, 0, 6, 0) };
             capture.Controls.Add(dot); capture.Controls.Add(sensorText);
@@ -166,7 +191,12 @@ namespace ElhattabXRay
             im.Items.Add("KP Dental X-rays from the last day → Inbox", null, (s, e) => ImportRecent(1));
             im.Items.Add("KP Dental X-rays from the last 30 days → Inbox", null, (s, e) => ImportRecent(30));
             im.Items.Add("All KP Dental X-rays (archive) → Inbox", null, (s, e) => ImportRecent(0));
-            import.Click += (s, e) => im.Show(import, 0, import.Height);
+            import.Click += (s, e) =>
+            {
+                bool kpMode = Store.Lib.IsKp;
+                for (int i = 1; i < im.Items.Count; i++) im.Items[i].Visible = !kpMode;   // KP's own files are already in the list
+                im.Show(import, 0, import.Height);
+            };
             capture.Controls.Add(import);
             var set = Theme.Btn("Settings", (s, e) => OpenSettings()); set.Margin = new Padding(3, 8, 3, 3);
             capture.Controls.Add(set);
@@ -195,7 +225,7 @@ namespace ElhattabXRay
             patients.BeginUpdate();
             patients.Items.Clear();
             patients.Items.Add(Inbox);
-            foreach (var p in Store.Search(search.Text)) patients.Items.Add(p);
+            foreach (var p in Store.Search(search.Text, sort)) patients.Items.Add(p);
             patients.EndUpdate();
             if (keep is Patient) { var id = ((Patient)keep).Id; for (int i = 1; i < patients.Items.Count; i++) if (((Patient)patients.Items[i]).Id == id) { patients.SelectedIndex = i; break; } }
             else if (keep == Inbox) patients.SelectedIndex = 0;
@@ -269,7 +299,7 @@ namespace ElhattabXRay
             headButtons.Controls.Clear();
             if (inboxSelected)
             {
-                lName.Text = "Inbox";
+                lName.Text = "Inbox"; lNotes.Text = "";
                 lInfo.Text = "New X-rays land here when no patient is open (or Auto is off). Right-click an X-ray to file it.";
                 headButtons.Controls.Add(Theme.Btn("File all to a patient…", (s, e) => FileAll()));
             }
@@ -285,13 +315,18 @@ namespace ElhattabXRay
                 if (p.Email != "") bits.Add(p.Email);
                 if (p.Address != "") bits.Add(p.Address);
                 lInfo.Text = string.Join("   •   ", bits);
+                string n = (p.Notes ?? "").Replace("\r", " ").Replace("\n", "  ");
+                string h = (p.MedicalHistory ?? "").Replace("\r", " ").Replace("\n", "  ");
+                lNotes.Text = (h != "" ? "⚕ " + h + "    " : "") + (n != "" ? "✎ " + n : "");
+                lNotes.Width = Math.Max(200, Width - 760);
                 headButtons.Controls.Add(Theme.Btn("Edit", (s, e) => EditPatient()));
+                headButtons.Controls.Add(Theme.Btn("Notes", (s, e) => EditNotes()));
                 var rem = Theme.Btn(showRemoved ? "Hide removed" : "Show removed", (s, e) => { showRemoved = !showRemoved; ShowPatient(); });
                 headButtons.Controls.Add(rem);
             }
             else
             {
-                lName.Text = "No patient open";
+                lName.Text = "No patient open"; lNotes.Text = "";
                 lInfo.Text = "Choose or add a patient on the left. X-rays taken now go to the Inbox.";
             }
             Theme.Apply(headButtons);
@@ -347,6 +382,8 @@ namespace ElhattabXRay
             BeginInvoke((Action)(() =>
             {
                 refreshQueued = false;
+                FillPatients();
+                if (current != null) { var fresh = Store.GetPatient(current.Id); if (fresh != null) { current = fresh; } }
                 patients.Invalidate();
                 ShowThumbs();
                 if (seriesPanel.Visible) FillMount();
@@ -472,11 +509,10 @@ namespace ElhattabXRay
             }
         }
 
-        void OnNewXray(string path)
+        /// <summary>Works out the teeth and series box for the next X-ray of this patient.</summary>
+        void PlanCapture(Patient p, out string teeth, out bool bw, out string seriesId, out int slot)
         {
-            lastXray = DateTime.Now;
-            Patient p = S.AutoFile && !inboxSelected ? current : null;
-            string teeth = pendingTeeth, seriesId = ""; int slot = -1; bool bw = false;
+            teeth = pendingTeeth; seriesId = ""; slot = -1; bw = false;
             var tpl = CurrentTemplate;
             if (p != null && tpl != null && nextSlot >= 0)
             {
@@ -484,9 +520,18 @@ namespace ElhattabXRay
                 var sl = tpl.Slots[nextSlot];
                 teeth = sl.Teeth; bw = sl.Bitewing; seriesId = activeSeries.Id; slot = nextSlot;
                 // a retake: the earlier X-ray of that box stays in the patient's list but leaves the mount
-                foreach (var old in Store.ImagesOfSeries(activeSeries.Id).Where(x => x.Slot == slot).ToList()) { old.Slot = -1; Store.Update(old); }
+                int s0 = slot;
+                foreach (var old in Store.ImagesOfSeries(activeSeries.Id).Where(x => x.Slot == s0).ToList()) { old.Slot = -1; Store.Update(old); }
             }
             else if (tpl != null) teeth = "";
+        }
+
+        void OnNewXray(string path)
+        {
+            lastXray = DateTime.Now;
+            Patient p = S.AutoFile && !inboxSelected ? current : null;
+            string teeth, seriesId; int slot; bool bw;
+            PlanCapture(p, out teeth, out bw, out seriesId, out slot);
             int rot; bool flip;
             Teeth.Orientation(teeth, bw, S, out rot, out flip);
             XImage x;
@@ -500,17 +545,55 @@ namespace ElhattabXRay
                 Balloon("A new X-ray could not be saved: " + ex.Message + ". It is still in KP Dental.");
                 return;
             }
-            if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
-            else if (mode.SelectedIndex == 0) pendingTeeth = "";
-            UpdateToothButton();
-            if (slot >= 0) FillMount();
-            if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             if (p == null)
             {
                 Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Auto is off).");
                 patients.Invalidate();
             }
+            Arrived(x, p, slot);
+        }
 
+        /// <summary>KP Dental saved an X-ray into its own folder (KP keeps driving the sensor).
+        /// It goes to the patient open here; if none is open here, the patient KP chose is opened.</summary>
+        void OnKpXray(XImage x)
+        {
+            lastXray = DateTime.Now;
+            Patient p = S.AutoFile && !inboxSelected ? current : null;
+            if (p == null)
+            {
+                p = Store.GetPatient(x.PatientId);
+                if (p != null) { search.Text = ""; FillPatients(); SelectPatient(p); }
+            }
+            else if (x.PatientId != p.Id && !x.Id.StartsWith("kpf:"))
+            {
+                var from = Store.GetPatient(x.PatientId);
+                Log.Write("KP saved X-ray " + x.Id + " to patient " + x.PatientId + "; moving it to the patient open here (" + p.Id + ")");
+                Balloon("X-ray moved from KP's patient \"" + (from != null ? from.Name : x.PatientId) + "\" to " + p.Name + ".");
+                x.PatientId = p.Id;
+            }
+            string teeth, seriesId; int slot; bool bw;
+            PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+            if (teeth != "")
+            {
+                int rot; bool flip;
+                Teeth.Orientation(teeth, bw, S, out rot, out flip);
+                x.Teeth = teeth;
+                if (S.AutoRotate) { x.Rotation = rot; x.FlipH = flip; }
+            }
+            x.SeriesId = seriesId; x.Slot = slot;
+            try { Store.Update(x); }
+            catch (Exception ex) { Log.Write("Could not label the new KP X-ray", ex); Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + ex.Message); }
+            Arrived(x, p, slot);
+        }
+
+        void Arrived(XImage x, Patient p, int slot)
+        {
+            if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
+            else if (mode.SelectedIndex == 0) pendingTeeth = "";
+            UpdateToothButton();
+            if (slot >= 0) FillMount();
+            if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
+            QueueRefresh();
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -519,6 +602,71 @@ namespace ElhattabXRay
             }
             else if (!Visible) Balloon("New X-ray" + (p != null ? " for " + p.Name : ""));
         }
+
+        void UpdateTitle()
+        {
+            Text = "Elhattab X-Ray" + (Store.Lib != null && Store.Lib.IsKp ? "  —  " + Store.Lib.Title : "");
+        }
+
+        void EditNotes()
+        {
+            if (current == null) return;
+            var p = Store.GetPatient(current.Id); if (p == null) return;
+            using (var f = new Form { Text = "Notes – " + p.Name, Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, MinimizeBox = false, ClientSize = new Size(560, 430), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12) };
+                t.RowStyles.Add(new RowStyle(SizeType.AutoSize)); t.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                t.RowStyles.Add(new RowStyle(SizeType.AutoSize)); t.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                var med = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Text = p.MedicalHistory };
+                var notes = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Text = p.Notes };
+                t.Controls.Add(new Label { Text = "Medical history (allergies, conditions, medicines)", AutoSize = true });
+                t.Controls.Add(med);
+                t.Controls.Add(new Label { Text = "Notes", AutoSize = true, Margin = new Padding(0, 8, 0, 0) });
+                t.Controls.Add(notes);
+                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 50, Padding = new Padding(8) };
+                var ok = Theme.Btn("Save", (s, e) => f.DialogResult = DialogResult.OK, 100);
+                bar.Controls.Add(ok); bar.Controls.Add(Theme.Btn("Cancel", (s, e) => f.DialogResult = DialogResult.Cancel, 100));
+                f.Controls.Add(t); f.Controls.Add(bar);
+                Theme.Apply(f);
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                p.MedicalHistory = med.Text.Trim(); p.Notes = notes.Text.Trim();
+                try { Store.SavePatient(p); current = p; ShowPatient(); }
+                catch (Exception ex) { Log.Write("Notes not saved", ex); MessageBox.Show(this, "The notes could not be saved: " + ex.Message, "Notes"); }
+            }
+        }
+
+        /// <summary>Offers to bring back the patients KP Dental lost when it was reinstalled, from KP's own hourly backup.</summary>
+        void AskRecovery(bool fromUser)
+        {
+            var kl = Store.Lib as KpLibrary; if (kl == null) return;
+            Cursor = Cursors.WaitCursor;
+            Task.Run(() => kl.PlanRecovery()).ContinueWith(t => OnUi(() =>
+            {
+                Cursor = Cursors.Default;
+                S.KpRecoveryAsked = true; S.Save();
+                if (t.IsFaulted) { Log.Write("Recovery check failed", t.Exception.GetBaseException()); if (fromUser) MessageBox.Show(this, "Could not read KP's backups: " + t.Exception.GetBaseException().Message, "Recover"); return; }
+                var plan = t.Result;
+                if (plan == null || plan.Patients == 0)
+                {
+                    if (fromUser) MessageBox.Show(this, "KP's database already has every patient from its backups. Nothing to recover.", "Recover");
+                    return;
+                }
+                string q = "KP Dental's own backup (" + plan + ") has " + plan.Patients + " patients and " + plan.Images + " X-rays that KP's current database is missing" +
+                           (plan.MissingFiles > 0 ? " (" + plan.MissingFiles + " more X-ray records have no file any more)" : "") +
+                           ".\n\nAdd them back into KP Dental, with their names, ages, phones, teeth and notes?\n\nNothing in KP's current data is changed or removed, and KP's database is backed up first.";
+                if (MessageBox.Show(this, q, "Recover old KP patients", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                Cursor = Cursors.WaitCursor;
+                Task.Run(() => kl.Recover(plan)).ContinueWith(t2 => OnUi(() =>
+                {
+                    Cursor = Cursors.Default;
+                    if (t2.IsFaulted) { Log.Write("Recovery failed", t2.Exception.GetBaseException()); MessageBox.Show(this, "Recovery failed, nothing was changed: " + t2.Exception.GetBaseException().Message, "Recover"); return; }
+                    FillPatients();
+                    MessageBox.Show(this, t2.Result + ".", "Recover");
+                }));
+            }));
+        }
+
+        public void RecoverNow() { AskRecovery(true); }
 
         // ------------------------------------------------------------------ viewer
         List<XImage> ViewerList()
@@ -573,6 +721,7 @@ namespace ElhattabXRay
             if (x == null) { e.Cancel = true; return; }
             thumbMenu.Items.Add("Open", null, (s, a) => OpenViewer(x.Id));
             thumbMenu.Items.Add("Which teeth…", null, (s, a) => LabelImage(x));
+            thumbMenu.Items.Add("Note…", null, (s, a) => { string t = Ask.Text(this, "Note", "Note for this X-ray:", x.Note); if (t != null) { x.Note = t.Trim(); Store.Update(x); } });
             thumbMenu.Items.Add("Turn right", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation + 90); Store.Update(x); });
             thumbMenu.Items.Add("Turn left", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation - 90); Store.Update(x); });
             thumbMenu.Items.Add(new ToolStripSeparator());
@@ -695,19 +844,24 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ settings, updates, closing
         void OpenSettings()
         {
-            string oldData = S.DataDir, oldKp = S.KpFolder;
+            string oldData = S.DataDir, oldKp = S.KpFolder, oldKpData = S.KpDataDir; bool oldMirror = S.KpMirrorTeeth;
             using (var f = new SettingsForm(S))
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 autoFile.Checked = S.AutoFile;
+                bool recover = f.RecoverRequested;
                 if (!string.Equals(oldKp, S.KpFolder, StringComparison.OrdinalIgnoreCase)) kp.Restart();
-                if (!string.Equals(oldData, S.DataDir, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(oldData, S.DataDir, StringComparison.OrdinalIgnoreCase) || !string.Equals(oldKpData ?? "", S.KpDataDir ?? "", StringComparison.OrdinalIgnoreCase) || oldMirror != S.KpMirrorTeeth)
                 {
-                    Store.Open(S.DataDir);
+                    Store.Open(S.DataDir, S);
+                    UpdateTitle();
+                    kp.Restart();
+                    if (Store.OpenError != null) { MessageBox.Show(this, "KP Dental's data folder can't be used:\n" + Store.OpenError, "Settings"); Store.OpenError = null; }
+                    else if (Store.Lib.IsKp && !recover) AskRecovery(true);
                     current = null; activeSeries = null;
                     FillPatients(); SelectInboxOrNone();
-                    MessageBox.Show(this, "Now using " + S.DataDir + ".\nX-rays already in the old folder were not moved.", "Settings");
                 }
+                if (recover && Store.Lib.IsKp) AskRecovery(true);
             }
         }
 

@@ -22,12 +22,13 @@ namespace ElhattabXRay
         public string Address { get; set; }
         public string Email { get; set; }
         public string Notes { get; set; }
+        public string MedicalHistory { get; set; }
         public string Created { get; set; }
 
         public Patient()
         {
             Id = Guid.NewGuid().ToString("N"); Code = ""; Name = ""; BirthDate = ""; AgeOn = ""; Gender = "";
-            Phone1 = ""; Phone2 = ""; Address = ""; Email = ""; Notes = ""; Created = Store.Now();
+            Phone1 = ""; Phone2 = ""; Address = ""; Email = ""; Notes = ""; MedicalHistory = ""; Created = Store.Now();
         }
 
         [ScriptIgnore]
@@ -50,14 +51,24 @@ namespace ElhattabXRay
             }
         }
 
+        public Patient Copy() { return (Patient)MemberwiseClone(); }
         public override string ToString() { return Name; }
+    }
+
+    /// <summary>A measurement or mark drawn on an X-ray. Points are in the original file's pixels.</summary>
+    public class Mark
+    {
+        public string Type { get; set; }           // line, poly, angle, arrow, text
+        public List<double> P { get; set; }        // x0,y0,x1,y1,...
+        public string Text { get; set; }
+        public Mark() { Type = "line"; P = new List<double>(); Text = ""; }
     }
 
     public class XImage
     {
         public string Id { get; set; }
         public string PatientId { get; set; }      // "" = Inbox (not filed yet)
-        public string File { get; set; }           // path inside the data folder
+        public string File { get; set; }           // path inside the data folder (or full path for KP images)
         public string Source { get; set; }         // the original file KP Dental wrote (never touched)
         public string Taken { get; set; }          // yyyy-MM-dd HH:mm:ss
         public string Teeth { get; set; }          // FDI numbers, "16 17", or "" if not labelled
@@ -72,15 +83,18 @@ namespace ElhattabXRay
         public int Sharpen { get; set; }           // 0..3
         public string Note { get; set; }
         public bool Hidden { get; set; }           // "removed" from view; the file is kept
+        public double MmPerPixel { get; set; }     // 0 = use the setting
+        public List<Mark> Marks { get; set; }
 
         public XImage()
         {
             Id = Guid.NewGuid().ToString("N"); PatientId = ""; File = ""; Source = ""; Taken = Store.Now(); Teeth = "";
-            SeriesId = ""; Slot = -1; Gamma = 100; Note = "";
+            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>();
         }
 
-        [ScriptIgnore] public string FullPath { get { return Path.Combine(Store.DataDir, File); } }
+        [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? File : Path.Combine(Store.DataDir, File); } }
         [ScriptIgnore] public DateTime TakenAt { get { DateTime d; return Store.TryDateTime(Taken, out d) ? d : DateTime.MinValue; } }
+        public XImage Copy() { var c = (XImage)MemberwiseClone(); c.Marks = (Marks ?? new List<Mark>()).ToList(); return c; }
     }
 
     public class Series
@@ -92,26 +106,32 @@ namespace ElhattabXRay
         public Series() { Id = Guid.NewGuid().ToString("N"); PatientId = ""; Template = ""; Started = Store.Now(); }
     }
 
-    class Db
+    /// <summary>Where patients and X-rays live: this app's own folder, or KP Dental's data folder.</summary>
+    public interface ILibrary
     {
-        public List<Patient> Patients { get; set; }
-        public List<XImage> Images { get; set; }
-        public List<Series> Series { get; set; }
-        public int NextCode { get; set; }
-        public Db() { Patients = new List<Patient>(); Images = new List<XImage>(); Series = new List<Series>(); NextCode = 1; }
+        string Title { get; }
+        bool IsKp { get; }
+        List<Patient> Patients();
+        Patient GetPatient(string id);
+        string NewCode();
+        void SavePatient(Patient p);
+        Dictionary<string, string> LastActivity();
+        List<XImage> ImagesOf(string patientId, bool includeHidden);
+        XImage GetImage(string id);
+        bool HasSource(string source);
+        XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill);
+        void Update(XImage img);
+        Series NewSeries(string patientId, string template);
+        List<Series> SeriesOf(string patientId);
+        List<XImage> ImagesOfSeries(string seriesId);
     }
 
-    /// <summary>Patients and X-rays, kept in one JSON file in the data folder with a daily backup.
-    /// X-ray files are copied in once and never deleted by the app.</summary>
+    /// <summary>The library the app is using now. All windows go through here.</summary>
     public static class Store
     {
-        static readonly object L = new object();
-        static Db db = new Db();
+        public static ILibrary Lib { get; private set; }
         public static string DataDir { get; private set; }
         public static event Action Changed;
-
-        static string DbPath { get { return Path.Combine(DataDir, "xray-data.json"); } }
-        static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
 
         public static string Now() { return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture); }
         public static bool TryDate(string s, out DateTime d)
@@ -123,35 +143,6 @@ namespace ElhattabXRay
             return DateTime.TryParseExact((s ?? "").Trim(), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
         }
 
-        public static void Open(string dataDir)
-        {
-            lock (L)
-            {
-                DataDir = dataDir;
-                Directory.CreateDirectory(DataDir);
-                db = new Db();
-                string p = DbPath;
-                foreach (var f in new[] { p, p + ".tmp" })
-                {
-                    try
-                    {
-                        if (!System.IO.File.Exists(f)) continue;
-                        var d = Json().Deserialize<Db>(System.IO.File.ReadAllText(f, Encoding.UTF8));
-                        if (d != null)
-                        {
-                            db = d;
-                            if (db.Patients == null) db.Patients = new List<Patient>();
-                            if (db.Images == null) db.Images = new List<XImage>();
-                            if (db.Series == null) db.Series = new List<Series>();
-                            if (db.NextCode < 1) db.NextCode = 1;
-                            break;
-                        }
-                    }
-                    catch (Exception ex) { Log.Write("Could not read " + f, ex); }
-                }
-            }
-        }
-
         public static void WriteAtomic(string path, string text)
         {
             string tmp = path + ".tmp";
@@ -160,7 +151,118 @@ namespace ElhattabXRay
             else System.IO.File.Move(tmp, path);
         }
 
-        static void Save()
+        /// <summary>Opens the app's own folder, and KP Dental's data folder when one is set.</summary>
+        public static void Open(string dataDir, Settings s)
+        {
+            DataDir = dataDir;
+            Directory.CreateDirectory(DataDir);
+            var local = new LocalLibrary(dataDir);
+            var old = Lib as IDisposable;
+            Lib = local;
+            if (!string.IsNullOrWhiteSpace(s.KpDataDir))
+            {
+                try { Lib = new KpLibrary(s.KpDataDir, local, s); }
+                catch (Exception ex) { Log.Write("KP data folder can't be used: " + s.KpDataDir, ex); OpenError = ex.Message; }
+            }
+            if (old != null) old.Dispose();
+        }
+
+        public static string OpenError;
+
+        public static void RaiseChanged() { var c = Changed; if (c != null) c(); }
+
+        // ------------------------------------------------------------------ pass-through
+        public static List<Patient> Patients { get { return Lib.Patients(); } }
+        public static Patient GetPatient(string id) { return string.IsNullOrEmpty(id) ? null : Lib.GetPatient(id); }
+        public static string NewCode() { return Lib.NewCode(); }
+        public static void SavePatient(Patient p) { Lib.SavePatient(p); RaiseChanged(); }
+        public static List<XImage> ImagesOf(string patientId, bool includeHidden = false) { return Lib.ImagesOf(patientId ?? "", includeHidden); }
+        public static XImage GetImage(string id) { return Lib.GetImage(id); }
+        public static bool HasSource(string source) { return Lib.HasSource(source); }
+        public static XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
+        { var x = Lib.AddImage(sourceFile, patientId, taken, fill); RaiseChanged(); return x; }
+        public static void Update(XImage img) { Lib.Update(img); RaiseChanged(); }
+        public static Series NewSeries(string patientId, string template) { var s = Lib.NewSeries(patientId, template); RaiseChanged(); return s; }
+        public static List<Series> SeriesOf(string patientId) { return Lib.SeriesOf(patientId); }
+        public static Series GetSeries(string id) { return Lib.SeriesOf(null).FirstOrDefault(s => s.Id == id); }
+        public static List<XImage> ImagesOfSeries(string seriesId) { return Lib.ImagesOfSeries(seriesId); }
+
+        public static string Digits(string s) { return new string((s ?? "").Where(char.IsDigit).ToArray()); }
+
+        /// <summary>Search by name (any words, any order), code, or phone number (digits only, any part).</summary>
+        public static List<Patient> Search(string q, string sort = "recent")
+        {
+            q = (q ?? "").Trim();
+            var all = Patients;
+            if (q == "")
+            {
+                if (sort == "az") return all.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (sort == "code") return all.OrderByDescending(p => CodeNum(p.Code)).ThenByDescending(p => p.Code).ToList();
+                var last = Lib.LastActivity();
+                return all.OrderByDescending(p => { string t; return last.TryGetValue(p.Id, out t) ? t : (p.Created ?? ""); }, StringComparer.Ordinal)
+                          .ThenBy(p => p.Name).ToList();
+            }
+            string digits = Digits(q);
+            var words = q.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return all.Where(p =>
+                    string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ||
+                    words.All(w => (p.Name ?? "").ToLowerInvariant().Contains(w)) ||
+                    (digits.Length >= 3 && (Digits(p.Phone1).Contains(digits) || Digits(p.Phone2).Contains(digits) || (p.Code ?? "").Contains(digits))))
+                .OrderBy(p => string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(p => p.Name).ToList();
+        }
+
+        static long CodeNum(string c) { long n; return long.TryParse(c, out n) ? n : -1; }
+    }
+
+    class LocalDb
+    {
+        public List<Patient> Patients { get; set; }
+        public List<XImage> Images { get; set; }
+        public List<Series> Series { get; set; }
+        public int NextCode { get; set; }
+        public LocalDb() { Patients = new List<Patient>(); Images = new List<XImage>(); Series = new List<Series>(); NextCode = 1; }
+    }
+
+    /// <summary>Patients and X-rays kept by this app in one JSON file with a daily backup.
+    /// X-ray files are copied in once and never deleted by the app.</summary>
+    public class LocalLibrary : ILibrary
+    {
+        readonly object L = new object();
+        LocalDb db = new LocalDb();
+        readonly string dir;
+
+        public LocalLibrary(string dataDir)
+        {
+            dir = dataDir;
+            string p = DbPath;
+            foreach (var f in new[] { p, p + ".tmp" })
+            {
+                try
+                {
+                    if (!System.IO.File.Exists(f)) continue;
+                    var d = Json().Deserialize<LocalDb>(System.IO.File.ReadAllText(f, Encoding.UTF8));
+                    if (d != null)
+                    {
+                        db = d;
+                        if (db.Patients == null) db.Patients = new List<Patient>();
+                        if (db.Images == null) db.Images = new List<XImage>();
+                        if (db.Series == null) db.Series = new List<Series>();
+                        foreach (var i in db.Images) if (i.Marks == null) i.Marks = new List<Mark>();
+                        if (db.NextCode < 1) db.NextCode = 1;
+                        break;
+                    }
+                }
+                catch (Exception ex) { Log.Write("Could not read " + f, ex); }
+            }
+        }
+
+        public string Title { get { return "This PC"; } }
+        public bool IsKp { get { return false; } }
+        string DbPath { get { return Path.Combine(dir, "xray-data.json"); } }
+        static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
+
+        void Save()
         {
             try
             {
@@ -168,109 +270,91 @@ namespace ElhattabXRay
                 lock (L) text = Json().Serialize(db);
                 lock (L)
                 {
-                    WriteAtomic(DbPath, text);
-                    string bdir = Path.Combine(DataDir, "backup");
+                    Store.WriteAtomic(DbPath, text);
+                    string bdir = Path.Combine(dir, "backup");
                     Directory.CreateDirectory(bdir);
                     string today = Path.Combine(bdir, "xray-data-" + DateTime.Today.ToString("yyyyMMdd") + ".json");
                     if (!System.IO.File.Exists(today)) System.IO.File.WriteAllText(today, text, Encoding.UTF8);
                 }
             }
             catch (Exception ex) { Log.Write("Could not save the data file", ex); }
-            var c = Changed; if (c != null) c();
         }
 
-        // ------------------------------------------------------------------ patients
-        public static List<Patient> Patients { get { lock (L) return db.Patients.ToList(); } }
-        public static Patient GetPatient(string id) { lock (L) return db.Patients.FirstOrDefault(p => p.Id == id); }
+        public List<Patient> Patients() { lock (L) return db.Patients.Select(p => p.Copy()).ToList(); }
+        public Patient GetPatient(string id) { lock (L) { var p = db.Patients.FirstOrDefault(x => x.Id == id); return p == null ? null : p.Copy(); } }
+        public string NewCode() { lock (L) { int n = db.NextCode; while (db.Patients.Any(p => p.Code == n.ToString())) n++; return n.ToString(); } }
 
-        public static string NewCode() { lock (L) { int n = db.NextCode; while (db.Patients.Any(p => p.Code == n.ToString())) n++; return n.ToString(); } }
-
-        public static void SavePatient(Patient p)
+        public void SavePatient(Patient p)
         {
             lock (L)
             {
                 var old = db.Patients.FindIndex(x => x.Id == p.Id);
-                if (old >= 0) db.Patients[old] = p; else db.Patients.Add(p);
+                if (old >= 0) db.Patients[old] = p.Copy(); else db.Patients.Add(p.Copy());
                 int n; if (int.TryParse(p.Code, out n) && n >= db.NextCode) db.NextCode = n + 1;
             }
             Save();
         }
 
-        public static string Digits(string s) { return new string((s ?? "").Where(char.IsDigit).ToArray()); }
-
-        /// <summary>Search by name (any words, any order), code, or phone number (digits only, any part).</summary>
-        public static List<Patient> Search(string q)
+        public Dictionary<string, string> LastActivity()
         {
-            q = (q ?? "").Trim();
-            var all = Patients;
-            if (q == "") return all.OrderByDescending(p => LastActivity(p.Id)).ThenBy(p => p.Name).ToList();
-            string digits = Digits(q);
-            var words = q.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            return all.Where(p =>
-                    string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ||
-                    words.All(w => (p.Name ?? "").ToLowerInvariant().Contains(w)) ||
-                    (digits.Length >= 3 && (Digits(p.Phone1).Contains(digits) || Digits(p.Phone2).Contains(digits))))
-                .OrderBy(p => string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(p => p.Name).ToList();
-        }
-
-        static string LastActivity(string patientId)
-        {
+            var d = new Dictionary<string, string>();
             lock (L)
-            {
-                string best = "";
-                foreach (var i in db.Images) if (i.PatientId == patientId && string.CompareOrdinal(i.Taken, best) > 0) best = i.Taken;
-                return best;
-            }
+                foreach (var i in db.Images)
+                {
+                    string t; if (!d.TryGetValue(i.PatientId, out t) || string.CompareOrdinal(i.Taken, t) > 0) d[i.PatientId] = i.Taken;
+                }
+            return d;
         }
 
-        // ------------------------------------------------------------------ images
-        public static List<XImage> ImagesOf(string patientId, bool includeHidden = false)
+        public List<XImage> ImagesOf(string patientId, bool includeHidden)
         {
             lock (L) return db.Images.Where(i => i.PatientId == (patientId ?? "") && (includeHidden || !i.Hidden))
-                                      .OrderByDescending(i => i.Taken).ToList();
+                                      .OrderByDescending(i => i.Taken).Select(i => i.Copy()).ToList();
         }
-        public static XImage GetImage(string id) { lock (L) return db.Images.FirstOrDefault(i => i.Id == id); }
-        public static bool HasSource(string source)
+        public XImage GetImage(string id) { lock (L) { var i = db.Images.FirstOrDefault(x => x.Id == id); return i == null ? null : i.Copy(); } }
+        public bool HasSource(string source)
         {
             lock (L) return db.Images.Any(i => string.Equals(i.Source, source, StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Copies an X-ray file into the data folder (the original is left as it is) and records it.</summary>
-        public static XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
+        public XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
         {
             string rel = Path.Combine("Images", taken.ToString("yyyy"), taken.ToString("yyyy-MM"));
-            Directory.CreateDirectory(Path.Combine(DataDir, rel));
+            Directory.CreateDirectory(Path.Combine(dir, rel));
             var img = new XImage { PatientId = patientId ?? "", Source = sourceFile, Taken = taken.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
             string name = taken.ToString("yyyyMMdd-HHmmss") + "-" + img.Id.Substring(0, 6) + Path.GetExtension(sourceFile).ToLowerInvariant();
             img.File = Path.Combine(rel, name);
-            System.IO.File.Copy(sourceFile, img.FullPath, false);
+            System.IO.File.Copy(sourceFile, Path.Combine(dir, img.File), false);
             if (fill != null) fill(img);
-            lock (L) db.Images.Add(img);
+            lock (L) db.Images.Add(img.Copy());
             Save();
             return img;
         }
 
-        public static void Update(XImage img)
+        public void Update(XImage img)
         {
             lock (L)
             {
                 int i = db.Images.FindIndex(x => x.Id == img.Id);
-                if (i >= 0) db.Images[i] = img;
+                if (i >= 0) db.Images[i] = img.Copy();
             }
             Save();
         }
 
-        // ------------------------------------------------------------------ series
-        public static Series NewSeries(string patientId, string template)
+        /// <summary>Takes an image out of this library's list without deleting its file (used after it was filed into KP).</summary>
+        public void Forget(string id) { lock (L) { var i = db.Images.FirstOrDefault(x => x.Id == id); if (i != null) { i.Hidden = true; i.PatientId = "filed-to-kp"; } } Save(); }
+
+        public Series NewSeries(string patientId, string template)
         {
             var s = new Series { PatientId = patientId, Template = template };
             lock (L) db.Series.Add(s);
             Save();
             return s;
         }
-        public static List<Series> SeriesOf(string patientId) { lock (L) return db.Series.Where(s => s.PatientId == patientId).OrderByDescending(s => s.Started).ToList(); }
-        public static Series GetSeries(string id) { lock (L) return db.Series.FirstOrDefault(s => s.Id == id); }
-        public static List<XImage> ImagesOfSeries(string seriesId) { lock (L) return db.Images.Where(i => i.SeriesId == seriesId && !i.Hidden).ToList(); }
+        public List<Series> SeriesOf(string patientId)
+        {
+            lock (L) return db.Series.Where(s => patientId == null || s.PatientId == patientId).OrderByDescending(s => s.Started).ToList();
+        }
+        public List<XImage> ImagesOfSeries(string seriesId) { lock (L) return db.Images.Where(i => i.SeriesId == seriesId && !i.Hidden).Select(i => i.Copy()).ToList(); }
     }
 }

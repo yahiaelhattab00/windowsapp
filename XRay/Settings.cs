@@ -9,6 +9,11 @@ namespace ElhattabXRay
         // where X-rays and patients are kept (back this folder up)
         public string DataDir { get; set; }
 
+        // KP Dental's data folder (the one with sqlite\ypb.db and patients\). When set, patients and X-rays are KP's own.
+        public string KpDataDir { get; set; }
+        public bool KpMirrorTeeth { get; set; }          // if KP's tooth chart turns out to run the other way
+        public bool KpRecoveryAsked { get; set; }
+
         // KP Dental (keeps driving the sensor in the background)
         public string KpFolder { get; set; }              // watched for new X-ray files (sub-folders included)
         public string KpProcess { get; set; }
@@ -24,6 +29,7 @@ namespace ElhattabXRay
         public bool AutoFile { get; set; }               // file new X-rays into the open patient automatically
         public bool ShowNewBig { get; set; }             // open each new X-ray in the viewer
         public bool BringToFront { get; set; }           // come to the front when an X-ray arrives
+        public bool AutoRotate { get; set; }             // turn new X-rays by where the tooth is
 
         // orientation (degrees clockwise, applied to new X-rays by where the tooth is)
         public int RotateUpper { get; set; }
@@ -39,6 +45,7 @@ namespace ElhattabXRay
         public Settings()
         {
             DataDir = @"C:\Elhattab X-Ray Data";
+            KpDataDir = "";
             KpFolder = @"C:\KP Dental";
             KpProcess = "KP Dental";
             KpExe = @"C:\KP Dental\KP Dental-Client\KP Dental.exe";
@@ -47,7 +54,7 @@ namespace ElhattabXRay
             StartKpIfClosed = true;
             SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
             SensorOpenName = "Open"; SensorClosedName = "Close";
-            AutoFile = true; ShowNewBig = true; BringToFront = true;
+            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             LastVersion = "";

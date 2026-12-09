@@ -88,6 +88,43 @@ namespace ElhattabXRay
             return t.Count == 0 ? "No tooth" : string.Join(" ", t);
         }
 
+        // KP Dental stores teeth as chart positions: u1..u16 across the upper arch and d1..d16 across the lower,
+        // from the patient's right to left (u1 = 18 ... u8 = 11, u9 = 21 ... u16 = 28; d1 = 48 ... d16 = 38).
+        static readonly int[] KpUpper = { 18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28 };
+        static readonly int[] KpLower = { 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38 };
+
+        static int KpPos(int fdi, bool mirror, out bool upper)
+        {
+            int q = fdi / 10, t = fdi % 10;
+            if (q >= 5) { q -= 4; }                           // primary teeth sit under their permanent neighbours
+            upper = q == 1 || q == 2;
+            int pos = (q == 1 || q == 4) ? 9 - t : 8 + t;      // 1..16 from the patient's right
+            return mirror ? 17 - pos : pos;
+        }
+
+        public static string ToKp(string teeth, bool mirror)
+        {
+            var parts = new List<string>();
+            foreach (int n in Parse(teeth)) { bool up; int pos = KpPos(n, mirror, out up); if (pos >= 1 && pos <= 16) parts.Add((up ? "u" : "d") + pos); }
+            return string.Join("_", parts.Distinct());
+        }
+
+        public static string FromKp(string loc, bool mirror)
+        {
+            var found = new List<int[]>();     // row (0 upper, 1 lower), position, FDI
+            foreach (var part in (loc ?? "").Split(new[] { '_', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string p = part.Trim().ToLowerInvariant();
+                if (p.Length < 2 || (p[0] != 'u' && p[0] != 'd')) continue;
+                int pos; if (!int.TryParse(p.Substring(1), out pos) || pos < 1 || pos > 16) continue;
+                if (mirror) pos = 17 - pos;
+                int row = p[0] == 'u' ? 0 : 1;
+                int fdi = (row == 0 ? KpUpper : KpLower)[pos - 1];
+                if (!found.Any(f => f[2] == fdi)) found.Add(new[] { row, pos, fdi });
+            }
+            return string.Join(" ", found.OrderBy(f => f[0]).ThenBy(f => f[1]).Select(f => f[2]));
+        }
+
         /// <summary>Rotation and mirroring for a new X-ray of these teeth, from the settings.</summary>
         public static void Orientation(string teeth, bool bitewing, Settings s, out int rotation, out bool flip)
         {

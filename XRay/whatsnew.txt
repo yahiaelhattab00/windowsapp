@@ -1,1 +1,1 @@
-First version: patients, automatic filing of new X-rays from KP Dental, bitewing and full-mouth series, viewer with zoom, contrast, measuring and export.
+Works with KP Dental's own data: same patients, X-rays, teeth and notes in both programs. Recovers patients KP lost. Viewer: canal length, angle, arrows and text, loupe, right-drag brightness/contrast, Natural/Crisp styles, thumbnail strip.

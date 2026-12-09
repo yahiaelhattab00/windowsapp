@@ -1,0 +1,632 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Data.Sqlite;
+
+namespace ElhattabXRay
+{
+    /// <summary>KP Dental's own data folder used directly, so both programs see the same patients, X-rays, teeth and notes.
+    /// Layout: sqlite\ypb.db (patients, images, processing), patients\&lt;patient id&gt;\&lt;uuid&gt;.png (+ -zoom.png, -small.png).
+    /// Nothing is ever deleted: KP's database is backed up before the first change of each session and then every 20 minutes.</summary>
+    public class KpLibrary : ILibrary, IDisposable
+    {
+        readonly string root, dbPath, patientsDir;
+        readonly LocalLibrary local;      // Inbox (X-rays not filed to a patient) stays in this app's own folder
+        readonly Settings S;
+        readonly object L = new object();
+        List<Patient> cache; DateTime cacheStamp = DateTime.MinValue;
+        DateTime lastBackup = DateTime.MinValue;
+        Extras extras;
+        string doctor;
+
+        class Extra
+        {
+            public int Brightness { get; set; }
+            public int Contrast { get; set; }
+            public int Gamma { get; set; }
+            public bool Invert { get; set; }
+            public int Sharpen { get; set; }
+            public bool Hidden { get; set; }
+            public string SeriesId { get; set; }
+            public int Slot { get; set; }
+            public string Teeth { get; set; }      // only for KP files that have no database row
+            public string Note { get; set; }
+            public int Rotation { get; set; }
+            public bool FlipH { get; set; }
+            public List<Mark> Marks { get; set; }
+            public Extra() { Gamma = 100; Slot = -1; SeriesId = ""; Teeth = ""; Note = ""; Marks = new List<Mark>(); }
+        }
+        class Extras
+        {
+            public Dictionary<string, Extra> Images { get; set; }
+            public List<Series> Series { get; set; }
+            public Extras() { Images = new Dictionary<string, Extra>(); Series = new List<Series>(); }
+        }
+
+        public KpLibrary(string kpRoot, LocalLibrary inbox, Settings s)
+        {
+            root = kpRoot.TrimEnd('\\');
+            dbPath = Path.Combine(root, "sqlite", "ypb.db");
+            patientsDir = Path.Combine(root, "patients");
+            if (!File.Exists(dbPath)) throw new FileNotFoundException("KP Dental's database was not found at " + dbPath);
+            local = inbox; S = s;
+            LoadExtras();
+            using (var c = Conn()) { }       // fails early if the database can't be opened
+            Log.Write("Using KP Dental data folder " + root);
+        }
+
+        public void Dispose() { }
+
+        // files this app writes into KP's folders, so the folder watcher doesn't treat them as new X-rays
+        static readonly Dictionary<string, DateTime> mine = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        static void MarkMine(string path) { lock (mine) { mine[path] = DateTime.Now; foreach (var k in mine.Where(kv => (DateTime.Now - kv.Value).TotalMinutes > 5).Select(kv => kv.Key).ToList()) mine.Remove(k); } }
+        public static bool IsMine(string path) { lock (mine) return mine.ContainsKey(path); }
+        public string Title { get { return "KP Dental (" + root + ")"; } }
+        public bool IsKp { get { return true; } }
+        public string Root { get { return root; } }
+        public string PatientsDir { get { return patientsDir; } }
+
+        SqliteConnection Conn()
+        {
+            var c = new SqliteConnection("Data Source=" + dbPath + ";Mode=ReadWrite;Default Timeout=15;Pooling=False");
+            c.Open();
+            using (var cmd = c.CreateCommand()) { cmd.CommandText = "PRAGMA busy_timeout=15000"; cmd.ExecuteNonQuery(); }
+            return c;
+        }
+
+        static SqliteCommand Cmd(SqliteConnection c, string sql, params object[] args)
+        {
+            var cmd = c.CreateCommand();
+            cmd.CommandText = sql;
+            for (int i = 0; i < args.Length; i++) cmd.Parameters.AddWithValue("@p" + i, args[i] ?? (object)DBNull.Value);
+            return cmd;
+        }
+        static string Str(object o) { return o == null || o is DBNull ? "" : Convert.ToString(o, CultureInfo.InvariantCulture); }
+
+        /// <summary>True when KP Dental (or anyone) changed the database since it was last read.</summary>
+        public bool ChangedOnDisk()
+        {
+            try { return File.GetLastWriteTime(dbPath) != cacheStamp; } catch { return false; }
+        }
+
+        // ------------------------------------------------------------------ backup
+        void BeforeWrite(bool force = false)
+        {
+            if (!force && (DateTime.Now - lastBackup).TotalMinutes < 20) return;
+            string dir = Path.Combine(Store.DataDir, "kp-backup");
+            Directory.CreateDirectory(dir);
+            string dest = Path.Combine(dir, "ypb-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".db");
+            using (var c = Conn())
+            using (var d = new SqliteConnection("Data Source=" + dest + ";Pooling=False"))
+            {
+                d.Open();
+                c.BackupDatabase(d);
+            }
+            lastBackup = DateTime.Now;
+            Log.Write("Backed up KP database to " + dest);
+            try { foreach (var old in new DirectoryInfo(dir).GetFiles("ypb-*.db").OrderByDescending(f => f.Name).Skip(80)) old.Delete(); } catch { }
+        }
+
+        // ------------------------------------------------------------------ extras kept by this app (display settings, marks, series)
+        string ExtrasPath { get { return Path.Combine(Store.DataDir, "kp-extras.json"); } }
+        static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
+        void LoadExtras()
+        {
+            extras = new Extras();
+            try { if (File.Exists(ExtrasPath)) extras = Json().Deserialize<Extras>(File.ReadAllText(ExtrasPath, Encoding.UTF8)) ?? new Extras(); }
+            catch (Exception ex) { Log.Write("Could not read " + ExtrasPath, ex); }
+            if (extras.Images == null) extras.Images = new Dictionary<string, Extra>();
+            if (extras.Series == null) extras.Series = new List<Series>();
+        }
+        void SaveExtras()
+        {
+            try { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(ExtrasPath, t); }
+            catch (Exception ex) { Log.Write("Could not save " + ExtrasPath, ex); }
+        }
+
+        // ------------------------------------------------------------------ patients
+        public List<Patient> Patients()
+        {
+            lock (L)
+            {
+                var stamp = File.GetLastWriteTime(dbPath);
+                if (cache != null && stamp == cacheStamp) return cache.Select(p => p.Copy()).ToList();
+                var list = new List<Patient>();
+                using (var c = Conn())
+                using (var r = Cmd(c, "select id,surname,name,sex,age,birthday,phone,telephone,email,address,annotation,caseIllness,newDate,createtime from patient where ifnull(deleteflag,'0')='0'").ExecuteReader())
+                    while (r.Read()) list.Add(ReadPatient(r));
+                cache = list; cacheStamp = stamp;
+                return list.Select(p => p.Copy()).ToList();
+            }
+        }
+
+        static Patient ReadPatient(SqliteDataReader r)
+        {
+            var p = new Patient();
+            p.Id = p.Code = Str(r["id"]);
+            p.Name = (Str(r["surname"]) + " " + Str(r["name"])).Trim();
+            if (p.Name == "") p.Name = p.Code;
+            string sex = Str(r["sex"]);
+            p.Gender = sex == "0" ? "Male" : sex == "1" ? "Female" : "";
+            p.Phone1 = Str(r["phone"]); p.Phone2 = Str(r["telephone"]); p.Email = Str(r["email"]); p.Address = Str(r["address"]);
+            p.Notes = Str(r["annotation"]); p.MedicalHistory = Str(r["caseIllness"]);
+            p.Created = Str(r["newDate"]); if (p.Created == "") p.Created = Str(r["createtime"]);
+            int age; bool hasAge = int.TryParse(Str(r["age"]), out age) && age > 0;
+            DateTime made; Store.TryDateTime(p.Created, out made);
+            string bd = Str(r["birthday"]);
+            DateTime b;
+            // KP fills birthday as (year - age)-01-01 when only the age was typed
+            bool ageOnly = hasAge && made != DateTime.MinValue && bd == (made.Year - age) + "-01-01";
+            if (!ageOnly && Store.TryDate(bd, out b) && !(bd == "2000-01-01" && hasAge)) p.BirthDate = bd;
+            else if (hasAge) { p.AgeYears = age; p.AgeOn = made != DateTime.MinValue ? made.ToString("yyyy-MM-dd") : DateTime.Today.ToString("yyyy-MM-dd"); }
+            return p;
+        }
+
+        public Patient GetPatient(string id)
+        {
+            var p = Patients().FirstOrDefault(x => x.Id == id);
+            return p;
+        }
+
+        public string NewCode() { return ""; }   // KP gives the code (its patient number) when the patient is saved
+
+        string Doctor(SqliteConnection c)
+        {
+            if (doctor != null) return doctor;
+            try { doctor = Str(Cmd(c, "select name from doctor order by id limit 1").ExecuteScalar()); } catch { doctor = ""; }
+            if (doctor == "") try { doctor = Str(Cmd(c, "select client_id from client_info order by id limit 1").ExecuteScalar()); } catch { }
+            return doctor ?? "";
+        }
+
+        public void SavePatient(Patient p)
+        {
+            BeforeWrite();
+            string now = Store.Now();
+            string sex = p.Gender == "Male" ? "0" : p.Gender == "Female" ? "1" : "0";
+            string age, birthday;
+            DateTime b;
+            if (Store.TryDate(p.BirthDate, out b)) { birthday = p.BirthDate; age = p.AgeText; }
+            else if (p.AgeYears > 0) { int a; int.TryParse(p.AgeText, out a); age = a.ToString(); birthday = (DateTime.Today.Year - a) + "-01-01"; }
+            else { age = ""; birthday = ""; }
+            using (var c = Conn())
+            {
+                long id;
+                bool exists = long.TryParse(p.Id, out id) && Convert.ToInt64(Cmd(c, "select count(*) from patient where id=@p0", id).ExecuteScalar()) > 0;
+                if (exists)
+                {
+                    Cmd(c, "update patient set surname='', name=@p0, sex=@p1, age=@p2, birthday=@p3, phone=@p4, telephone=@p5, email=@p6, address=@p7, annotation=@p8, caseIllness=@p9, updatetime=@p10, updateby=@p11 where id=@p12",
+                        p.Name, sex, age, birthday, p.Phone1, p.Phone2, p.Email, p.Address, p.Notes, p.MedicalHistory, now, Doctor(c), id).ExecuteNonQuery();
+                }
+                else
+                {
+                    string doc = Doctor(c);
+                    Cmd(c, "insert into patient (surname,name,sex,age,birthday,phone,telephone,fax,email,address,country,city,province,regions,newDate,logDate,doctor,caseIllness,annotation,deleteflag,createby,createtime) " +
+                           "values ('',@p0,@p1,@p2,@p3,@p4,@p5,'',@p6,@p7,'','','','',@p8,@p8,@p9,@p10,@p11,'0',@p9,@p8)",
+                        p.Name, sex, age, birthday, p.Phone1, p.Phone2, p.Email, p.Address, now, doc, p.MedicalHistory, p.Notes).ExecuteNonQuery();
+                    id = Convert.ToInt64(Cmd(c, "select last_insert_rowid()").ExecuteScalar());
+                    try { Cmd(c, "insert into doc_pat_rel (doctorName, patientId) values (@p0, @p1)", doc, id).ExecuteNonQuery(); } catch (Exception ex) { Log.Write("doc_pat_rel not written", ex); }
+                    p.Id = p.Code = id.ToString();
+                    Directory.CreateDirectory(Path.Combine(patientsDir, p.Id));
+                    Log.Write("Added patient " + id + " to KP Dental");
+                }
+            }
+            lock (L) cache = null;
+        }
+
+        public Dictionary<string, string> LastActivity()
+        {
+            var d = new Dictionary<string, string>();
+            using (var c = Conn())
+            using (var r = Cmd(c, "select patientId, max(imageTime) from image where ifnull(deleteflag,'0')='0' group by patientId").ExecuteReader())
+                while (r.Read()) d[Str(r[0])] = Str(r[1]);
+            return d;
+        }
+
+        // ------------------------------------------------------------------ images
+        static bool IsMainPng(string name)
+        {
+            string n = name.ToLowerInvariant();
+            return n.EndsWith(".png") && !n.EndsWith("-zoom.png") && !n.EndsWith("-small.png");
+        }
+
+        public List<XImage> ImagesOf(string patientId, bool includeHidden)
+        {
+            if (string.IsNullOrEmpty(patientId)) return local.ImagesOf("", includeHidden);
+            var list = new List<XImage>();
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var c = Conn())
+            {
+                var turns = Turns(c, "patientId=@p0", patientId);
+                using (var r = Cmd(c, "select id,patientId,toothLocation,imageTime,annotation,originalImage,measurementFactor from image where patientId=@p0 and ifnull(deleteflag,'0')='0'", patientId).ExecuteReader())
+                    while (r.Read()) { var x = ReadImage(r, turns); known.Add(Str(r["originalImage"])); list.Add(x); }
+            }
+            // X-ray files in the patient's folder that KP's database doesn't list (e.g. after KP was reinstalled)
+            try
+            {
+                string dir = Path.Combine(patientsDir, patientId);
+                if (Directory.Exists(dir))
+                    foreach (var f in new DirectoryInfo(dir).GetFiles("*.png"))
+                        if (IsMainPng(f.Name) && !known.Contains(f.Name)) list.Add(Orphan(patientId, f));
+            }
+            catch (Exception ex) { Log.Write("Can't list " + patientId, ex); }
+            return list.Where(x => includeHidden || !x.Hidden).OrderByDescending(x => x.Taken).ToList();
+        }
+
+        /// <summary>KP's current rotation / mirror for each image (processing row hd=1, prehandle=1).</summary>
+        static Dictionary<string, string[]> Turns(SqliteConnection c, string where, object arg)
+        {
+            var d = new Dictionary<string, string[]>();
+            using (var r = Cmd(c, "select imageId, rotate, flip from processing where " + where + " and hd=1 and prehandle=1 and ifnull(deleteflag,'0')='0' order by id", arg).ExecuteReader())
+                while (r.Read()) d[Str(r[0])] = new[] { Str(r[1]), Str(r[2]) };
+            return d;
+        }
+
+        XImage ReadImage(SqliteDataReader r, Dictionary<string, string[]> turns)
+        {
+            string id = Str(r["id"]), pid = Str(r["patientId"]);
+            var x = new XImage
+            {
+                Id = "kp" + id,
+                PatientId = pid,
+                File = Path.Combine(patientsDir, pid, Str(r["originalImage"])),
+                Taken = Str(r["imageTime"]),
+                Teeth = Teeth.FromKp(Str(r["toothLocation"]), S.KpMirrorTeeth),
+                Note = Str(r["annotation"]),
+            };
+            double mm; if (double.TryParse(Str(r["measurementFactor"]), NumberStyles.Any, CultureInfo.InvariantCulture, out mm) && mm > 0 && mm < 1) x.MmPerPixel = mm;
+            string[] t;
+            if (turns.TryGetValue(id, out t)) { int rot; int.TryParse(t[0], out rot); x.Rotation = Settings.Norm(rot); x.FlipH = t[1] == "1"; }
+            ApplyExtra(x, false);
+            return x;
+        }
+
+        XImage Orphan(string pid, FileInfo f)
+        {
+            var x = new XImage
+            {
+                Id = "kpf:" + pid + "/" + f.Name, PatientId = pid, File = f.FullName,
+                Taken = f.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), MmPerPixel = 0.02
+            };
+            ApplyExtra(x, true);
+            return x;
+        }
+
+        void ApplyExtra(XImage x, bool all)
+        {
+            Extra e; lock (L) extras.Images.TryGetValue(x.Id, out e);
+            if (e == null) return;
+            x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen;
+            x.Hidden = e.Hidden; x.SeriesId = e.SeriesId ?? ""; x.Slot = e.Slot; x.Marks = (e.Marks ?? new List<Mark>()).ToList();
+            if (all) { x.Teeth = e.Teeth ?? ""; x.Note = e.Note ?? ""; x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
+        }
+
+        public XImage GetImage(string id)
+        {
+            if (id == null) return null;
+            if (id.StartsWith("kpf:"))
+            {
+                var rest = id.Substring(4); int slash = rest.IndexOf('/');
+                if (slash < 0) return null;
+                var f = new FileInfo(Path.Combine(patientsDir, rest.Substring(0, slash), rest.Substring(slash + 1)));
+                return f.Exists ? Orphan(rest.Substring(0, slash), f) : null;
+            }
+            long n;
+            if (id.StartsWith("kp") && long.TryParse(id.Substring(2), out n))
+                using (var c = Conn())
+                {
+                    var turns = Turns(c, "imageId=@p0", n);
+                    using (var r = Cmd(c, "select id,patientId,toothLocation,imageTime,annotation,originalImage,measurementFactor from image where id=@p0", n).ExecuteReader())
+                        return r.Read() ? ReadImage(r, turns) : null;
+                }
+            return local.GetImage(id);
+        }
+
+        /// <summary>The KP image that a file KP Dental just saved belongs to (null if KP hasn't recorded it yet).</summary>
+        public XImage FindByFile(string fullPath)
+        {
+            string name = Path.GetFileName(fullPath);
+            using (var c = Conn())
+            {
+                var idObj = Cmd(c, "select id from image where originalImage=@p0 order by id desc limit 1", name).ExecuteScalar();
+                if (idObj == null || idObj is DBNull) return null;
+                return GetImage("kp" + Str(idObj));
+            }
+        }
+
+        public bool HasSource(string source) { return local.HasSource(source); }
+
+        public XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
+        {
+            if (string.IsNullOrEmpty(patientId)) return local.AddImage(sourceFile, patientId, taken, fill);
+            var x = new XImage { PatientId = patientId, Source = sourceFile, Taken = taken.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), MmPerPixel = 0 };
+            if (fill != null) fill(x);
+            BeforeWrite();
+            string dir = Path.Combine(patientsDir, patientId);
+            Directory.CreateDirectory(dir);
+            string uuid = Guid.NewGuid().ToString("N");
+            string main = uuid + ".png", zoom = uuid + "-zoom.png", small = uuid + "-small.png";
+            MarkMine(Path.Combine(dir, main));
+            WriteKpFiles(sourceFile, Path.Combine(dir, main), Path.Combine(dir, zoom), Path.Combine(dir, small));
+            long len = new FileInfo(Path.Combine(dir, main)).Length;
+            string t = x.Taken, now = Store.Now();
+            using (var c = Conn())
+            {
+                string doc = Doctor(c);
+                // copy KP's own defaults from its newest X-ray, so KP treats it like one of its own
+                var def = new Dictionary<string, string> {
+                    {"voltage","65"},{"source","Sensor"},{"current","2"},{"exposureTime","0"},{"dose","0"},{"imageType","newSensorSDK"},
+                    {"patientType","Adult"},{"imageAnalysis","No Analysis"},{"nLuminance","20"},{"measurementFactor","0.02"} };
+                using (var r = Cmd(c, "select voltage,source,current,exposureTime,dose,imageType,patientType,imageAnalysis,nLuminance,measurementFactor from image order by id desc limit 1").ExecuteReader())
+                    if (r.Read()) foreach (var k in def.Keys.ToList()) { string v = Str(r[k]); if (v != "") def[k] = v; }
+                using (var tr = c.BeginTransaction())
+                {
+                var cmd = Cmd(c, "insert into image (patientId,toothType,toothLocation,voltage,source,current,exposureTime,dose,imageTime,modifyTime,imageType,annotation,instructions,originalImage,zoomImage,patientType,imageAnalysis,deleteflag,createby,createtime,updatetime,nLuminance,measurementFactor,smallImage,fileLength,markJson) " +
+                    "values (@p0,'FDI',@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p7,@p8,@p9,'',@p10,@p11,@p12,@p13,'0',@p14,@p15,@p15,@p16,@p17,@p18,@p19,'[]')",
+                    patientId, Teeth.ToKp(x.Teeth, S.KpMirrorTeeth), def["voltage"], def["source"], def["current"], def["exposureTime"], def["dose"], t, def["imageType"], x.Note ?? "",
+                    main, zoom, def["patientType"], def["imageAnalysis"], doc, now, def["nLuminance"], def["measurementFactor"], small, len);
+                cmd.Transaction = tr; cmd.ExecuteNonQuery();
+                var idc = Cmd(c, "select last_insert_rowid()"); idc.Transaction = tr;
+                long id = Convert.ToInt64(idc.ExecuteScalar());
+                foreach (var hp in new[] { new[] { 1, 1 }, new[] { 0, 1 }, new[] { 0, 0 } })
+                {
+                    string rot = hp[0] == 1 ? Settings.Norm(x.Rotation).ToString() : "0", flip = hp[0] == 1 && x.FlipH ? "1" : "2";
+                    var pc = Cmd(c, "insert into processing (rotate,flip,luminance,contrast,gamma,reference,measurementL,measurementA,unit,applyColormap,reverse,time,enhanceEdge,nbegin,nend,emboss,imageId,patientId,deleteflag,createby,createtime,hd,prehandle,auto_sharpen,auto_contrast,denoise,smooth,normalize,zrelief) " +
+                        "values (@p0,@p1,'50','50','1','','','',@p2,'False','False',@p3,'0','1','254','0',@p4,@p5,'0',@p6,@p3,@p7,@p8,0,0,0,0,0,0)",
+                        rot, flip, hp[0] == 1 ? "mm" : "", t, id, long.Parse(patientId), doc, hp[0], hp[1]);
+                    pc.Transaction = tr; pc.ExecuteNonQuery();
+                }
+                tr.Commit();
+                x.Id = "kp" + id;
+                }
+            }
+            x.File = Path.Combine(dir, main);
+            if (x.MmPerPixel <= 0) x.MmPerPixel = 0.02;
+            SaveExtra(x, false);
+            Log.Write("Added X-ray " + x.Id + " to KP patient " + patientId);
+            return x;
+        }
+
+        /// <summary>Writes the X-ray as KP does: 16-bit grey PNG, plus a 412-pixel and a 130-pixel preview.</summary>
+        static void WriteKpFiles(string source, string main, string zoom, string small)
+        {
+            bool copied = false;
+            if (Path.GetExtension(source).Equals(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using (var fs = File.OpenRead(source))
+                    {
+                        var f = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                        if (f.Format == PixelFormats.Gray16) { fs.Close(); File.Copy(source, main, false); copied = true; }
+                    }
+                }
+                catch { }
+            }
+            var g = ImageLoader.Load(source);
+            if (!copied)
+            {
+                var px = new ushort[g.W * g.H];
+                for (int i = 0; i < px.Length; i++) px[i] = (ushort)(g.Px[i] * 257);
+                SavePng(BitmapSource.Create(g.W, g.H, 96, 96, PixelFormats.Gray16, null, px, g.W * 2), main);
+            }
+            SavePng(Preview(g, 412), zoom);
+            SavePng(Preview(g, 130), small);
+        }
+
+        static BitmapSource Preview(GrayImage g, int longSide)
+        {
+            double k = (double)longSide / Math.Max(g.W, g.H);
+            int w = Math.Max(1, (int)Math.Round(g.W * k)), h = Math.Max(1, (int)Math.Round(g.H * k));
+            var px = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    byte v = g.Px[Math.Min(g.H - 1, (int)(y / k)) * g.W + Math.Min(g.W - 1, (int)(x / k))];
+                    int o = (y * w + x) * 4; px[o] = px[o + 1] = px[o + 2] = v; px[o + 3] = 255;
+                }
+            return BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
+        }
+
+        static void SavePng(BitmapSource b, string path)
+        {
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(b));
+            using (var fs = new FileStream(path, FileMode.CreateNew)) enc.Save(fs);
+        }
+
+        public void Update(XImage img)
+        {
+            if (img.Id.StartsWith("kpf:")) { SaveExtra(img, true); return; }
+            long n;
+            if (!(img.Id.StartsWith("kp") && long.TryParse(img.Id.Substring(2), out n)))
+            {
+                // an Inbox X-ray filed to a KP patient: copy it into KP, then take it out of the Inbox
+                if (!string.IsNullOrEmpty(img.PatientId))
+                {
+                    var src = img;
+                    AddImage(img.FullPath, img.PatientId, img.TakenAt == DateTime.MinValue ? DateTime.Now : img.TakenAt, x =>
+                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Marks = src.Marks; });
+                    local.Forget(img.Id);
+                }
+                else local.Update(img);
+                return;
+            }
+            BeforeWrite();
+            string now = Store.Now();
+            using (var c = Conn())
+            {
+                string oldPid = Str(Cmd(c, "select patientId from image where id=@p0", n).ExecuteScalar());
+                if (oldPid != "" && img.PatientId != "" && oldPid != img.PatientId) MoveFiles(c, n, oldPid, img.PatientId);
+                Cmd(c, "update image set toothType='FDI', toothLocation=@p0, annotation=@p1, modifyTime=@p2, updatetime=@p2, updateby=@p3 where id=@p4",
+                    Teeth.ToKp(img.Teeth, S.KpMirrorTeeth), img.Note ?? "", now, Doctor(c), n).ExecuteNonQuery();
+                int rows = Cmd(c, "update processing set rotate=@p0, flip=@p1, updatetime=@p2, updateby=@p3 where id=(select max(id) from processing where imageId=@p4 and hd=1 and prehandle=1)",
+                    Settings.Norm(img.Rotation).ToString(), img.FlipH ? "1" : "2", now, Doctor(c), n).ExecuteNonQuery();
+                if (rows == 0) Log.Write("No KP turn record for image " + n + "; turn kept in this app only");
+            }
+            SaveExtra(img, false);
+        }
+
+        void MoveFiles(SqliteConnection c, long id, string fromPid, string toPid)
+        {
+            string orig, zoom, small;
+            using (var r = Cmd(c, "select originalImage, zoomImage, smallImage from image where id=@p0", id).ExecuteReader())
+            {
+                if (!r.Read()) return;
+                orig = Str(r[0]); zoom = Str(r[1]); small = Str(r[2]);
+            }
+            string from = Path.Combine(patientsDir, fromPid), to = Path.Combine(patientsDir, toPid);
+            Directory.CreateDirectory(to);
+            foreach (var f in new[] { orig, zoom, small })
+                if (f != "" && File.Exists(Path.Combine(from, f)) && !File.Exists(Path.Combine(to, f))) { MarkMine(Path.Combine(to, f)); File.Move(Path.Combine(from, f), Path.Combine(to, f)); }
+            long pid; long.TryParse(toPid, out pid);
+            Cmd(c, "update image set patientId=@p0 where id=@p1", toPid, id).ExecuteNonQuery();
+            Cmd(c, "update processing set patientId=@p0 where imageId=@p1", pid, id).ExecuteNonQuery();
+            Log.Write("Moved KP image " + id + " from patient " + fromPid + " to " + toPid);
+        }
+
+        void SaveExtra(XImage x, bool all)
+        {
+            lock (L)
+                extras.Images[x.Id] = new Extra
+                {
+                    Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Hidden = x.Hidden,
+                    SeriesId = x.SeriesId ?? "", Slot = x.Slot, Marks = (x.Marks ?? new List<Mark>()).ToList(),
+                    Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = all ? x.Rotation : 0, FlipH = all && x.FlipH
+                };
+            SaveExtras();
+        }
+
+        // ------------------------------------------------------------------ series (kept by this app)
+        public Series NewSeries(string patientId, string template)
+        {
+            var s = new Series { PatientId = patientId, Template = template };
+            lock (L) extras.Series.Add(s);
+            SaveExtras();
+            return s;
+        }
+        public List<Series> SeriesOf(string patientId)
+        {
+            lock (L) return extras.Series.Where(s => patientId == null || s.PatientId == patientId).OrderByDescending(s => s.Started).ToList();
+        }
+        public List<XImage> ImagesOfSeries(string seriesId)
+        {
+            var s = Store.GetSeries(seriesId);
+            if (s == null) return new List<XImage>();
+            return ImagesOf(s.PatientId, false).Where(i => i.SeriesId == seriesId).ToList();
+        }
+
+        // ------------------------------------------------------------------ recovering patients lost when KP was reinstalled
+        public class RecoveryPlan
+        {
+            public string BackupZip; public int Patients; public int Images; public int MissingFiles;
+            public override string ToString() { return Path.GetFileName(BackupZip); }
+        }
+
+        static readonly Regex BackupName = new Regex(@"DB_V[\d.]+-p(\d+)-i(\d+)-(.+)\.zip$", RegexOptions.IgnoreCase);
+
+        /// <summary>Finds KP's own hourly backup with the most X-rays and counts what it has that the live database lacks.</summary>
+        public RecoveryPlan PlanRecovery()
+        {
+            string dbDir = Path.Combine(root, "db");
+            if (!Directory.Exists(dbDir)) return null;
+            var best = Directory.GetFiles(dbDir, "DB_*.zip", SearchOption.AllDirectories)
+                .Select(f => new { f, m = BackupName.Match(Path.GetFileName(f)) })
+                .Where(x => x.m.Success)
+                .OrderByDescending(x => int.Parse(x.m.Groups[2].Value)).ThenByDescending(x => int.Parse(x.m.Groups[1].Value)).ThenByDescending(x => x.m.Groups[3].Value)
+                .Select(x => x.f).FirstOrDefault();
+            if (best == null) return null;
+            string tmp = ExtractBackup(best);
+            try
+            {
+                using (var c = Conn())
+                {
+                    Attach(c, tmp);
+                    var plan = new RecoveryPlan { BackupZip = best };
+                    plan.Patients = Convert.ToInt32(Cmd(c, "select count(*) from old.patient where ifnull(deleteflag,'0')='0' and id not in (select id from main.patient)").ExecuteScalar());
+                    int images = 0, missing = 0;
+                    using (var r = Cmd(c, "select patientId, originalImage from old.image where ifnull(deleteflag,'0')='0' and id not in (select id from main.image) and cast(patientId as integer) in (select id from main.patient union select id from old.patient where ifnull(deleteflag,'0')='0')").ExecuteReader())
+                        while (r.Read()) { if (File.Exists(Path.Combine(patientsDir, Str(r[0]), Str(r[1])))) images++; else missing++; }
+                    plan.Images = images; plan.MissingFiles = missing;
+                    Cmd(c, "detach database old").ExecuteNonQuery();
+                    return plan;
+                }
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
+        static string ExtractBackup(string zip)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "kp-backup-" + Guid.NewGuid().ToString("N") + ".db");
+            using (var z = ZipFile.OpenRead(zip))
+            {
+                var e = z.Entries.FirstOrDefault(x => x.Name.EndsWith(".db", StringComparison.OrdinalIgnoreCase));
+                if (e == null) throw new InvalidDataException("No database inside " + zip);
+                e.ExtractToFile(tmp);
+            }
+            return tmp;
+        }
+
+        static void Attach(SqliteConnection c, string file) { Cmd(c, "attach database @p0 as old", file).ExecuteNonQuery(); }
+
+        static List<string> CommonColumns(SqliteConnection c, SqliteTransaction tr, string table)
+        {
+            Func<string, List<string>> cols = schema =>
+            {
+                var l = new List<string>();
+                var cmd = Cmd(c, "pragma " + schema + ".table_info(" + table + ")"); cmd.Transaction = tr;
+                using (var r = cmd.ExecuteReader()) while (r.Read()) l.Add(Str(r["name"]));
+                return l;
+            };
+            var oldCols = new HashSet<string>(cols("old"), StringComparer.OrdinalIgnoreCase);
+            return cols("main").Where(oldCols.Contains).ToList();
+        }
+
+        /// <summary>Copies back patients (with their X-ray records, turns and measurements) that exist in the backup but not in KP now.
+        /// Only adds; nothing in KP's current database is changed or removed.</summary>
+        public string Recover(RecoveryPlan plan)
+        {
+            BeforeWrite(true);
+            string tmp = ExtractBackup(plan.BackupZip);
+            try
+            {
+                using (var c = Conn())
+                {
+                    Attach(c, tmp);
+                    int p, i, pr, m;
+                    using (var tr = c.BeginTransaction())
+                    {
+                        Func<string, int> exec = sql => { var cmd = Cmd(c, sql); cmd.Transaction = tr; return cmd.ExecuteNonQuery(); };
+                        Func<string, string, int> copy = (table, where) =>
+                        {
+                            var cols = string.Join(",", CommonColumns(c, tr, table).Select(x => "\"" + x + "\""));
+                            return exec("insert into main." + table + " (" + cols + ") select " + cols + " from old." + table + " where " + where);
+                        };
+                        exec("create temp table rp as select id from old.patient where ifnull(deleteflag,'0')='0' and id not in (select id from main.patient)");
+                        p = copy("patient", "id in (select id from temp.rp)");
+                        exec("create temp table ri as select id from old.image where ifnull(deleteflag,'0')='0' and id not in (select id from main.image) and cast(patientId as integer) in (select id from main.patient)");
+                        i = copy("image", "id in (select id from temp.ri)");
+                        exec("create temp table rpr as select id from old.processing where imageId in (select id from temp.ri) and id not in (select id from main.processing)");
+                        pr = copy("processing", "id in (select id from temp.rpr)");
+                        m = copy("measure", "processing_id in (select id from temp.rpr) and id not in (select id from main.measure)");
+                        try { exec("insert into main.doc_pat_rel (doctorName, patientId) select doctorName, patientId from old.doc_pat_rel where patientId in (select id from temp.rp)"); }
+                        catch (Exception ex) { Log.Write("doc_pat_rel not recovered", ex); }
+                        tr.Commit();
+                    }
+                    Cmd(c, "detach database old").ExecuteNonQuery();
+                    lock (L) cache = null;
+                    string msg = "Recovered " + p + " patients and " + i + " X-ray records (" + pr + " turn records, " + m + " measurements) from " + Path.GetFileName(plan.BackupZip);
+                    Log.Write(msg);
+                    return msg;
+                }
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+    }
+}

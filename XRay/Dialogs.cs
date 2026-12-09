@@ -52,7 +52,7 @@ namespace ElhattabXRay
     {
         public Patient P;
         readonly TextBox tCode = new TextBox(), tName = new TextBox(), tPhone1 = new TextBox(), tPhone2 = new TextBox(),
-                         tAddress = new TextBox(), tEmail = new TextBox(), tNotes = new TextBox();
+                         tAddress = new TextBox(), tEmail = new TextBox(), tNotes = new TextBox(), tMed = new TextBox();
         readonly CheckBox cBirth = new CheckBox { Text = "Birth date", AutoSize = true };
         readonly DateTimePicker dBirth = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", Width = 140 };
         readonly NumericUpDown nAge = new NumericUpDown { Minimum = 0, Maximum = 120, Width = 70 };
@@ -65,7 +65,7 @@ namespace ElhattabXRay
             Text = isNew ? "New patient" : "Edit patient";
             Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(520, 520);
+            ClientSize = new Size(560, 640);
 
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(14), AutoScroll = true };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -83,6 +83,8 @@ namespace ElhattabXRay
             Row(t, "Phone 2", tPhone2);
             Row(t, "Address", tAddress);
             Row(t, "Email", tEmail);
+            tMed.Multiline = true; tMed.Height = 60; tMed.ScrollBars = ScrollBars.Vertical;
+            Row(t, "Medical history", tMed);
             tNotes.Multiline = true; tNotes.Height = 80; tNotes.ScrollBars = ScrollBars.Vertical;
             Row(t, "Notes", tNotes);
 
@@ -94,7 +96,12 @@ namespace ElhattabXRay
             AcceptButton = ok; CancelButton = cancel;
 
             tCode.Text = P.Code; tName.Text = P.Name; tPhone1.Text = P.Phone1; tPhone2.Text = P.Phone2;
-            tAddress.Text = P.Address; tEmail.Text = P.Email; tNotes.Text = P.Notes;
+            tAddress.Text = P.Address; tEmail.Text = P.Email; tNotes.Text = P.Notes; tMed.Text = P.MedicalHistory;
+            if (Store.Lib.IsKp)
+            {
+                tCode.ReadOnly = true; tCode.TabStop = false;
+                if (isNew) tCode.Text = "given by KP Dental when saved";
+            }
             cGender.SelectedItem = P.Gender ?? "";
             DateTime b;
             cBirth.Checked = Store.TryDate(P.BirthDate, out b);
@@ -119,15 +126,20 @@ namespace ElhattabXRay
         {
             string name = tName.Text.Trim(), code = tCode.Text.Trim();
             if (name == "") { MessageBox.Show(this, "Type the patient's name.", Text); tName.Focus(); return; }
-            if (code == "") code = Store.NewCode();
-            if (Store.Patients.Any(x => x.Id != P.Id && string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)))
-            { MessageBox.Show(this, "Another patient already has code " + code + ".", Text); tCode.Focus(); return; }
+            if (Store.Lib.IsKp) code = P.Code;
+            else
+            {
+                if (code == "") code = Store.NewCode();
+                if (Store.Patients.Any(x => x.Id != P.Id && string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)))
+                { MessageBox.Show(this, "Another patient already has code " + code + ".", Text); tCode.Focus(); return; }
+            }
             P.Code = code; P.Name = name; P.Phone1 = tPhone1.Text.Trim(); P.Phone2 = tPhone2.Text.Trim();
-            P.Address = tAddress.Text.Trim(); P.Email = tEmail.Text.Trim(); P.Notes = tNotes.Text.Trim();
+            P.Address = tAddress.Text.Trim(); P.Email = tEmail.Text.Trim(); P.Notes = tNotes.Text.Trim(); P.MedicalHistory = tMed.Text.Trim();
             P.Gender = (cGender.SelectedItem as string) ?? "";
             if (cBirth.Checked) { P.BirthDate = dBirth.Value.ToString("yyyy-MM-dd"); P.AgeYears = 0; P.AgeOn = ""; }
             else { P.BirthDate = ""; P.AgeYears = (int)nAge.Value; P.AgeOn = DateTime.Today.ToString("yyyy-MM-dd"); }
-            Store.SavePatient(P);
+            try { Store.SavePatient(P); }
+            catch (Exception ex) { Log.Write("Patient not saved", ex); MessageBox.Show(this, "The patient could not be saved: " + ex.Message, Text); return; }
             DialogResult = DialogResult.OK;
         }
     }
@@ -239,13 +251,16 @@ namespace ElhattabXRay
     public class SettingsForm : Form
     {
         readonly Settings S;
-        readonly TextBox tData = new TextBox(), tKp = new TextBox();
+        readonly TextBox tData = new TextBox(), tKp = new TextBox(), tKpData = new TextBox();
         readonly ComboBox rU = Rot(), rL = Rot(), rB = Rot();
         readonly CheckBox cMirror = Chk("Mirror X-rays of the patient's left side"),
                           cAuto = Chk("File new X-rays into the open patient automatically"),
                           cBig = Chk("Open each new X-ray in the viewer"),
                           cFront = Chk("Come to the front when an X-ray arrives"),
-                          cStart = Chk("Start KP Dental if it is closed");
+                          cStart = Chk("Start KP Dental if it is closed"),
+                          cRotate = Chk("Turn new X-rays by where the tooth is (upper / lower / bitewing)"),
+                          cKpMirror = Chk("KP's tooth chart runs the other way (tick if teeth show on the wrong side)");
+        public bool RecoverRequested;
         readonly NumericUpDown nMm = new NumericUpDown { DecimalPlaces = 4, Minimum = 0, Maximum = 1, Increment = 0.001m, Width = 110 };
 
         static ComboBox Rot()
@@ -261,19 +276,25 @@ namespace ElhattabXRay
         {
             S = s;
             Text = "Settings"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(640, 600);
+            MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(680, 720);
 
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(14), AutoScroll = true };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            Add(t, "X-ray data folder", tData, Theme.Btn("…", (a, b) => Browse(tData), 40));
+            Add(t, "KP Dental data folder", tKpData, Theme.Btn("…", (a, b) => Browse(tKpData), 40));
+            Note(t, "The folder that holds KP's sqlite and patients folders (for example Y:\\KP DATA e). When set, this app shows KP's patients and X-rays and saves patients, teeth and notes into KP too, so both programs show the same. Leave empty to keep this app's own list.");
+            Wide(t, cKpMirror);
+            var rec = Theme.Btn("Recover old KP patients from KP's backup…", (a, b) => { RecoverRequested = true; SaveClose(); });
+            Wide(t, rec);
+            Add(t, "This app's folder", tData, Theme.Btn("…", (a, b) => Browse(tData), 40));
+            Note(t, "Inbox, display settings, measurements and series are kept here (and all X-rays when no KP data folder is set).");
             Add(t, "KP Dental folder", tKp, Theme.Btn("…", (a, b) => Browse(tKp), 40));
             Note(t, "New X-rays saved anywhere inside the KP Dental folder are picked up. KP Dental's own files are never changed.");
             Add(t, "Turn upper teeth", rU, null);
             Add(t, "Turn lower teeth", rL, null);
             Add(t, "Turn bitewings", rB, null);
-            Wide(t, cMirror);
+            Wide(t, cMirror); Wide(t, cRotate);
             Note(t, "Tip: in the viewer, turn an X-ray the right way and press \"Use for all upper/lower\" to set these for you.");
             Wide(t, cAuto); Wide(t, cBig); Wide(t, cFront); Wide(t, cStart);
             Add(t, "mm per pixel", nMm, null);
@@ -287,7 +308,8 @@ namespace ElhattabXRay
             Controls.Add(t); Controls.Add(bar);
             AcceptButton = ok;
 
-            tData.Text = s.DataDir; tKp.Text = s.KpFolder;
+            tData.Text = s.DataDir; tKp.Text = s.KpFolder; tKpData.Text = s.KpDataDir ?? "";
+            cRotate.Checked = s.AutoRotate; cKpMirror.Checked = s.KpMirrorTeeth;
             rU.SelectedIndex = Settings.Norm(s.RotateUpper) / 90; rL.SelectedIndex = Settings.Norm(s.RotateLower) / 90; rB.SelectedIndex = Settings.Norm(s.RotateBitewing) / 90;
             cMirror.Checked = s.MirrorLeft; cAuto.Checked = s.AutoFile; cBig.Checked = s.ShowNewBig; cFront.Checked = s.BringToFront; cStart.Checked = s.StartKpIfClosed;
             nMm.Value = (decimal)Math.Min(1, Math.Max(0, s.MmPerPixel));
@@ -317,12 +339,15 @@ namespace ElhattabXRay
 
         void SaveClose()
         {
-            string data = tData.Text.Trim(), kp = tKp.Text.Trim();
+            string data = tData.Text.Trim(), kp = tKp.Text.Trim(), kpData = tKpData.Text.Trim().TrimEnd('\\');
+            if (kpData != "" && !File.Exists(Path.Combine(kpData, "sqlite", "ypb.db")))
+            { MessageBox.Show(this, "That folder isn't KP Dental's data folder: it has no sqlite\\ypb.db inside.", Text); RecoverRequested = false; return; }
+            if (RecoverRequested && kpData == "") { MessageBox.Show(this, "Choose KP Dental's data folder first.", Text); RecoverRequested = false; return; }
             if (data == "") { MessageBox.Show(this, "Choose a data folder.", Text); return; }
-            if (kp != "" && data.StartsWith(kp, StringComparison.OrdinalIgnoreCase))
+            if ((kp != "" && data.StartsWith(kp, StringComparison.OrdinalIgnoreCase)) || (kpData != "" && data.StartsWith(kpData, StringComparison.OrdinalIgnoreCase)))
             { MessageBox.Show(this, "The data folder can't be inside KP Dental's folder.", Text); return; }
             try { Directory.CreateDirectory(data); } catch (Exception ex) { MessageBox.Show(this, "Can't use that data folder: " + ex.Message, Text); return; }
-            S.DataDir = data; S.KpFolder = kp;
+            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked;
             S.RotateUpper = Deg(rU); S.RotateLower = Deg(rL); S.RotateBitewing = Deg(rB);
             S.MirrorLeft = cMirror.Checked; S.AutoFile = cAuto.Checked; S.ShowNewBig = cBig.Checked; S.BringToFront = cFront.Checked; S.StartKpIfClosed = cStart.Checked;
             S.MmPerPixel = (double)nMm.Value;
