@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate }
+    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density }
 
     /// <summary>Zoom / pan / measure / mark surface for one X-ray. Marks are kept in the original file's pixels,
     /// so they stay on the right spot when the X-ray is turned or mirrored.</summary>
@@ -36,6 +36,7 @@ namespace ElhattabXRay
         public event Func<string> AskText;
         public event Action<double, double> PointerAt;
         public event Action<Point> MenuAt;                     // right-click without dragging
+        public Func<double, double, double, double, string> DensityBox;   // original-file box -> label
         bool adjustMoved;        // original-file pixel under the mouse, (-1,-1) when off the X-ray
         public float Zoom { get { return zoom; } }
 
@@ -165,7 +166,7 @@ namespace ElhattabXRay
             {
                 switch (Mode)
                 {
-                    case Tool.Line: case Tool.Arrow: case Tool.Calibrate:
+                    case Tool.Line: case Tool.Arrow: case Tool.Calibrate: case Tool.Density:
                         drawing = new List<PointF> { p, p }; return;
                     case Tool.Poly:
                         if (drawing == null) drawing = new List<PointF> { p, p }; else drawing.Add(p);
@@ -215,12 +216,18 @@ namespace ElhattabXRay
                 if (!adjustMoved) { var m = MenuAt; if (m != null) m(e.Location); }
                 return;
             }
-            if (drawing != null && (Mode == Tool.Line || Mode == Tool.Arrow || Mode == Tool.Calibrate))
+            if (drawing != null && (Mode == Tool.Line || Mode == Tool.Arrow || Mode == Tool.Calibrate || Mode == Tool.Density))
             {
                 var l = drawing; drawing = null;
                 if (Dist(l[0], l[1]) * zoom >= 3)
                 {
-                    if (Mode == Tool.Calibrate)
+                    if (Mode == Tool.Density)
+                    {
+                        double x0, y0, x1, y1; SrcFromShown(l[0], out x0, out y0); SrcFromShown(l[1], out x1, out y1);
+                        var f = DensityBox; string lab = f != null ? f(x0, y0, x1, y1) : "";
+                        if (!string.IsNullOrEmpty(lab)) { Marks.Add(ToMark("density", l, lab)); Changed(); }
+                    }
+                    else if (Mode == Tool.Calibrate)
                     {
                         double x0, y0, x1, y1; SrcFromShown(l[0], out x0, out y0); SrcFromShown(l[1], out x1, out y1);
                         var c = CalibrationLine; if (c != null) c(Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
@@ -253,7 +260,7 @@ namespace ElhattabXRay
                 if (ShowMarks) foreach (var m in Marks) DrawMark(g, font, m.Type, Shown(m), m.Text);
                 if (drawing != null)
                 {
-                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : "line";
+                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : Mode == Tool.Density ? "density" : "line";
                     DrawMark(g, font, type, drawing, "");
                 }
             }
@@ -274,6 +281,11 @@ namespace ElhattabXRay
             if (shown.Count == 0) return;
             var pts = shown.Select(ToScreen).ToArray();
             Color col = type == "cal" ? Color.DeepSkyBlue : type == "arrow" || type == "text" ? Color.OrangeRed : Color.Gold;
+            if (type == "density")
+            {
+                int ci = Array.IndexOf(Density.Names, (text ?? "").Split(' ')[0]);
+                col = ci >= 0 ? Density.Colors[ci] : Color.White;
+            }
             using (var pen = new Pen(col, 2f))
             using (var br = new SolidBrush(col))
             {
@@ -302,8 +314,15 @@ namespace ElhattabXRay
                     case "text":
                         label = text; at = pts[0];
                         break;
+                    case "density":
+                        if (pts.Length < 2) return;
+                        var rr = RectangleF.FromLTRB(Math.Min(pts[0].X, pts[1].X), Math.Min(pts[0].Y, pts[1].Y), Math.Max(pts[0].X, pts[1].X), Math.Max(pts[0].Y, pts[1].Y));
+                        using (var fill = new SolidBrush(Color.FromArgb(40, col))) g.FillRectangle(fill, rr);
+                        g.DrawRectangle(pen, rr.X, rr.Y, rr.Width, rr.Height);
+                        label = string.IsNullOrEmpty(text) ? "density" : text; at = new PointF(rr.X - 8, rr.Y - 14);
+                        break;
                 }
-                if (type != "text" && type != "arrow") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
+                if (type != "text" && type != "arrow" && type != "density") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
                 if (!string.IsNullOrEmpty(label))
                 {
                     var sz = g.MeasureString(label, font);
@@ -350,10 +369,11 @@ namespace ElhattabXRay
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
         readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
-        Pill bEndo, bColour;
+        Pill bEndo, bColour, bDmap;
+        DensityLegend legend;
         readonly Label lSize = new Label { AutoSize = false, Size = new Size(268, 22), Font = Theme.Bold },
                        lMm = new Label { AutoSize = false, Size = new Size(268, 20), Font = Theme.UiFont },
-                       lPix = new Label { AutoSize = false, Size = new Size(268, 20), Font = Theme.UiFont, Text = "Point at the X-ray to read values" };
+                       lPix = new Label { AutoSize = false, Size = new Size(268, 40), Font = Theme.Small, Text = "Point at the X-ray to read values" };
         readonly Label lWho = new Label { AutoSize = false, Height = 24, Font = new Font("Segoe UI Semibold", 11.5f), AutoEllipsis = true };
         readonly Label lWhen = new Label { AutoSize = false, Height = 20, Font = Theme.Small, AutoEllipsis = true };
         readonly Label lZoom = new Label { AutoSize = false, Size = new Size(48, 36), TextAlign = ContentAlignment.MiddleCenter, Font = Theme.Small };
@@ -426,6 +446,7 @@ namespace ElhattabXRay
             put(r3, 44);
             var r3b = row();
             r3b.Controls.Add(Tb("Calibrate", Tool.Calibrate, "Draw over something of known length (e.g. a file), then type its length", 84));
+            r3b.Controls.Add(Tb("D1–5", Tool.Density, "Bone density: drag a box on the bone to read its density and Misch class D1–D5 (estimate) (D)", 52));
             r3b.Controls.Add(new ToolBtn("Undo", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 54));
             r3b.Controls.Add(new ToolBtn("Clear", "Remove all measurements and marks", tips, (a, b) =>
             { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 54));
@@ -460,19 +481,25 @@ namespace ElhattabXRay
             lsh.Location = new Point(0, y); stack.Controls.Add(lsh);
             sharpSeg.SetBounds(70, y, 198, 32); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 44;
             var rf = row(); rf.Height = 44;
-            bEndo = new Pill { Text = "Endo", OnDark = true, Glyph = "\uE81E", Height = 36, Width = 126, Margin = new Padding(0, 0, 10, 0) };
-            bColour = new Pill { Text = "Colour", OnDark = true, Glyph = "\uE790", Height = 36, Width = 126, Margin = new Padding(0) };
+            bEndo = new Pill { Text = "Endo", OnDark = true, Height = 36, Width = 82, Margin = new Padding(0, 0, 6, 0) };
+            bColour = new Pill { Text = "Colour", OnDark = true, Height = 36, Width = 88, Margin = new Padding(0, 0, 6, 0) };
+            bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 86, Margin = new Padding(0) };
+            tips.SetToolTip(bDmap, "Bone density map: D1 red · D2 orange · D3 yellow · D4 green · D5 blue (estimate) (Shift+D)");
+            bDmap.Click += (a, b) => SetFilter(3);
             tips.SetToolTip(bEndo, "Endo: canals, files and apices stand out (E)");
             tips.SetToolTip(bColour, "Colour: densities in colour, from soft tissue (blue) to enamel and metal (red)");
             bEndo.Click += (a, b) => SetFilter(1); bColour.Click += (a, b) => SetFilter(2);
-            rf.Controls.Add(bEndo); rf.Controls.Add(bColour);
-            put(rf, 56);
+            rf.Controls.Add(bEndo); rf.Controls.Add(bColour); rf.Controls.Add(bDmap);
+            put(rf, 46);
+            legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
+            put(legend, 48);
 
             put(caps("X-RAY INFO"), 22);
             foreach (var l in new[] { lSize, lMm, lPix }) { l.BackColor = Theme.VPanel; l.ForeColor = l == lSize ? Theme.VText : Theme.VDim; }
-            put(lSize, 24); put(lMm, 22); put(lPix, 34);
+            put(lSize, 24); put(lMm, 22); put(lPix, 48);
             canvas.PointerAt += (px, py) => ShowPixel(px, py);
             canvas.MenuAt += pt => ViewerMenu(canvas, pt);
+            canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Changed(true); };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
@@ -648,7 +675,8 @@ namespace ElhattabXRay
             sGamma.SetQuiet(img.Gamma == 0 ? 100 : img.Gamma);
             styleSeg.SetQuiet(ImageOps.StyleOf(img));
             sharpSeg.SetQuiet(Math.Max(0, Math.Min(3, img.Sharpen)));
-            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bEndo.Invalidate(); bColour.Invalidate();
+            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
+            legend.Visible = img.Filter == 3;
             loading = false;
         }
 
@@ -657,7 +685,7 @@ namespace ElhattabXRay
             if (src == null || img == null) return;
             canvas.SrcW = src.W; canvas.SrcH = src.H; canvas.Rotation = img.Rotation; canvas.Flip = img.FlipH;
             canvas.MmPerPixel = S.MmPerPixel > 0 ? S.MmPerPixel : img.MmPerPixel;
-            canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img), img.Filter == 2), keepView);
+            canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img), img.Filter), keepView);
             bInvert.Checked = img.Invert; bInvert.Invalidate();
             lZoom.Text = Math.Round(canvas.Zoom * 100) + "%";
             UpdateInfo();
@@ -686,6 +714,8 @@ namespace ElhattabXRay
             m.Items.Add(sh);
             m.Items.Add(new ToolStripMenuItem("Endo   (E)", null, (s, e) => SetFilter(1)) { Checked = img.Filter == 1 });
             m.Items.Add(new ToolStripMenuItem("Colour   (C)", null, (s, e) => SetFilter(2)) { Checked = img.Filter == 2 });
+            m.Items.Add(new ToolStripMenuItem("Bone density map D1–D5   (Shift+D)", null, (s, e) => SetFilter(3)) { Checked = img.Filter == 3 });
+            m.Items.Add("Measure bone density (draw a box)   (D)", null, (s, e) => SetTool(Tool.Density));
             add("Reset adjustments   (Backspace)", () => { img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); });
             m.Items.Add(new ToolStripSeparator());
             add("Show on the Chairside screen   (U)", () => Chairside.ShowXray(img, Store.GetPatient(img.PatientId), true));
@@ -709,7 +739,8 @@ namespace ElhattabXRay
         {
             if (img == null) return;
             img.Filter = img.Filter == f ? 0 : f;
-            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bEndo.Invalidate(); bColour.Invalidate();
+            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
+            legend.Visible = img.Filter == 3;
             Changed(true);
         }
 
@@ -719,10 +750,18 @@ namespace ElhattabXRay
             int i = (int)y * src.W + (int)x;
             if (i < 0 || i >= src.W * src.H) return;
             if (src.Mask != null && src.Mask[i]) { lPix.Text = "Outside the sensor"; return; }
-            double v = src.F != null ? src.F[i] : src.Px[i] / 255.0;
+            // average a few pixels so noise doesn't make the number jump
+            double sum = 0; int cnt = 0;
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++)
+            {
+                int xx = (int)x + dx, yy = (int)y + dy;
+                if (xx < 0 || yy < 0 || xx >= src.W || yy >= src.H) continue;
+                int j = yy * src.W + xx; if (src.Mask != null && src.Mask[j]) continue;
+                sum += Density.Rel(src, j); cnt++;
+            }
+            double rel = cnt > 0 ? sum / cnt : Density.Rel(src, i);
             double mm = canvas.MmPerPixel > 0 ? canvas.MmPerPixel : 0;
-            lPix.Text = "Density " + Math.Round(Math.Max(0, Math.Min(1, v)) * 100) + "%   ·   " +
-                        (mm > 0 ? (x * mm).ToString("0.0") + ", " + (y * mm).ToString("0.0") + " mm" : (int)x + ", " + (int)y + " px");
+            lPix.Text = Density.Describe(rel) + "\n" + (mm > 0 ? "at " + (x * mm).ToString("0.0") + ", " + (y * mm).ToString("0.0") + " mm" : "at " + (int)x + ", " + (int)y + " px");
         }
 
         void ToPhone()
@@ -837,7 +876,7 @@ namespace ElhattabXRay
         Bitmap Picture()
         {
             if (src == null || img == null) return null;
-            var b = ImageOps.ToRgb(ImageOps.Render(src, img), img.Filter == 2);
+            var b = ImageOps.ToRgb(ImageOps.Render(src, img), img.Filter);
             if (canvas.ShowMarks && canvas.Marks.Count > 0)
                 using (var g = Graphics.FromImage(b))
                 using (var tmp = new ImageCanvas { SrcW = src.W, SrcH = src.H, Rotation = img.Rotation, Flip = img.FlipH, MmPerPixel = canvas.MmPerPixel, Marks = canvas.Marks })
@@ -954,6 +993,8 @@ namespace ElhattabXRay
                 case Keys.OemCloseBrackets: Turn(90); return true;
                 case Keys.H: img.FlipH = !img.FlipH; Changed(true); return true;
                 case Keys.C: SetFilter(2); return true;
+                case Keys.D: SetTool(canvas.Mode == Tool.Density ? Tool.Pan : Tool.Density); return true;
+                case Keys.Shift | Keys.D: SetFilter(3); return true;
                 case Keys.K: SetTool(canvas.Mode == Tool.Poly ? Tool.Pan : Tool.Poly); return true;
                 case Keys.A: SetTool(canvas.Mode == Tool.Angle ? Tool.Pan : Tool.Angle); return true;
                 case Keys.Q: SetTool(canvas.Mode == Tool.Arrow ? Tool.Pan : Tool.Arrow); return true;

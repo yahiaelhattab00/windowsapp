@@ -26,6 +26,7 @@ namespace ElhattabXRay
 
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {
+            if (a.Filter == 3) return Orient(ElhattabXRay.Density.Map(src), a.Rotation, a.FlipH);      // D1–D5 map: true densities, no adjustments
             var styled = Styled(src, StyleOf(a), scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
@@ -145,11 +146,14 @@ namespace ElhattabXRay
             return Color.FromArgb(c(r), c(gg), c(b));
         }
 
-        public static Bitmap ToBitmap(GrayImage g, bool colour = false)
+        public static Bitmap ToBitmap(GrayImage g, bool colour = false) { return ToBitmap(g, colour ? 2 : 0); }
+
+        /// <param name="filter">2 = colour densities, 3 = D1–D5 map, otherwise grey</param>
+        public static Bitmap ToBitmap(GrayImage g, int filter)
         {
             var bmp = new Bitmap(g.W, g.H, PixelFormat.Format8bppIndexed);
             var pal = bmp.Palette;
-            for (int i = 0; i < 256; i++) pal.Entries[i] = colour ? Density(i) : Color.FromArgb(i, i, i);
+            for (int i = 0; i < 256; i++) pal.Entries[i] = filter == 2 ? Density(i) : filter == 3 ? ElhattabXRay.Density.MapColor(i) : Color.FromArgb(i, i, i);
             bmp.Palette = pal;
             var bd = bmp.LockBits(new Rectangle(0, 0, g.W, g.H), ImageLockMode.WriteOnly, PixelFormat.Format8bppIndexed);
             try
@@ -161,9 +165,10 @@ namespace ElhattabXRay
         }
 
         /// <summary>24-bit copy, for saving as JPEG, the clipboard and printing.</summary>
-        public static Bitmap ToRgb(GrayImage g, bool colour = false)
+        public static Bitmap ToRgb(GrayImage g, bool colour = false) { return ToRgb(g, colour ? 2 : 0); }
+        public static Bitmap ToRgb(GrayImage g, int filter)
         {
-            using (var b8 = ToBitmap(g, colour))
+            using (var b8 = ToBitmap(g, filter))
             {
                 var rgb = new Bitmap(g.W, g.H, PixelFormat.Format24bppRgb);
                 using (var gr = Graphics.FromImage(rgb)) gr.DrawImage(b8, 0, 0, g.W, g.H);

@@ -98,7 +98,7 @@ namespace ElhattabXRay
             if (x == null) return;
             Task.Run(() =>
             {
-                try { return ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter == 2); }
+                try { return ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter); }
                 catch (Exception ex) { Log.Write("Chairside screen could not show the X-ray", ex); return null; }
             }).ContinueWith(t =>
             {

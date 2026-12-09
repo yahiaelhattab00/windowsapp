@@ -48,7 +48,7 @@ namespace ElhattabXRay
                     }
                     var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = copy.Sharpen, Style = copy.Style, Filter = copy.Filter };
                     double sc; if (!scales.TryGetValue(copy.Id, out sc)) sc = 1.0;
-                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter == 2);
+                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter);
                 }
                 catch (Exception ex) { failed[copy.Id] = true; Log.Write("No preview for " + copy.FullPath, ex); }
                 finally { gate.Release(); }

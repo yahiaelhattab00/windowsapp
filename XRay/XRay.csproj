@@ -8,7 +8,7 @@
     <AssemblyName>ElhattabXRay</AssemblyName>
     <RootNamespace>ElhattabXRay</RootNamespace>
     <Product>Elhattab X-Ray</Product>
-    <Version>2.10.0</Version>
+    <Version>2.11.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

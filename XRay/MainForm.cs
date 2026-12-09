@@ -1260,7 +1260,7 @@ namespace ElhattabXRay
                         var p = Store.GetPatient(x.PatientId);
                         string name = Settings.FileName(S, p != null ? p.Code : "", p != null ? p.Name : "", x.TakenAt, x.Teeth), path = Path.Combine(d.SelectedPath, name + ".jpg");
                         for (int i = 2; File.Exists(path); i++) path = Path.Combine(d.SelectedPath, name + " -" + i + ".jpg");
-                        using (var b = ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter == 2))
+                        using (var b = ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter))
                         {
                             var enc = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
                             var ps = new System.Drawing.Imaging.EncoderParameters(1); ps.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 95L);

@@ -1,1 +1,1 @@
-Sharpen now works. Right-click menus everywhere, full keyboard control (F1 lists every shortcut), and the new Chairside screen for the unit's monitor (F9).
+Bone density: point at the X-ray to read density and D1–D5 (estimate), draw a box to measure an area (D), and a colour map of D1–D5 (Shift+D).

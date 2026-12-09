@@ -21,7 +21,7 @@ namespace ElhattabXRay
                 "F2 · N · P|Edit · Notes · Pin", "Ctrl+T|Case timer", "Ctrl+I|Import files", "Backspace|Back to patients" },
             new[] { "Viewer",
                 "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Invert",
-                "1 2 3|Original · Natural · Crisp", "S|Sharpen Off/1/2/3", "E · C|Endo · Colour", "+ − 0 Z|Zoom in · out · fit · 1:1",
+                "1 2 3|Original · Natural · Crisp", "S|Sharpen Off/1/2/3", "E · C|Endo · Colour", "D · Shift+D|Bone density box · D1–D5 map", "+ − 0 Z|Zoom in · out · fit · 1:1",
                 "L|Magnifier", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
                 "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
                 "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
@@ -30,7 +30,7 @@ namespace ElhattabXRay
 
         public static void Show(IWin32Window owner)
         {
-            using (var f = new Form { Text = "Keyboard shortcuts", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, KeyPreview = true, AutoScaleMode = AutoScaleMode.Dpi, BackColor = Theme.Back, ClientSize = new Size(1340, 780) })
+            using (var f = new Form { Text = "Keyboard shortcuts", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, KeyPreview = true, AutoScaleMode = AutoScaleMode.Dpi, BackColor = Theme.Back, ClientSize = new Size(1340, 810) })
             {
                 f.KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F1 || e.KeyCode == Keys.Enter) f.Close(); };
                 var pb = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
