@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Threading.Tasks;
@@ -13,6 +15,8 @@ namespace ElhattabXRay
         static readonly ConcurrentDictionary<string, GrayImage> small = new ConcurrentDictionary<string, GrayImage>();
         static readonly ConcurrentDictionary<string, Bitmap> pics = new ConcurrentDictionary<string, Bitmap>();
         static readonly ConcurrentDictionary<string, bool> failed = new ConcurrentDictionary<string, bool>();
+        static readonly ConcurrentDictionary<string, List<Action>> busy = new ConcurrentDictionary<string, List<Action>>();
+        static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
         static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen; }
 
@@ -23,8 +27,15 @@ namespace ElhattabXRay
             if (pics.TryGetValue(Key(x), out b)) return b;
             if (failed.ContainsKey(x.Id)) return null;
             var copy = x;
+            string job = Key(x);
+            Action callback = () => { try { if (ui.IsHandleCreated && !ui.IsDisposed) ui.BeginInvoke(done); } catch { } };
+            List<Action> waiting;
+            if (busy.TryGetValue(job, out waiting)) { lock (waiting) waiting.Add(callback); return null; }
+            waiting = new List<Action> { callback };
+            if (!busy.TryAdd(job, waiting)) return null;
             Task.Run(() =>
             {
+                gate.Wait();
                 try
                 {
                     GrayImage g;
@@ -37,7 +48,9 @@ namespace ElhattabXRay
                     pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj));
                 }
                 catch (Exception ex) { failed[copy.Id] = true; Log.Write("No preview for " + copy.FullPath, ex); }
-                try { if (ui.IsHandleCreated && !ui.IsDisposed) ui.BeginInvoke(done); } catch { }
+                finally { gate.Release(); }
+                List<Action> w; busy.TryRemove(job, out w);
+                if (w != null) { List<Action> all; lock (w) all = w.ToList(); foreach (var a in all) a(); }
             });
             return null;
         }
