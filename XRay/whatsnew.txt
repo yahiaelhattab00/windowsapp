@@ -1,1 +1,1 @@
-New Settings page like Victor Ray's: sharpening 0–5, sounds, sensor life, exported file names, clinic name and logo on prints, Light/Dark/System theme, 12/24-hour time.
+Updates now install while you work in other programs. New Settings page like Victor Ray's: sharpening, sounds, sensor life, file names, clinic name and logo on prints, theme and time.

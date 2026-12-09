@@ -155,14 +155,24 @@ namespace ElhattabXRay
             first.Start();
             applyTimer.Tick += (s, e) =>
             {
-                // install by itself when it won't interrupt anyone: no X-ray for 10 minutes and nobody has
-                // touched the mouse or keyboard for 3 minutes (or the window is closed to the tray)
-                // install by itself as soon as it won't interrupt: no X-ray in the last 3 minutes and
-                // nobody clicking or typing for a minute (straight away when the window is closed to the tray)
+                // install by itself as soon as it won't interrupt: no X-ray in the last 3 minutes, and either
+                // the window is closed to the tray, nobody has clicked or typed for a minute, or another program
+                // has been in use (not this app) for 2 minutes
+                if (OursInFront()) lastUsed = DateTime.Now;
                 if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 3) return;
-                if (!Visible || Idle.Seconds() >= 60) InstallUpdate(!Visible);
+                if (!Visible || Idle.Seconds() >= 60 || (DateTime.Now - lastUsed).TotalMinutes >= 2) InstallUpdate(!Visible);
             };
             applyTimer.Start();
+        }
+
+        DateTime lastUsed = DateTime.Now;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        /// <summary>Is one of this app's windows (main window or viewer) the one being used?</summary>
+        static bool OursInFront()
+        {
+            try { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id; }
+            catch { return true; }
         }
 
         void OnUi(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } }
