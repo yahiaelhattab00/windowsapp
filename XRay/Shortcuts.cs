@@ -1,0 +1,70 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace ElhattabXRay
+{
+    /// <summary>Keyboard shortcuts sheet (F1).</summary>
+    public static class Shortcuts
+    {
+        static readonly string[][] Groups =
+        {
+            new[] { "Anywhere",
+                "F1|This list", "Ctrl+K or just type|Search patients", "Ctrl+N|New patient", "Ctrl+1 / 2 / 3 / 4|Patients · Inbox · Statistics · Settings",
+                "F9|Chairside screen: welcome", "Shift+F9|Chairside screen: close", "Ctrl+D|Light / dark", "Esc|Back" },
+            new[] { "Patients",
+                "Arrow keys|Move between patients", "Enter|Open", "F2|Edit details", "P|Pin / unpin", "Delete|Remove patient", "Menu key|Options" },
+            new[] { "A patient's page",
+                "Arrow keys, Home, End|Move between X-rays", "Enter|Open in the viewer", "Space|Tick / untick", "Ctrl+A|Tick all", "S|Select mode",
+                "R / Shift+R|Turn right / left", "T|Which teeth", "M|Move to another patient", "X|Export", "Delete|Remove from the list",
+                "F2 · N · P|Edit · Notes · Pin", "Ctrl+T|Case timer", "Ctrl+I|Import files", "Backspace|Back to patients" },
+            new[] { "Viewer",
+                "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Invert",
+                "1 2 3|Original · Natural · Crisp", "S|Sharpen Off/1/2/3", "E · C|Endo · Colour", "+ − 0 Z|Zoom in · out · fit · 1:1",
+                "L|Magnifier", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
+                "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
+                "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
+                "Right-click / Menu key|All options", "Right-drag|Brightness and contrast" },
+        };
+
+        public static void Show(IWin32Window owner)
+        {
+            using (var f = new Form { Text = "Keyboard shortcuts", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, KeyPreview = true, AutoScaleMode = AutoScaleMode.Dpi, BackColor = Theme.Back, ClientSize = new Size(1340, 780) })
+            {
+                f.KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F1 || e.KeyCode == Keys.Enter) f.Close(); };
+                var pb = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
+                pb.Paint += (a, e) =>
+                {
+                    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+                    TextRenderer.DrawText(g, "Keyboard shortcuts", new Font("Segoe UI Semibold", 18f), new Point(28, 18), Theme.Text);
+                    TextRenderer.DrawText(g, "Everything in Elhattab X-Ray can be done from the keyboard. Esc closes this.", Theme.UiFont, new Point(30, 56), Theme.Dim);
+                    int colW = (pb.Width - 28 * 2 - 40) / 3;
+                    int[] ys = { 92, 92, 92 };
+                    for (int gi = 0; gi < Groups.Length; gi++)
+                    {
+                        int col = gi <= 1 ? 0 : gi - 1;
+                        var grp = Groups[gi];
+                        int x = 28 + col * (colW + 20), y = ys[col];
+                        int h = 44 + (grp.Length - 1) * 24 + 12;
+                        using (var p = Theme.Round(new RectangleF(x, y, colW, h), 16)) { using (var b = new SolidBrush(Theme.Panel)) g.FillPath(b, p); using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p); }
+                        TextRenderer.DrawText(g, grp[0], Theme.Bold, new Point(x + 16, y + 12), Theme.Text);
+                        int yy = y + 40;
+                        for (int i = 1; i < grp.Length; i++)
+                        {
+                            var kv = grp[i].Split('|');
+                            var ks = TextRenderer.MeasureText(kv[0], Theme.Small);
+                            using (var p = Theme.Round(new RectangleF(x + 16, yy, ks.Width + 12, 20), 6)) using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
+                            TextRenderer.DrawText(g, kv[0], Theme.Small, new Point(x + 22, yy + 3), Theme.Text);
+                            TextRenderer.DrawText(g, kv[1], Theme.Small, new Point(x + 34 + ks.Width, yy + 3), Theme.Dim);
+                            yy += 24;
+                        }
+                        ys[col] = y + h + 14;
+                    }
+                };
+                f.Controls.Add(pb);
+                f.ShowDialog(owner);
+            }
+        }
+    }
+}

@@ -1,1 +1,1 @@
-Much clearer X-rays: the sensor's blur is undone (like KP and Victor Ray, with less grain). New Endo and Colour filters, X-ray info with density readout, and To phone (QR code).
+Sharpen now works. Right-click menus everywhere, full keyboard control (F1 lists every shortcut), and the new Chairside screen for the unit's monitor (F9).

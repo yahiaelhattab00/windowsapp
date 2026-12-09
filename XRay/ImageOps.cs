@@ -8,17 +8,17 @@ namespace ElhattabXRay
     /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
     public static class ImageOps
     {
-        static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1, lastFilter = -1; static double lastScale;
+        static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1, lastFilter = -1, lastSharp = -1; static double lastScale;
         static readonly object cacheLock = new object();
 
         /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
-        public static GrayImage Styled(GrayImage src, int style, double scale = 1.0, int filter = 0)
+        public static GrayImage Styled(GrayImage src, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
-            if (scale != 1.0) return Enhance.Apply(src, style, scale, filter);     // previews: not cached here
+            if (scale != 1.0) return Enhance.Apply(src, style, scale, filter, sharpen);     // previews: not cached here
             lock (cacheLock)
-                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter) return lastOut;
-            var o = Enhance.Apply(src, style, scale, filter);
-            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastScale = scale; lastOut = o; }
+                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter && lastSharp == sharpen) return lastOut;
+            var o = Enhance.Apply(src, style, scale, filter, sharpen);
+            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastSharp = sharpen; lastScale = scale; lastOut = o; }
             return o;
         }
 
@@ -26,10 +26,9 @@ namespace ElhattabXRay
 
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {
-            var styled = Styled(src, StyleOf(a), scale, a.Filter == 1 ? 1 : 0);
+            var styled = Styled(src, StyleOf(a), scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
-            if (a.Sharpen > 0) g = Sharpen(g, a.Sharpen);
             return Orient(g, a.Rotation, a.FlipH);
         }
 

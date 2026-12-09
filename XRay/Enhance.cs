@@ -26,7 +26,7 @@ namespace ElhattabXRay
         static readonly P Endo = new P { Sig = 6.0, K = 0.005, Gam = 1.6, Lc = 1.6, Ls = 15, S = 3.0, Den = 0.8, Lo = 0.5, Hi = 99.7 };
 
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
-        public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0)
+        public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
             style = Math.Max(0, Math.Min(2, style));
             var p = filter == 1 ? Endo : Styles[style];
@@ -51,12 +51,18 @@ namespace ElhattabXRay
             // mid-tone curve
             for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = (float)Math.Pow(v, p.Gam); }
 
-            // extra sharpening from Settings
-            if (Extra > 0)
+            // extra sharpening: Settings (0–5) plus this X-ray's Sharpen (Off/1/2/3), at two scales so it shows at any zoom
+            float kFine = 0.25f * Math.Min(5, Extra) + 0.9f * Math.Max(0, Math.Min(3, sharpen)), kMid = 0.45f * Math.Max(0, Math.Min(3, sharpen));
+            if (kFine > 0 || kMid > 0)
             {
-                var bl = Gauss(f, w, h, Math.Max(0.5, 1.2 * sc));
-                float k = 0.25f * Math.Min(5, Extra);
-                for (int i = 0; i < n; i++) f[i] += k * (f[i] - bl[i]);
+                var bl = Gauss(f, w, h, Math.Max(0.5, 1.3 * sc));
+                var bm = kMid > 0 ? Gauss(f, w, h, Math.Max(0.8, 4 * sc)) : null;
+                for (int i = 0; i < n; i++)
+                {
+                    float d = kFine * (f[i] - bl[i]);
+                    if (bm != null) d += kMid * (bl[i] - bm[i]);
+                    f[i] += d;
+                }
             }
 
             // local contrast: flat areas get more

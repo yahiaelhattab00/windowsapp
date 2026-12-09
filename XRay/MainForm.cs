@@ -28,7 +28,6 @@ namespace ElhattabXRay
         Panel rail, content, home, page;
         RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme;
         StatsPage statsPage;
-        PatientScreen pscreen;
         RailButton rbScreen;
         bool onStats;
         // patients page
@@ -44,6 +43,8 @@ namespace ElhattabXRay
         Label greet, greetSub;
         ClockCard clock, clockSmall;
         CasePill casePill;
+        Pill chairPill, chairPill2;
+        int homeSel = -1, thumbSel = -1;      // keyboard: highlighted patient card / X-ray
         Panel selBar; Label selLabel; Pill selectBtn;
         readonly HashSet<string> selected = new HashSet<string>();
         bool selectMode; string lastClicked;
@@ -82,6 +83,8 @@ namespace ElhattabXRay
         public MainForm()
         {
             Settings.Current = S;
+            Chairside.S = S;
+            Chairside.StateChanged += () => OnUi(ChairsideChanged);
             Theme.Use(S.IsDark());
             Settings.DefaultStyleNow = S.DefaultStyle;
             Settings.Clock24Now = S.Clock24;
@@ -126,7 +129,7 @@ namespace ElhattabXRay
         {
             kp.Start();
             if (sensor != null) sensor.Start();
-            if (S.ScreenOn && Screen.AllScreens.Length > 1) { try { OpenScreen(); } catch (Exception ex) { Log.Write("Patient screen could not open", ex); } }
+            if (S.ScreenOn && Screen.AllScreens.Length > 1) { try { Chairside.Welcome(); } catch (Exception ex) { Log.Write("Chairside screen could not open", ex); } }
             ShowHome();
             ShowState(kp.State);
             Log.Write("App started");
@@ -225,9 +228,9 @@ namespace ElhattabXRay
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
             rbStats = new RailButton("\uE9D2", "Statistics", tips);
             rbStats.Click += (s, e) => OpenStats();
-            rbScreen = new RailButton("\uE7F4", "Patient screen on the dental unit (open / close)", tips);
-            rbScreen.Click += (s, e) => ToggleScreen();
-            rbScreen.Active = pscreen != null && !pscreen.IsDisposed && pscreen.Visible;
+            rbScreen = new RailButton("\uE7F4", "Chairside screen on the dental unit (F9 welcome · Shift+F9 close · right-click for more)", tips);
+            rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
+            rbScreen.Active = Chairside.IsOpen;
             rbSettings = new RailButton("", "Settings", tips);
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();
@@ -289,7 +292,13 @@ namespace ElhattabXRay
             homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink = MakeUpdateLink();
             top.Controls.Add(homeStatus);     // patient and X-ray totals are on the Statistics page top.Controls.Add(updateLink);
-            top.Resize += (s, e) => { homeStatus.Location = new Point(top.Width - homeStatus.Width, 6); updateLink.Location = new Point(top.Width - updateLink.Width - 4, 52); };
+            chairPill = MakeChairPill(); top.Controls.Add(chairPill);
+            top.Resize += (s, e) =>
+            {
+                homeStatus.Location = new Point(top.Width - homeStatus.Width, 6);
+                chairPill.Location = new Point(top.Width - chairPill.Width, 50);
+                updateLink.Location = new Point(chairPill.Left - updateLink.Width - 12, 58);
+            };
 
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
             searchBox = new SearchBox("Search by name, code or phone") { Location = new Point(0, 2), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -348,12 +357,15 @@ namespace ElhattabXRay
             tips.SetToolTip(casePill, "Case timer: how long you work on this patient.\nStarts with the first X-ray (Settings) or when you click.");
             pageStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink2 = MakeUpdateLink();
-            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            lName.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right && current != null && !inboxSelected) PatientMenu(lName, e.Location); };
+            lName.Cursor = Cursors.Hand; tips.SetToolTip(lName, "Right-click for options (or press the Menu key)");
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
             {
                 pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
                 clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
                 casePill.Location = new Point(clockSmall.Left - casePill.Width - 4, 12);
+                chairPill2.Location = new Point(casePill.Left - chairPill2.Width - 8, 12);
                 updateLink2.Location = new Point(header.Width - updateLink2.Width - 600, 22);
             };
 
@@ -499,7 +511,7 @@ namespace ElhattabXRay
             current = Store.GetPatient(p.Id) ?? p;
             inboxSelected = false;
             if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; showRemoved = false; }
-            if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); }
+            if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); thumbSel = -1; Chairside.Greet(current); }
             onHome = false; LeaveSettings();
             home.Visible = false; page.Visible = true;
             rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
@@ -539,6 +551,7 @@ namespace ElhattabXRay
             rbInbox.Glyph = ""; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
 
             const int max = 240;
+            homeSel = -1;
             grid.SuspendLayout();
             foreach (Control c in grid.Controls.Cast<Control>().ToList()) c.Dispose();
             grid.Controls.Clear();
@@ -557,7 +570,7 @@ namespace ElhattabXRay
             }
             grid.ResumeLayout();
             gridNote.Text = list.Count == 0 ? (search.Text.Trim() == "" ? "No patients yet. Add one with New patient." : "No patient matches \"" + search.Text.Trim() + "\".")
-                          : list.Count > max ? "Showing " + max + " of " + list.Count + " — search to find the rest" : (inbox > 0 ? inbox + " X-ray(s) waiting in the Inbox" : "");
+                          : list.Count > max ? "Showing " + max + " of " + list.Count + " — search to find the rest" : (inbox > 0 ? inbox + " X-ray(s) waiting in the Inbox" : "Type to search  ·  arrow keys to move  ·  Enter to open  ·  right-click for options  ·  F1 for all shortcuts");
             gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
         }
 
@@ -575,12 +588,14 @@ namespace ElhattabXRay
         {
             cardMenu.Items.Clear();
             var p = card.P;
-            cardMenu.Items.Add("Open", null, (s, e) => OpenPatient(p));
+            cardMenu.Items.Add("Open   (Enter)", null, (s, e) => OpenPatient(p));
             bool pinned = S.IsPinned(p.Id);
-            cardMenu.Items.Add(pinned ? "Unpin" : "Pin to the top", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
-            cardMenu.Items.Add("Edit details…", null, (s, e) => { using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Items.Add((pinned ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
+            cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Items.Add("Start the case timer", null, (s, e) => { Cases.Start(p, false); OpenPatient(p); });
+            if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));
             cardMenu.Items.Add(new ToolStripSeparator());
-            cardMenu.Items.Add("Remove patient…", null, (s, e) => RemovePatient(p));
+            cardMenu.Items.Add("Remove patient…   (Delete)", null, (s, e) => RemovePatient(p));
             cardMenu.Items.Add("Removed patients…", null, (s, e) => ShowRemovedPatients());
             cardMenu.Show(card, at);
         }
@@ -720,6 +735,9 @@ namespace ElhattabXRay
             }
             thumbs.ResumeLayout();
             try { thumbs.VerticalScroll.Value = Math.Min(scroll, thumbs.VerticalScroll.Maximum); thumbs.PerformLayout(); } catch { }
+            var tl = ThumbList();
+            if (thumbSel >= tl.Count) thumbSel = tl.Count - 1;
+            if (thumbSel >= 0) { tl[thumbSel].Kb = true; }
         }
 
         void QueueRefresh()
@@ -983,7 +1001,7 @@ namespace ElhattabXRay
             if (slot >= 0) FillMount();
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             QueueRefresh();
-            if (pscreen != null && !pscreen.IsDisposed && pscreen.Visible) pscreen.ShowXray(x, p);
+            Chairside.NewXray(x, p);
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -1147,6 +1165,7 @@ namespace ElhattabXRay
         void ThumbClicked(ThumbCtl t)
         {
             var id = t.Img.Id;
+            int ix = ThumbList().IndexOf(t); if (ix >= 0) { foreach (var c in ThumbList()) if (c.Kb) { c.Kb = false; c.Invalidate(); } thumbSel = ix; t.Kb = true; }
             bool ctrl = (ModifierKeys & Keys.Control) != 0, shift = (ModifierKeys & Keys.Shift) != 0;
             if (shift && lastClicked != null)
             {
@@ -1458,7 +1477,7 @@ namespace ElhattabXRay
             setPage.ScreenOpen = () => OpenScreen();
             setPage.ScreenChanged = () =>
             {
-                if (pscreen != null && !pscreen.IsDisposed) { pscreen.PlaceOnScreen(); pscreen.Invalidate(); }
+                if (Chairside.IsOpen) Chairside.Refresh();
                 else if (S.ScreenOn) OpenScreen();
             };
             setPage.FoldersChanged = (oldData, oldKp, oldKpData, oldMirror, recover) => FoldersChanged(oldData, oldKp, oldKpData, oldMirror, recover);
@@ -1479,20 +1498,43 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ patient screen (dental unit monitor)
         void OpenScreen()
         {
-            if (pscreen == null || pscreen.IsDisposed)
-            {
-                pscreen = new PatientScreen(S);
-                pscreen.FormClosed += (s, e) => { if (rbScreen != null) { rbScreen.Active = false; rbScreen.Invalidate(); } };
-            }
-            pscreen.PlaceOnScreen();
-            pscreen.Show();
-            if (Screen.AllScreens.Length < 2) Balloon("Only one screen is connected: the patient screen covers this one. Press Esc to close it.");
-            if (rbScreen != null) { rbScreen.Active = true; rbScreen.Invalidate(); }
+            Chairside.Welcome();
+            if (Screen.AllScreens.Length < 2) Balloon("Only one screen is connected: the Chairside screen covers this one. Press Esc on it or Shift+F9 to close it.");
         }
 
         void ToggleScreen()
         {
-            if (pscreen != null && !pscreen.IsDisposed && pscreen.Visible) pscreen.Close(); else OpenScreen();
+            if (Chairside.IsOpen) Chairside.Close(); else OpenScreen();
+        }
+
+        /// <summary>Chairside screen choices (rail button right-click, the Chairside pill on each page).</summary>
+        void ChairMenu(Control at, Point where)
+        {
+            var m = new ContextMenuStrip();
+            m.Items.Add("Show the welcome   (F9)", null, (s, e) => OpenScreen());
+            var x = viewer != null && !viewer.IsDisposed && viewer.Visible ? viewer.CurrentImage : null;
+            var item = m.Items.Add("Show the X-ray open in the viewer   (U in the viewer)", null, (s, e) => { if (x != null) Chairside.ShowXray(x, Store.GetPatient(x.PatientId), true); });
+            item.Enabled = x != null;
+            if (current != null && !inboxSelected) m.Items.Add("Greet " + current.Name.Split(' ')[0], null, (s, e) => { OpenScreen(); Chairside.Greet(current); });
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("Close it   (Shift+F9)", null, (s, e) => Chairside.Close()).Enabled = Chairside.IsOpen;
+            m.Items.Add("Chairside settings…", null, (s, e) => OpenSettings());
+            m.Show(at, where);
+        }
+
+        Pill MakeChairPill()
+        {
+            var p = Theme.Btn(Chairside.IsOpen ? "Chairside: on" : "Chairside", null);
+            p.Glyph = "\uE7F4"; p.Selected = Chairside.IsOpen; p.AutoWidth(); p.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            tips.SetToolTip(p, "Your welcome screen on the dental unit's monitor (F9). Click for choices.");
+            p.Click += (s, e) => ChairMenu(p, new Point(0, p.Height));
+            return p;
+        }
+
+        void ChairsideChanged()
+        {
+            if (rbScreen != null) { rbScreen.Active = Chairside.IsOpen; rbScreen.Invalidate(); }
+            foreach (var p in new[] { chairPill, chairPill2 }) if (p != null) { p.Text = Chairside.IsOpen ? "Chairside: on" : "Chairside"; p.Selected = Chairside.IsOpen; p.AutoWidth(); p.Invalidate(); }
         }
 
         void OpenStats()
@@ -1595,14 +1637,162 @@ namespace ElhattabXRay
             try { tray.ShowBalloonTip(5000, "Elhattab X-Ray", msg, ToolTipIcon.Info); } catch { }
         }
 
+        // ------------------------------------------------------------------ menus and the keyboard
+        void PatientMenu(Control at, Point where)
+        {
+            if (current == null) return;
+            var p = current;
+            var m = new ContextMenuStrip();
+            m.Items.Add("Edit details…   (F2)", null, (s, e) => EditPatient());
+            m.Items.Add("Notes…   (N)", null, (s, e) => EditNotes());
+            m.Items.Add((S.IsPinned(p.Id) ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => TogglePin());
+            var a = Cases.Active;
+            m.Items.Add((a != null && a.PatientId == p.Id ? "Stop the case timer" : "Start the case timer") + "   (Ctrl+T)", null, (s, e) => CaseClick());
+            m.Items.Add("Import X-ray files…   (Ctrl+I)", null, (s, e) => ImportFiles());
+            m.Items.Add("Select X-rays   (S)", null, (s, e) => { selectMode = true; UpdateSelBar(); });
+            m.Items.Add("Greet on the Chairside screen", null, (s, e) => { OpenScreen(); Chairside.Greet(p); });
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("Remove patient…   (Ctrl+Delete)", null, (s, e) => RemovePatient(p));
+            m.Show(at, where);
+        }
+
+        List<PatientCard> Cards() { return grid == null ? new List<PatientCard>() : grid.Controls.OfType<PatientCard>().ToList(); }
+        List<ThumbCtl> ThumbList() { return thumbs == null ? new List<ThumbCtl>() : thumbs.Controls.OfType<ThumbCtl>().ToList(); }
+
+        void HighlightCard(int i)
+        {
+            var cards = Cards();
+            if (cards.Count == 0) { homeSel = -1; return; }
+            i = Math.Max(0, Math.Min(cards.Count - 1, i));
+            if (homeSel >= 0 && homeSel < cards.Count) { cards[homeSel].Kb = false; cards[homeSel].Invalidate(); }
+            homeSel = i; cards[i].Kb = true; cards[i].Invalidate();
+            grid.ScrollControlIntoView(cards[i]);
+            if (search.Focused) grid.Focus();
+        }
+
+        void HighlightThumb(int i)
+        {
+            var t = ThumbList();
+            if (t.Count == 0) { thumbSel = -1; return; }
+            i = Math.Max(0, Math.Min(t.Count - 1, i));
+            foreach (var c in t) if (c.Kb) { c.Kb = false; c.Invalidate(); }
+            thumbSel = i; t[i].Kb = true; t[i].Invalidate();
+            thumbs.ScrollControlIntoView(t[i]);
+        }
+
+        static int PerRow(Control first, Control panel) { return first == null ? 1 : Math.Max(1, (panel.ClientSize.Width - 20) / Math.Max(1, first.Width + first.Margin.Horizontal)); }
+
+        /// <summary>Runs a group action on the ticked X-rays, or on the highlighted one when none are ticked.</summary>
+        void OnTargets(Action a)
+        {
+            if (selected.Count > 0) { a(); return; }
+            var t = ThumbList();
+            if (thumbSel < 0 || thumbSel >= t.Count) return;
+            selected.Add(t[thumbSel].Img.Id);
+            try { a(); } finally { selected.Clear(); RepaintSelection(); }
+        }
+
+        bool HomeKey(Keys k)
+        {
+            var cards = Cards();
+            bool typing = search.Focused;
+            int per = PerRow(cards.FirstOrDefault(), grid);
+            switch (k)
+            {
+                case Keys.Down: HighlightCard(homeSel < 0 ? 0 : homeSel + per); return true;
+                case Keys.Up: if (homeSel < per) { if (homeSel >= 0) { cards[homeSel].Kb = false; cards[homeSel].Invalidate(); } homeSel = -1; search.Focus(); } else HighlightCard(homeSel - per); return true;
+                case Keys.Right: if (typing && search.Text != "" && homeSel < 0) return false; HighlightCard(homeSel + 1); return true;
+                case Keys.Left: if (typing && homeSel < 0) return false; HighlightCard(homeSel - 1); return true;
+                case Keys.Home: if (typing) return false; HighlightCard(0); return true;
+                case Keys.End: if (typing) return false; HighlightCard(cards.Count - 1); return true;
+                case Keys.PageDown: HighlightCard(homeSel + per * 3); return true;
+                case Keys.PageUp: HighlightCard(homeSel - per * 3); return true;
+                case Keys.Enter:
+                    if (homeSel >= 0 && homeSel < cards.Count) { OpenPatient(cards[homeSel].P); return true; }
+                    return false;
+            }
+            if (homeSel < 0 || homeSel >= cards.Count) return false;
+            var p = cards[homeSel].P;
+            switch (k)
+            {
+                case Keys.Apps: case Keys.Shift | Keys.F10: ShowCardMenu(cards[homeSel], new Point(30, 30)); return true;
+                case Keys.F2: using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); return true;
+                case Keys.Delete: if (typing) return false; RemovePatient(p); return true;
+                case Keys.P: if (typing) return false; S.Pin(p.Id, !S.IsPinned(p.Id)); FillPatients(); return true;
+            }
+            return false;
+        }
+
+        bool PageKey(Keys k)
+        {
+            var t = ThumbList();
+            int per = PerRow(t.FirstOrDefault(), thumbs);
+            switch (k)
+            {
+                case Keys.Right: HighlightThumb(thumbSel + 1); return true;
+                case Keys.Left: HighlightThumb(thumbSel - 1); return true;
+                case Keys.Down: HighlightThumb(thumbSel < 0 ? 0 : thumbSel + per); return true;
+                case Keys.Up: HighlightThumb(thumbSel - per); return true;
+                case Keys.Home: HighlightThumb(0); return true;
+                case Keys.End: HighlightThumb(t.Count - 1); return true;
+                case Keys.Enter: if (t.Count > 0) OpenViewer(t[Math.Max(0, Math.Min(t.Count - 1, thumbSel))].Img.Id); return true;
+                case Keys.Space: if (thumbSel >= 0 && thumbSel < t.Count) { var id = t[thumbSel].Img.Id; if (!selected.Remove(id)) selected.Add(id); lastClicked = id; RepaintSelection(); } return true;
+                case Keys.Back: ShowHome(); return true;
+                case Keys.F2: EditPatient(); return true;
+                case Keys.N: EditNotes(); return true;
+                case Keys.P: TogglePin(); return true;
+                case Keys.S: selectMode = !selectMode; if (!selectMode) ClearSelection(); UpdateSelBar(); return true;
+                case Keys.Control | Keys.T: CaseClick(); return true;
+                case Keys.Control | Keys.I: ImportFiles(); return true;
+                case Keys.Control | Keys.Delete: if (current != null && !inboxSelected) RemovePatient(current); return true;
+                case Keys.Delete: OnTargets(BulkRemove); return true;
+                case Keys.R: OnTargets(() => BulkTurn(90)); return true;
+                case Keys.Shift | Keys.R: OnTargets(() => BulkTurn(-90)); return true;
+                case Keys.T: OnTargets(BulkTeeth); return true;
+                case Keys.M: OnTargets(BulkMove); return true;
+                case Keys.X: OnTargets(BulkExport); return true;
+                case Keys.Apps: case Keys.Shift | Keys.F10:
+                    if (thumbSel >= 0 && thumbSel < t.Count) thumbMenu.Show(t[thumbSel], new Point(30, 30));
+                    else if (current != null) PatientMenu(lName, new Point(0, lName.Height));
+                    return true;
+            }
+            return false;
+        }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
         {
+            // anywhere
+            switch (k)
+            {
+                case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
+                case Keys.F9: OpenScreen(); return true;
+                case Keys.Shift | Keys.F9: Chairside.Close(); return true;
+                case Keys.Control | Keys.D1: ShowHome(); return true;
+                case Keys.Control | Keys.D2: OpenInbox(); return true;
+                case Keys.Control | Keys.D3: OpenStats(); return true;
+                case Keys.Control | Keys.D4: case Keys.Control | Keys.Oemcomma: OpenSettings(); return true;
+                case Keys.Control | Keys.D: S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); return true;
+            }
             if (k == (Keys.Control | Keys.F) || k == (Keys.Control | Keys.K)) { ShowHome(); search.Focus(); search.SelectAll(); return true; }
             if (k == Keys.Escape && (selected.Count > 0 || selectMode) && page != null && page.Visible) { selectMode = false; ClearSelection(); return true; }
             if (k == Keys.Escape && !onHome && !(ActiveControl is TextBox)) { ShowHome(); return true; }
+            if (k == Keys.Escape && onHome && search.Focused && search.Text != "") { search.Text = ""; return true; }
             if (k == (Keys.Control | Keys.N)) { NewPatient(); return true; }
             if (k == (Keys.Control | Keys.A) && page != null && page.Visible && !(ActiveControl is TextBox)) { SelectAll(); return true; }
+            if (onHome && home.Visible && (ActiveControl == null || ActiveControl == search || !(ActiveControl is TextBox)) && HomeKey(k)) return true;
+            if (page != null && page.Visible && !(ActiveControl is TextBox) && PageKey(k)) return true;
             return base.ProcessCmdKey(ref msg, k);
+        }
+
+        /// <summary>Start typing anywhere on the patients page to search.</summary>
+        protected override void OnKeyPress(KeyPressEventArgs e)
+        {
+            if (onHome && home.Visible && !(ActiveControl is TextBox) && !char.IsControl(e.KeyChar) && e.KeyChar != ' ')
+            {
+                search.Focus(); search.Text += e.KeyChar; search.SelectionStart = search.Text.Length; e.Handled = true;
+                return;
+            }
+            base.OnKeyPress(e);
         }
     }
 }

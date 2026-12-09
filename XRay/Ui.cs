@@ -405,7 +405,7 @@ namespace ElhattabXRay
     /// <summary>One patient on the patients page.</summary>
     public class PatientCard : Control
     {
-        public Patient P; public int Count; public string Last; public bool Pinned; bool hover;
+        public Patient P; public int Count; public string Last; public bool Pinned, Kb; bool hover;
         public PatientCard(Patient p, int count, string last)
         {
             P = p; Count = count; Last = last;
@@ -433,8 +433,8 @@ namespace ElhattabXRay
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 20))
             {
-                using (var b = new SolidBrush(hover ? Theme.Mix(Theme.Panel, Theme.Accent, 0.06) : Theme.Panel)) g.FillPath(b, p);
-                using (var pen = new Pen(hover ? Theme.Accent : Theme.Border)) g.DrawPath(pen, p);
+                using (var b = new SolidBrush(hover || Kb ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
+                using (var pen = new Pen(Kb ? Theme.Accent : hover ? Theme.Accent : Theme.Border, Kb ? 3f : 1f)) g.DrawPath(pen, p);
             }
             // avatar with the first letter
             string initial = string.IsNullOrEmpty(P.Name) ? "?" : P.Name.Trim().Substring(0, 1);

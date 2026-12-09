@@ -183,9 +183,9 @@ namespace ElhattabXRay
             ct.Row("Stop", "Click the timer, or start a case for another patient. A case left running ends at its last X-ray after 4 hours.");
 
             // ---------- Patient screen
-            var ps = Add("Patient screen (dental unit)");
-            ps.Intro = "A full screen on the monitor at the dental unit: your name and details while the patient waits, and each new X-ray big.";
-            ps.Row("Open it with the app", "Or use the screen button on the left rail. Esc or a double-click closes it.", Tg(S.ScreenOn, v => { S.ScreenOn = v; var c = ScreenChanged; if (c != null) c(); }), null);
+            var ps = Add("Chairside screen (the dental unit's monitor)");
+            ps.Intro = "Your welcome on the unit's monitor: logo, your name and details, the clock. It greets the patient by first name and shows X-rays big. F9 shows it, Shift+F9 closes it, U in the viewer sends the X-ray to it.";
+            ps.Row("Open it with the app", "Or press F9, or use the Chairside button. It never takes your mouse or keyboard.", Tg(S.ScreenOn, v => { S.ScreenOn = v; var c = ScreenChanged; if (c != null) c(); }), null);
             var mons = new System.Collections.Generic.List<string> { "Auto" };
             for (int i = 0; i < Screen.AllScreens.Length; i++) mons.Add("Screen " + (i + 1) + (Screen.AllScreens[i].Primary ? " (main)" : ""));
             var mon = new Segmented(mons.ToArray());
@@ -200,13 +200,13 @@ namespace ElhattabXRay
             fL.Box.TextChanged += (a, b) => { S.ScreenLines = fL.Box.Text; S.SaveSoon(); var c = ScreenChanged; if (c != null) c(); };
             ps.Row("Details under your name", "Up to 6 lines.", null, fL);
             ps.Row("Show new X-rays", "Each new X-ray appears big on the screen, then the welcome comes back.", Tg(S.ScreenShowXrays, v => S.ScreenShowXrays = v));
-            ps.Row("Show the patient's first name", "\"Your X-ray, Ahmed\".", Tg(S.ScreenShowName, v => S.ScreenShowName = v));
+            ps.Row("Show the patient's first name", "\"Welcome, Ahmed\" when you open the patient, and \"Your X-ray, Ahmed\".", Tg(S.ScreenShowName, v => S.ScreenShowName = v));
             var mins = new Segmented("1 min", "3 min", "5 min", "10 min");
             int[] mv = { 1, 3, 5, 10 };
             mins.SetQuiet(Math.Max(0, Array.IndexOf(mv, S.ScreenXrayMinutes)));
             mins.Changed += () => { S.ScreenXrayMinutes = mv[mins.Index]; S.Save(); };
             ps.Row("Keep the X-ray on screen for", null, null, mins);
-            ps.Row("", null, null, Buttons(Btn("Open the patient screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
+            ps.Row("", null, null, Buttons(Btn("Show the Chairside screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
 
             // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
             threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8 } };

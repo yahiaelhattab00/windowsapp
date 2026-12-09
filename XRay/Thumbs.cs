@@ -46,7 +46,7 @@ namespace ElhattabXRay
                         g = ImageOps.Downscale(full, 400);
                         small[copy.Id] = g; scales[copy.Id] = (double)g.W / full.W;
                     }
-                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = 0, Style = copy.Style, Filter = copy.Filter };
+                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = copy.Sharpen, Style = copy.Style, Filter = copy.Filter };
                     double sc; if (!scales.TryGetValue(copy.Id, out sc)) sc = 1.0;
                     pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter == 2);
                 }
@@ -77,6 +77,7 @@ namespace ElhattabXRay
         public bool Newest;          // also used as "selected" in the viewer's strip
         public bool Dark;            // in the dark viewer
         public bool Selected;        // ticked for a group action
+        public bool Kb;              // highlighted by the keyboard
         bool hover;
         public ThumbCtl(XImage img)
         {
@@ -126,8 +127,9 @@ namespace ElhattabXRay
                     using (var p = Theme.Round(r, 11)) using (var b = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillPath(b, p);
                     TextRenderer.DrawText(g, tag.Trim(), Theme.Small, Rectangle.Round(r), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
-                Color edge = Selected ? Theme.Gold : Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
-                if (edge != Color.Empty) using (var pen = new Pen(edge, Selected ? 4f : Newest ? 3f : 2f)) g.DrawPath(pen, path);
+                Color edge = Selected ? Theme.Gold : Kb ? Theme.Accent : Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
+                if (edge != Color.Empty) using (var pen = new Pen(edge, Selected || Kb ? 4f : Newest ? 3f : 2f)) g.DrawPath(pen, path);
+                if (Kb && Selected) using (var pen = new Pen(Theme.Cream, 1.5f)) g.DrawPath(pen, path);
                 if (Selected)
                 {
                     using (var b = new SolidBrush(Theme.Gold)) g.FillEllipse(b, 10, 10, 26, 26);
