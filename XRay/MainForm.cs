@@ -62,7 +62,7 @@ namespace ElhattabXRay
         bool refreshQueued, reallyExit, updateReady, hintShown;
         string updateText = "";
         readonly Timer kpTimer = new Timer { Interval = 3000 };
-        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 60 * 60 * 1000 }, applyTimer = new Timer { Interval = 60 * 1000 };
+        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 15 * 60 * 1000 }, applyTimer = new Timer { Interval = 60 * 1000 };
         readonly Timer searchTimer = new Timer { Interval = 250 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
