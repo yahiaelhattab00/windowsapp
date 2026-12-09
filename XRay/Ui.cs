@@ -13,8 +13,9 @@ namespace ElhattabXRay
         public static Color Back, Panel, Field, Text, Dim, Accent, Primary, PrimaryText, Border, Rail, Hover;
         public static readonly Color Orange = Color.FromArgb(240, 150, 30), Green = Color.FromArgb(34, 180, 100), Red = Color.FromArgb(226, 72, 72), Grey = Color.FromArgb(140, 150, 156);
         // viewer
-        public static readonly Color VBack = Color.FromArgb(8, 16, 20), VPanel = Color.FromArgb(14, 30, 38), VField = Color.FromArgb(24, 46, 56),
-                                     VText = Color.FromArgb(214, 230, 236), VDim = Color.FromArgb(120, 150, 162), VAccent = Color.FromArgb(120, 214, 226);
+        public static readonly Color VBack = Color.FromArgb(10, 15, 12), VPanel = Color.FromArgb(22, 33, 27), VField = Color.FromArgb(34, 48, 40),
+                                     VText = Color.FromArgb(227, 234, 229), VDim = Color.FromArgb(142, 160, 149), VAccent = Color.FromArgb(194, 164, 77);
+        public static readonly Color Brand = Color.FromArgb(51, 78, 61), Gold = Color.FromArgb(194, 164, 77), Cream = Color.FromArgb(248, 243, 228);
 
         public static Font UiFont = new Font("Segoe UI", 10f);
         public static Font Bold = new Font("Segoe UI Semibold", 10f);
@@ -31,17 +32,18 @@ namespace ElhattabXRay
             Dark = dark;
             if (!dark)
             {
-                Back = Color.FromArgb(228, 237, 240); Panel = Color.FromArgb(247, 250, 251); Field = Color.FromArgb(234, 241, 244);
-                Text = Color.FromArgb(14, 42, 53); Dim = Color.FromArgb(108, 130, 140); Accent = Color.FromArgb(34, 166, 160);
-                Primary = Color.FromArgb(14, 59, 76); PrimaryText = Color.White; Border = Color.FromArgb(214, 226, 231);
-                Rail = Color.FromArgb(242, 247, 248); Hover = Color.FromArgb(222, 233, 237);
+                // Elhattab One colours: clinic green, gold, cream
+                Back = Color.FromArgb(228, 234, 226); Panel = Color.FromArgb(252, 252, 249); Field = Color.FromArgb(241, 244, 239);
+                Text = Color.FromArgb(31, 45, 37); Dim = Color.FromArgb(105, 120, 110); Accent = Color.FromArgb(194, 164, 77);
+                Primary = Color.FromArgb(51, 78, 61); PrimaryText = Color.FromArgb(248, 243, 228); Border = Color.FromArgb(215, 222, 213);
+                Rail = Color.FromArgb(248, 243, 228); Hover = Color.FromArgb(225, 233, 222);
             }
             else
             {
-                Back = Color.FromArgb(18, 22, 25); Panel = Color.FromArgb(29, 35, 40); Field = Color.FromArgb(40, 48, 55);
-                Text = Color.FromArgb(230, 237, 240); Dim = Color.FromArgb(140, 156, 164); Accent = Color.FromArgb(43, 179, 171);
-                Primary = Color.FromArgb(43, 179, 171); PrimaryText = Color.FromArgb(10, 24, 28); Border = Color.FromArgb(46, 55, 62);
-                Rail = Color.FromArgb(24, 29, 33); Hover = Color.FromArgb(46, 56, 63);
+                Back = Color.FromArgb(18, 24, 20); Panel = Color.FromArgb(29, 38, 33); Field = Color.FromArgb(39, 51, 44);
+                Text = Color.FromArgb(232, 238, 233); Dim = Color.FromArgb(147, 163, 152); Accent = Color.FromArgb(194, 164, 77);
+                Primary = Color.FromArgb(194, 164, 77); PrimaryText = Color.FromArgb(31, 45, 37); Border = Color.FromArgb(46, 58, 51);
+                Rail = Color.FromArgb(24, 32, 27); Hover = Color.FromArgb(42, 54, 47);
             }
         }
 
@@ -119,7 +121,7 @@ namespace ElhattabXRay
             Color fill, fore;
             if (OnDark)
             {
-                fill = Primary ? Color.FromArgb(70, 130, 145) : Selected ? Theme.VAccent : Theme.VField;
+                fill = Primary ? Color.FromArgb(120, 104, 52) : Selected ? Theme.VAccent : Theme.VField;
                 fore = Selected ? Theme.VBack : Theme.VText;
                 if (hover && !Selected) fill = Theme.Mix(fill, Color.White, 0.12);
             }
@@ -284,7 +286,7 @@ namespace ElhattabXRay
             using (var b = new SolidBrush(Theme.VField)) g.FillRectangle(b, t);
             float f = (float)(val - Minimum) / Math.Max(1, Maximum - Minimum);
             float x = t.X + f * t.Width;
-            using (var b = new SolidBrush(Color.FromArgb(70, 130, 145))) g.FillRectangle(b, t.X, t.Y, x - t.X, t.Height);
+            using (var b = new SolidBrush(Color.FromArgb(150, 128, 62))) g.FillRectangle(b, t.X, t.Y, x - t.X, t.Height);
             using (var b = new SolidBrush(Theme.VAccent)) g.FillEllipse(b, x - 7, Height / 2f - 7, 14, 14);
             using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 3)) g.DrawEllipse(pen, x - 8, Height / 2f - 8, 16, 16);
             TextRenderer.DrawText(g, Format(val), Font, new Rectangle(Width - 48, 0, 48, Height), Theme.VText, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
@@ -397,7 +399,7 @@ namespace ElhattabXRay
     /// <summary>One patient on the patients page.</summary>
     public class PatientCard : Control
     {
-        public Patient P; public int Count; public string Last; bool hover;
+        public Patient P; public int Count; public string Last; public bool Pinned; bool hover;
         public PatientCard(Patient p, int count, string last)
         {
             P = p; Count = count; Last = last;
@@ -437,6 +439,8 @@ namespace ElhattabXRay
             int cw = TextRenderer.MeasureText(code, Theme.Small).Width + 16;
             using (var p = Theme.Round(new RectangleF(Width - cw - 14, 20, cw, 24), 12)) using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
             TextRenderer.DrawText(g, code, Theme.Small, new Rectangle(Width - cw - 14, 20, cw, 24), Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Pinned)
+                TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - cw - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // name
             TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 56, Width - 30, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             // count + when
@@ -447,6 +451,48 @@ namespace ElhattabXRay
             // arrow
             using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - 50, Height - 50, 34, 34);
             TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 10f), new Rectangle(Width - 50, Height - 50, 34, 34), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// <summary>Clock widget: big time, AM/PM and the date. Ticks by itself.</summary>
+    public class ClockCard : Control
+    {
+        readonly Timer t = new Timer { Interval = 1000 };
+        string last = "";
+        public bool Compact;
+        public ClockCard()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(260, 92); Margin = new Padding(0, 0, 14, 0);
+            t.Tick += (s, e) => { string now = DateTime.Now.ToString("HH:mm"); if (now != last) { last = now; Invalidate(); } };
+            t.Start();
+        }
+        protected override void Dispose(bool disposing) { if (disposing) t.Dispose(); base.Dispose(disposing); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            var now = DateTime.Now;
+            string time = now.ToString(Settings.Clock24Now ? "HH:mm" : "h:mm"), ampm = Settings.Clock24Now ? "" : now.ToString("tt");
+            if (Compact)
+            {
+                string s = now.ToString(Settings.TimeFormat) + "  ·  " + now.ToString("ddd d MMM");
+                int w = TextRenderer.MeasureText(s, Theme.Bold).Width + 30;
+                var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
+                using (var p = Theme.Round(r, Height / 2f)) { using (var b = new SolidBrush(Theme.Panel)) g.FillPath(b, p); using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p); }
+                TextRenderer.DrawText(g, s, Theme.Bold, Rectangle.Round(r), Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                return;
+            }
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 18))
+            {
+                using (var b = new SolidBrush(Theme.Dark ? Theme.Panel : Theme.Brand)) g.FillPath(b, p);
+            }
+            Color fore = Theme.Dark ? Theme.Text : Theme.Cream;
+            var big = new Font("Segoe UI Semibold", 26f);
+            var sz = TextRenderer.MeasureText(time, big);
+            TextRenderer.DrawText(g, time, big, new Point(14, 30), fore);
+            if (ampm != "") TextRenderer.DrawText(g, ampm, Theme.Bold, new Point(14 + sz.Width - 6, 50), Theme.Gold);
+            TextRenderer.DrawText(g, now.ToString("dddd, d MMMM"), Theme.Bold, new Rectangle(18, 12, Width - 30, 22), Theme.Gold, TextFormatFlags.Left);
         }
     }
 
@@ -462,8 +508,8 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Rail);
-            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 18)) using (var b = new SolidBrush(Color.FromArgb(14, 59, 76))) g.FillPath(b, p);
-            try { using (var ic = new Icon(MainForm.AppIcon, 48, 48)) using (var bmp = ic.ToBitmap()) g.DrawImage(bmp, new Rectangle(10, 10, Width - 20, Height - 20)); } catch { }
+            // the clinic logo (green tile, gold square, white tooth)
+            try { using (var ic = new Icon(MainForm.AppIcon, 256, 256)) using (var bmp = ic.ToBitmap()) g.DrawImage(bmp, new Rectangle(0, 0, Width, Height)); } catch { }
         }
     }
 

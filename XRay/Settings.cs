@@ -67,6 +67,17 @@ namespace ElhattabXRay
         public string Logo { get; set; }
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
         public bool Clock24 { get; set; }
+        public System.Collections.Generic.List<string> Pinned { get; set; }   // patient ids shown first on the patients page
+        public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
+
+        [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }
+        public bool IsPinned(string id) { return Pinned != null && id != null && Pinned.Contains(id); }
+        public void Pin(string id, bool on)
+        {
+            if (Pinned == null) Pinned = new System.Collections.Generic.List<string>();
+            Pinned.Remove(id); if (on) Pinned.Insert(0, id);
+            Save();
+        }
 
         public static Settings Current;
         public static bool Clock24Now;
@@ -146,7 +157,7 @@ namespace ElhattabXRay
             DefaultStyle = 2; DarkTheme = false;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
-            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false;
+            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; Pinned = new System.Collections.Generic.List<string>();
         }
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }
@@ -159,7 +170,7 @@ namespace ElhattabXRay
                 if (File.Exists(FilePath))
                 {
                     var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
-                    if (s != null) { if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0; return s; }
+                    if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0; return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }

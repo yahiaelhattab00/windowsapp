@@ -208,13 +208,83 @@ namespace ElhattabXRay
                           .ThenBy(p => p.Name).ToList();
             }
             string digits = Digits(q);
-            var words = q.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var words = Norm(q).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             return all.Where(p =>
                     string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ||
-                    words.All(w => (p.Name ?? "").ToLowerInvariant().Contains(w)) ||
+                    words.All(w => Norm(p.Name).Contains(w)) ||
                     (digits.Length >= 3 && (Digits(p.Phone1).Contains(digits) || Digits(p.Phone2).Contains(digits) || (p.Code ?? "").Contains(digits))))
                 .OrderBy(p => string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(p => p.Name).ToList();
+        }
+
+        /// <summary>Name made comparable: lower case, Arabic letter forms joined (أ إ آ → ا, ة → ه, ى → ي), marks removed.</summary>
+        public static string Norm(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var b = new System.Text.StringBuilder(s.Length);
+            foreach (char ch in s.ToLowerInvariant())
+            {
+                if ((ch >= '\u064B' && ch <= '\u0652') || ch == '\u0640') continue;     // tashkeel, tatweel
+                char c = ch;
+                if (c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ') c = 'ا';
+                else if (c == 'ة') c = 'ه';
+                else if (c == 'ى' || c == 'ئ') c = 'ي';
+                else if (c == 'ؤ') c = 'و';
+                b.Append(char.IsWhiteSpace(c) ? ' ' : c);
+            }
+            return System.Text.RegularExpressions.Regex.Replace(b.ToString(), " +", " ").Trim();
+        }
+
+        public static string PhoneDigits(string s) { return Digits(s); }
+
+        /// <summary>Patients that may be the same person (for "is this patient already here?"), best first.</summary>
+        public static List<Patient> Similar(string q, int max = 30)
+        {
+            q = (q ?? "").Trim();
+            if (q.Length < 2) return new List<Patient>();
+            string digits = Digits(q);
+            bool phone = digits.Length >= 4 && digits.Length * 2 >= q.Replace(" ", "").Length;
+            var words = Norm(q).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var scored = new List<KeyValuePair<int, Patient>>();
+            foreach (var p in Patients)
+            {
+                int score = 0;
+                if (string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase)) score = 100;
+                if (phone)
+                {
+                    foreach (var ph in new[] { Digits(p.Phone1), Digits(p.Phone2) })
+                        if (ph.Length >= 4 && (ph.Contains(digits) || digits.Contains(ph.Length > 7 ? ph.Substring(ph.Length - 7) : ph))) score = Math.Max(score, 90);
+                }
+                else if (words.Length > 0)
+                {
+                    var nameWords = Norm(p.Name).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    int hit = 0;
+                    foreach (var w in words)
+                    {
+                        if (nameWords.Any(n => n.StartsWith(w))) hit += 3;
+                        else if (nameWords.Any(n => n.Contains(w))) hit += 2;
+                        else if (w.Length >= 4 && nameWords.Any(n => Close(n, w))) hit += 1;
+                        else { hit = -1; break; }
+                    }
+                    if (hit > 0) score = 10 + hit * 10 / words.Length + (Norm(p.Name) == Norm(q) ? 50 : 0);
+                }
+                if (score > 0) scored.Add(new KeyValuePair<int, Patient>(score, p));
+            }
+            return scored.OrderByDescending(k => k.Key).ThenBy(k => k.Value.Name).Take(max).Select(k => k.Value).ToList();
+        }
+
+        /// <summary>Same word with one letter different, missing or extra (typing slips).</summary>
+        static bool Close(string a, string b)
+        {
+            if (Math.Abs(a.Length - b.Length) > 1) return false;
+            int i = 0, j = 0, diff = 0;
+            while (i < a.Length && j < b.Length)
+            {
+                if (a[i] == b[j]) { i++; j++; continue; }
+                if (++diff > 1) return false;
+                if (a.Length > b.Length) i++; else if (b.Length > a.Length) j++; else { i++; j++; }
+            }
+            return diff + (a.Length - i) + (b.Length - j) <= 1;
         }
 
         static long CodeNum(string c) { long n; return long.TryParse(c, out n) ? n : -1; }

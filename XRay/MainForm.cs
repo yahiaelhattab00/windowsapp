@@ -36,7 +36,10 @@ namespace ElhattabXRay
         Label gridNote;
         LinkLabel updateLink, updateLink2;
         // patient page
-        Pill codeChip, editBtn, notesBtn, toothBtn, removedBtn, fileAllBtn;
+        Pill codeChip, editBtn, notesBtn, pinBtn, toothBtn, removedBtn, fileAllBtn;
+        Label greet, greetSub;
+        ClockCard clock, clockSmall;
+        readonly ContextMenuStrip cardMenu = new ContextMenuStrip();
         Label lName, dInfo, dNotes, dCount, dFirst, dLast, sensorLine, xTitle, inboxNote;
         Card details, take, inboxCard, xrays;
         Segmented capSeg, seriesSeg, sizeSeg;
@@ -119,7 +122,7 @@ namespace ElhattabXRay
             ShowState(kp.State);
             Log.Write("App started");
 
-            if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } BeginInvoke((Action)(() => Hide())); }
+            if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } }   // older versions restarted hidden after an update
 
             if (S.LastVersion != Updater.CurrentText)
             {
@@ -160,7 +163,7 @@ namespace ElhattabXRay
                 // has been in use (not this app) for 2 minutes
                 if (OursInFront()) lastUsed = DateTime.Now;
                 if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 3) return;
-                if (!Visible || Idle.Seconds() >= 60 || (DateTime.Now - lastUsed).TotalMinutes >= 2) InstallUpdate(!Visible);
+                if (!Visible || Idle.Seconds() >= 60 || (DateTime.Now - lastUsed).TotalMinutes >= 2) InstallUpdate(false);
             };
             applyTimer.Start();
         }
@@ -254,9 +257,18 @@ namespace ElhattabXRay
         {
             home = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
 
+            // greeting: Good morning, Dr. ...
+            var hello = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Back };
+            greet = L("", new Font("Segoe UI Semibold", 20f), Theme.Text); greet.Location = new Point(0, 2);
+            greetSub = L("", Theme.UiFont, Theme.Dim); greetSub.Location = new Point(2, 44);
+            hello.Controls.Add(greet); hello.Controls.Add(greetSub);
+            UpdateGreeting();
+
             var top = new Panel { Dock = DockStyle.Top, Height = 104, BackColor = Theme.Back };
-            stPatients = new StatCard("Patients") { Location = new Point(0, 4) };
-            stXrays = new StatCard("X-rays") { Location = new Point(244, 4) };
+            clock = new ClockCard { Location = new Point(0, 4) };
+            stPatients = new StatCard("Patients") { Location = new Point(274, 4) };
+            stXrays = new StatCard("X-rays") { Location = new Point(518, 4) };
+            top.Controls.Add(clock);
             homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink = MakeUpdateLink();
             top.Controls.Add(stPatients); top.Controls.Add(stXrays); top.Controls.Add(homeStatus); top.Controls.Add(updateLink);
@@ -286,7 +298,7 @@ namespace ElhattabXRay
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
 
-            home.Controls.Add(grid); home.Controls.Add(sortRow); home.Controls.Add(searchRow); home.Controls.Add(top);
+            home.Controls.Add(grid); home.Controls.Add(sortRow); home.Controls.Add(searchRow); home.Controls.Add(top); home.Controls.Add(hello);
         }
 
         LinkLabel MakeUpdateLink()
@@ -308,10 +320,18 @@ namespace ElhattabXRay
             lName = L("", new Font("Segoe UI Semibold", 18f), Theme.Text); lName.Location = new Point(220, 14);
             editBtn = Theme.Btn("Edit", (s, e) => EditPatient()); editBtn.Glyph = ""; editBtn.AutoWidth();
             notesBtn = Theme.Btn("Notes", (s, e) => EditNotes()); notesBtn.Glyph = ""; notesBtn.AutoWidth();
+            pinBtn = Theme.Btn("Pin", (s, e) => TogglePin()); pinBtn.Glyph = "\uE718"; pinBtn.AutoWidth();
+            tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
+            clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             pageStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink2 = MakeUpdateLink();
-            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
-            header.Resize += (s, e) => { pageStatus.Location = new Point(header.Width - pageStatus.Width, 12); updateLink2.Location = new Point(header.Width - updateLink2.Width - 320, 22); };
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            header.Resize += (s, e) =>
+            {
+                pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
+                clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
+                updateLink2.Location = new Point(header.Width - updateLink2.Width - 600, 22);
+            };
 
             // left column: Details + Take an X-ray (or the Inbox card)
             var left = new Panel { Dock = DockStyle.Left, Width = 360, BackColor = Theme.Back, Padding = new Padding(0, 6, 14, 0) };
@@ -463,6 +483,12 @@ namespace ElhattabXRay
             if (!onHome) { homeDirty = true; return; }
             homeDirty = false;
             var list = Store.Search(search.Text, sort);
+            if (S.Pinned != null && S.Pinned.Count > 0)
+            {
+                var pins = S.Pinned;
+                list = list.Where(p => pins.Contains(p.Id)).OrderBy(p => pins.IndexOf(p.Id)).Concat(list.Where(p => !pins.Contains(p.Id))).ToList();
+            }
+            UpdateGreeting();
             var counts = Store.Counts();
             var last = Store.LastActivity();
             int total = Store.Patients.Count;
@@ -479,8 +505,13 @@ namespace ElhattabXRay
             {
                 int n; counts.TryGetValue(p.Id, out n);
                 string t; last.TryGetValue(p.Id, out t);
-                var card = new PatientCard(p, n, t);
-                card.Click += (s, e) => OpenPatient(((PatientCard)s).P);
+                var card = new PatientCard(p, n, t) { Pinned = S.IsPinned(p.Id) };
+                card.MouseUp += (s, e) =>
+                {
+                    var pc = (PatientCard)s;
+                    if (e.Button == MouseButtons.Right) ShowCardMenu(pc, e.Location);
+                    else if (e.Button == MouseButtons.Left) OpenPatient(pc.P);
+                };
                 grid.Controls.Add(card);
             }
             grid.ResumeLayout();
@@ -489,13 +520,56 @@ namespace ElhattabXRay
             gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
         }
 
+        void UpdateGreeting()
+        {
+            if (greet == null) return;
+            int h = DateTime.Now.Hour;
+            string part = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+            greet.Text = part + ", " + S.DoctorName;
+            string clinic = string.IsNullOrWhiteSpace(S.ClinicName) ? "Elhattab Dental Clinic" : S.ClinicName.Trim();
+            greetSub.Text = DateTime.Now.ToString("dddd, d MMMM yyyy") + "  ·  " + clinic;
+        }
+
+        void ShowCardMenu(PatientCard card, Point at)
+        {
+            cardMenu.Items.Clear();
+            var p = card.P;
+            cardMenu.Items.Add("Open", null, (s, e) => OpenPatient(p));
+            bool pinned = S.IsPinned(p.Id);
+            cardMenu.Items.Add(pinned ? "Unpin" : "Pin to the top", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
+            cardMenu.Items.Add("Edit details…", null, (s, e) => { using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Show(card, at);
+        }
+
+        void TogglePin()
+        {
+            if (current == null) return;
+            S.Pin(current.Id, !S.IsPinned(current.Id));
+            UpdatePinBtn(); homeDirty = true;
+        }
+
+        void UpdatePinBtn()
+        {
+            if (pinBtn == null) return;
+            bool on = current != null && S.IsPinned(current.Id);
+            pinBtn.Text = on ? "Pinned" : "Pin"; pinBtn.Glyph = on ? "\uE840" : "\uE718"; pinBtn.Selected = on; pinBtn.AutoWidth(); pinBtn.Invalidate();
+        }
+
         void NewPatient()
         {
-            using (var f = new PatientForm(null))
+            // search first, so the same patient isn't added twice
+            using (var find = new FindPatientForm())
             {
-                if (f.ShowDialog(this) != DialogResult.OK) return;
-                search.Text = "";
-                OpenPatient(f.P);
+                if (find.ShowDialog(this) != DialogResult.OK) return;
+                if (find.Chosen != null) { search.Text = ""; OpenPatient(find.Chosen); return; }
+                using (var f = new PatientForm(null, find.NewName, find.NewPhone))
+                {
+                    var r = f.ShowDialog(this);
+                    if (r == DialogResult.Abort && f.Existing != null) { search.Text = ""; OpenPatient(f.Existing); return; }
+                    if (r != DialogResult.OK) return;
+                    search.Text = "";
+                    OpenPatient(f.P);
+                }
             }
         }
 
@@ -512,7 +586,7 @@ namespace ElhattabXRay
             bool inbox = inboxSelected;
             details.Visible = take.Visible = !inbox && current != null;
             inboxCard.Visible = inbox;
-            editBtn.Visible = notesBtn.Visible = !inbox && current != null;
+            editBtn.Visible = notesBtn.Visible = pinBtn.Visible = !inbox && current != null;
             if (inbox)
             {
                 codeChip.Text = "INBOX"; codeChip.AutoWidth();
@@ -541,6 +615,8 @@ namespace ElhattabXRay
             lName.Left = codeChip.Right + 16;
             editBtn.Location = new Point(lName.Right + 16, 10);
             notesBtn.Location = new Point(editBtn.Right + 8, 10);
+            UpdatePinBtn();
+            pinBtn.Location = new Point(notesBtn.Right + 8, 10);
             SetModeUi();
             ShowSeries();
             ShowThumbs();
@@ -1185,7 +1261,7 @@ namespace ElhattabXRay
 
         void InstallUpdate(bool hidden)
         {
-            if (hidden) { try { File.WriteAllText(StartHiddenFile, "1"); } catch { } }
+            // the app always opens again by itself after an update, with its window showing
             if (Updater.ApplyPending()) { reallyExit = true; Close(); }
         }
 

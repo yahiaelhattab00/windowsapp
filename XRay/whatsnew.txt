@@ -1,1 +1,1 @@
-Settings: option buttons are wide enough to read on every screen.
+Elhattab clinic colours and logo, greeting, clock, pinned patients, search-first New patient (no duplicates), and the app always reopens after an update.

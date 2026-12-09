@@ -11,6 +11,7 @@ namespace ElhattabXRay
     public class PatientForm : Form
     {
         public Patient P;
+        public Patient Existing;     // set when the user chose the patient who was already here
         readonly TextBox tCode = new TextBox(), tName = new TextBox(), tPhone1 = new TextBox(), tPhone2 = new TextBox(),
                          tAddress = new TextBox(), tEmail = new TextBox(), tNotes = new TextBox(), tMed = new TextBox();
         readonly CheckBox cBirth = new CheckBox { Text = "Birth date", AutoSize = true };
@@ -18,7 +19,7 @@ namespace ElhattabXRay
         readonly NumericUpDown nAge = new NumericUpDown { Minimum = 0, Maximum = 120, Width = 70 };
         readonly ComboBox cGender = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
 
-        public PatientForm(Patient p)
+        public PatientForm(Patient p, string presetName = null, string presetPhone = null)
         {
             bool isNew = p == null;
             P = p ?? new Patient { Code = Settings.Current == null || Settings.Current.SuggestCode ? Store.NewCode() : "" };
@@ -55,6 +56,8 @@ namespace ElhattabXRay
             Controls.Add(t); Controls.Add(bar);
             AcceptButton = ok; CancelButton = cancel;
 
+            if (isNew && !string.IsNullOrEmpty(presetName)) P.Name = presetName;
+            if (isNew && !string.IsNullOrEmpty(presetPhone)) P.Phone1 = presetPhone;
             tCode.Text = P.Code; tName.Text = P.Name; tPhone1.Text = P.Phone1; tPhone2.Text = P.Phone2;
             tAddress.Text = P.Address; tEmail.Text = P.Email; tNotes.Text = P.Notes; tMed.Text = P.MedicalHistory;
             if (Store.Lib.IsKp)
@@ -93,6 +96,17 @@ namespace ElhattabXRay
                 if (Store.Patients.Any(x => x.Id != P.Id && string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)))
                 { MessageBox.Show(this, "Another patient already has code " + code + ".", Text); tCode.Focus(); return; }
             }
+            // one last check for the same patient (same name, or same phone number)
+            if (Store.GetPatient(P.Id) == null)
+            {
+                string nn = Store.Norm(name), ph = Store.PhoneDigits(tPhone1.Text), ph2 = Store.PhoneDigits(tPhone2.Text);
+                Func<string, string, bool> samePhone = (a, b) => a.Length >= 7 && b.Length >= 7 && a.Substring(a.Length - 7) == b.Substring(b.Length - 7);
+                var twin = Store.Patients.FirstOrDefault(x => Store.Norm(x.Name) == nn ||
+                    new[] { ph, ph2 }.Any(a => samePhone(a, Store.PhoneDigits(x.Phone1)) || samePhone(a, Store.PhoneDigits(x.Phone2))));
+                if (twin != null && MessageBox.Show(this, "This looks like a patient who is already here:\n\n" + twin.Name + "   #" + twin.Code + (twin.Phone1 != "" ? "   " + twin.Phone1 : "") +
+                        "\n\nAdd a new patient anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                { Existing = twin; DialogResult = DialogResult.Abort; return; }
+            }
             P.Code = code; P.Name = name; P.Phone1 = tPhone1.Text.Trim(); P.Phone2 = tPhone2.Text.Trim();
             P.Address = tAddress.Text.Trim(); P.Email = tEmail.Text.Trim(); P.Notes = tNotes.Text.Trim(); P.MedicalHistory = tMed.Text.Trim();
             P.Gender = (cGender.SelectedItem as string) ?? "";
@@ -101,6 +115,125 @@ namespace ElhattabXRay
             try { Store.SavePatient(P); }
             catch (Exception ex) { Log.Write("Patient not saved", ex); MessageBox.Show(this, "The patient could not be saved: " + ex.Message, Text); return; }
             DialogResult = DialogResult.OK;
+        }
+    }
+
+    /// <summary>New patient, step 1: look for the patient first so nobody is added twice (like the Elhattab One app).</summary>
+    public class FindPatientForm : Form
+    {
+        public Patient Chosen;          // an existing patient was picked
+        public bool AddNew;             // add a new one with NewName / NewPhone
+        public string NewName = "", NewPhone = "";
+        readonly Field box = new Field("", false) { Placeholder = "Type the patient's name or phone number" };
+        readonly FlowLayoutPanel list = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        readonly Label head = new Label { AutoSize = false, Height = 26 };
+        readonly Pill add;
+        readonly Timer wait = new Timer { Interval = 200 };
+
+        public FindPatientForm()
+        {
+            Text = "New patient"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(640, 620);
+            BackColor = Theme.Back;
+
+            var title = new Label { Text = "Is the patient already here?", Font = new Font("Segoe UI Semibold", 15f), ForeColor = Theme.Text, AutoSize = true, Location = new Point(22, 18) };
+            var sub = new Label { Text = "Search first. Pick the patient if they are in the list, or add them as new.", Font = Theme.Small, ForeColor = Theme.Dim, AutoSize = true, Location = new Point(24, 52) };
+            box.SetBounds(22, 82, 596, 46); box.Box.Font = new Font("Segoe UI", 12f); box.BackColor = Theme.Back;
+            head.SetBounds(24, 140, 590, 24); head.Font = Theme.Caps; head.ForeColor = Theme.Dim;
+            list.SetBounds(16, 166, 610, 360); list.BackColor = Theme.Back;
+            add = Theme.Btn("Add as a new patient", (s, e) => DoAdd(), 0, true);
+            add.Glyph = "\uE8FA"; add.Height = 46; add.Font = new Font("Segoe UI Semibold", 11f); add.AutoWidth(); add.Location = new Point(22, 548);
+            var cancel = Theme.Btn("Cancel", (s, e) => DialogResult = DialogResult.Cancel, 100); cancel.Height = 46; cancel.Location = new Point(518, 548);
+            Controls.AddRange(new Control[] { title, sub, box, head, list, add, cancel });
+            CancelButton = cancel;
+            wait.Tick += (s, e) => { wait.Stop(); Fill(); };
+            box.Box.TextChanged += (s, e) => { wait.Stop(); wait.Start(); };
+            box.Box.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; var first = list.Controls.OfType<MatchRow>().FirstOrDefault(); if (first != null && first.Strong) Pick(first.P); else DoAdd(); }
+                if (e.KeyCode == Keys.Down) { var first = list.Controls.OfType<MatchRow>().FirstOrDefault(); if (first != null) first.Focus(); e.SuppressKeyPress = true; }
+            };
+            Shown += (s, e) => box.Box.Focus();
+            Fill();
+        }
+
+        void Fill()
+        {
+            string q = box.Box.Text.Trim();
+            list.SuspendLayout();
+            foreach (Control c in list.Controls.Cast<Control>().ToList()) c.Dispose();
+            list.Controls.Clear();
+            var found = Store.Similar(q);
+            var counts = Store.Counts();
+            foreach (var p in found)
+            {
+                int n; counts.TryGetValue(p.Id, out n);
+                var r = new MatchRow(p, n, Store.Norm(p.Name) == Store.Norm(q) || (Store.PhoneDigits(q).Length >= 7 && (Store.PhoneDigits(p.Phone1).EndsWith(Store.PhoneDigits(q)) || Store.PhoneDigits(p.Phone2).EndsWith(Store.PhoneDigits(q))))) { Width = list.Width - 26 };
+                r.Click += (s, e) => Pick(((MatchRow)s).P);
+                list.Controls.Add(r);
+            }
+            list.ResumeLayout();
+            head.Text = q.Length < 2 ? "TYPE AT LEAST TWO LETTERS OR DIGITS" : found.Count == 0 ? "NO PATIENT LIKE THIS YET — ADD THEM AS NEW" : found.Count + " PATIENT(S) THAT MAY BE THE SAME — CLICK ONE TO OPEN IT";
+            head.ForeColor = found.Count > 0 ? Theme.Orange : Theme.Dim;
+            add.Text = q.Length >= 2 ? "Add \"" + (q.Length > 28 ? q.Substring(0, 28) + "…" : q) + "\" as a new patient" : "Add as a new patient";
+            add.AutoWidth();
+        }
+
+        void Pick(Patient p) { Chosen = p; DialogResult = DialogResult.OK; }
+
+        void DoAdd()
+        {
+            string q = box.Box.Text.Trim();
+            string d = Store.PhoneDigits(q);
+            if (d.Length >= 6 && d.Length * 2 >= q.Replace(" ", "").Length) NewPhone = q; else NewName = q;
+            AddNew = true; DialogResult = DialogResult.OK;
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) wait.Dispose(); base.Dispose(disposing); }
+    }
+
+    /// <summary>One patient in the "already here?" list.</summary>
+    public class MatchRow : Control
+    {
+        public readonly Patient P; readonly int count; public readonly bool Strong; bool hover;
+        public MatchRow(Patient p, int n, bool strong)
+        {
+            P = p; count = n; Strong = strong;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+            Height = 64; Margin = new Padding(6, 0, 0, 8); Cursor = Cursors.Hand; TabStop = true;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) OnClick(EventArgs.Empty);
+            if (e.KeyCode == Keys.Down && Parent != null) { int i = Parent.Controls.IndexOf(this); if (i + 1 < Parent.Controls.Count) Parent.Controls[i + 1].Focus(); }
+            if (e.KeyCode == Keys.Up && Parent != null) { int i = Parent.Controls.IndexOf(this); if (i > 0) Parent.Controls[i - 1].Focus(); }
+        }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            bool on = hover || Focused;
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 16))
+            {
+                using (var b = new SolidBrush(on ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
+                using (var pen = new Pen(Strong ? Theme.Orange : on ? Theme.Accent : Theme.Border, Strong ? 1.6f : 1f)) g.DrawPath(pen, p);
+            }
+            TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 8, Width - 180, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+            var bits = new List<string> { "#" + P.Code };
+            if (P.AgeText != "") bits.Add(P.AgeText + " y");
+            if (P.Phone1 != "") bits.Add(P.Phone1);
+            if (P.Phone2 != "") bits.Add(P.Phone2);
+            TextRenderer.DrawText(g, string.Join("   ·   ", bits), Theme.Small, new Rectangle(16, 36, Width - 180, 20), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, count + " X-rays", Theme.Small, new Rectangle(Width - 170, 8, 80, 48), Theme.Dim, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            var btn = new Rectangle(Width - 80, 16, 66, 32);
+            using (var p = Theme.Round(btn, 16)) using (var b = new SolidBrush(Theme.Primary)) g.FillPath(b, p);
+            TextRenderer.DrawText(g, "Open", Theme.Bold, btn, Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Strong) TextRenderer.DrawText(g, "SAME?", Theme.Caps, new Rectangle(Width - 170, 4, 80, 16), Theme.Orange, TextFormatFlags.Right);
         }
     }
 
