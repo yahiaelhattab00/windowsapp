@@ -4,21 +4,29 @@ using System.Collections.Generic;
 namespace ElhattabXRay
 {
     /// <summary>Makes sensor X-rays clear and sharp, the way KP Dental shows them:
-    /// a little noise smoothing, local contrast (CLAHE) and edge sharpening. Display only: files are never changed.
+    /// mid-tone curve and two-scale edge sharpening (tuned against Victor Ray). Display only: files are never changed.
     /// Styles: 0 Original (as taken), 1 Natural, 2 Crisp.</summary>
     public static class Enhance
     {
         public static readonly string[] StyleNames = { "Original", "Natural", "Crisp" };
 
+        // Tuned against Victor Ray's picture of the same KP X-ray (tone and detail matched band by band):
+        // a darker mid-tone curve, then a wide and a fine unsharp mask, then the levels stretched again.
+        static readonly double[] Gam = { 1.4, 1.6, 1.8 };
+        static readonly int[] WideR = { 0, 12, 12 }, FineR = { 0, 3, 3 };
+        static readonly float[] WideK = { 0f, 1.5f, 2.5f }, FineK = { 0f, 0.5f, 1.2f };
+
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
         public static GrayImage Apply(GrayImage g, int style, double scale = 1.0)
         {
-            if (style <= 0) return g;
+            style = Math.Max(0, Math.Min(2, style));
             int w = g.W, h = g.H, n = w * h;
             var f = new float[n];
-            for (int i = 0; i < n; i++) f[i] = g.Px[i] / 255f;
+            var lut = new float[256];
+            for (int i = 0; i < 256; i++) lut[i] = (float)Math.Pow(i / 255.0, Gam[style]);
+            for (int i = 0; i < n; i++) f[i] = lut[g.Px[i]];
 
-            // fill the masked corners with the middle grey so they don't disturb the contrast around them
+            // fill the masked corners with the middle grey so they don't disturb the sharpening around them
             if (g.Mask != null)
             {
                 var vals = new List<float>();
@@ -28,20 +36,25 @@ namespace ElhattabXRay
                 for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
             }
 
-            int rDen = Math.Max(1, (int)Math.Round(1 * scale));
-            int rSharp = Math.Max(1, (int)Math.Round((style == 2 ? 8 : 5) * scale));
-            float k = style == 2 ? 3.0f : 2.5f;
+            foreach (var pass in new[] { new { r = WideR[style], k = WideK[style] }, new { r = FineR[style], k = FineK[style] } })
+            {
+                if (pass.k <= 0) continue;
+                int r = Math.Max(1, (int)Math.Round(pass.r * scale));
+                var b = Blur(f, w, h, r);
+                for (int i = 0; i < n; i++) f[i] += pass.k * (f[i] - b[i]);
+            }
 
-            f = Blur(f, w, h, rDen);                                 // noise
-            var c = Clahe(ToBytes(f), w, h, 8, 2.0);                 // local contrast
-            var cf = new float[n];
-            for (int i = 0; i < n; i++) cf[i] = c[i] / 255f;
-            var b = Blur(cf, w, h, rSharp);                          // edges
+            // stretch between the 0.5% and 99.8% levels of the picture
+            var sample = new List<float>();
+            for (int i = 0; i < n; i += 5) if (g.Mask == null || !g.Mask[i]) sample.Add(f[i]);
+            sample.Sort();
+            float lo = sample.Count > 0 ? sample[(int)(sample.Count * 0.005)] : 0, hi = sample.Count > 0 ? sample[Math.Min(sample.Count - 1, (int)(sample.Count * 0.998))] : 1;
+            if (hi <= lo) hi = lo + 1e-3f;
+            float k2 = 255f / (hi - lo);
             var o = new GrayImage(w, h) { Mask = g.Mask };
             for (int i = 0; i < n; i++)
             {
-                float v = cf[i] + k * (cf[i] - b[i]);
-                int x = (int)(v * 255 + 0.5f);
+                int x = (int)((f[i] - lo) * k2 + 0.5f);
                 o.Px[i] = (byte)(x < 0 ? 0 : x > 255 ? 255 : x);
             }
             if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;

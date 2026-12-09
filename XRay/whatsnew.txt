@@ -1,1 +1,1 @@
-Updates install by themselves like Elhattab Portals: at start, or within a minute of being downloaded when nobody is using the app. A version that fails to start is rolled back.
+Sharper, clearer X-rays tuned to match Victor Ray. Fixed grey squares behind the side icons.

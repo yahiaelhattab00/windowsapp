@@ -148,12 +148,16 @@ namespace ElhattabXRay
     public class Card : Panel
     {
         public int Radius = 18;
-        public Color? Fill;
+        Color? fill;
+        /// <summary>The card's colour. Also used as BackColor, so controls inside it blend in.</summary>
+        public Color? Fill { get { return fill; } set { fill = value; base.BackColor = value ?? Theme.Panel; } }
         public Card()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Padding = new Padding(18);
+            base.BackColor = Theme.Panel;
         }
+        public override Color BackColor { get { return base.BackColor; } set { } }      // always the card colour
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -161,14 +165,14 @@ namespace ElhattabXRay
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Radius))
             {
-                using (var b = new SolidBrush(Fill ?? Theme.Panel)) g.FillPath(b, p);
+                using (var b = new SolidBrush(fill ?? Theme.Panel)) g.FillPath(b, p);
                 using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
         }
         protected override void OnControlAdded(ControlEventArgs e)
         {
             base.OnControlAdded(e);
-            if (!(e.Control is Card)) e.Control.BackColor = Fill ?? Theme.Panel;
+            if (!(e.Control is Card)) e.Control.BackColor = fill ?? Theme.Panel;
         }
     }
 
