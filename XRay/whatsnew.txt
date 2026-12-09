@@ -1,1 +1,1 @@
-Takes X-rays straight from the sensor: always ready, KP Dental doesn't need to be open. Sharper X-rays.
+Runs as a normal program from your user folder (no administrator prompt). Sensor works without KP Dental open.

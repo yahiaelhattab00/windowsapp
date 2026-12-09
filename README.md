@@ -51,6 +51,6 @@ X-ray viewer and patient list for the X-ray PC, working on KP Dental's own data.
 - X-rays KP saves are picked up as they are written and filed to the patient open in this app.
 - Viewer: length, canal length, angle, calibration, arrows and text, loupe, right-drag brightness/contrast, styles, thumbnail strip, copy/save/print.
 
-Install: Releases → newest **Elhattab X-Ray** (tag `xr-v…`) → `ElhattabXRay.zip` → Install.cmd.
+Install: Releases → newest **Elhattab X-Ray** (tag `xr-v…`) → `ElhattabXRay.zip` → Install.cmd. Installs for the current Windows user in `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (no admin rights), starts with Windows. Older copies in Program Files move themselves there on update.
 
 Updates: checks Releases tagged `xr-v*` a few seconds after start and every 15 minutes, downloads in the background and installs by itself like Elhattab Portals: at the next start, or within a minute once nobody is clicking or typing (no X-ray in the last 3 minutes). If a new version fails to start 3 times, the previous one is put back. To publish: raise `<Version>` in `XRay/XRay.csproj`, edit `XRay/whatsnew.txt`, push to `main`.

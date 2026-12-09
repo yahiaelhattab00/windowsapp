@@ -76,7 +76,7 @@ namespace ElhattabXRay
                     "@echo off\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
                     "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
                     "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
-                    "schtasks /run /tn \"" + TaskName + "\" >nul 2>&1 || start \"\" \"" + exe + "\"\r\n");
+                    "start \"\" \"" + exe + "\"\r\n");
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;
             }
@@ -199,7 +199,7 @@ namespace ElhattabXRay
                     "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
                     "rd /s /q \"" + NewDir + "\" >nul 2>&1\r\n" +
                     "del \"" + Marker + "\" >nul 2>&1\r\n" +
-                    "schtasks /run /tn \"" + TaskName + "\" >nul 2>&1 || start \"\" \"" + exe + "\"\r\n";
+                    "start \"\" \"" + exe + "\"\r\n";
                 File.WriteAllText(bat, script);
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;

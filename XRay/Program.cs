@@ -27,19 +27,21 @@ namespace ElhattabXRay
                 return;
             }
 
-            // KP Dental runs as administrator, so this app must too to read the sensor state.
-            if (!IsAdmin())
+            // Older versions were installed for all users in Program Files and ran as administrator.
+            // Move to the user's own folder and run as a normal program (updates then need no admin rights).
+            if (Install.InProgramFiles)
             {
-                if (!RunTask()) RunElevated();
-                return;
+                if (IsAdmin() && Install.MoveToUserFolder()) return;
+                if (!IsAdmin()) { RunTask(); return; }          // the old start-up task still points here: let it run as before once more
             }
 
             bool created;
-            using (var mutex = new Mutex(true, @"Global\ElhattabXRay", out created))
+            using (var mutex = new Mutex(true, @"Local\ElhattabXRay", out created))
             {
                 if (!created) return;
                 if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
+                Install.EnsureStartup();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());
@@ -49,6 +51,10 @@ namespace ElhattabXRay
         /// <summary>True when the app is already open (its mutex exists, even if this copy isn't allowed to open it).</summary>
         static bool OtherInstance()
         {
+            try { using (Mutex.OpenExisting(@"Local\ElhattabXRay")) return true; }
+            catch (WaitHandleCannotBeOpenedException) { }
+            catch (UnauthorizedAccessException) { return true; }
+            catch { }
             try { using (Mutex.OpenExisting(@"Global\ElhattabXRay")) return true; }
             catch (WaitHandleCannotBeOpenedException) { return false; }
             catch (UnauthorizedAccessException) { return true; }
