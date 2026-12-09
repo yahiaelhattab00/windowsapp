@@ -14,6 +14,12 @@ namespace ElhattabXRay
         public bool KpMirrorTeeth { get; set; }          // if KP's tooth chart turns out to run the other way
         public bool KpRecoveryAsked { get; set; }
 
+        // the sensor, driven directly through KP's driver files (KP Dental doesn't need to be open)
+        public bool DirectSensor { get; set; }
+        public string KpClientDir { get; set; }
+        public string SensorWorkDir { get; set; }        // "" = find it
+        public bool SensorInvert { get; set; }
+
         // KP Dental (keeps driving the sensor in the background)
         public string KpFolder { get; set; }              // watched for new X-ray files (sub-folders included)
         public string KpProcess { get; set; }
@@ -51,6 +57,7 @@ namespace ElhattabXRay
         {
             DataDir = @"C:\Elhattab X-Ray Data";
             KpDataDir = "";
+            DirectSensor = true; KpClientDir = @"C:\KP Dental\KP Dental-Client"; SensorWorkDir = ""; SensorInvert = true;
             KpFolder = @"C:\KP Dental";
             KpProcess = "KP Dental";
             KpExe = @"C:\KP Dental\KP Dental-Client\KP Dental.exe";

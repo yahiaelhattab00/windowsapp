@@ -218,6 +218,8 @@ namespace ElhattabXRay
                           cBig = Chk("Open each new X-ray in the viewer"),
                           cFront = Chk("Come to the front when an X-ray arrives"),
                           cStart = Chk("Start KP Dental if it is closed"),
+                          cDirect = Chk("Use the sensor directly: always ready, KP Dental doesn't need to be open (restart the app)"),
+                          cInvert = Chk("Sensor X-rays come out as negatives (tick to flip them)"),
                           cRotate = Chk("Turn new X-rays by where the tooth is (upper / lower / bitewing)"),
                           cKpMirror = Chk("KP's tooth chart runs the other way (tick if teeth show on the wrong side)");
         public bool RecoverRequested;
@@ -248,6 +250,7 @@ namespace ElhattabXRay
             Wide(t, cKpMirror);
             var rec = Theme.Btn("Recover old KP patients from KP's backup…", (a, b) => { RecoverRequested = true; SaveClose(); });
             Wide(t, rec);
+            Wide(t, cDirect); Wide(t, cInvert);
             Add(t, "This app's folder", tData, Theme.Btn("…", (a, b) => Browse(tData), 40));
             Note(t, "Inbox, display settings, measurements and series are kept here (and all X-rays when no KP data folder is set).");
             Add(t, "KP Dental folder", tKp, Theme.Btn("…", (a, b) => Browse(tKp), 40));
@@ -272,7 +275,7 @@ namespace ElhattabXRay
             AcceptButton = ok;
 
             tData.Text = s.DataDir; tKp.Text = s.KpFolder; tKpData.Text = s.KpDataDir ?? "";
-            cRotate.Checked = s.AutoRotate; cKpMirror.Checked = s.KpMirrorTeeth;
+            cRotate.Checked = s.AutoRotate; cKpMirror.Checked = s.KpMirrorTeeth; cDirect.Checked = s.DirectSensor; cInvert.Checked = !s.SensorInvert;
             cStyle.SelectedIndex = Math.Max(0, Math.Min(2, s.DefaultStyle));
             rU.SelectedIndex = Settings.Norm(s.RotateUpper) / 90; rL.SelectedIndex = Settings.Norm(s.RotateLower) / 90; rB.SelectedIndex = Settings.Norm(s.RotateBitewing) / 90;
             cMirror.Checked = s.MirrorLeft; cAuto.Checked = s.AutoFile; cBig.Checked = s.ShowNewBig; cFront.Checked = s.BringToFront; cStart.Checked = s.StartKpIfClosed;
@@ -311,7 +314,7 @@ namespace ElhattabXRay
             if ((kp != "" && data.StartsWith(kp, StringComparison.OrdinalIgnoreCase)) || (kpData != "" && data.StartsWith(kpData, StringComparison.OrdinalIgnoreCase)))
             { MessageBox.Show(this, "The data folder can't be inside KP Dental's folder.", Text); return; }
             try { Directory.CreateDirectory(data); } catch (Exception ex) { MessageBox.Show(this, "Can't use that data folder: " + ex.Message, Text); return; }
-            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked; S.DefaultStyle = Math.Max(0, cStyle.SelectedIndex);
+            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked; S.DirectSensor = cDirect.Checked; S.SensorInvert = !cInvert.Checked; S.DefaultStyle = Math.Max(0, cStyle.SelectedIndex);
             S.RotateUpper = Deg(rU); S.RotateLower = Deg(rL); S.RotateBitewing = Deg(rB);
             S.MirrorLeft = cMirror.Checked; S.AutoFile = cAuto.Checked; S.ShowNewBig = cBig.Checked; S.BringToFront = cFront.Checked; S.StartKpIfClosed = cStart.Checked;
             S.MmPerPixel = (double)nMm.Value;

@@ -20,6 +20,7 @@ namespace ElhattabXRay
 
         readonly Settings S = Settings.Load();
         readonly KpLink kp;
+        SensorHost sensor;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ToolTip tips = new ToolTip();
 
@@ -83,7 +84,14 @@ namespace ElhattabXRay
             kp = new KpLink(S);
             kp.NewXray += path => OnUi(() => OnNewXray(path));
             kp.NewKpXray += x => OnUi(() => OnKpXray(x));
-            kp.StateChanged += st => OnUi(() => ShowState(st));
+            kp.StateChanged += st => OnUi(() => { if (sensor == null) ShowState(st); });
+            if (S.DirectSensor && SensorHost.Available(S))
+            {
+                S.StartKpIfClosed = false;
+                sensor = new SensorHost(S);
+                sensor.NewXray += path => OnUi(() => OnNewXray(path));
+                sensor.StateChanged += (st, msg) => OnUi(() => ShowState(st, msg));
+            }
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
 
@@ -103,6 +111,7 @@ namespace ElhattabXRay
         void Started()
         {
             kp.Start();
+            if (sensor != null) sensor.Start();
             ShowHome();
             ShowState(kp.State);
             Log.Write("App started");
@@ -665,6 +674,13 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ sensor
+        string lastStateMsg;
+        void ShowState(SensorState st, string msg)
+        {
+            lastStateMsg = msg;
+            ShowState(st);
+        }
+
         void ShowState(SensorState st)
         {
             lastState = st;
@@ -677,6 +693,8 @@ namespace ElhattabXRay
                 case SensorState.KpClosed: c = Theme.Grey; t = "KP Dental is closed"; break;
                 default: c = Theme.Grey; t = kp != null && kp.Watching ? "Waiting for X-rays" : "Not watching KP Dental"; break;
             }
+            if (sensor != null && !string.IsNullOrEmpty(lastStateMsg)) t = lastStateMsg;
+            if (sensor != null && st == SensorState.KpClosed) c = Theme.Orange;
             if (homeStatus != null) homeStatus.Set(c, t);
             if (pageStatus != null) pageStatus.Set(c, t);
             if (sensorLine != null) { sensorLine.Text = "●  " + t; sensorLine.ForeColor = c == Theme.Grey ? Theme.Dim : c; }
@@ -1125,6 +1143,7 @@ namespace ElhattabXRay
             }
             if (!reallyExit && updateReady) Updater.ApplyPending();
             kp.Stop();
+            if (sensor != null) sensor.Stop();
             tray.Visible = false;
             Log.Write("App closed");
         }

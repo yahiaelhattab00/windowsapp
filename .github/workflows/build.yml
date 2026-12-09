@@ -8,6 +8,7 @@ on:
       - 'KPHelper/**'
       - '.github/workflows/kphelper.yml'
       - 'XRay/**'
+      - 'XRaySensor/**'
       - '.github/workflows/xray.yml'
   workflow_dispatch:
     inputs:

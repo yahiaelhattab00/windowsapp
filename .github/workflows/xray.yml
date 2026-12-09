@@ -5,6 +5,7 @@ on:
     branches: [main, 'xray-*']
     paths:
       - 'XRay/**'
+      - 'XRaySensor/**'
       - '.github/workflows/xray.yml'
   workflow_dispatch:
 
@@ -34,13 +35,17 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: dotnet build XRay/XRay.csproj -c Release -o xrdist -p:Version=$env:VERSION
+        run: |
+          dotnet build XRay/XRay.csproj -c Release -o xrdist -p:Version=$env:VERSION
+          dotnet build XRaySensor/XRaySensor.csproj -c Release -o xrsensor -p:Version=$env:VERSION
+          Copy-Item xrsensor\ElhattabSensor.exe, xrsensor\ElhattabSensor.exe.config xrdist\ -ErrorAction SilentlyContinue
+          Copy-Item xrsensor\ElhattabSensor.exe xrdist\
 
       - name: Check output
         shell: pwsh
         run: |
           Get-ChildItem xrdist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll') {
+          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll','ElhattabSensor.exe') {
             if (-not (Test-Path "xrdist\$f")) { throw "Missing $f in build output" }
           }
 

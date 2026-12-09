@@ -192,6 +192,7 @@ namespace ElhattabXRay
 
         void ReadSensor()
         {
+            if (S.DirectSensor && SensorHost.Available(S)) return;       // the sensor service reports the state instead
             if ((DateTime.Now - capturedAt).TotalSeconds < 4) return;           // keep showing red briefly
             var procs = Kp();
             if (procs.Length == 0)
