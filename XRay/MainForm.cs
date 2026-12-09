@@ -62,7 +62,7 @@ namespace ElhattabXRay
         bool refreshQueued, reallyExit, updateReady, hintShown;
         string updateText = "";
         readonly Timer kpTimer = new Timer { Interval = 3000 };
-        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 15 * 60 * 1000 }, applyTimer = new Timer { Interval = 60 * 1000 };
+        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 15 * 60 * 1000 }, applyTimer = new Timer { Interval = 20 * 1000 };
         readonly Timer searchTimer = new Timer { Interval = 250 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
@@ -135,16 +135,20 @@ namespace ElhattabXRay
 
             updTimer.Tick += (s, e) => CheckUpdate(false);
             updTimer.Start();
-            var first = new Timer { Interval = 30000 };
+            var healthy = new Timer { Interval = 8000 };
+            healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); };   // still running after 8 seconds = the update is good
+            healthy.Start();
+            var first = new Timer { Interval = 3000 };
             first.Tick += (s, e) => { first.Stop(); first.Dispose(); CheckUpdate(false); };
             first.Start();
             applyTimer.Tick += (s, e) =>
             {
                 // install by itself when it won't interrupt anyone: no X-ray for 10 minutes and nobody has
                 // touched the mouse or keyboard for 3 minutes (or the window is closed to the tray)
-                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 10) return;
-                if (viewer != null && !viewer.IsDisposed && viewer.Visible && Idle.Seconds() < 180) return;
-                if (!Visible || Idle.Seconds() >= 180) InstallUpdate(!Visible);
+                // install by itself as soon as it won't interrupt: no X-ray in the last 3 minutes and
+                // nobody clicking or typing for a minute (straight away when the window is closed to the tray)
+                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 3) return;
+                if (!Visible || Idle.Seconds() >= 60) InstallUpdate(!Visible);
             };
             applyTimer.Start();
         }
@@ -1095,8 +1099,8 @@ namespace ElhattabXRay
             var r = await Updater.CheckAndDownload();
             if (r.State == "ready")
             {
-                if (!updateReady) Log.Write("Update " + r.Version + " downloaded; it installs by itself when the PC is idle");
-                updateReady = true; updateText = "Update " + r.Version + " ready – installs when idle (click to install now)";
+                if (!updateReady) Log.Write("Update " + r.Version + " downloaded; installing as soon as nobody is using the app");
+                updateReady = true; updateText = "Update " + r.Version + " ready – installing in a moment (click to install now)";
                 foreach (var l in new[] { updateLink, updateLink2 }) if (l != null) { l.Text = updateText; l.Visible = true; }
             }
             else if (fromUser) MessageBox.Show(this, r.Msg, "Updates");

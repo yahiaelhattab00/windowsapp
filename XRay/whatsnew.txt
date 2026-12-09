@@ -1,1 +1,1 @@
-Checks for updates every 15 minutes. New look like Victor Ray, and X-rays shown clear and sharp.
+Updates install by themselves like Elhattab Portals: at start, or within a minute of being downloaded when nobody is using the app. A version that fails to start is rolled back.

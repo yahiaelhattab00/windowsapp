@@ -38,6 +38,8 @@ namespace ElhattabXRay
             using (var mutex = new Mutex(true, @"Global\ElhattabXRay", out created))
             {
                 if (!created) return;
+                if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
+                if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());

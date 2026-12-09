@@ -53,4 +53,4 @@ X-ray viewer and patient list for the X-ray PC, working on KP Dental's own data.
 
 Install: Releases → newest **Elhattab X-Ray** (tag `xr-v…`) → `ElhattabXRay.zip` → Install.cmd.
 
-Updates: checks Releases tagged `xr-v*` 30 seconds after start and every 15 minutes, downloads in the background, and installs by itself once no X-ray has been taken for 10 minutes and nobody has used the PC for 3 minutes (or straight away when the window is closed to the tray). To publish: raise `<Version>` in `XRay/XRay.csproj`, edit `XRay/whatsnew.txt`, push to `main`.
+Updates: checks Releases tagged `xr-v*` a few seconds after start and every 15 minutes, downloads in the background and installs by itself like Elhattab Portals: at the next start, or within a minute once nobody is clicking or typing (no X-ray in the last 3 minutes). If a new version fails to start 3 times, the previous one is put back. To publish: raise `<Version>` in `XRay/XRay.csproj`, edit `XRay/whatsnew.txt`, push to `main`.

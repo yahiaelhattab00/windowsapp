@@ -32,6 +32,62 @@ namespace ElhattabXRay
         static string Root { get { return Path.Combine(Settings.Dir, "update"); } }
         static string NewDir { get { return Path.Combine(Root, "new"); } }
         static string Marker { get { return Path.Combine(Root, "ready.txt"); } }
+        static string RB { get { return Path.Combine(Settings.Dir, "rollback"); } }
+        static string RBPending { get { return Path.Combine(RB, "pending.txt"); } }
+        static string RBTries { get { return Path.Combine(RB, "tries.txt"); } }
+        static string RBBlocked { get { return Path.Combine(RB, "blocked.txt"); } }
+        static string RBBackup { get { return Path.Combine(RB, "backup"); } }
+
+        static void CopyDir(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+        }
+
+        static Version ReadVer(string file)
+        {
+            try { Version v; return File.Exists(file) && Version.TryParse(File.ReadAllText(file).Trim(), out v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : null; }
+            catch { return null; }
+        }
+
+        /// <summary>Called first thing at start (like Elhattab Portals). After an update, counts starts that never became healthy;
+        /// on the 3rd one it puts the previous version back and never downloads that version again. True = exit now.</summary>
+        public static bool Guard()
+        {
+            try
+            {
+                var pv = ReadVer(RBPending);
+                if (pv == null) return false;
+                if (pv != Current) { File.Delete(RBPending); if (File.Exists(RBTries)) File.Delete(RBTries); return false; }
+                int tries = 0;
+                try { if (File.Exists(RBTries)) int.TryParse(File.ReadAllText(RBTries).Trim(), out tries); } catch { }
+                tries++;
+                File.WriteAllText(RBTries, tries.ToString());
+                if (tries < 3) return false;
+                if (!File.Exists(Path.Combine(RBBackup, "ElhattabXRay.exe"))) { File.Delete(RBPending); return false; }
+                File.WriteAllText(RBBlocked, pv.ToString());
+                File.Delete(RBPending); File.Delete(RBTries);
+                try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
+                Log.Write("Version " + pv + " kept failing to start: going back to the previous version");
+                string bat = Path.Combine(RB, "rollback.cmd");
+                string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
+                File.WriteAllText(bat,
+                    "@echo off\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
+                    "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
+                    "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
+                    "schtasks /run /tn \"" + TaskName + "\" >nul 2>&1 || start \"\" \"" + exe + "\"\r\n");
+                Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>The new version started fine: stop counting.</summary>
+        public static void MarkHealthy()
+        {
+            try { if (File.Exists(RBPending)) File.Delete(RBPending); if (File.Exists(RBTries)) File.Delete(RBTries); } catch { }
+        }
 
         public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); } }
 
@@ -80,6 +136,8 @@ namespace ElhattabXRay
                     if (v != null && (bestV == null || v > bestV)) { bestV = v; best = rel; }
                 }
                 if (best == null || bestV <= Current) return new Result { State = "none", Msg = "You have the latest version (" + CurrentText + ")." };
+                var blocked = ReadVer(RBBlocked);
+                if (blocked != null && bestV <= blocked) return new Result { State = "none", Msg = "Version " + bestV + " failed to start on this PC and was skipped." };
 
                 string zipUrl = null, shaUrl = null;
                 foreach (var a in (System.Collections.IEnumerable)best["assets"])
@@ -120,6 +178,15 @@ namespace ElhattabXRay
             try
             {
                 if (PendingVersion() == null) return false;
+                try
+                {
+                    if (Directory.Exists(RB)) Directory.Delete(RB, true);       // keep a copy of the working version for rollback
+                    CopyDir(AppDir, RBBackup);
+                    File.WriteAllText(RBPending, File.ReadAllText(Marker).Trim());
+                    File.WriteAllText(RBTries, "0");
+                }
+                catch (Exception ex) { Log.Write("No rollback copy made", ex); }
+                Log.Write("Installing update " + PendingVersion());
                 string bat = Path.Combine(Root, "apply.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
                 string script =
