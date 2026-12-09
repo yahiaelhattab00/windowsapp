@@ -1,1 +1,1 @@
-Works with KP Dental's own data: same patients, X-rays, teeth and notes in both programs. Recovers patients KP lost. Viewer: canal length, angle, arrows and text, loupe, right-drag brightness/contrast, Natural/Crisp styles, thumbnail strip.
+Updates now install by themselves when the PC is idle (no X-ray for 10 minutes, nobody using it for 3 minutes).

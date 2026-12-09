@@ -58,7 +58,7 @@ namespace ElhattabXRay
         DateTime lastXray = DateTime.MinValue;
         bool refreshQueued, reallyExit, updateReady, hintShown;
         readonly Timer kpTimer = new Timer { Interval = 3000 };
-        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 4 * 60 * 60 * 1000 }, applyTimer = new Timer { Interval = 5 * 60 * 1000 };
+        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 60 * 60 * 1000 }, applyTimer = new Timer { Interval = 60 * 1000 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
 
@@ -134,7 +134,11 @@ namespace ElhattabXRay
             first.Start();
             applyTimer.Tick += (s, e) =>
             {
-                if (updateReady && !Visible && (DateTime.Now - lastXray).TotalMinutes > 10) InstallUpdate(true);
+                // install by itself when it won't interrupt anyone: no X-ray for 10 minutes and nobody has
+                // touched the mouse or keyboard for 3 minutes (or the window is closed to the tray)
+                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 10) return;
+                if (viewer != null && !viewer.IsDisposed && viewer.Visible && Idle.Seconds() < 180) return;
+                if (!Visible || Idle.Seconds() >= 180) InstallUpdate(!Visible);
             };
             applyTimer.Start();
         }
@@ -868,7 +872,11 @@ namespace ElhattabXRay
         async void CheckUpdate(bool fromUser)
         {
             var r = await Updater.CheckAndDownload();
-            if (r.State == "ready") { updateReady = true; updateLink.Text = "Update " + r.Version + " ready – restart"; updateLink.Visible = true; }
+            if (r.State == "ready")
+            {
+                if (!updateReady) Log.Write("Update " + r.Version + " downloaded; it installs by itself when the PC is idle");
+                updateReady = true; updateLink.Text = "Update " + r.Version + " ready – installs when idle (click to install now)"; updateLink.Visible = true;
+            }
             else if (fromUser) MessageBox.Show(this, r.Msg, "Updates");
         }
 
@@ -893,6 +901,19 @@ namespace ElhattabXRay
             kp.Stop();
             tray.Visible = false;
             Log.Write("App closed");
+        }
+
+        static class Idle
+        {
+            [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+            struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+            [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+            public static double Seconds()
+            {
+                var i = new LASTINPUTINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+                if (!GetLastInputInfo(ref i)) return 0;
+                return unchecked((uint)Environment.TickCount - i.dwTime) / 1000.0;
+            }
         }
 
         void Balloon(string msg)
