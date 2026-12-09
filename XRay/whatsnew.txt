@@ -1,1 +1,1 @@
-Fixes the crash in 2.5.0. Updates now install while you work in other programs. New Settings page like Victor Ray's.
+Settings: option buttons are wide enough to read on every screen.

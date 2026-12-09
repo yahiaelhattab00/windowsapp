@@ -411,6 +411,7 @@ namespace ElhattabXRay
             {
                 var it = Items[i];
                 if (i > 0) { if (place) lines.Add(y + 9); y += 18; }
+                if (it.Right is Segmented) it.Right.Width = Math.Min(inner * 2 / 3, ((Segmented)it.Right).NeededWidth());
                 int tw = inner - (it.Right != null ? it.Right.Width + 16 : 0);
                 int th = it.T.Visible ? TextH(it.Title, Theme.Bold, tw) : 0;
                 int dh = TextH(it.Desc.Text, it.Desc.Font, tw);
@@ -432,7 +433,7 @@ namespace ElhattabXRay
                     if (place)
                     {
                         if (b is FlowLayoutPanel || (b.Tag as string) == "wide") b.SetBounds(Pad, y, inner, bh);
-                        else if (b is Segmented) b.SetBounds(Pad, y, Math.Min(inner, Math.Max(b.Width, 0)), b.Height);
+                        else if (b is Segmented) b.SetBounds(Pad, y, Math.Min(inner, ((Segmented)b).NeededWidth()), b.Height);
                         else b.Location = new Point(Pad, y);
                     }
                     y += bh;

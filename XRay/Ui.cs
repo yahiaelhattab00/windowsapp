@@ -191,6 +191,11 @@ namespace ElhattabXRay
         }
         public int Index { get { return index; } set { if (value == index) return; index = value; Invalidate(); var c = Changed; if (c != null) c(); } }
         public void SetQuiet(int i) { index = i; Invalidate(); }
+        /// <summary>Width that fits every option at the current font and screen scale.</summary>
+        public int NeededWidth()
+        {
+            using (var g = CreateGraphics()) return (int)opts.Sum(o => Math.Max(g.MeasureString(o, Font).Width, TextRenderer.MeasureText(o, Font).Width) + 28) + 10;
+        }
         Rectangle[] Cells()
         {
             using (var g = CreateGraphics())
