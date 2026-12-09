@@ -70,8 +70,11 @@ namespace ElhattabXRay
 
         public MainForm()
         {
-            Theme.Use(S.DarkTheme);
+            Settings.Current = S;
+            Theme.Use(S.IsDark());
             Settings.DefaultStyleNow = S.DefaultStyle;
+            Settings.Clock24Now = S.Clock24;
+            Enhance.Extra = S.Sharpen;
             Text = "Elhattab X-Ray"; Icon = AppIcon; Font = Theme.UiFont;
             AutoScaleMode = AutoScaleMode.Dpi; MinimumSize = new Size(1100, 700); Size = new Size(1500, 900); StartPosition = FormStartPosition.CenterScreen;
             WindowState = FormWindowState.Maximized; KeyPreview = true;
@@ -203,7 +206,7 @@ namespace ElhattabXRay
             rbPatients.Click += (s, e) => ShowHome();
             rbInbox.Click += (s, e) => OpenInbox();
             rbSettings.Click += (s, e) => OpenSettings();
-            rbTheme.Click += (s, e) => { S.DarkTheme = !S.DarkTheme; S.Save(); Theme.Use(S.DarkTheme); RebuildUi(); };
+            rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); };
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
             railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
@@ -220,7 +223,8 @@ namespace ElhattabXRay
             content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 18, 14), BackColor = Theme.Back };
             BuildHome();
             BuildPatientPage();
-            content.Controls.Add(page); content.Controls.Add(home);
+            BuildSettingsPage();
+            content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
 
             Controls.Add(content); Controls.Add(rail);
             ResumeLayout();
@@ -229,9 +233,10 @@ namespace ElhattabXRay
 
         void RebuildUi()
         {
-            bool wasHome = onHome;
+            bool wasHome = onHome, wasSettings = onSettings;
             BuildUi();
-            if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
+            if (wasSettings) OpenSettings();
+            else if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
             if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
         }
 
@@ -410,7 +415,7 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ navigation
         void ShowHome()
         {
-            onHome = true;
+            onHome = true; LeaveSettings();
             home.Visible = true; page.Visible = false;
             rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
             FillPatients();
@@ -423,7 +428,8 @@ namespace ElhattabXRay
             current = Store.GetPatient(p.Id) ?? p;
             inboxSelected = false;
             if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; showRemoved = false; }
-            onHome = false;
+            if (before == null || before.Id != current.Id) severalTgl.Checked = S.SeveralByDefault;
+            onHome = false; LeaveSettings();
             home.Visible = false; page.Visible = true;
             rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
             ShowPatient();
@@ -431,7 +437,7 @@ namespace ElhattabXRay
 
         void OpenInbox()
         {
-            current = null; inboxSelected = true; onHome = false;
+            current = null; inboxSelected = true; onHome = false; LeaveSettings();
             activeSeries = null; modeIndex = 0; capSeg.SetQuiet(0);
             home.Visible = false; page.Visible = true;
             rbPatients.Active = false; rbInbox.Active = true; rbPatients.Invalidate(); rbInbox.Invalidate();
@@ -697,6 +703,9 @@ namespace ElhattabXRay
             if (sensor != null && st == SensorState.KpClosed) c = Theme.Orange;
             if (homeStatus != null) homeStatus.Set(c, t);
             if (pageStatus != null) pageStatus.Set(c, t);
+            if (setPage != null) setPage.SetStatus(c, t);
+            if (S.Sounds && st == SensorState.Ready && lastSoundState != SensorState.Ready && lastSoundState != SensorState.Unknown) { try { System.Media.SystemSounds.Asterisk.Play(); } catch { } }
+            lastSoundState = st;
             if (sensorLine != null) { sensorLine.Text = "●  " + t; sensorLine.ForeColor = c == Theme.Grey ? Theme.Dim : c; }
         }
 
@@ -776,6 +785,7 @@ namespace ElhattabXRay
         void OnNewXray(string path)
         {
             lastXray = DateTime.Now;
+            CountShot();
             Patient p = S.AutoFile && !inboxSelected ? current : null;
             string teeth, seriesId; int slot; bool bw;
             PlanCapture(p, out teeth, out bw, out seriesId, out slot);
@@ -804,6 +814,7 @@ namespace ElhattabXRay
         void OnKpXray(XImage x)
         {
             lastXray = DateTime.Now;
+            CountShot();
             Patient p = S.AutoFile && !inboxSelected ? current : null;
             if (p == null)
             {
@@ -1088,28 +1099,65 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ settings, updates, closing
+        SettingsPage setPage;
+        bool onSettings;
+        SensorState lastSoundState = SensorState.Unknown;
+
+        void BuildSettingsPage()
+        {
+            setPage = new SettingsPage(S);
+            setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
+            setPage.LookChanged = () => QueueRefresh();
+            setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
+            setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Use(S.IsDark()); RebuildUi(); };
+            setPage.Reconnect = () =>
+            {
+                if (sensor != null) { sensor.Stop(); sensor.Start(); Balloon("Reconnecting the sensor…"); }
+                else { kp.Restart(); Balloon("Looking for KP Dental again…"); }
+            };
+            setPage.CheckUpdates = () => CheckUpdate(true);
+            setPage.FoldersChanged = (oldData, oldKp, oldKpData, oldMirror, recover) => FoldersChanged(oldData, oldKp, oldKpData, oldMirror, recover);
+        }
+
         void OpenSettings()
         {
-            string oldData = S.DataDir, oldKp = S.KpFolder, oldKpData = S.KpDataDir; bool oldMirror = S.KpMirrorTeeth;
-            using (var f = new SettingsForm(S))
+            onSettings = true; onHome = false;
+            home.Visible = false; page.Visible = false; setPage.Visible = true; setPage.BringToFront();
+            rbPatients.Active = false; rbInbox.Active = false; rbSettings.Active = true;
+            rbPatients.Invalidate(); rbInbox.Invalidate(); rbSettings.Invalidate();
+            setPage.SetStatus(lastState == SensorState.Ready ? Theme.Green : Theme.Grey, sensorLine != null ? sensorLine.Text.TrimStart('●', ' ') : "");
+            setPage.Refresh_();
+            ShowState(lastState);
+        }
+
+        void LeaveSettings()
+        {
+            if (!onSettings && (setPage == null || !setPage.Visible)) return;
+            onSettings = false;
+            if (setPage != null) setPage.Visible = false;
+            if (rbSettings != null) { rbSettings.Active = false; rbSettings.Invalidate(); }
+        }
+
+        void CountShot()
+        {
+            S.SensorShots++; S.SaveSoon();
+            if (S.Sounds) { try { System.Media.SystemSounds.Exclamation.Play(); } catch { } }
+        }
+
+        void FoldersChanged(string oldData, string oldKp, string oldKpData, bool oldMirror, bool recover)
+        {
+            if (!string.Equals(oldKp, S.KpFolder, StringComparison.OrdinalIgnoreCase)) kp.Restart();
+            if (!string.Equals(oldData, S.DataDir, StringComparison.OrdinalIgnoreCase) || !string.Equals(oldKpData ?? "", S.KpDataDir ?? "", StringComparison.OrdinalIgnoreCase) || oldMirror != S.KpMirrorTeeth)
             {
-                if (f.ShowDialog(this) != DialogResult.OK) return;
-                autoTgl.Checked = S.AutoFile;
-                if (Settings.DefaultStyleNow != S.DefaultStyle) { Settings.DefaultStyleNow = S.DefaultStyle; QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); }
-                bool recover = f.RecoverRequested;
-                if (!string.Equals(oldKp, S.KpFolder, StringComparison.OrdinalIgnoreCase)) kp.Restart();
-                if (!string.Equals(oldData, S.DataDir, StringComparison.OrdinalIgnoreCase) || !string.Equals(oldKpData ?? "", S.KpDataDir ?? "", StringComparison.OrdinalIgnoreCase) || oldMirror != S.KpMirrorTeeth)
-                {
-                    Store.Open(S.DataDir, S);
-                    UpdateTitle();
-                    kp.Restart();
-                    if (Store.OpenError != null) { MessageBox.Show(this, "KP Dental's data folder can't be used:\n" + Store.OpenError, "Settings"); Store.OpenError = null; }
-                    else if (Store.Lib.IsKp && !recover) AskRecovery(true);
-                    current = null; activeSeries = null;
-                    FillPatients(); SelectInboxOrNone();
-                }
-                if (recover && Store.Lib.IsKp) AskRecovery(true);
+                Store.Open(S.DataDir, S);
+                UpdateTitle();
+                kp.Restart();
+                if (Store.OpenError != null) { MessageBox.Show(this, "KP Dental's data folder can't be used:\n" + Store.OpenError, "Settings"); Store.OpenError = null; }
+                else if (Store.Lib.IsKp && !recover) AskRecovery(true);
+                current = null; activeSeries = null;
+                homeDirty = true;
             }
+            if (recover && Store.Lib.IsKp) AskRecovery(true);
         }
 
         async void CheckUpdate(bool fromUser)

@@ -19,7 +19,7 @@ namespace ElhattabXRay
         static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
         static readonly ConcurrentDictionary<string, double> scales = new ConcurrentDictionary<string, double>();
-        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x); }
+        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x) + "x" + Enhance.Extra; }
 
         /// <summary>Returns the preview if ready; otherwise starts making it and calls back on the UI thread.</summary>
         public static Bitmap Get(XImage x, Control ui, Action done)
@@ -114,7 +114,7 @@ namespace ElhattabXRay
                 using (var lg = new LinearGradientBrush(shade, Color.FromArgb(0, 0, 0, 0), Color.FromArgb(190, 0, 0, 0), LinearGradientMode.Vertical)) g.FillRectangle(lg, shade);
                 if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.Bold, Rectangle.Round(box), Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
                 g.Restore(state);
-                string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString("h:mm tt");
+                string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString(Settings.TimeFormat);
                 TextRenderer.DrawText(g, time, Theme.Bold, new Rectangle(12, Height - 30, Width / 2, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 if (Img.Teeth != "")
                     TextRenderer.DrawText(g, Img.Teeth, Theme.Bold, new Rectangle(Width / 2 - 6, Height - 30, Width / 2 - 8, 22), Color.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);

@@ -731,8 +731,7 @@ namespace ElhattabXRay
         {
             if (img == null) return;
             var p = Store.GetPatient(img.PatientId);
-            string name = (p != null ? p.Name : "xray") + " " + (img.Teeth != "" ? img.Teeth.Replace(" ", "-") + " " : "") + img.TakenAt.ToString("yyyy-MM-dd HHmm");
-            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            string name = Settings.FileName(Settings.Current ?? new Settings(), p != null ? p.Code : "", p != null ? p.Name : "", img.TakenAt, img.Teeth);
             using (var d = new SaveFileDialog { Filter = "JPEG picture|*.jpg|PNG picture|*.png", FileName = name })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -758,15 +757,36 @@ namespace ElhattabXRay
             using (var doc = new PrintDocument { DocumentName = "X-ray" })
             using (var dlg = new PrintDialog { Document = doc, UseEXDialog = true })
             {
+                var st = Settings.Current ?? new Settings();
+                var logo = Settings.LoadLogo(st);
                 doc.PrintPage += (a, e) =>
                 {
                     var m = e.MarginBounds;
-                    using (var f = new Font("Segoe UI", 11f)) e.Graphics.DrawString(caption, f, Brushes.Black, new RectangleF(m.Left, m.Top, m.Width, 50));
-                    var area = new RectangleF(m.Left, m.Top + 52, m.Width, m.Height - 52);
+                    var g = e.Graphics;
+                    float top = m.Top;
+                    // clinic heading (Settings → Reports)
+                    string clinic = (st.ClinicName ?? "").Trim(), dr = (st.Dentist ?? "").Trim(), addr = (st.ClinicAddress ?? "").Trim();
+                    if (clinic != "" || dr != "" || addr != "" || logo != null)
+                    {
+                        float lh = 0;
+                        if (logo != null) { float k0 = Math.Min(70f / logo.Width, 70f / logo.Height); g.DrawImage(logo, m.Right - logo.Width * k0, top, logo.Width * k0, logo.Height * k0); lh = 70; }
+                        float y0 = top, tw = m.Width - (logo != null ? 84 : 0);
+                        using (var f1 = new Font("Segoe UI Semibold", 15f)) if (clinic != "") { g.DrawString(clinic, f1, Brushes.Black, new RectangleF(m.Left, y0, tw, 30)); y0 += 30; }
+                        using (var f2 = new Font("Segoe UI", 10f))
+                        {
+                            if (dr != "") { g.DrawString(dr, f2, Brushes.Black, new RectangleF(m.Left, y0, tw, 20)); y0 += 20; }
+                            foreach (var line in addr.Replace("\r", "").Split('\n')) if (line.Trim() != "") { g.DrawString(line.Trim(), f2, Brushes.DimGray, new RectangleF(m.Left, y0, tw, 18)); y0 += 18; }
+                        }
+                        top = Math.Max(y0, top + lh) + 8;
+                        g.DrawLine(Pens.Gray, m.Left, top, m.Right, top); top += 10;
+                    }
+                    using (var f = new Font("Segoe UI", 11f)) g.DrawString(caption, f, Brushes.Black, new RectangleF(m.Left, top, m.Width, 50));
+                    var area = new RectangleF(m.Left, top + 52, m.Width, m.Bottom - top - 52);
                     float k = Math.Min(area.Width / pic.Width, area.Height / pic.Height);
                     e.Graphics.DrawImage(pic, area.Left, area.Top, pic.Width * k, pic.Height * k);
                 };
                 if (dlg.ShowDialog(this) == DialogResult.OK) doc.Print();
+                if (logo != null) logo.Dispose();
             }
             pic.Dispose();
         }

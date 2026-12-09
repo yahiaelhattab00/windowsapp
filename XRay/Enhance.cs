@@ -8,6 +8,8 @@ namespace ElhattabXRay
     /// Styles: 0 Original (as taken), 1 Natural, 2 Crisp.</summary>
     public static class Enhance
     {
+        /// <summary>Extra sharpening 0–5 from Settings (on top of the style).</summary>
+        public static int Extra;
         public static readonly string[] StyleNames = { "Original", "Natural", "Crisp" };
 
         // Tuned against Victor Ray's picture of the same KP X-ray (tone and detail matched band by band):
@@ -36,7 +38,7 @@ namespace ElhattabXRay
                 for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
             }
 
-            foreach (var pass in new[] { new { r = WideR[style], k = WideK[style] }, new { r = FineR[style], k = FineK[style] } })
+            foreach (var pass in new[] { new { r = WideR[style], k = WideK[style] }, new { r = 3, k = FineK[style] + 0.3f * Math.Max(0, Math.Min(5, Extra)) } })
             {
                 if (pass.k <= 0) continue;
                 int r = Math.Max(1, (int)Math.Round(pass.r * scale));

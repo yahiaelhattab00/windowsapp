@@ -1,0 +1,514 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace ElhattabXRay
+{
+    /// <summary>Settings as a page of cards, laid out like Victor Ray's. Every change is saved straight away.</summary>
+    public class SettingsPage : Panel
+    {
+        readonly Settings S;
+        readonly Panel body;
+        readonly List<SetCard> cards = new List<SetCard>();
+        readonly StatusPill status = new StatusPill { Width = 300 };
+        int[][] threeCols;
+
+        // what the main window does when something here changes
+        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged;
+        public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
+
+        Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
+        Toggle tAuto;
+
+        public SettingsPage(Settings s)
+        {
+            S = s;
+            Dock = DockStyle.Fill; BackColor = Theme.Back; Visible = false;
+
+            var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Theme.Back };
+            var ver = new Label { Text = "Elhattab X-Ray v" + Updater.CurrentText, AutoSize = true, Font = Theme.Small, ForeColor = Theme.Dim, Location = new Point(2, 4), BackColor = Theme.Back };
+            var title = new Label { Text = "Settings", AutoSize = true, Font = Theme.Big, ForeColor = Theme.Text, Location = new Point(0, 22), BackColor = Theme.Back };
+            header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status);
+            header.Resize += (a, b) => status.Location = new Point(header.Width - status.Width, 8);
+
+            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back };
+            body.Resize += (a, b) => Arrange();
+            Controls.Add(body); Controls.Add(header);
+
+            Build();
+            Arrange();
+        }
+
+        public void SetStatus(Color c, string t) { status.Set(c, t); }
+
+        /// <summary>Called when the page is shown: refreshes things that change elsewhere.</summary>
+        public void Refresh_()
+        {
+            if (tAuto != null && tAuto.Checked != S.AutoFile) tAuto.Checked = S.AutoFile;
+            UpdateUsed(); UpdateCalib();
+            Arrange();
+        }
+
+        // ------------------------------------------------------------------ cards
+        void Build()
+        {
+            // ---------- Patients & X-rays
+            var folder = Add("Patients & X-rays");
+            var tSuggest = Tg(S.SuggestCode, v => S.SuggestCode = v);
+            folder.Row("Suggest the next patient code", Store.Lib != null && Store.Lib.IsKp
+                ? "KP Dental gives the code itself when a patient is saved."
+                : "Fill in the next whole-number code when you add a patient. You can change it.", tSuggest);
+            lKpData = folder.Row("KP Dental's data folder", PathText(S.KpDataDir, "Not used – this app keeps its own list"),
+                null, Buttons(Btn("Change…", ChangeKpData), Btn("Open", () => OpenFolder(S.KpDataDir)), Btn("Don't use KP", StopKp))).Desc;
+            folder.Items.Last().Note = "Patients, teeth, notes and X-rays are KP's own, so both programs show the same.";
+            folder.Row("Recover old KP patients", "Bring back patients KP lost, from KP's own backups. A backup is made first.", null,
+                Buttons(Btn("Recover…", () => { if (string.IsNullOrEmpty(S.KpDataDir)) { MessageBox.Show(this, "Choose KP Dental's data folder first.", "Settings"); return; } Folders(true); })));
+            folder.Row("KP's tooth chart runs the other way", "Turn on if teeth show on the wrong side in one of the two programs.", Tg(S.KpMirrorTeeth, v => { bool old = S.KpMirrorTeeth; S.KpMirrorTeeth = v; S.Save(); var f = FoldersChanged; if (f != null) f(S.DataDir, S.KpFolder, S.KpDataDir, old, false); }, false));
+            lData = folder.Row("This app's folder", PathText(S.DataDir, ""), null, Buttons(Btn("Change…", ChangeData), Btn("Open", () => OpenFolder(S.DataDir)))).Desc;
+            folder.Items.Last().Note = "Inbox, measurements, series and display settings (and all X-rays when KP isn't used).";
+
+            // ---------- Orientation
+            var ori = Add("Turning new X-rays");
+            ori.Row("Auto-rotate new X-rays", "Turn each new X-ray by where the tooth is: upper, lower or bitewing.", Tg(S.AutoRotate, v => S.AutoRotate = v));
+            ori.Row("Upper teeth", null, null, Rot(S.RotateUpper, v => S.RotateUpper = v));
+            ori.Row("Lower teeth", null, null, Rot(S.RotateLower, v => S.RotateLower = v));
+            ori.Row("Bitewings", null, null, Rot(S.RotateBitewing, v => S.RotateBitewing = v));
+            ori.Row("Mirror the patient's left side", "Flip X-rays of teeth on the patient's left.", Tg(S.MirrorLeft, v => S.MirrorLeft = v));
+            lCalib = ori.Row("Measuring", "", null, Buttons(Btn("Reset calibration", () => { S.MmPerPixel = 0; S.Save(); UpdateCalib(); Arrange(); }))).Desc;
+            UpdateCalib();
+
+            // ---------- Sensor
+            var sen = Add("Sensor");
+            var tDirect = Tg(S.DirectSensor, v => S.DirectSensor = v, false);
+            tDirect.Changed += () => { S.Save(); MessageBox.Show(this, "Close and open Elhattab X-Ray for this to take effect.", "Sensor"); };
+            sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
+            sen.Row("Use the sensor directly", "Always ready: KP Dental doesn't need to be open. Uses KP's driver files, so keep KP installed.", tDirect);
+            tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
+            sen.Row("Automatic mode", "While a patient's file is open, each new X-ray goes straight into that patient. When off it goes to the Inbox.", tAuto);
+            sen.Row("Negative X-rays", "Turn on if X-rays from the sensor come out as negatives.", Tg(!S.SensorInvert, v => S.SensorInvert = !v));
+            sen.Row("Come to the front", "Bring this window forward when an X-ray arrives.", Tg(S.BringToFront, v => S.BringToFront = v));
+            var life = new Field(S.SensorLife.ToString(), false) { Width = 110 };
+            life.Box.TextAlign = HorizontalAlignment.Right;
+            life.Box.Leave += (a, b) => { int n; if (int.TryParse(life.Box.Text.Replace(",", "").Trim(), out n) && n > 0) { S.SensorLife = n; S.Save(); } life.Box.Text = S.SensorLife.ToString(); UpdateUsed(); };
+            lUsed = sen.Row("Sensor life", "", life).Desc;
+            UpdateUsed();
+
+            // ---------- Images
+            var im = Add("Images");
+            var sharp = new Segmented("0", "1", "2", "3", "4", "5");
+            sharp.SetQuiet(Math.Max(0, Math.Min(5, S.Sharpen)));
+            sharp.Changed += () => { S.Sharpen = sharp.Index; Enhance.Extra = S.Sharpen; S.Save(); var c = StyleChanged; if (c != null) c(); };
+            im.Row("Sharpening", "Extra sharpening on every X-ray, on top of the style. Display only: the X-ray file is never changed.", null, sharp);
+            var style = new Segmented("Original", "Natural", "Crisp");
+            style.SetQuiet(Math.Max(0, Math.Min(2, S.DefaultStyle)));
+            style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
+            im.Row("Default style for X-rays", "The untouched X-ray is always kept; the style only changes how it is shown.", null, style);
+            im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
+            im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
+            im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));
+
+            // ---------- file names
+            var fn = Add("Exported file names");
+            var chips = new FlowLayoutPanel { AutoSize = false, WrapContents = true, BackColor = Theme.Panel, Margin = new Padding(0) };
+            var parts = S.NameParts.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().ToLowerInvariant()).ToList();
+            foreach (var p in new[] { "Code", "Name", "Date", "Time", "Teeth" })
+            {
+                var c = new Chip(p) { Checked = parts.Contains(p.ToLowerInvariant()) };
+                c.Changed += () =>
+                {
+                    S.NameParts = string.Join(",", chips.Controls.OfType<Chip>().Where(k => k.Checked).Select(k => k.Text.ToLowerInvariant()));
+                    S.Save(); lExample.Text = "Example:  " + Settings.FileName(S, "125", "Sample Patient", DateTime.Now, "16 17") + ".jpg";
+                };
+                chips.Controls.Add(c);
+            }
+            fn.Row("Parts of the name", "Used when you export or save an X-ray as a picture.", null, chips);
+            lExample = fn.Row("", "Example:  " + Settings.FileName(S, "125", "Sample Patient", DateTime.Now, "16 17") + ".jpg").Desc;
+            lExample.Font = new Font("Consolas", 9f);
+
+            // ---------- Old software
+            var old = Add("Old software (KP Dental)");
+            lKpInstall = old.Row("Installation", File.Exists(S.KpExe) ? S.KpExe : "Not found").Desc;
+            lKpInstall.Font = new Font("Consolas", 9f);
+            old.Row("Start KP Dental if it is closed", "Only used when the sensor isn't driven directly by this app.", Tg(S.StartKpIfClosed, v => S.StartKpIfClosed = v));
+            lKpFolder = old.Row("KP Dental folder", PathText(S.KpFolder, "Not watched"), null, Buttons(Btn("Change…", ChangeKpFolder))).Desc;
+            old.Items.Last().Note = "New X-rays KP saves anywhere in here are picked up too. KP's own files are never changed.";
+
+            // ---------- Reports
+            var rep = Add("Reports");
+            rep.Intro = "The top of printed X-rays.";
+            var fClinic = new Field(S.ClinicName, false) { Placeholder = "For example: Elhattab Dental Clinic", Tag = "wide" };
+            fClinic.Box.TextChanged += (a, b) => { S.ClinicName = fClinic.Box.Text; S.SaveSoon(); };
+            rep.Row("Clinic name", null, null, fClinic);
+            var fDoc = new Field(S.Dentist, false) { Placeholder = "For example: Dr. Yahia Elhattab", Tag = "wide" };
+            fDoc.Box.TextChanged += (a, b) => { S.Dentist = fDoc.Box.Text; S.SaveSoon(); };
+            rep.Row("Dentist", null, null, fDoc);
+            var fAddr = new Field(S.ClinicAddress, true) { Placeholder = "One item per line", Tag = "wide" };
+            fAddr.Box.TextChanged += (a, b) => { S.ClinicAddress = fAddr.Box.Text; S.SaveSoon(); };
+            rep.Row("Address, phone…", null, null, fAddr);
+            var logo = new PictureBox { Size = new Size(84, 84), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Field, Margin = new Padding(0, 0, 12, 0) };
+            ShowLogo(logo);
+            rep.Row("Logo", null, null, Buttons(logo, Btn("Choose…", () => ChooseLogo(logo), ""), Btn("Remove", () => { S.Logo = ""; S.Save(); ShowLogo(logo); }, "")));
+
+            // ---------- Appearance
+            var ap = Add("Appearance");
+            var theme = new Segmented("Dark", "Light", "System");
+            theme.SetQuiet(S.ThemeMode == 1 ? 0 : S.ThemeMode == 2 ? 2 : 1);
+            theme.Changed += () => { S.ThemeMode = theme.Index == 0 ? 1 : theme.Index == 2 ? 2 : 0; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
+            ap.Row("Theme", null, theme);
+            var clock = new Segmented("12-hour (AM/PM)", "24-hour");
+            clock.SetQuiet(S.Clock24 ? 1 : 0);
+            clock.Changed += () => { S.Clock24 = clock.Index == 1; Settings.Clock24Now = S.Clock24; S.Save(); var l = LookChanged; if (l != null) l(); };
+            ap.Row("Time", DateTime.Now.ToString(Settings.TimeFormat) + " now", clock);
+
+            // ---------- About
+            var ab = Add("About");
+            ab.Row("Version", "Elhattab X-Ray v" + Updater.CurrentText + " · updates install by themselves");
+            ab.Row("Settings and logs", Settings.Dir);
+            ab.Row("", null, null, Buttons(Btn("Check for updates", () => { var c = CheckUpdates; if (c != null) c(); }, ""),
+                                          Btn("Open logs", () => { try { Process.Start("notepad.exe", "\"" + Log.FilePath + "\""); } catch { } }, ""),
+                                          Btn("Open data folder", () => OpenFolder(Store.Lib != null && Store.Lib.IsKp ? S.KpDataDir : S.DataDir), "")));
+
+            // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
+            threeCols = new[] { new[] { 0, 1 }, new[] { 2, 3, 4 }, new[] { 5, 6, 7, 8 } };
+            foreach (var c in cards) body.Controls.Add(c);
+            foreach (var c in cards) c.Relayout += Arrange;
+        }
+
+        SetCard Add(string title) { var c = new SetCard(title); cards.Add(c); return c; }
+
+        // ------------------------------------------------------------------ layout
+        bool arranging;
+        void Arrange()
+        {
+            if (arranging || body.Width < 100) return;
+            arranging = true;
+            try
+            {
+                const int gap = 18;
+                int avail = body.ClientSize.Width - 4;
+                int n = avail >= 1150 ? 3 : avail >= 760 ? 2 : 1;
+                int w = (avail - gap * (n - 1)) / n;
+                var heights = new int[n];
+                var cols = new List<int>[n];
+                for (int i = 0; i < n; i++) cols[i] = new List<int>();
+                if (n == 3) for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]);
+                else
+                {
+                    foreach (var i in Enumerable.Range(0, cards.Count))
+                    {
+                        int h = cards[i].Measure(w);
+                        int k = Array.IndexOf(heights, heights.Min());
+                        cols[k].Add(i); heights[k] += h + gap;
+                    }
+                }
+                int sx = body.AutoScrollPosition.X, sy = body.AutoScrollPosition.Y;
+                body.SuspendLayout();
+                for (int k = 0; k < n; k++)
+                {
+                    int y = 0;
+                    foreach (var i in cols[k])
+                    {
+                        var c = cards[i];
+                        int h = c.Measure(w);
+                        c.SetBounds(k * (w + gap) + sx, y + sy, w, h);
+                        c.Place();
+                        y += h + gap;
+                    }
+                }
+                body.ResumeLayout();
+            }
+            finally { arranging = false; }
+        }
+
+        // ------------------------------------------------------------------ helpers
+        Toggle Tg(bool on, Action<bool> set, bool save = true)
+        {
+            var t = new Toggle { Checked = on };
+            t.Changed += () => { set(t.Checked); if (save) S.Save(); };
+            return t;
+        }
+
+        Segmented Rot(int deg, Action<int> set)
+        {
+            var s = new Segmented("As taken", "90° right", "180°", "90° left");
+            s.SetQuiet(Settings.Norm(deg) / 90);
+            s.Changed += () => { set(s.Index * 90); S.Save(); };
+            return s;
+        }
+
+        static Pill Btn(string text, Action click, string glyph = null)
+        {
+            var b = Theme.Btn(text, (a, e) => click());
+            if (glyph != null && glyph != "") b.Glyph = glyph;
+            b.AutoWidth(); b.Margin = new Padding(0, 0, 8, 6);
+            return b;
+        }
+
+        static FlowLayoutPanel Buttons(params Control[] cs)
+        {
+            var f = new FlowLayoutPanel { WrapContents = true, BackColor = Theme.Panel, Margin = new Padding(0) };
+            f.Controls.AddRange(cs);
+            return f;
+        }
+
+        static string PathText(string p, string empty) { return string.IsNullOrEmpty(p) ? empty : p; }
+
+        void OpenFolder(string p)
+        {
+            if (string.IsNullOrEmpty(p) || !Directory.Exists(p)) { MessageBox.Show(this, "That folder isn't there.", "Settings"); return; }
+            try { Process.Start("explorer.exe", "\"" + p + "\""); } catch { }
+        }
+
+        string Browse(string start, string what)
+        {
+            using (var d = new FolderBrowserDialog { SelectedPath = start ?? "", Description = what })
+                return d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath.TrimEnd('\\') : null;
+        }
+
+        void ChangeKpData()
+        {
+            string p = Browse(S.KpDataDir, "Choose KP Dental's data folder (the one with the sqlite and patients folders inside).");
+            if (p == null) return;
+            if (!File.Exists(Path.Combine(p, "sqlite", "ypb.db"))) { MessageBox.Show(this, "That folder isn't KP Dental's data folder: it has no sqlite\\ypb.db inside.", "Settings"); return; }
+            if (S.DataDir.StartsWith(p, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "This app's folder can't be inside KP's folder.", "Settings"); return; }
+            SetFolders(S.DataDir, S.KpFolder, p, false);
+        }
+
+        void StopKp()
+        {
+            if (string.IsNullOrEmpty(S.KpDataDir)) return;
+            if (MessageBox.Show(this, "Stop showing KP Dental's patients here? Nothing is deleted; you can choose the folder again any time.", "Settings", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            SetFolders(S.DataDir, S.KpFolder, "", false);
+        }
+
+        void ChangeData()
+        {
+            string p = Browse(S.DataDir, "Choose this app's folder.");
+            if (p == null) return;
+            if ((S.KpFolder != "" && p.StartsWith(S.KpFolder, StringComparison.OrdinalIgnoreCase)) || (!string.IsNullOrEmpty(S.KpDataDir) && p.StartsWith(S.KpDataDir, StringComparison.OrdinalIgnoreCase)))
+            { MessageBox.Show(this, "This app's folder can't be inside KP Dental's folder.", "Settings"); return; }
+            try { Directory.CreateDirectory(p); } catch (Exception ex) { MessageBox.Show(this, "Can't use that folder: " + ex.Message, "Settings"); return; }
+            SetFolders(p, S.KpFolder, S.KpDataDir, false);
+        }
+
+        void ChangeKpFolder()
+        {
+            string p = Browse(S.KpFolder, "Choose the KP Dental folder to watch for new X-rays.");
+            if (p == null) return;
+            SetFolders(S.DataDir, p, S.KpDataDir, false);
+        }
+
+        void Folders(bool recover) { SetFolders(S.DataDir, S.KpFolder, S.KpDataDir, recover); }
+
+        void SetFolders(string data, string kpFolder, string kpData, bool recover)
+        {
+            string oData = S.DataDir, oKp = S.KpFolder, oKpData = S.KpDataDir;
+            S.DataDir = data; S.KpFolder = kpFolder; S.KpDataDir = kpData; S.Save();
+            lKpData.Text = PathText(S.KpDataDir, "Not used – this app keeps its own list");
+            lData.Text = PathText(S.DataDir, ""); lKpFolder.Text = PathText(S.KpFolder, "Not watched");
+            Arrange();
+            var f = FoldersChanged; if (f != null) f(oData, oKp, oKpData, S.KpMirrorTeeth, recover);
+        }
+
+        void UpdateUsed()
+        {
+            if (lUsed == null) return;
+            int life = Math.Max(1, S.SensorLife);
+            lUsed.Text = "Used " + S.SensorShots.ToString("N0") + " of " + life.ToString("N0") + " X-rays (" + Math.Min(100, S.SensorShots * 100 / life) + "%) the maker says it can take.";
+        }
+
+        void UpdateCalib()
+        {
+            if (lCalib != null) lCalib.Text = S.MmPerPixel > 0 ? "Calibrated: " + S.MmPerPixel.ToString("0.0000") + " mm per pixel. Use Calibrate in the viewer to change it."
+                                                               : "Not calibrated. Use Calibrate in the viewer on something of known length (e.g. a file's working length).";
+        }
+
+        void ChooseLogo(PictureBox pb)
+        {
+            using (var d = new OpenFileDialog { Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    Directory.CreateDirectory(Settings.Dir);
+                    string dest = Path.Combine(Settings.Dir, "logo" + Path.GetExtension(d.FileName).ToLowerInvariant());
+                    if (pb.Image != null) { var i = pb.Image; pb.Image = null; i.Dispose(); }
+                    File.Copy(d.FileName, dest, true);
+                    S.Logo = dest; S.Save(); ShowLogo(pb);
+                }
+                catch (Exception ex) { MessageBox.Show(this, "Couldn't use that picture: " + ex.Message, "Settings"); }
+            }
+        }
+
+        void ShowLogo(PictureBox pb)
+        {
+            if (pb.Image != null) { var i = pb.Image; pb.Image = null; i.Dispose(); }
+            pb.Image = Settings.LoadLogo(S);
+        }
+    }
+
+    /// <summary>A card with a title and rows: title, grey description, a control on the right and/or one underneath.</summary>
+    public class SetCard : Card
+    {
+        public class Item { public string Title; public Label T, Desc, NoteL; public Control Right, Below; public string Note { set { NoteL.Text = value; NoteL.Visible = true; } } }
+        readonly string title;
+        public string Intro;
+        public readonly List<Item> Items = new List<Item>();
+        readonly List<int> lines = new List<int>();
+        public event Action Relayout;
+        const int Pad = 22;
+        static readonly Font TitleFont = new Font("Segoe UI Semibold", 13f);
+
+        public SetCard(string t) { title = t; Radius = 22; Padding = new Padding(0); }
+
+        public Item Row(string t, string desc, Control right = null, Control below = null)
+        {
+            var it = new Item { Title = t, Right = right, Below = below };
+            it.T = new Label { Text = t, Font = Theme.Bold, ForeColor = Theme.Text, AutoSize = false, Visible = t != "" };
+            it.Desc = new Label { Text = desc ?? "", Font = Theme.Small, ForeColor = Theme.Dim, AutoSize = false };
+            it.NoteL = new Label { Font = Theme.Small, ForeColor = Theme.Dim, AutoSize = false, Visible = false };
+            it.Desc.TextChanged += (a, b) => { var r = Relayout; if (r != null) r(); };
+            Controls.Add(it.T); Controls.Add(it.Desc); Controls.Add(it.NoteL);
+            if (right != null) Controls.Add(right);
+            if (below != null) Controls.Add(below);
+            Items.Add(it);
+            return it;
+        }
+
+        static int TextH(string s, Font f, int w)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            return TextRenderer.MeasureText(s, f, new Size(Math.Max(10, w), 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+        }
+
+        int measuredW = -1, measuredH;
+        /// <summary>Height at this width (also works out where everything goes).</summary>
+        public int Measure(int w)
+        {
+            if (w == measuredW) { measuredH = Layout_(w, false); return measuredH; }
+            measuredW = w; measuredH = Layout_(w, false); return measuredH;
+        }
+        public void Place() { Layout_(Width, true); Invalidate(); }
+
+        int Layout_(int w, bool place)
+        {
+            int inner = w - Pad * 2, y = 58;
+            if (place) lines.Clear();
+            if (!string.IsNullOrEmpty(Intro)) y += TextH(Intro, Theme.Small, inner) + 8;
+            for (int i = 0; i < Items.Count; i++)
+            {
+                var it = Items[i];
+                if (i > 0) { if (place) lines.Add(y + 9); y += 18; }
+                int tw = inner - (it.Right != null ? it.Right.Width + 16 : 0);
+                int th = it.T.Visible ? TextH(it.Title, Theme.Bold, tw) : 0;
+                int dh = TextH(it.Desc.Text, it.Desc.Font, tw);
+                int textH = th + (dh > 0 ? (th > 0 ? 2 : 0) + dh : 0);
+                if (place)
+                {
+                    it.T.SetBounds(Pad, y, tw, th);
+                    it.Desc.SetBounds(Pad, y + th + (th > 0 ? 2 : 0), tw, dh);
+                    if (it.Right != null) it.Right.Location = new Point(w - Pad - it.Right.Width, y + Math.Max(0, (textH - it.Right.Height) / 2));
+                }
+                y += Math.Max(textH, it.Right != null ? it.Right.Height : 0);
+                if (it.Below != null)
+                {
+                    if (textH > 0) y += 10;
+                    var b = it.Below;
+                    int bh;
+                    if (b is FlowLayoutPanel) bh = b.GetPreferredSize(new Size(inner, 0)).Height;
+                    else bh = b.Height;
+                    if (place)
+                    {
+                        if (b is FlowLayoutPanel || (b.Tag as string) == "wide") b.SetBounds(Pad, y, inner, bh);
+                        else if (b is Segmented) b.SetBounds(Pad, y, Math.Min(inner, Math.Max(b.Width, 0)), b.Height);
+                        else b.Location = new Point(Pad, y);
+                    }
+                    y += bh;
+                }
+                if (it.NoteL.Visible)
+                {
+                    int nh = TextH(it.NoteL.Text, it.NoteL.Font, inner);
+                    if (place) it.NoteL.SetBounds(Pad, y + 4, inner, nh);
+                    y += nh + 4;
+                }
+            }
+            return y + 22;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            TextRenderer.DrawText(g, title, TitleFont, new Point(Pad - 2, 18), Theme.Text);
+            if (!string.IsNullOrEmpty(Intro))
+                TextRenderer.DrawText(g, Intro, Theme.Small, new Rectangle(Pad, 52, Width - Pad * 2, 40), Theme.Dim, TextFormatFlags.WordBreak);
+            using (var p = new Pen(Theme.Border)) foreach (var y in lines) g.DrawLine(p, Pad, y, Width - Pad, y);
+        }
+    }
+
+    /// <summary>Rounded text field (single line or several).</summary>
+    public class Field : Panel
+    {
+        public readonly TextBox Box;
+        string placeholder;
+        public string Placeholder { get { return placeholder; } set { placeholder = value; Invalidate(); Box.Invalidate(); } }
+        public Field(string text, bool multi)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Height = multi ? 78 : 40; Width = 200;
+            Box = new TextBox { Text = text ?? "", BorderStyle = BorderStyle.None, Multiline = multi, BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.UiFont };
+            if (multi) Box.ScrollBars = ScrollBars.None;
+            Controls.Add(Box);
+            Box.TextChanged += (a, b) => Invalidate();
+            Box.GotFocus += (a, b) => Invalidate(); Box.LostFocus += (a, b) => Invalidate();
+            Click += (a, b) => Box.Focus();
+        }
+        public override Color BackColor { get { return base.BackColor; } set { base.BackColor = value; } }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (Box.Multiline) Box.SetBounds(14, 10, Width - 28, Height - 20);
+            else Box.SetBounds(16, (Height - Box.PreferredHeight) / 2, Width - 32, Box.PreferredHeight);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Box.Multiline ? 14 : (Height - 1) / 2f))
+            {
+                using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
+                if (Box.Focused) using (var pen = new Pen(Theme.Accent, 1.5f)) g.DrawPath(pen, p);
+            }
+            if (Box.Text == "" && !Box.Focused && !string.IsNullOrEmpty(placeholder))
+                TextRenderer.DrawText(g, placeholder, Theme.UiFont, new Point(Box.Left, Box.Top), Theme.Dim);
+        }
+    }
+
+    /// <summary>A tick-on/tick-off pill (Victor Ray's file-name parts).</summary>
+    public class Chip : Control
+    {
+        bool on;
+        public event Action Changed;
+        public Chip(string text)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Text = text; Font = Theme.Bold; Cursor = Cursors.Hand; Height = 34; Margin = new Padding(0, 0, 8, 6);
+            Width = TextRenderer.MeasureText("✓  " + text, Font).Width + 26;
+        }
+        public bool Checked { get { return on; } set { if (on == value) return; on = value; Invalidate(); } }
+        protected override void OnClick(EventArgs e) { on = !on; Invalidate(); var c = Changed; if (c != null) c(); base.OnClick(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), (Height - 1) / 2f))
+            using (var b = new SolidBrush(on ? Theme.Primary : Theme.Field)) g.FillPath(b, p);
+            TextRenderer.DrawText(g, (on ? "✓  " : "") + Text, Font, ClientRectangle, on ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+}

@@ -8,7 +8,7 @@ namespace ElhattabXRay
     /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
     public static class ImageOps
     {
-        static GrayImage lastSrc, lastOut; static int lastStyle = -99; static double lastScale;
+        static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1; static double lastScale;
         static readonly object cacheLock = new object();
 
         /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
@@ -16,9 +16,9 @@ namespace ElhattabXRay
         {
             if (scale != 1.0) return Enhance.Apply(src, style, scale);     // previews: not cached here
             lock (cacheLock)
-                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale) return lastOut;
+                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra) return lastOut;
             var o = Enhance.Apply(src, style, scale);
-            lock (cacheLock) { lastSrc = src; lastStyle = style; lastScale = scale; lastOut = o; }
+            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastScale = scale; lastOut = o; }
             return o;
         }
 

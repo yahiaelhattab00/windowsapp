@@ -53,6 +53,80 @@ namespace ElhattabXRay
 
         public string LastVersion { get; set; }
 
+        // settings page (like Victor Ray's)
+        public bool SuggestCode { get; set; }
+        public int Sharpen { get; set; }                 // 0–5 extra sharpening on top of the style
+        public bool SeveralByDefault { get; set; }
+        public bool Sounds { get; set; }
+        public int SensorLife { get; set; }
+        public int SensorShots { get; set; }
+        public string NameParts { get; set; }            // exported file names: code,name,date,time,teeth
+        public string ClinicName { get; set; }
+        public string Dentist { get; set; }
+        public string ClinicAddress { get; set; }
+        public string Logo { get; set; }
+        public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
+        public bool Clock24 { get; set; }
+
+        public static Settings Current;
+        public static bool Clock24Now;
+        public static string TimeFormat { get { return Clock24Now ? "HH:mm" : "h:mm tt"; } }
+
+        /// <summary>Dark colours? (Follows Windows when the theme is System.)</summary>
+        public bool IsDark()
+        {
+            if (ThemeMode == 1) return true;
+            if (ThemeMode == 2)
+            {
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                    { var v = k != null ? k.GetValue("AppsUseLightTheme") : null; return v is int && (int)v == 0; }
+                }
+                catch { return false; }
+            }
+            return false;
+        }
+
+        /// <summary>A file name for an exported X-ray, from the parts chosen in Settings.</summary>
+        public static string FileName(Settings s, string code, string name, DateTime when, string teeth)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            foreach (var p in (s.NameParts ?? "").Split(','))
+            {
+                switch (p.Trim().ToLowerInvariant())
+                {
+                    case "code": if (!string.IsNullOrEmpty(code)) parts.Add(code); break;
+                    case "name": if (!string.IsNullOrEmpty(name)) parts.Add(name); break;
+                    case "date": if (when != DateTime.MinValue) parts.Add(when.ToString("yyyy-MM-dd")); break;
+                    case "time": if (when != DateTime.MinValue) parts.Add(when.ToString("HH.mm.ss")); break;
+                    case "teeth": if (!string.IsNullOrEmpty(teeth)) parts.Add(teeth.Trim()); break;
+                }
+            }
+            string n = parts.Count > 0 ? string.Join(" - ", parts) : "X-ray " + when.ToString("yyyy-MM-dd HH.mm");
+            foreach (var c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
+            return n;
+        }
+
+        public static System.Drawing.Image LoadLogo(Settings s)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s.Logo) || !File.Exists(s.Logo)) return null;
+                using (var fs = new FileStream(s.Logo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var i = System.Drawing.Image.FromStream(fs)) return new System.Drawing.Bitmap(i);
+            }
+            catch { return null; }
+        }
+
+        System.Windows.Forms.Timer saveTimer;
+        /// <summary>Save a second after typing stops.</summary>
+        public void SaveSoon()
+        {
+            if (saveTimer == null) { saveTimer = new System.Windows.Forms.Timer { Interval = 800 }; saveTimer.Tick += (a, b) => { saveTimer.Stop(); Save(); }; }
+            saveTimer.Stop(); saveTimer.Start();
+        }
+
         public Settings()
         {
             DataDir = @"C:\Elhattab X-Ray Data";
@@ -71,6 +145,8 @@ namespace ElhattabXRay
             MmPerPixel = 0;
             DefaultStyle = 2; DarkTheme = false;
             LastVersion = "";
+            SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
+            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false;
         }
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }
@@ -83,11 +159,11 @@ namespace ElhattabXRay
                 if (File.Exists(FilePath))
                 {
                     var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
-                    if (s != null) return s;
+                    if (s != null) { if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0; return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }
-            return new Settings();
+            return new Settings { ThemeMode = 0 };
         }
 
         public void Save()

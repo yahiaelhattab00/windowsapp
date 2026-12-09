@@ -21,7 +21,7 @@ namespace ElhattabXRay
         public PatientForm(Patient p)
         {
             bool isNew = p == null;
-            P = p ?? new Patient { Code = Store.NewCode() };
+            P = p ?? new Patient { Code = Settings.Current == null || Settings.Current.SuggestCode ? Store.NewCode() : "" };
             Text = isNew ? "New patient" : "Edit patient";
             Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi;
@@ -205,122 +205,6 @@ namespace ElhattabXRay
 
         void Fill() { list.DataSource = Store.Search(q.Text); }
         void Pick() { Chosen = list.SelectedItem as Patient; if (Chosen != null) DialogResult = DialogResult.OK; }
-    }
-
-    /// <summary>Settings window.</summary>
-    public class SettingsForm : Form
-    {
-        readonly Settings S;
-        readonly TextBox tData = new TextBox(), tKp = new TextBox(), tKpData = new TextBox();
-        readonly ComboBox rU = Rot(), rL = Rot(), rB = Rot();
-        readonly CheckBox cMirror = Chk("Mirror X-rays of the patient's left side"),
-                          cAuto = Chk("File new X-rays into the open patient automatically"),
-                          cBig = Chk("Open each new X-ray in the viewer"),
-                          cFront = Chk("Come to the front when an X-ray arrives"),
-                          cStart = Chk("Start KP Dental if it is closed"),
-                          cDirect = Chk("Use the sensor directly: always ready, KP Dental doesn't need to be open (restart the app)"),
-                          cInvert = Chk("Sensor X-rays come out as negatives (tick to flip them)"),
-                          cRotate = Chk("Turn new X-rays by where the tooth is (upper / lower / bitewing)"),
-                          cKpMirror = Chk("KP's tooth chart runs the other way (tick if teeth show on the wrong side)");
-        public bool RecoverRequested;
-        readonly ComboBox cStyle = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-        readonly NumericUpDown nMm = new NumericUpDown { DecimalPlaces = 4, Minimum = 0, Maximum = 1, Increment = 0.001m, Width = 110 };
-
-        static ComboBox Rot()
-        {
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
-            c.Items.AddRange(new object[] { "No turn", "90° right", "180°", "90° left" });
-            return c;
-        }
-        static CheckBox Chk(string t) { return new CheckBox { Text = t, AutoSize = true }; }
-        static int Deg(ComboBox c) { return c.SelectedIndex * 90; }
-
-        public SettingsForm(Settings s)
-        {
-            S = s;
-            Text = "Settings"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(680, 720);
-
-            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(14), AutoScroll = true };
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            Add(t, "KP Dental data folder", tKpData, Theme.Btn("…", (a, b) => Browse(tKpData), 40));
-            Note(t, "The folder that holds KP's sqlite and patients folders (for example Y:\\KP DATA e). When set, this app shows KP's patients and X-rays and saves patients, teeth and notes into KP too, so both programs show the same. Leave empty to keep this app's own list.");
-            Wide(t, cKpMirror);
-            var rec = Theme.Btn("Recover old KP patients from KP's backup…", (a, b) => { RecoverRequested = true; SaveClose(); });
-            Wide(t, rec);
-            Wide(t, cDirect); Wide(t, cInvert);
-            Add(t, "This app's folder", tData, Theme.Btn("…", (a, b) => Browse(tData), 40));
-            Note(t, "Inbox, display settings, measurements and series are kept here (and all X-rays when no KP data folder is set).");
-            Add(t, "KP Dental folder", tKp, Theme.Btn("…", (a, b) => Browse(tKp), 40));
-            Note(t, "New X-rays saved anywhere inside the KP Dental folder are picked up. KP Dental's own files are never changed.");
-            Add(t, "Turn upper teeth", rU, null);
-            Add(t, "Turn lower teeth", rL, null);
-            Add(t, "Turn bitewings", rB, null);
-            Wide(t, cMirror); Wide(t, cRotate);
-            cStyle.Items.AddRange(new object[] { "Original (as taken)", "Natural", "Crisp (sharp, like KP)" });
-            Add(t, "X-rays open as", cStyle, null);
-            Note(t, "Tip: in the viewer, turn an X-ray the right way and press \"Use for all upper/lower\" to set these for you.");
-            Wide(t, cAuto); Wide(t, cBig); Wide(t, cFront); Wide(t, cStart);
-            Add(t, "mm per pixel", nMm, null);
-            Note(t, "0 = not calibrated. Use Calibrate in the viewer on something of known length (e.g. a file's working length).");
-
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 50, Padding = new Padding(10, 6, 10, 6) };
-            var ok = Theme.Btn("Save", (a, b) => SaveClose(), 100);
-            bar.Controls.Add(ok);
-            bar.Controls.Add(Theme.Btn("Cancel", (a, b) => DialogResult = DialogResult.Cancel, 100));
-            bar.Controls.Add(Theme.Btn("Open log", (a, b) => { try { System.Diagnostics.Process.Start("notepad.exe", "\"" + Log.FilePath + "\""); } catch { } }, 100));
-            Controls.Add(t); Controls.Add(bar);
-            AcceptButton = ok;
-
-            tData.Text = s.DataDir; tKp.Text = s.KpFolder; tKpData.Text = s.KpDataDir ?? "";
-            cRotate.Checked = s.AutoRotate; cKpMirror.Checked = s.KpMirrorTeeth; cDirect.Checked = s.DirectSensor; cInvert.Checked = !s.SensorInvert;
-            cStyle.SelectedIndex = Math.Max(0, Math.Min(2, s.DefaultStyle));
-            rU.SelectedIndex = Settings.Norm(s.RotateUpper) / 90; rL.SelectedIndex = Settings.Norm(s.RotateLower) / 90; rB.SelectedIndex = Settings.Norm(s.RotateBitewing) / 90;
-            cMirror.Checked = s.MirrorLeft; cAuto.Checked = s.AutoFile; cBig.Checked = s.ShowNewBig; cFront.Checked = s.BringToFront; cStart.Checked = s.StartKpIfClosed;
-            nMm.Value = (decimal)Math.Min(1, Math.Max(0, s.MmPerPixel));
-            Theme.Apply(this);
-        }
-
-        static void Add(TableLayoutPanel t, string label, Control c, Control extra)
-        {
-            t.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(0, 9, 6, 0) });
-            if (c is TextBox) c.Dock = DockStyle.Fill;
-            c.Margin = new Padding(0, 4, 0, 4);
-            t.Controls.Add(c);
-            if (extra != null) t.Controls.Add(extra); else t.Controls.Add(new Label { AutoSize = true });
-        }
-        static void Wide(TableLayoutPanel t, Control c) { c.Margin = new Padding(0, 6, 0, 2); t.Controls.Add(c); t.SetColumnSpan(c, 3); }
-        static void Note(TableLayoutPanel t, string text)
-        {
-            var l = new Label { Text = text, AutoSize = true, MaximumSize = new Size(590, 0), ForeColor = Theme.Dim, Font = Theme.Small, Margin = new Padding(0, 0, 0, 8) };
-            t.Controls.Add(l); t.SetColumnSpan(l, 3);
-        }
-
-        void Browse(TextBox t)
-        {
-            using (var d = new FolderBrowserDialog { SelectedPath = t.Text })
-                if (d.ShowDialog(this) == DialogResult.OK) t.Text = d.SelectedPath;
-        }
-
-        void SaveClose()
-        {
-            string data = tData.Text.Trim(), kp = tKp.Text.Trim(), kpData = tKpData.Text.Trim().TrimEnd('\\');
-            if (kpData != "" && !File.Exists(Path.Combine(kpData, "sqlite", "ypb.db")))
-            { MessageBox.Show(this, "That folder isn't KP Dental's data folder: it has no sqlite\\ypb.db inside.", Text); RecoverRequested = false; return; }
-            if (RecoverRequested && kpData == "") { MessageBox.Show(this, "Choose KP Dental's data folder first.", Text); RecoverRequested = false; return; }
-            if (data == "") { MessageBox.Show(this, "Choose a data folder.", Text); return; }
-            if ((kp != "" && data.StartsWith(kp, StringComparison.OrdinalIgnoreCase)) || (kpData != "" && data.StartsWith(kpData, StringComparison.OrdinalIgnoreCase)))
-            { MessageBox.Show(this, "The data folder can't be inside KP Dental's folder.", Text); return; }
-            try { Directory.CreateDirectory(data); } catch (Exception ex) { MessageBox.Show(this, "Can't use that data folder: " + ex.Message, Text); return; }
-            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked; S.DirectSensor = cDirect.Checked; S.SensorInvert = !cInvert.Checked; S.DefaultStyle = Math.Max(0, cStyle.SelectedIndex);
-            S.RotateUpper = Deg(rU); S.RotateLower = Deg(rL); S.RotateBitewing = Deg(rB);
-            S.MirrorLeft = cMirror.Checked; S.AutoFile = cAuto.Checked; S.ShowNewBig = cBig.Checked; S.BringToFront = cFront.Checked; S.StartKpIfClosed = cStart.Checked;
-            S.MmPerPixel = (double)nMm.Value;
-            S.Save();
-            DialogResult = DialogResult.OK;
-        }
     }
 
     public static class Ask
