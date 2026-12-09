@@ -1115,6 +1115,7 @@ namespace ElhattabXRay
 
         void BuildSettingsPage()
         {
+            // a problem on the settings page must never stop the app from opening
             setPage = new SettingsPage(S);
             setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
             setPage.LookChanged = () => QueueRefresh();

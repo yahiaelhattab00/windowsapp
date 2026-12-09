@@ -40,7 +40,13 @@ namespace ElhattabXRay
             body.Resize += (a, b) => Arrange();
             Controls.Add(body); Controls.Add(header);
 
-            Build();
+            try { Build(); }
+            catch (Exception ex)
+            {
+                Log.Write("Settings page could not be built", ex);
+                cards.Clear(); body.Controls.Clear(); threeCols = null;
+                body.Controls.Add(new Label { Text = "Settings couldn't open. Details are in the log: " + Log.FilePath, AutoSize = true, ForeColor = Theme.Dim, Location = new Point(4, 4) });
+            }
             Arrange();
         }
 
@@ -185,13 +191,14 @@ namespace ElhattabXRay
         bool arranging;
         void Arrange()
         {
-            if (arranging || body.Width < 100) return;
+            if (arranging || body.Width < 100 || cards.Count == 0) return;
             arranging = true;
             try
             {
                 const int gap = 18;
                 int avail = body.ClientSize.Width - 4;
                 int n = avail >= 1150 ? 3 : avail >= 760 ? 2 : 1;
+                if (n == 3 && threeCols == null) n = 2;
                 int w = (avail - gap * (n - 1)) / n;
                 var heights = new int[n];
                 var cols = new List<int>[n];
@@ -460,8 +467,8 @@ namespace ElhattabXRay
         public Field(string text, bool multi)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Height = multi ? 78 : 40; Width = 200;
             Box = new TextBox { Text = text ?? "", BorderStyle = BorderStyle.None, Multiline = multi, BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.UiFont };
+            Height = multi ? 78 : 40; Width = 200;
             if (multi) Box.ScrollBars = ScrollBars.None;
             Controls.Add(Box);
             Box.TextChanged += (a, b) => Invalidate();
@@ -472,6 +479,7 @@ namespace ElhattabXRay
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
+            if (Box == null) return;
             if (Box.Multiline) Box.SetBounds(14, 10, Width - 28, Height - 20);
             else Box.SetBounds(16, (Height - Box.PreferredHeight) / 2, Width - 32, Box.PreferredHeight);
         }
@@ -479,6 +487,7 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            if (Box == null) return;
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Box.Multiline ? 14 : (Height - 1) / 2f))
             {
                 using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);

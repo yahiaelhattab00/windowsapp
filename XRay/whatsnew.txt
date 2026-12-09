@@ -1,1 +1,1 @@
-Updates now install while you work in other programs. New Settings page like Victor Ray's: sharpening, sounds, sensor life, file names, clinic name and logo on prints, theme and time.
+Fixes the crash in 2.5.0. Updates now install while you work in other programs. New Settings page like Victor Ray's.
