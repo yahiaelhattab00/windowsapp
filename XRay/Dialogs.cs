@@ -7,46 +7,6 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    public static class Theme
-    {
-        public static readonly Color Back = Color.FromArgb(30, 31, 34);
-        public static readonly Color Panel = Color.FromArgb(43, 45, 49);
-        public static readonly Color Field = Color.FromArgb(56, 58, 64);
-        public static readonly Color Text = Color.FromArgb(235, 236, 240);
-        public static readonly Color Dim = Color.FromArgb(160, 164, 172);
-        public static readonly Color Accent = Color.FromArgb(38, 166, 154);
-        public static readonly Color Orange = Color.FromArgb(245, 158, 11);
-        public static readonly Color Green = Color.FromArgb(34, 197, 94);
-        public static readonly Color Red = Color.FromArgb(239, 68, 68);
-        public static readonly Color Grey = Color.FromArgb(120, 124, 132);
-
-        public static Font UiFont = new Font("Segoe UI", 10f);
-        public static Font Big = new Font("Segoe UI Semibold", 15f);
-        public static Font Small = new Font("Segoe UI", 8.5f);
-
-        public static void Apply(Control c)
-        {
-            if (c is TextBox || c is ComboBox || c is NumericUpDown || c is ListBox) c.BackColor = Field;
-            else if (c is Form || c.BackColor == SystemColors.Control || c.BackColor == SystemColors.Window) c.BackColor = Back;
-            if (c.ForeColor == SystemColors.ControlText || c.ForeColor == SystemColors.WindowText || c is TextBox || c is ComboBox) c.ForeColor = Text;
-            if (c is Button)
-            {
-                var b = (Button)c;
-                b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Field; b.BackColor = Panel; b.UseVisualStyleBackColor = false;
-                b.Cursor = Cursors.Hand;
-            }
-            foreach (Control k in c.Controls) Apply(k);
-        }
-
-        public static Button Btn(string text, EventHandler click, int w = 0)
-        {
-            var b = new Button { Text = text, AutoSize = w == 0, Height = 32, Margin = new Padding(3), Padding = new Padding(6, 0, 6, 0) };
-            if (w > 0) b.Width = w;
-            if (click != null) b.Click += click;
-            return b;
-        }
-    }
-
     /// <summary>Add / edit a patient.</summary>
     public class PatientForm : Form
     {
@@ -261,6 +221,7 @@ namespace ElhattabXRay
                           cRotate = Chk("Turn new X-rays by where the tooth is (upper / lower / bitewing)"),
                           cKpMirror = Chk("KP's tooth chart runs the other way (tick if teeth show on the wrong side)");
         public bool RecoverRequested;
+        readonly ComboBox cStyle = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
         readonly NumericUpDown nMm = new NumericUpDown { DecimalPlaces = 4, Minimum = 0, Maximum = 1, Increment = 0.001m, Width = 110 };
 
         static ComboBox Rot()
@@ -295,6 +256,8 @@ namespace ElhattabXRay
             Add(t, "Turn lower teeth", rL, null);
             Add(t, "Turn bitewings", rB, null);
             Wide(t, cMirror); Wide(t, cRotate);
+            cStyle.Items.AddRange(new object[] { "Original (as taken)", "Natural", "Crisp (sharp, like KP)" });
+            Add(t, "X-rays open as", cStyle, null);
             Note(t, "Tip: in the viewer, turn an X-ray the right way and press \"Use for all upper/lower\" to set these for you.");
             Wide(t, cAuto); Wide(t, cBig); Wide(t, cFront); Wide(t, cStart);
             Add(t, "mm per pixel", nMm, null);
@@ -310,6 +273,7 @@ namespace ElhattabXRay
 
             tData.Text = s.DataDir; tKp.Text = s.KpFolder; tKpData.Text = s.KpDataDir ?? "";
             cRotate.Checked = s.AutoRotate; cKpMirror.Checked = s.KpMirrorTeeth;
+            cStyle.SelectedIndex = Math.Max(0, Math.Min(2, s.DefaultStyle));
             rU.SelectedIndex = Settings.Norm(s.RotateUpper) / 90; rL.SelectedIndex = Settings.Norm(s.RotateLower) / 90; rB.SelectedIndex = Settings.Norm(s.RotateBitewing) / 90;
             cMirror.Checked = s.MirrorLeft; cAuto.Checked = s.AutoFile; cBig.Checked = s.ShowNewBig; cFront.Checked = s.BringToFront; cStart.Checked = s.StartKpIfClosed;
             nMm.Value = (decimal)Math.Min(1, Math.Max(0, s.MmPerPixel));
@@ -347,7 +311,7 @@ namespace ElhattabXRay
             if ((kp != "" && data.StartsWith(kp, StringComparison.OrdinalIgnoreCase)) || (kpData != "" && data.StartsWith(kpData, StringComparison.OrdinalIgnoreCase)))
             { MessageBox.Show(this, "The data folder can't be inside KP Dental's folder.", Text); return; }
             try { Directory.CreateDirectory(data); } catch (Exception ex) { MessageBox.Show(this, "Can't use that data folder: " + ex.Message, Text); return; }
-            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked;
+            S.DataDir = data; S.KpFolder = kp; S.KpDataDir = kpData; S.AutoRotate = cRotate.Checked; S.KpMirrorTeeth = cKpMirror.Checked; S.DefaultStyle = Math.Max(0, cStyle.SelectedIndex);
             S.RotateUpper = Deg(rU); S.RotateLower = Deg(rL); S.RotateBitewing = Deg(rB);
             S.MirrorLeft = cMirror.Checked; S.AutoFile = cAuto.Checked; S.ShowNewBig = cBig.Checked; S.BringToFront = cFront.Checked; S.StartKpIfClosed = cStart.Checked;
             S.MmPerPixel = (double)nMm.Value;

@@ -84,12 +84,13 @@ namespace ElhattabXRay
         public string Note { get; set; }
         public bool Hidden { get; set; }           // "removed" from view; the file is kept
         public double MmPerPixel { get; set; }     // 0 = use the setting
+        public int Style { get; set; }             // -1 = the default style (Settings), 0 Original, 1 Natural, 2 Crisp
         public List<Mark> Marks { get; set; }
 
         public XImage()
         {
             Id = Guid.NewGuid().ToString("N"); PatientId = ""; File = ""; Source = ""; Taken = Store.Now(); Teeth = "";
-            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>();
+            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1;
         }
 
         [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? File : Path.Combine(Store.DataDir, File); } }
@@ -116,6 +117,7 @@ namespace ElhattabXRay
         string NewCode();
         void SavePatient(Patient p);
         Dictionary<string, string> LastActivity();
+        Dictionary<string, int> Counts();
         List<XImage> ImagesOf(string patientId, bool includeHidden);
         XImage GetImage(string id);
         bool HasSource(string source);
@@ -186,6 +188,9 @@ namespace ElhattabXRay
         public static List<Series> SeriesOf(string patientId) { return Lib.SeriesOf(patientId); }
         public static Series GetSeries(string id) { return Lib.SeriesOf(null).FirstOrDefault(s => s.Id == id); }
         public static List<XImage> ImagesOfSeries(string seriesId) { return Lib.ImagesOfSeries(seriesId); }
+
+        public static Dictionary<string, int> Counts() { return Lib.Counts(); }
+        public static Dictionary<string, string> LastActivity() { return Lib.LastActivity(); }
 
         public static string Digits(string s) { return new string((s ?? "").Where(char.IsDigit).ToArray()); }
 
@@ -303,6 +308,13 @@ namespace ElhattabXRay
                 {
                     string t; if (!d.TryGetValue(i.PatientId, out t) || string.CompareOrdinal(i.Taken, t) > 0) d[i.PatientId] = i.Taken;
                 }
+            return d;
+        }
+
+        public Dictionary<string, int> Counts()
+        {
+            var d = new Dictionary<string, int>();
+            lock (L) foreach (var i in db.Images) if (!i.Hidden) { int n; d.TryGetValue(i.PatientId, out n); d[i.PatientId] = n + 1; }
             return d;
         }
 

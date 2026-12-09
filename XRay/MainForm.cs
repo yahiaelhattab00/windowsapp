@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,63 +18,67 @@ namespace ElhattabXRay
             catch { return SystemIcons.Application; }
         }
 
-        class InboxItem { }
-        static readonly InboxItem Inbox = new InboxItem();
-
         readonly Settings S = Settings.Load();
         readonly KpLink kp;
-
-        // left
-        readonly TextBox search = new TextBox { Dock = DockStyle.Top };
-        string sort = "recent";
-        readonly FlowLayoutPanel sortRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
-        readonly Label lNotes = new Label { AutoSize = false, ForeColor = Theme.Orange, Location = new Point(16, 66), Height = 20, Width = 900, AutoEllipsis = true };
-        readonly ListBox patients = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 50, BorderStyle = BorderStyle.None, IntegralHeight = false };
-        // header
-        readonly Label lName = new Label { AutoSize = true, Font = Theme.Big, Location = new Point(14, 8) };
-        readonly Label lInfo = new Label { AutoSize = true, ForeColor = Theme.Dim, Location = new Point(16, 44) };
-        readonly FlowLayoutPanel headButtons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 14, 10, 0) };
-        // capture bar
-        readonly Label dot = new Label { Text = "●", AutoSize = true, Font = new Font("Segoe UI", 18f), Margin = new Padding(6, 2, 0, 0) };
-        readonly Label sensorText = new Label { AutoSize = true, Margin = new Padding(0, 12, 14, 0) };
-        readonly ComboBox mode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170, Margin = new Padding(3, 9, 3, 3) };
-        Button toothBtn;
-        readonly CheckBox autoFile = new CheckBox { Text = "Auto", AutoSize = true, Margin = new Padding(10, 12, 6, 0) };
-        readonly LinkLabel updateLink = new LinkLabel { Text = "Update ready – restart", AutoSize = true, Visible = false, LinkColor = Theme.Orange, Margin = new Padding(10, 12, 0, 0) };
-        // series mount
-        readonly Panel seriesPanel = new Panel { Dock = DockStyle.Top, Height = 360, Visible = false, Padding = new Padding(8) };
-        readonly Label seriesTitle = new Label { AutoSize = true, Margin = new Padding(4, 10, 10, 0) };
-        readonly TableLayoutPanel mount = new TableLayoutPanel { Dock = DockStyle.Fill };
-        // X-ray list
-        readonly FlowLayoutPanel thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
-        readonly ContextMenuStrip thumbMenu = new ContextMenuStrip();
-
         readonly NotifyIcon tray = new NotifyIcon();
+        readonly ToolTip tips = new ToolTip();
 
+        // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
+        Panel rail, content, home, page;
+        RailButton rbPatients, rbInbox, rbSettings, rbTheme;
+        // patients page
+        StatCard stPatients, stXrays;
+        StatusPill homeStatus, pageStatus;
+        SearchBox searchBox;
+        Segmented sortSeg;
+        FlowLayoutPanel grid;
+        Label gridNote;
+        LinkLabel updateLink, updateLink2;
+        // patient page
+        Pill codeChip, editBtn, notesBtn, toothBtn, removedBtn, fileAllBtn;
+        Label lName, dInfo, dNotes, dCount, dFirst, dLast, sensorLine, xTitle, inboxNote;
+        Card details, take, inboxCard, xrays;
+        Segmented capSeg, seriesSeg, sizeSeg;
+        Toggle severalTgl, autoTgl;
+        Panel severalRow, seriesRow, toothRow;
+        Panel seriesPanel;
+        Label seriesTitle;
+        TableLayoutPanel mount;
+        FlowLayoutPanel thumbs;
+        readonly ContextMenuStrip thumbMenu = new ContextMenuStrip();
+        TextBox search { get { return searchBox.Box; } }
+
+        // ------------------------------------------------------------------ state
         Patient current;            // null = none (or Inbox when inboxSelected)
-        bool inboxSelected, showRemoved;
+        bool inboxSelected, showRemoved, onHome = true, homeDirty;
+        string sort = "recent";
+        int thumbSize = 1;          // 0 small, 1 medium, 2 large
+        int modeIndex;              // 0 single, 1 several in a row, 2+ series templates
         string pendingTeeth = "";
         Series activeSeries; int nextSlot;
         ViewerForm viewer;
+        SensorState lastState = SensorState.Unknown;
         DateTime lastXray = DateTime.MinValue;
         bool refreshQueued, reallyExit, updateReady, hintShown;
+        string updateText = "";
         readonly Timer kpTimer = new Timer { Interval = 3000 };
         readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 60 * 60 * 1000 }, applyTimer = new Timer { Interval = 60 * 1000 };
+        readonly Timer searchTimer = new Timer { Interval = 250 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
 
         public MainForm()
         {
-            Text = "Elhattab X-Ray"; Icon = AppIcon; Font = Theme.UiFont; BackColor = Theme.Back; ForeColor = Theme.Text;
-            AutoScaleMode = AutoScaleMode.Dpi; MinimumSize = new Size(1000, 640); Size = new Size(1400, 860); StartPosition = FormStartPosition.CenterScreen;
+            Theme.Use(S.DarkTheme);
+            Settings.DefaultStyleNow = S.DefaultStyle;
+            Text = "Elhattab X-Ray"; Icon = AppIcon; Font = Theme.UiFont;
+            AutoScaleMode = AutoScaleMode.Dpi; MinimumSize = new Size(1100, 700); Size = new Size(1500, 900); StartPosition = FormStartPosition.CenterScreen;
             WindowState = FormWindowState.Maximized; KeyPreview = true;
+            DoubleBuffered = true;
 
             Store.Open(S.DataDir, S);
             UpdateTitle();
             BuildUi();
-            Theme.Apply(this);
-            dot.ForeColor = Theme.Grey;
-            patients.BackColor = Theme.Panel; search.BackColor = Theme.Field;
 
             kp = new KpLink(S);
             kp.NewXray += path => OnUi(() => OnNewXray(path));
@@ -88,6 +93,8 @@ namespace ElhattabXRay
             tm.Items.Add("Exit", null, (s, e) => { reallyExit = true; Close(); });
             tray.ContextMenuStrip = tm;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMe(); };
+            thumbMenu.Opening += (s, e) => BuildThumbMenu(e);
+            searchTimer.Tick += (s, e) => { searchTimer.Stop(); FillPatients(); };
 
             Load += (s, e) => Started();
             FormClosing += Closing_;
@@ -96,8 +103,7 @@ namespace ElhattabXRay
         void Started()
         {
             kp.Start();
-            FillPatients();
-            SelectInboxOrNone();
+            ShowHome();
             ShowState(kp.State);
             Log.Write("App started");
 
@@ -146,131 +152,312 @@ namespace ElhattabXRay
         void OnUi(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } }
 
         // ------------------------------------------------------------------ layout
+        static Label L(string text, Font f, Color c) { return new Label { Text = text, Font = f, ForeColor = c, AutoSize = true, BackColor = Color.Transparent }; }
+
+        /// <summary>A row inside a card: title and helper text on the left, a control on the right.</summary>
+        static Panel Row(string title, string sub, Control right, int height = 58)
+        {
+            var p = new Panel { Dock = DockStyle.Top, Height = height, BackColor = Theme.Panel };
+            var t = L(title, Theme.Bold, Theme.Text); t.Location = new Point(0, sub == null ? (height - 20) / 2 : 8);
+            p.Controls.Add(t);
+            if (sub != null) { var s = L(sub, Theme.Small, Theme.Dim); s.Location = new Point(0, 30); s.MaximumSize = new Size(200, 0); p.Controls.Add(s); }
+            if (right != null)
+            {
+                right.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                p.Controls.Add(right);
+                p.Resize += (a, b) => right.Location = new Point(p.Width - right.Width, (p.Height - right.Height) / 2);
+            }
+            return p;
+        }
+
+        static Panel Gap(int h, DockStyle d = DockStyle.Top) { return new Panel { Dock = d, Height = h, Width = h, BackColor = Color.Transparent }; }
+
         void BuildUi()
         {
-            // left: patients
-            var left = new Panel { Dock = DockStyle.Left, Width = 320, BackColor = Theme.Panel, Padding = new Padding(10) };
-            var newBtn = Theme.Btn("+  New patient", (s, e) => NewPatient()); newBtn.Dock = DockStyle.Top; newBtn.AutoSize = false; newBtn.Height = 38;
-            var hint = new Label { Text = "Search name, code or phone", Dock = DockStyle.Top, Height = 24, ForeColor = Theme.Dim, Font = Theme.Small, Padding = new Padding(0, 6, 0, 0) };
-            var gap = new Panel { Dock = DockStyle.Top, Height = 8 };
-            var gap2 = new Panel { Dock = DockStyle.Top, Height = 8 };
-            foreach (var so in new[] { new[] { "recent", "Recent" }, new[] { "az", "A–Z" }, new[] { "code", "Code" } })
+            SuspendLayout();
+            Controls.Clear();
+            BackColor = Theme.Back; ForeColor = Theme.Text;
+
+            // ---- side rail (like Victor Ray): logo, Patients, Inbox, Settings, theme
+            rail = new Panel { Dock = DockStyle.Left, Width = 96, Padding = new Padding(14, 14, 6, 14), BackColor = Theme.Back };
+            var railCard = new Card { Dock = DockStyle.Fill, Radius = 34, Padding = new Padding(0, 12, 0, 12), Fill = Theme.Rail };
+            var logo = new LogoMark { Location = new Point(12, 14) };
+            var ver = L("v" + Updater.CurrentText, Theme.Small, Theme.Dim);
+            rbPatients = new RailButton("", "Patients", tips);
+            rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
+            rbSettings = new RailButton("", "Settings", tips);
+            rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
+            rbPatients.Click += (s, e) => ShowHome();
+            rbInbox.Click += (s, e) => OpenInbox();
+            rbSettings.Click += (s, e) => OpenSettings();
+            rbTheme.Click += (s, e) => { S.DarkTheme = !S.DarkTheme; S.Save(); Theme.Use(S.DarkTheme); RebuildUi(); };
+            railCard.Controls.Add(logo); railCard.Controls.Add(ver);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
+            railCard.Resize += (s, e) =>
             {
-                var key = so[0];
-                var b = new RadioButton { Text = so[1], Appearance = Appearance.Button, AutoSize = true, FlatStyle = FlatStyle.Flat, Checked = key == sort, Margin = new Padding(0, 2, 4, 2), Padding = new Padding(6, 0, 6, 0) };
-                b.FlatAppearance.BorderColor = Theme.Field; b.FlatAppearance.CheckedBackColor = Theme.Accent;
-                b.CheckedChanged += (s2, e2) => { if (((RadioButton)s2).Checked) { sort = key; FillPatients(); } };
-                sortRow.Controls.Add(b);
-            }
-            left.Controls.Add(patients); left.Controls.Add(sortRow); left.Controls.Add(gap2); left.Controls.Add(search); left.Controls.Add(hint); left.Controls.Add(gap); left.Controls.Add(newBtn);
-            search.TextChanged += (s, e) => FillPatients();
-            search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Down && patients.Items.Count > 0) { patients.Focus(); e.Handled = true; } if (e.KeyCode == Keys.Enter && patients.Items.Count > 1) { patients.SelectedIndex = 1; e.SuppressKeyPress = true; } };
-            patients.DrawItem += DrawPatient;
-            patients.SelectedIndexChanged += (s, e) => PatientChosen();
-            patients.DoubleClick += (s, e) => EditPatient();
+                int w = railCard.Width;
+                logo.Left = (w - logo.Width) / 2;
+                ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
+                int y = ver.Bottom + 22;
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
+                rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
+            };
+            rail.Controls.Add(railCard);
 
-            // right
-            var right = new Panel { Dock = DockStyle.Fill };
-            var header = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Back };
-            header.Height = 92;
-            header.Controls.Add(lName); header.Controls.Add(lInfo); header.Controls.Add(lNotes); header.Controls.Add(headButtons);
+            content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 18, 14), BackColor = Theme.Back };
+            BuildHome();
+            BuildPatientPage();
+            content.Controls.Add(page); content.Controls.Add(home);
 
-            var capture = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, BackColor = Theme.Panel, WrapContents = false, Padding = new Padding(6, 0, 6, 0) };
-            capture.Controls.Add(dot); capture.Controls.Add(sensorText);
-            capture.Controls.Add(new Label { Text = "Take:", AutoSize = true, Margin = new Padding(4, 12, 0, 0), ForeColor = Theme.Dim });
-            mode.Items.Add("Single X-ray"); mode.Items.Add("Several in a row");
-            foreach (var t in Teeth.Templates) mode.Items.Add(t.Name);
-            mode.SelectedIndex = 0;
-            mode.SelectedIndexChanged += (s, e) => ModeChanged();
-            capture.Controls.Add(mode);
-            toothBtn = Theme.Btn("Tooth: not set", (s, e) => PickTooth()); toothBtn.Margin = new Padding(3, 8, 3, 3);
-            capture.Controls.Add(toothBtn);
-            autoFile.Checked = S.AutoFile;
-            autoFile.CheckedChanged += (s, e) => { S.AutoFile = autoFile.Checked; S.Save(); };
-            new ToolTip().SetToolTip(autoFile, "When on, every new X-ray from the sensor goes straight into the patient open here.\nWhen off (or no patient is open) it goes to the Inbox.");
-            capture.Controls.Add(autoFile);
-            var import = Theme.Btn("Import ▾", null); import.Margin = new Padding(12, 8, 3, 3);
+            Controls.Add(content); Controls.Add(rail);
+            ResumeLayout();
+            ShowState(lastState);
+        }
+
+        void RebuildUi()
+        {
+            bool wasHome = onHome;
+            BuildUi();
+            if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
+            if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
+        }
+
+        void BuildHome()
+        {
+            home = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
+
+            var top = new Panel { Dock = DockStyle.Top, Height = 104, BackColor = Theme.Back };
+            stPatients = new StatCard("Patients") { Location = new Point(0, 4) };
+            stXrays = new StatCard("X-rays") { Location = new Point(244, 4) };
+            homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
+            updateLink = MakeUpdateLink();
+            top.Controls.Add(stPatients); top.Controls.Add(stXrays); top.Controls.Add(homeStatus); top.Controls.Add(updateLink);
+            top.Resize += (s, e) => { homeStatus.Location = new Point(top.Width - homeStatus.Width, 6); updateLink.Location = new Point(top.Width - updateLink.Width - 4, 52); };
+
+            var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
+            searchBox = new SearchBox("Search by name, code or phone") { Location = new Point(0, 2), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var newBtn = Theme.Btn("New patient", (s, e) => NewPatient(), 0, true);
+            newBtn.Glyph = ""; newBtn.Height = 54; newBtn.Font = new Font("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
+            newBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            searchRow.Controls.Add(searchBox); searchRow.Controls.Add(newBtn);
+            searchRow.Resize += (s, e) => { newBtn.Location = new Point(searchRow.Width - newBtn.Width, 2); searchBox.Width = searchRow.Width - newBtn.Width - 14; };
+            searchBox.Recolor();
+            search.TextChanged += (s, e) => { searchTimer.Stop(); searchTimer.Start(); };
+            search.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) { var first = grid.Controls.OfType<PatientCard>().FirstOrDefault(); if (first != null) OpenPatient(first.P); e.SuppressKeyPress = true; }
+                if (e.KeyCode == Keys.Escape) { search.Text = ""; e.SuppressKeyPress = true; }
+            };
+
+            var sortRow = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Theme.Back };
+            sortSeg = new Segmented("Recent", "A–Z", "Code") { Location = new Point(0, 6) };
+            sortSeg.SetQuiet(sort == "az" ? 1 : sort == "code" ? 2 : 0);
+            sortSeg.Changed += () => { sort = sortSeg.Index == 1 ? "az" : sortSeg.Index == 2 ? "code" : "recent"; FillPatients(); };
+            gridNote = L("", Theme.Small, Theme.Dim); gridNote.Location = new Point(sortSeg.Right + 16, 16);
+            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote);
+
+            grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
+
+            home.Controls.Add(grid); home.Controls.Add(sortRow); home.Controls.Add(searchRow); home.Controls.Add(top);
+        }
+
+        LinkLabel MakeUpdateLink()
+        {
+            var l = new LinkLabel { AutoSize = true, Visible = updateReady, LinkColor = Theme.Orange, ActiveLinkColor = Theme.Orange, BackColor = Color.Transparent, Font = Theme.Small, Text = updateText, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            l.LinkClicked += (s, e) => InstallUpdate(false);
+            return l;
+        }
+
+        void BuildPatientPage()
+        {
+            page = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, Visible = false };
+
+            // header: ←  CODE 123   Name   [Edit] [Notes]            ● sensor
+            var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Back };
+            var back = Theme.Btn("", (s, e) => ShowHome()); back.Glyph = ""; back.Width = 44; back.Height = 44; back.Location = new Point(0, 8);
+            tips.SetToolTip(back, "Back to patients (Esc)");
+            codeChip = new Pill { Primary = true, Height = 44, Location = new Point(54, 8), Font = new Font("Segoe UI Semibold", 13f), TabStop = false };
+            lName = L("", new Font("Segoe UI Semibold", 18f), Theme.Text); lName.Location = new Point(220, 14);
+            editBtn = Theme.Btn("Edit", (s, e) => EditPatient()); editBtn.Glyph = ""; editBtn.AutoWidth();
+            notesBtn = Theme.Btn("Notes", (s, e) => EditNotes()); notesBtn.Glyph = ""; notesBtn.AutoWidth();
+            pageStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
+            updateLink2 = MakeUpdateLink();
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            header.Resize += (s, e) => { pageStatus.Location = new Point(header.Width - pageStatus.Width, 12); updateLink2.Location = new Point(header.Width - updateLink2.Width - 320, 22); };
+
+            // left column: Details + Take an X-ray (or the Inbox card)
+            var left = new Panel { Dock = DockStyle.Left, Width = 360, BackColor = Theme.Back, Padding = new Padding(0, 6, 14, 0) };
+
+            details = new Card { Dock = DockStyle.Top, Height = 270 };
+            var dHead = Row("Details", null, null, 34);
+            var ministats = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Panel };
+            dCount = MiniStat(ministats, 0, "X-rays"); dFirst = MiniStat(ministats, 1, "First X-ray"); dLast = MiniStat(ministats, 2, "Last X-ray");
+            ministats.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var p = Theme.Round(new RectangleF(0, 4, ministats.Width - 1, ministats.Height - 8), 14)) using (var b = new SolidBrush(Theme.Field)) e.Graphics.FillPath(b, p);
+            };
+            ministats.Resize += (s, e) => ministats.Invalidate();
+            dInfo = new Label { Dock = DockStyle.Top, Height = 46, Font = Theme.UiFont, ForeColor = Theme.Text, Padding = new Padding(0, 10, 0, 0), AutoEllipsis = true };
+            dNotes = new Label { Dock = DockStyle.Fill, Font = Theme.UiFont, ForeColor = Theme.Orange, AutoEllipsis = true };
+            details.Controls.Add(dNotes); details.Controls.Add(dInfo); details.Controls.Add(ministats); details.Controls.Add(dHead);
+
+            take = new Card { Dock = DockStyle.Top, Height = 380 };
+            capSeg = new Segmented("Single", "Series");
+            capSeg.Changed += () => SetMode();
+            var takeHead = Row("Take an X-ray", null, capSeg, 46);
+            takeHead.Controls[0].Font = new Font("Segoe UI Semibold", 12.5f);
+            seriesSeg = new Segmented("Bitewings · 2", "Bitewings · 4", "Full mouth · 18");
+            seriesSeg.SetQuiet(2);
+            seriesSeg.Changed += () => SetMode();
+            seriesRow = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Panel, Visible = false };
+            seriesSeg.Location = new Point(0, 6); seriesRow.Controls.Add(seriesSeg);
+            seriesRow.Resize += (s, e) => seriesSeg.Width = seriesRow.Width;
+            toothBtn = Theme.Btn("Choose", (s, e) => PickTooth()); toothBtn.Glyph = ""; toothBtn.AutoWidth();
+            toothRow = Row("Tooth", "Optional — you can label it later", toothBtn);
+            severalTgl = new Toggle();
+            severalTgl.Changed += () => SetMode();
+            severalRow = Row("Several in a row", "Keep the tooth for each X-ray", severalTgl);
+            autoTgl = new Toggle { Checked = S.AutoFile };
+            autoTgl.Changed += () => { S.AutoFile = autoTgl.Checked; S.Save(); };
+            var autoRow = Row("Automatic", "New X-rays go into this patient", autoTgl);
+            tips.SetToolTip(autoTgl, "When on, every new X-ray from the sensor goes straight into the patient open here.\nWhen off it goes to the Inbox.");
+            sensorLine = new Label { Dock = DockStyle.Top, Height = 40, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
+            var hint = new Label { Dock = DockStyle.Top, Height = 44, Font = Theme.Small, ForeColor = Theme.Dim, Text = "Take the X-ray with the sensor as usual; it appears here by itself." };
+            take.Controls.Add(hint); take.Controls.Add(sensorLine); take.Controls.Add(autoRow); take.Controls.Add(severalRow); take.Controls.Add(toothRow); take.Controls.Add(seriesRow); take.Controls.Add(takeHead);
+
+            inboxCard = new Card { Dock = DockStyle.Top, Height = 200, Visible = false };
+            inboxNote = new Label { Dock = DockStyle.Top, Height = 92, Font = Theme.UiFont, ForeColor = Theme.Dim, Text = "X-rays land here when no patient is open or Automatic is off. Right-click an X-ray to file it to a patient." };
+            fileAllBtn = Theme.Btn("File all to a patient…", (s, e) => FileAll(), 0, true);
+            var fileRow = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = Theme.Panel };
+            fileRow.Controls.Add(fileAllBtn); fileAllBtn.Location = new Point(0, 6);
+            inboxCard.Controls.Add(fileRow); inboxCard.Controls.Add(inboxNote); inboxCard.Controls.Add(Row("Inbox", null, null, 36));
+
+            left.Controls.Add(inboxCard); left.Controls.Add(take); left.Controls.Add(Gap(14)); left.Controls.Add(details);
+
+            // right: X-rays card
+            xrays = new Card { Dock = DockStyle.Fill, Padding = new Padding(20, 16, 12, 12) };
+            var xHead = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Panel };
+            xTitle = L("X-rays", new Font("Segoe UI Semibold", 13f), Theme.Text); xTitle.Location = new Point(0, 10);
+            sizeSeg = new Segmented("S", "M", "L") { Width = 130 };
+            sizeSeg.SetQuiet(thumbSize);
+            sizeSeg.Changed += () => { thumbSize = sizeSeg.Index; ShowThumbs(); };
+            removedBtn = Theme.Btn("Show removed", (s, e) => { showRemoved = !showRemoved; removedBtn.Text = showRemoved ? "Hide removed" : "Show removed"; removedBtn.AutoWidth(); xHead.PerformLayout(); ShowThumbs(); });
+            var importBtn = Theme.Btn("Import…", null); importBtn.Glyph = ""; importBtn.AutoWidth();
             var im = new ContextMenuStrip();
             im.Items.Add("X-ray files…", null, (s, e) => ImportFiles());
             im.Items.Add("KP Dental X-rays from the last day → Inbox", null, (s, e) => ImportRecent(1));
             im.Items.Add("KP Dental X-rays from the last 30 days → Inbox", null, (s, e) => ImportRecent(30));
             im.Items.Add("All KP Dental X-rays (archive) → Inbox", null, (s, e) => ImportRecent(0));
-            import.Click += (s, e) =>
+            importBtn.Click += (s, e) =>
             {
                 bool kpMode = Store.Lib.IsKp;
                 for (int i = 1; i < im.Items.Count; i++) im.Items[i].Visible = !kpMode;   // KP's own files are already in the list
-                im.Show(import, 0, import.Height);
+                im.Show(importBtn, 0, importBtn.Height);
             };
-            capture.Controls.Add(import);
-            var set = Theme.Btn("Settings", (s, e) => OpenSettings()); set.Margin = new Padding(3, 8, 3, 3);
-            capture.Controls.Add(set);
-            updateLink.LinkClicked += (s, e) => InstallUpdate(false);
-            capture.Controls.Add(updateLink);
+            xHead.Controls.Add(xTitle); xHead.Controls.Add(sizeSeg); xHead.Controls.Add(removedBtn); xHead.Controls.Add(importBtn);
+            xHead.Layout += (s, e) =>
+            {
+                int x = xHead.Width - sizeSeg.Width; sizeSeg.Location = new Point(x, 4);
+                x -= importBtn.Width + 10; importBtn.Location = new Point(x, 4);
+                x -= removedBtn.Width + 10; removedBtn.Location = new Point(x, 4);
+            };
 
-            var sHead = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, WrapContents = false };
+            seriesPanel = new Panel { Dock = DockStyle.Top, Height = 360, Visible = false, BackColor = Theme.Panel, Padding = new Padding(0, 4, 8, 10) };
+            seriesTitle = L("", Theme.Bold, Theme.Text); seriesTitle.Margin = new Padding(0, 10, 10, 0);
+            mount = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Theme.Panel };
+            var sHead = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, WrapContents = false, BackColor = Theme.Panel };
             sHead.Controls.Add(seriesTitle);
-            sHead.Controls.Add(Theme.Btn("Start a new series", (s, e) => { activeSeries = null; nextSlot = 0; ShowSeries(); }));
+            sHead.Controls.Add(Theme.Btn("New series", (s, e) => { activeSeries = null; nextSlot = 0; ShowSeries(); }));
             var earlier = Theme.Btn("Earlier series ▾", null);
             earlier.Click += (s, e) => EarlierSeriesMenu().Show(earlier, 0, earlier.Height);
             sHead.Controls.Add(earlier);
             sHead.Controls.Add(new Label { Text = "Click a box to (re)take that one next. Double-click to view.", AutoSize = true, ForeColor = Theme.Dim, Font = Theme.Small, Margin = new Padding(10, 14, 0, 0) });
             seriesPanel.Controls.Add(mount); seriesPanel.Controls.Add(sHead);
 
-            right.Controls.Add(thumbs); right.Controls.Add(seriesPanel); right.Controls.Add(capture); right.Controls.Add(header);
-            Controls.Add(right); Controls.Add(left);
+            thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
+            xrays.Controls.Add(thumbs); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(xHead);
 
-            thumbMenu.Opening += (s, e) => BuildThumbMenu(e);
+            page.Controls.Add(xrays); page.Controls.Add(left); page.Controls.Add(Gap(8)); page.Controls.Add(header);
         }
 
-        // ------------------------------------------------------------------ patients list
+        static Label MiniStat(Panel host, int col, string caption)
+        {
+            var v = new Label { Font = new Font("Segoe UI Semibold", 12.5f), ForeColor = Theme.Text, BackColor = Theme.Field, TextAlign = ContentAlignment.BottomCenter, AutoSize = false };
+            var c = new Label { Text = caption, Font = Theme.Small, ForeColor = Theme.Dim, BackColor = Theme.Field, TextAlign = ContentAlignment.TopCenter, AutoSize = false };
+            host.Controls.Add(v); host.Controls.Add(c);
+            host.Resize += (s, e) =>
+            {
+                int w = (host.Width - 16) / 3;
+                v.SetBounds(8 + col * w, 10, w, 30); c.SetBounds(8 + col * w, 40, w, 22);
+            };
+            return v;
+        }
+
+        // ------------------------------------------------------------------ navigation
+        void ShowHome()
+        {
+            onHome = true;
+            home.Visible = true; page.Visible = false;
+            rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
+            FillPatients();
+            BeginInvoke((Action)(() => { try { search.Focus(); } catch { } }));
+        }
+
+        void OpenPatient(Patient p)
+        {
+            var before = current;
+            current = Store.GetPatient(p.Id) ?? p;
+            inboxSelected = false;
+            if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; showRemoved = false; }
+            onHome = false;
+            home.Visible = false; page.Visible = true;
+            rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
+            ShowPatient();
+        }
+
+        void OpenInbox()
+        {
+            current = null; inboxSelected = true; onHome = false;
+            activeSeries = null; modeIndex = 0; capSeg.SetQuiet(0);
+            home.Visible = false; page.Visible = true;
+            rbPatients.Active = false; rbInbox.Active = true; rbPatients.Invalidate(); rbInbox.Invalidate();
+            ShowPatient();
+        }
+
+        void SelectPatient(Patient p) { OpenPatient(p); }
+        void SelectInboxOrNone() { ShowHome(); }
+
+        // ------------------------------------------------------------------ patients page
         void FillPatients()
         {
-            var keep = patients.SelectedItem;
-            patients.BeginUpdate();
-            patients.Items.Clear();
-            patients.Items.Add(Inbox);
-            foreach (var p in Store.Search(search.Text, sort)) patients.Items.Add(p);
-            patients.EndUpdate();
-            if (keep is Patient) { var id = ((Patient)keep).Id; for (int i = 1; i < patients.Items.Count; i++) if (((Patient)patients.Items[i]).Id == id) { patients.SelectedIndex = i; break; } }
-            else if (keep == Inbox) patients.SelectedIndex = 0;
-        }
+            if (!onHome) { homeDirty = true; return; }
+            homeDirty = false;
+            var list = Store.Search(search.Text, sort);
+            var counts = Store.Counts();
+            var last = Store.LastActivity();
+            int total = Store.Patients.Count;
+            stPatients.Value = total.ToString("N0"); stPatients.Invalidate();
+            stXrays.Value = counts.Where(kv => kv.Key != "").Sum(kv => kv.Value).ToString("N0"); stXrays.Invalidate();
+            int inbox; counts.TryGetValue("", out inbox);
+            rbInbox.Glyph = ""; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
 
-        void DrawPatient(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            var item = patients.Items[e.Index];
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            using (var b = new SolidBrush(sel ? Theme.Accent : Theme.Panel)) e.Graphics.FillRectangle(b, e.Bounds);
-            var r1 = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 5, e.Bounds.Width - 16, 22);
-            var r2 = new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 27, e.Bounds.Width - 16, 18);
-            if (item == Inbox)
+            const int max = 240;
+            grid.SuspendLayout();
+            foreach (Control c in grid.Controls.Cast<Control>().ToList()) c.Dispose();
+            grid.Controls.Clear();
+            foreach (var p in list.Take(max))
             {
-                int n = Store.ImagesOf("").Count;
-                TextRenderer.DrawText(e.Graphics, "Inbox" + (n > 0 ? "  (" + n + ")" : ""), Theme.UiFont, r1, n > 0 ? Theme.Orange : Theme.Text, TextFormatFlags.Left);
-                TextRenderer.DrawText(e.Graphics, "X-rays not filed to a patient yet", Theme.Small, r2, sel ? Theme.Text : Theme.Dim, TextFormatFlags.Left);
-                return;
+                int n; counts.TryGetValue(p.Id, out n);
+                string t; last.TryGetValue(p.Id, out t);
+                var card = new PatientCard(p, n, t);
+                card.Click += (s, e) => OpenPatient(((PatientCard)s).P);
+                grid.Controls.Add(card);
             }
-            var p = (Patient)item;
-            TextRenderer.DrawText(e.Graphics, p.Name, Theme.UiFont, r1, Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            string sub = "#" + p.Code + (p.AgeText != "" ? "   " + p.AgeText + " y" : "") + (p.Phone1 != "" ? "   " + p.Phone1 : "");
-            TextRenderer.DrawText(e.Graphics, sub, Theme.Small, r2, sel ? Theme.Text : Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-        }
-
-        void SelectInboxOrNone()
-        {
-            if (Store.ImagesOf("").Count > 0) patients.SelectedIndex = 0;
-            else { current = null; inboxSelected = false; ShowPatient(); }
-        }
-
-        void PatientChosen()
-        {
-            var item = patients.SelectedItem;
-            var before = current;
-            inboxSelected = item == Inbox;
-            current = item as Patient;
-            if (before == null || current == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; }
-            if (current == null && IsSeriesMode) mode.SelectedIndex = 0;
-            ShowPatient();
+            grid.ResumeLayout();
+            gridNote.Text = list.Count == 0 ? (search.Text.Trim() == "" ? "No patients yet. Add one with New patient." : "No patient matches \"" + search.Text.Trim() + "\".")
+                          : list.Count > max ? "Showing " + max + " of " + list.Count + " — search to find the rest" : (inbox > 0 ? inbox + " X-ray(s) waiting in the Inbox" : "");
+            gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
         }
 
         void NewPatient()
@@ -279,61 +466,53 @@ namespace ElhattabXRay
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 search.Text = "";
-                FillPatients();
-                SelectPatient(f.P);
+                OpenPatient(f.P);
             }
-        }
-
-        void SelectPatient(Patient p)
-        {
-            for (int i = 1; i < patients.Items.Count; i++)
-                if (((Patient)patients.Items[i]).Id == p.Id) { patients.SelectedIndex = i; return; }
         }
 
         void EditPatient()
         {
             if (current == null) return;
             using (var f = new PatientForm(Store.GetPatient(current.Id)))
-                if (f.ShowDialog(this) == DialogResult.OK) { current = f.P; FillPatients(); ShowPatient(); }
+                if (f.ShowDialog(this) == DialogResult.OK) { current = f.P; ShowPatient(); }
         }
 
-        // ------------------------------------------------------------------ right side
+        // ------------------------------------------------------------------ patient page
         void ShowPatient()
         {
-            headButtons.Controls.Clear();
-            if (inboxSelected)
+            bool inbox = inboxSelected;
+            details.Visible = take.Visible = !inbox && current != null;
+            inboxCard.Visible = inbox;
+            editBtn.Visible = notesBtn.Visible = !inbox && current != null;
+            if (inbox)
             {
-                lName.Text = "Inbox"; lNotes.Text = "";
-                lInfo.Text = "New X-rays land here when no patient is open (or Auto is off). Right-click an X-ray to file it.";
-                headButtons.Controls.Add(Theme.Btn("File all to a patient…", (s, e) => FileAll()));
+                codeChip.Text = "INBOX"; codeChip.AutoWidth();
+                lName.Text = "X-rays not filed to a patient";
+                xTitle.Text = "X-rays";
             }
             else if (current != null)
             {
                 var p = current;
+                codeChip.Text = "CODE  " + p.Code; codeChip.AutoWidth();
                 lName.Text = p.Name;
-                var bits = new List<string> { "#" + p.Code };
+                var bits = new List<string>();
                 if (p.AgeText != "") bits.Add(p.AgeText + " years");
                 if (p.Gender != "") bits.Add(p.Gender);
                 if (p.Phone1 != "") bits.Add(p.Phone1);
                 if (p.Phone2 != "") bits.Add(p.Phone2);
                 if (p.Email != "") bits.Add(p.Email);
                 if (p.Address != "") bits.Add(p.Address);
-                lInfo.Text = string.Join("   •   ", bits);
+                dInfo.Text = bits.Count > 0 ? string.Join("  •  ", bits) : "No details added";
+                dInfo.ForeColor = bits.Count > 0 ? Theme.Text : Theme.Dim;
                 string n = (p.Notes ?? "").Replace("\r", " ").Replace("\n", "  ");
                 string h = (p.MedicalHistory ?? "").Replace("\r", " ").Replace("\n", "  ");
-                lNotes.Text = (h != "" ? "⚕ " + h + "    " : "") + (n != "" ? "✎ " + n : "");
-                lNotes.Width = Math.Max(200, Width - 760);
-                headButtons.Controls.Add(Theme.Btn("Edit", (s, e) => EditPatient()));
-                headButtons.Controls.Add(Theme.Btn("Notes", (s, e) => EditNotes()));
-                var rem = Theme.Btn(showRemoved ? "Hide removed" : "Show removed", (s, e) => { showRemoved = !showRemoved; ShowPatient(); });
-                headButtons.Controls.Add(rem);
+                dNotes.Text = (h != "" ? "⚕ " + h + "\n" : "") + (n != "" ? "✎ " + n : "");
+                capSeg.SetQuiet(modeIndex >= 2 ? 1 : 0);
             }
-            else
-            {
-                lName.Text = "No patient open"; lNotes.Text = "";
-                lInfo.Text = "Choose or add a patient on the left. X-rays taken now go to the Inbox.";
-            }
-            Theme.Apply(headButtons);
+            lName.Left = codeChip.Right + 16;
+            editBtn.Location = new Point(lName.Right + 16, 10);
+            notesBtn.Location = new Point(editBtn.Right + 8, 10);
+            SetModeUi();
             ShowSeries();
             ShowThumbs();
             UpdateToothButton();
@@ -346,37 +525,52 @@ namespace ElhattabXRay
             return Store.ImagesOf(current.Id, showRemoved);
         }
 
+        static readonly Size[] ThumbSizes = { new Size(150, 196), new Size(196, 252), new Size(270, 344) };
+
         void ShowThumbs()
         {
+            if (thumbs == null) return;
+            var list = CurrentImages();
+            int scroll = thumbs.VerticalScroll.Value;
             thumbs.SuspendLayout();
             foreach (Control c in thumbs.Controls.Cast<Control>().ToList()) c.Dispose();
             thumbs.Controls.Clear();
-            var list = CurrentImages();
+            if (current != null && !inboxSelected)
+            {
+                dCount.Text = list.Count(x => !x.Hidden).ToString();
+                var dates = list.Where(x => x.TakenAt != DateTime.MinValue).Select(x => x.TakenAt).ToList();
+                dFirst.Text = dates.Count > 0 ? dates.Min().ToString("dd/MM/yyyy") : "–";
+                dLast.Text = dates.Count > 0 ? dates.Max().ToString("dd/MM/yyyy") : "–";
+            }
+            xTitle.Text = "X-rays   " + list.Count;
             if (list.Count == 0)
             {
                 thumbs.Controls.Add(new Label
                 {
-                    AutoSize = true, ForeColor = Theme.Dim, Margin = new Padding(10),
+                    AutoSize = true, ForeColor = Theme.Dim, Margin = new Padding(4, 10, 4, 4), Font = Theme.UiFont,
                     Text = current != null ? "No X-rays yet. Take one with the sensor: it appears here by itself." : inboxSelected ? "The Inbox is empty." : ""
                 });
             }
             string lastDay = null;
+            var size = ThumbSizes[Math.Max(0, Math.Min(2, thumbSize))];
             foreach (var x in list)
             {
-                string day = x.TakenAt.ToString("dddd dd MMMM yyyy");
+                string day = x.TakenAt.ToString("dddd, d MMMM yyyy");
                 if (day != lastDay)
                 {
-                    var h = new Label { Text = day, AutoSize = true, ForeColor = Theme.Accent, Font = new Font("Segoe UI Semibold", 10.5f), Margin = new Padding(6, lastDay == null ? 4 : 16, 6, 2) };
+                    int count = list.Count(y => y.TakenAt.Date == x.TakenAt.Date);
+                    var h = new Label { Text = day + "    " + count, AutoSize = true, ForeColor = Theme.Dim, Font = Theme.Bold, Margin = new Padding(2, lastDay == null ? 2 : 18, 6, 6), BackColor = Theme.Panel };
                     thumbs.Controls.Add(h);
                     thumbs.SetFlowBreak(h, true);
                     if (thumbs.Controls.Count > 1) thumbs.SetFlowBreak(thumbs.Controls[thumbs.Controls.Count - 2], true);
                     lastDay = day;
                 }
-                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2 };
-                t.DoubleClick += (s, e) => OpenViewer(((ThumbCtl)s).Img.Id);
+                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, Size = size };
+                t.Click += (s, e) => OpenViewer(((ThumbCtl)s).Img.Id);
                 thumbs.Controls.Add(t);
             }
             thumbs.ResumeLayout();
+            try { thumbs.VerticalScroll.Value = Math.Min(scroll, thumbs.VerticalScroll.Maximum); thumbs.PerformLayout(); } catch { }
         }
 
         void QueueRefresh()
@@ -386,39 +580,57 @@ namespace ElhattabXRay
             BeginInvoke((Action)(() =>
             {
                 refreshQueued = false;
-                FillPatients();
-                if (current != null) { var fresh = Store.GetPatient(current.Id); if (fresh != null) { current = fresh; } }
-                patients.Invalidate();
-                ShowThumbs();
-                if (seriesPanel.Visible) FillMount();
+                if (onHome) FillPatients(); else homeDirty = true;
+                if (current != null && !onHome)
+                {
+                    var fresh = Store.GetPatient(current.Id);
+                    if (fresh != null) { current = fresh; ShowPatient(); }
+                }
+                else if (inboxSelected && !onHome) ShowThumbs();
                 if (viewer != null && !viewer.IsDisposed) viewer.Refresh(ViewerList());
             }));
         }
 
         // ------------------------------------------------------------------ capture modes
-        bool IsSeriesMode { get { return mode.SelectedIndex >= 2; } }
-        Template CurrentTemplate { get { return IsSeriesMode ? Teeth.Templates[mode.SelectedIndex - 2] : null; } }
+        bool IsSeriesMode { get { return modeIndex >= 2; } }
+        Template CurrentTemplate { get { return IsSeriesMode ? Teeth.Templates[modeIndex - 2] : null; } }
 
-        void ModeChanged()
+        /// <summary>Single / Series, several in a row, and which series, from the Take an X-ray card.</summary>
+        void SetMode()
         {
-            if (IsSeriesMode && current == null)
-            {
-                MessageBox.Show(this, "Open a patient first, then choose the series.", "Series");
-                mode.SelectedIndex = 0; return;
-            }
+            int idx = capSeg.Index == 1 ? 2 + Math.Max(0, Math.Min(Teeth.Templates.Count - 1, seriesSeg.Index)) : (severalTgl.Checked ? 1 : 0);
+            if (idx >= 2 && current == null) { capSeg.SetQuiet(0); idx = severalTgl.Checked ? 1 : 0; }
+            modeIndex = idx;
             if (activeSeries != null && (CurrentTemplate == null || activeSeries.Template != CurrentTemplate.Id)) activeSeries = null;
             nextSlot = activeSeries == null ? 0 : FirstEmpty(0);
+            SetModeUi();
             ShowSeries();
             UpdateToothButton();
         }
 
+        void SetModeUi()
+        {
+            bool series = IsSeriesMode;
+            seriesRow.Visible = series;
+            toothRow.Visible = !series;
+            severalRow.Visible = !series;
+            take.Height = series ? 330 : 388;
+        }
+
+        void SetSeriesTemplate(int templateIndex)
+        {
+            capSeg.SetQuiet(1); seriesSeg.SetQuiet(templateIndex);
+            modeIndex = 2 + templateIndex;
+            SetModeUi();
+        }
+
         void ShowSeries()
         {
-            bool on = IsSeriesMode && current != null;
+            bool on = IsSeriesMode && current != null && !inboxSelected;
             seriesPanel.Visible = on;
             if (!on) return;
             var tpl = CurrentTemplate;
-            seriesPanel.Height = tpl.Rows == 1 ? 300 : 520;
+            seriesPanel.Height = tpl.Rows == 1 ? 280 : 500;
             mount.SuspendLayout();
             foreach (Control c in mount.Controls.Cast<Control>().ToList()) c.Dispose();
             mount.Controls.Clear(); mount.ColumnStyles.Clear(); mount.RowStyles.Clear();
@@ -435,6 +647,35 @@ namespace ElhattabXRay
             }
             mount.ResumeLayout();
             FillMount();
+        }
+
+        void UpdateToothButton()
+        {
+            if (toothBtn == null) return;
+            toothBtn.Text = pendingTeeth == "" ? "Choose" : pendingTeeth;
+            toothBtn.Selected = pendingTeeth != "";
+            toothBtn.AutoWidth();
+            toothBtn.Parent?.PerformLayout();
+            if (toothBtn.Parent != null) toothBtn.Location = new Point(toothBtn.Parent.Width - toothBtn.Width, (toothBtn.Parent.Height - toothBtn.Height) / 2);
+            toothBtn.Invalidate();
+        }
+
+        // ------------------------------------------------------------------ sensor
+        void ShowState(SensorState st)
+        {
+            lastState = st;
+            Color c; string t;
+            switch (st)
+            {
+                case SensorState.Ready: c = Theme.Green; t = "Sensor ready"; break;
+                case SensorState.Preparing: c = Theme.Orange; t = "Sensor preparing"; break;
+                case SensorState.Captured: c = Theme.Red; t = "X-ray received"; break;
+                case SensorState.KpClosed: c = Theme.Grey; t = "KP Dental is closed"; break;
+                default: c = Theme.Grey; t = kp != null && kp.Watching ? "Waiting for X-rays" : "Not watching KP Dental"; break;
+            }
+            if (homeStatus != null) homeStatus.Set(c, t);
+            if (pageStatus != null) pageStatus.Set(c, t);
+            if (sensorLine != null) { sensorLine.Text = "●  " + t; sensorLine.ForeColor = c == Theme.Grey ? Theme.Dim : c; }
         }
 
         void FillMount()
@@ -475,8 +716,8 @@ namespace ElhattabXRay
                 m.Items.Add(tpl.Name + "  –  " + d.ToString("dd/MM/yyyy h:mm tt") + "  (" + Store.ImagesOfSeries(s.Id).Count + " X-rays)", null, (a, b) =>
                 {
                     activeSeries = series;
-                    int idx = Teeth.Templates.IndexOf(tpl) + 2;
-                    if (mode.SelectedIndex != idx) { mode.SelectedIndex = idx; activeSeries = series; }
+                    SetSeriesTemplate(Teeth.Templates.IndexOf(tpl));
+                    activeSeries = series;
                     nextSlot = FirstEmpty(0);
                     ShowSeries();
                 });
@@ -492,26 +733,6 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) == DialogResult.OK) { pendingTeeth = f.Teeth; UpdateToothButton(); }
         }
 
-        void UpdateToothButton()
-        {
-            if (IsSeriesMode) { toothBtn.Text = "Tooth: from series"; toothBtn.Enabled = false; return; }
-            toothBtn.Enabled = true;
-            toothBtn.Text = pendingTeeth == "" ? "Tooth: not set" : "Tooth: " + pendingTeeth;
-            toothBtn.ForeColor = pendingTeeth == "" ? Theme.Dim : Theme.Text;
-        }
-
-        // ------------------------------------------------------------------ sensor
-        void ShowState(SensorState st)
-        {
-            switch (st)
-            {
-                case SensorState.Ready: dot.ForeColor = Theme.Green; sensorText.Text = "Sensor ready"; break;
-                case SensorState.Preparing: dot.ForeColor = Theme.Orange; sensorText.Text = "Sensor preparing"; break;
-                case SensorState.Captured: dot.ForeColor = Theme.Red; sensorText.Text = "X-ray received"; break;
-                case SensorState.KpClosed: dot.ForeColor = Theme.Grey; sensorText.Text = "KP Dental is closed"; break;
-                default: dot.ForeColor = Theme.Grey; sensorText.Text = kp != null && kp.Watching ? "Waiting for X-rays" : "Not watching KP Dental"; break;
-            }
-        }
 
         /// <summary>Works out the teeth and series box for the next X-ray of this patient.</summary>
         void PlanCapture(Patient p, out string teeth, out bool bw, out string seriesId, out int slot)
@@ -551,8 +772,7 @@ namespace ElhattabXRay
             }
             if (p == null)
             {
-                Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Auto is off).");
-                patients.Invalidate();
+                Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Automatic is off).");
             }
             Arrived(x, p, slot);
         }
@@ -566,7 +786,7 @@ namespace ElhattabXRay
             if (p == null)
             {
                 p = Store.GetPatient(x.PatientId);
-                if (p != null) { search.Text = ""; FillPatients(); SelectPatient(p); }
+                if (p != null) OpenPatient(p);
             }
             else if (x.PatientId != p.Id && !x.Id.StartsWith("kpf:"))
             {
@@ -593,7 +813,7 @@ namespace ElhattabXRay
         void Arrived(XImage x, Patient p, int slot)
         {
             if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
-            else if (mode.SelectedIndex == 0) pendingTeeth = "";
+            else if (modeIndex == 0) pendingTeeth = "";
             UpdateToothButton();
             if (slot >= 0) FillMount();
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
@@ -827,7 +1047,7 @@ namespace ElhattabXRay
                     try { Store.AddImage(f, "", File.GetLastWriteTime(f), null); n++; }
                     catch (Exception ex) { Log.Write("Import failed " + f, ex); }
                 }
-                FillPatients(); patients.SelectedIndex = 0;
+                OpenInbox();
                 MessageBox.Show(this, n + " X-ray(s) put in the Inbox. Right-click them to file each to a patient.", "Import");
             }));
         }
@@ -852,7 +1072,8 @@ namespace ElhattabXRay
             using (var f = new SettingsForm(S))
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
-                autoFile.Checked = S.AutoFile;
+                autoTgl.Checked = S.AutoFile;
+                if (Settings.DefaultStyleNow != S.DefaultStyle) { Settings.DefaultStyleNow = S.DefaultStyle; QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); }
                 bool recover = f.RecoverRequested;
                 if (!string.Equals(oldKp, S.KpFolder, StringComparison.OrdinalIgnoreCase)) kp.Restart();
                 if (!string.Equals(oldData, S.DataDir, StringComparison.OrdinalIgnoreCase) || !string.Equals(oldKpData ?? "", S.KpDataDir ?? "", StringComparison.OrdinalIgnoreCase) || oldMirror != S.KpMirrorTeeth)
@@ -875,7 +1096,8 @@ namespace ElhattabXRay
             if (r.State == "ready")
             {
                 if (!updateReady) Log.Write("Update " + r.Version + " downloaded; it installs by itself when the PC is idle");
-                updateReady = true; updateLink.Text = "Update " + r.Version + " ready – installs when idle (click to install now)"; updateLink.Visible = true;
+                updateReady = true; updateText = "Update " + r.Version + " ready – installs when idle (click to install now)";
+                foreach (var l in new[] { updateLink, updateLink2 }) if (l != null) { l.Text = updateText; l.Visible = true; }
             }
             else if (fromUser) MessageBox.Show(this, r.Msg, "Updates");
         }
@@ -923,7 +1145,8 @@ namespace ElhattabXRay
 
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
         {
-            if (k == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); return true; }
+            if (k == (Keys.Control | Keys.F) || k == (Keys.Control | Keys.K)) { ShowHome(); search.Focus(); search.SelectAll(); return true; }
+            if (k == Keys.Escape && !onHome && !(ActiveControl is TextBox)) { ShowHome(); return true; }
             if (k == (Keys.Control | Keys.N)) { NewPatient(); return true; }
             return base.ProcessCmdKey(ref msg, k);
         }

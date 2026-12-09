@@ -18,7 +18,8 @@ namespace ElhattabXRay
         static readonly ConcurrentDictionary<string, List<Action>> busy = new ConcurrentDictionary<string, List<Action>>();
         static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
-        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen; }
+        static readonly ConcurrentDictionary<string, double> scales = new ConcurrentDictionary<string, double>();
+        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x); }
 
         /// <summary>Returns the preview if ready; otherwise starts making it and calls back on the UI thread.</summary>
         public static Bitmap Get(XImage x, Control ui, Action done)
@@ -41,11 +42,13 @@ namespace ElhattabXRay
                     GrayImage g;
                     if (!small.TryGetValue(copy.Id, out g))
                     {
-                        g = ImageOps.Downscale(ImageLoader.Load(copy.FullPath), 400);
-                        small[copy.Id] = g;
+                        var full = ImageLoader.Load(copy.FullPath);
+                        g = ImageOps.Downscale(full, 400);
+                        small[copy.Id] = g; scales[copy.Id] = (double)g.W / full.W;
                     }
-                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = 0 };
-                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj));
+                    var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = 0, Style = copy.Style };
+                    double sc; if (!scales.TryGetValue(copy.Id, out sc)) sc = 1.0;
+                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc));
                 }
                 catch (Exception ex) { failed[copy.Id] = true; Log.Write("No preview for " + copy.FullPath, ex); }
                 finally { gate.Release(); }
@@ -67,37 +70,64 @@ namespace ElhattabXRay
         }
     }
 
-    /// <summary>One X-ray in the patient's list.</summary>
+    /// <summary>One X-ray in the patient's list: a rounded picture tile with the time and teeth on it.</summary>
     public class ThumbCtl : Control
     {
         public XImage Img;
-        public bool Newest;
+        public bool Newest;          // also used as "selected" in the viewer's strip
+        public bool Dark;            // in the dark viewer
+        bool hover;
         public ThumbCtl(XImage img)
         {
             Img = img;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Size = new Size(190, 230); Margin = new Padding(6); Cursor = Cursors.Hand; BackColor = Theme.Panel; ForeColor = Theme.Text;
+            Size = new Size(196, 252); Margin = new Padding(0, 0, 12, 12); Cursor = Cursors.Hand;
         }
 
-        protected override void OnMouseEnter(EventArgs e) { BackColor = Theme.Field; base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { BackColor = Theme.Panel; base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(BackColor);
-            var box = new Rectangle(6, 6, Width - 12, Height - 56);
-            g.FillRectangle(Brushes.Black, box);
-            var pic = ThumbCache.Get(Img, this, Invalidate);
-            if (pic != null) ThumbCache.Draw(g, pic, box);
-            else
-                TextRenderer.DrawText(g, ThumbCache.Failed(Img) ? "Can't open" : "Loading…", Theme.Small, box, Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            if (Newest) using (var p = new Pen(Theme.Accent, 3)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
-            if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.UiFont, box, Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
-            string t1 = Teeth.Describe(Img.Teeth);
-            string t2 = Img.TakenAt.ToString("dd/MM/yyyy  h:mm tt") + (Img.Note != "" ? "  ✎" : "");
-            TextRenderer.DrawText(g, t1, Theme.UiFont, new Rectangle(6, Height - 48, Width - 12, 22), Img.Teeth == "" ? Theme.Dim : Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, t2, Theme.Small, new Rectangle(6, Height - 26, Width - 12, 20), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            var box = new RectangleF(2, 2, Width - 4, Height - 4);
+            using (var path = Theme.Round(box, 14))
+            {
+                g.FillPath(Brushes.Black, path);
+                var state = g.Save();
+                g.SetClip(path);
+                var pic = ThumbCache.Get(Img, this, Invalidate);
+                if (pic != null)
+                {
+                    // fill the tile (crop the edges), like Victor Ray
+                    float k = Math.Max(box.Width / pic.Width, box.Height / pic.Height);
+                    float w = pic.Width * k, h = pic.Height * k;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(pic, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
+                }
+                else
+                    TextRenderer.DrawText(g, ThumbCache.Failed(Img) ? "Can't open" : "Loading…", Theme.Small, Rectangle.Round(box), Color.Gray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                // bottom shade with time and teeth
+                var shade = new RectangleF(box.X, box.Bottom - 46, box.Width, 46);
+                using (var lg = new LinearGradientBrush(shade, Color.FromArgb(0, 0, 0, 0), Color.FromArgb(190, 0, 0, 0), LinearGradientMode.Vertical)) g.FillRectangle(lg, shade);
+                if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.Bold, Rectangle.Round(box), Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
+                g.Restore(state);
+                string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString("h:mm tt");
+                TextRenderer.DrawText(g, time, Theme.Bold, new Rectangle(12, Height - 30, Width / 2, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                if (Img.Teeth != "")
+                    TextRenderer.DrawText(g, Img.Teeth, Theme.Bold, new Rectangle(Width / 2 - 6, Height - 30, Width / 2 - 8, 22), Color.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                if (Img.Note != "" || (Img.Marks != null && Img.Marks.Count > 0))
+                {
+                    string tag = (Img.Note != "" ? "✎" : "") + (Img.Marks != null && Img.Marks.Count > 0 ? " ⟷" : "");
+                    var r = new RectangleF(Width - 46, 10, 36, 22);
+                    using (var p = Theme.Round(r, 11)) using (var b = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillPath(b, p);
+                    TextRenderer.DrawText(g, tag.Trim(), Theme.Small, Rectangle.Round(r), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
+                Color edge = Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
+                if (edge != Color.Empty) using (var pen = new Pen(edge, Newest ? 3f : 2f)) g.DrawPath(pen, path);
+            }
         }
     }
 

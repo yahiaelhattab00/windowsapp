@@ -37,6 +37,11 @@ namespace ElhattabXRay
         public int RotateBitewing { get; set; }
         public bool MirrorLeft { get; set; }             // flip X-rays of the patient's left side
 
+        // look
+        public int DefaultStyle { get; set; }            // 0 Original, 1 Natural, 2 Crisp
+        public bool DarkTheme { get; set; }
+        public static int DefaultStyleNow = 2;
+
         // measuring
         public double MmPerPixel { get; set; }           // 0 = not calibrated
 
@@ -57,6 +62,7 @@ namespace ElhattabXRay
             AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
+            DefaultStyle = 2; DarkTheme = false;
             LastVersion = "";
         }
 

@@ -1,1 +1,1 @@
-Updates now install by themselves when the PC is idle (no X-ray for 10 minutes, nobody using it for 3 minutes).
+New look like Victor Ray, and X-rays shown clear and sharp (Crisp style, like KP). Patient cards, side tools in the viewer.

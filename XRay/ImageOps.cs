@@ -8,9 +8,27 @@ namespace ElhattabXRay
     /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
     public static class ImageOps
     {
-        public static GrayImage Render(GrayImage src, XImage a)
+        static GrayImage lastSrc, lastOut; static int lastStyle = -99; static double lastScale;
+        static readonly object cacheLock = new object();
+
+        /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
+        public static GrayImage Styled(GrayImage src, int style, double scale = 1.0)
         {
-            var g = Adjust(src, a.Brightness, a.Contrast, a.Gamma, a.Invert);
+            if (scale != 1.0) return Enhance.Apply(src, style, scale);     // previews: not cached here
+            lock (cacheLock)
+                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale) return lastOut;
+            var o = Enhance.Apply(src, style, scale);
+            lock (cacheLock) { lastSrc = src; lastStyle = style; lastScale = scale; lastOut = o; }
+            return o;
+        }
+
+        public static int StyleOf(XImage a) { return a.Style >= 0 ? a.Style : Settings.DefaultStyleNow; }
+
+        public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
+        {
+            var styled = Styled(src, StyleOf(a), scale);
+            var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
+            if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
             if (a.Sharpen > 0) g = Sharpen(g, a.Sharpen);
             return Orient(g, a.Rotation, a.FlipH);
         }
@@ -89,6 +107,7 @@ namespace ElhattabXRay
             int w = s.W / f, h = s.H / f;
             if (w < 1) w = 1; if (h < 1) h = 1;
             var g = new GrayImage(w, h);
+            if (s.Mask != null) { g.Mask = new bool[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g.Mask[y * w + x] = s.Mask[(y * f) * s.W + x * f]; }
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {

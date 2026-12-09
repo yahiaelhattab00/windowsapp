@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Windows.Media;
@@ -11,6 +12,7 @@ namespace ElhattabXRay
     {
         public int W, H;
         public byte[] Px;
+        public bool[] Mask;          // pixels outside the sensor's picture (KP's cut corners), shown black
         public GrayImage(int w, int h) { W = w; H = h; Px = new byte[w * h]; }
     }
 
@@ -53,15 +55,38 @@ namespace ElhattabXRay
             }
         }
 
-        /// <summary>16-bit to 8-bit: stretches between the 0.5% and 99.5% levels, so the sensor's full range is used.</summary>
+        /// <summary>Pixels at the top value that touch a corner: the cut corners of KP's X-rays.</summary>
+        static bool[] CornerMask(ushort[] raw, int w, int h)
+        {
+            ushort mx = 0; foreach (var v in raw) if (v > mx) mx = v;
+            var mask = new bool[raw.Length];
+            var q = new Stack<int>();
+            foreach (int c in new[] { 0, w - 1, (h - 1) * w, h * w - 1 })
+                if (raw[c] == mx && !mask[c]) { mask[c] = true; q.Push(c); }
+            int count = 0;
+            while (q.Count > 0)
+            {
+                int i = q.Pop(); count++;
+                int x = i % w, y = i / w;
+                if (x > 0 && !mask[i - 1] && raw[i - 1] == mx) { mask[i - 1] = true; q.Push(i - 1); }
+                if (x < w - 1 && !mask[i + 1] && raw[i + 1] == mx) { mask[i + 1] = true; q.Push(i + 1); }
+                if (y > 0 && !mask[i - w] && raw[i - w] == mx) { mask[i - w] = true; q.Push(i - w); }
+                if (y < h - 1 && !mask[i + w] && raw[i + w] == mx) { mask[i + w] = true; q.Push(i + w); }
+            }
+            return count > 0 && count < raw.Length / 3 ? mask : null;
+        }
+
+        /// <summary>16-bit to 8-bit: stretches between the 0.5% and 99.8% levels of the picture, so the sensor's full range is used.</summary>
         static GrayImage From16(ushort[] raw, int w, int h, bool invert)
         {
+            var mask = CornerMask(raw, w, h);
             var hist = new int[65536];
-            foreach (var v in raw) hist[v]++;
-            long n = raw.Length, acc = 0; int lo = 0, hi = 65535;
+            long n = 0;
+            for (int i = 0; i < raw.Length; i++) if (mask == null || !mask[i]) { hist[raw[i]]++; n++; }
+            long acc = 0; int lo = 0, hi = 65535;
             for (int i = 0; i < 65536; i++) { acc += hist[i]; if (acc >= n * 0.005) { lo = i; break; } }
             acc = 0;
-            for (int i = 65535; i >= 0; i--) { acc += hist[i]; if (acc >= n * 0.005) { hi = i; break; } }
+            for (int i = 65535; i >= 0; i--) { acc += hist[i]; if (acc >= n * 0.002) { hi = i; break; } }
             if (hi <= lo) { hi = lo + 1; }
             var g = new GrayImage(w, h);
             double k = 255.0 / (hi - lo);
@@ -70,7 +95,9 @@ namespace ElhattabXRay
                 int v = (int)((raw[i] - lo) * k);
                 if (v < 0) v = 0; else if (v > 255) v = 255;
                 g.Px[i] = (byte)(invert ? 255 - v : v);
+                if (mask != null && mask[i]) g.Px[i] = 0;
             }
+            g.Mask = mask;
             return g;
         }
 

@@ -322,7 +322,8 @@ namespace ElhattabXRay
         protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || k == Keys.Enter || base.IsInputKey(k); }
     }
 
-    /// <summary>Big X-ray viewer: adjustments, styles, measuring, marks, loupe, thumbnail strip, export.
+    /// <summary>Big X-ray viewer in the style of Victor Ray: a dark tool panel on the left (image, view, measure, mark,
+    /// adjust, filters, export), the X-ray in the middle and the patient's other X-rays on the right.
     /// Changes are saved with the X-ray (the X-ray file itself is never altered).</summary>
     public class ViewerForm : Form
     {
@@ -330,100 +331,172 @@ namespace ElhattabXRay
         List<XImage> list; int index;
         XImage img; GrayImage src;
         readonly ImageCanvas canvas = new ImageCanvas { Dock = DockStyle.Fill };
-        readonly ToolStrip bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(6, 4, 6, 4) };
-        readonly ToolStrip bar2 = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(6, 2, 6, 2) };
-        readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0) };
-        readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 168, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(6) };
-        readonly TrackBar tbBright = Slider(-100, 100), tbContrast = Slider(-100, 100), tbGamma = Slider(20, 300);
-        readonly Dictionary<Tool, ToolStripButton> toolButtons = new Dictionary<Tool, ToolStripButton>();
-        ToolStripButton bInvert, bSharpen, bShowMarks, bLoupe;
+        readonly ToolTip tips = new ToolTip();
+        readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
+        readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 8, 4, 8) };
+        readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
+        readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
+        readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
+        readonly Label lWho = new Label { AutoSize = false, Height = 24, Font = new Font("Segoe UI Semibold", 11.5f), AutoEllipsis = true };
+        readonly Label lWhen = new Label { AutoSize = false, Height = 20, Font = Theme.Small, AutoEllipsis = true };
+        readonly Label lZoom = new Label { AutoSize = false, Size = new Size(48, 36), TextAlign = ContentAlignment.MiddleCenter, Font = Theme.Small };
+        readonly Dictionary<Tool, ToolBtn> toolButtons = new Dictionary<Tool, ToolBtn>();
+        ToolBtn bInvert, bShowMarks, bLoupe;
+        Pill bTooth;
         readonly Timer renderTimer = new Timer { Interval = 60 }, saveTimer = new Timer { Interval = 800 };
         bool loading;
         FormWindowState prevState; bool full;
 
-        static TrackBar Slider(int min, int max) { return new TrackBar { Minimum = min, Maximum = max, TickStyle = TickStyle.None, Width = 110, AutoSize = false, Height = 28 }; }
-
         public ViewerForm(Settings s)
         {
             S = s;
-            Text = "X-ray"; Font = Theme.UiFont; BackColor = Color.Black; KeyPreview = true; AutoScaleMode = AutoScaleMode.Dpi;
-            Icon = MainForm.AppIcon; StartPosition = FormStartPosition.Manual; WindowState = FormWindowState.Maximized; Size = new Size(1200, 800);
-            foreach (var b in new[] { bar, bar2 }) { b.BackColor = Theme.Panel; b.ForeColor = Theme.Text; b.RenderMode = ToolStripRenderMode.System; }
-            info.BackColor = Theme.Panel; info.ForeColor = Theme.Dim;
-            strip.BackColor = Theme.Back;
+            Text = "X-ray"; Font = Theme.UiFont; BackColor = Theme.VBack; KeyPreview = true; AutoScaleMode = AutoScaleMode.Dpi;
+            Icon = MainForm.AppIcon; StartPosition = FormStartPosition.Manual; WindowState = FormWindowState.Maximized; Size = new Size(1300, 850);
+            Padding = new Padding(12);
+            info.BackColor = Theme.VBack; info.ForeColor = Theme.VDim;
+            lWho.ForeColor = Theme.VText; lWhen.ForeColor = Theme.VDim; lZoom.ForeColor = Theme.VText;
+            canvas.BackColor = Color.Black;
 
-            // row 1: navigate, view, image
-            Add(bar, "◀", "Previous X-ray (Left arrow)", (a, b) => Step(-1));
-            Add(bar, "▶", "Next X-ray (Right arrow)", (a, b) => Step(1));
-            Sep(bar);
-            Add(bar, "Fit", "Fit to window (0)", (a, b) => canvas.Fit());
-            Add(bar, "1:1", "Actual size", (a, b) => canvas.Actual());
-            bLoupe = Add(bar, "Loupe", "Magnifying glass under the mouse (L)", (a, b) => ToggleLoupe());
-            Sep(bar);
-            Add(bar, "⟲", "Turn left", (a, b) => Turn(-90));
-            Add(bar, "⟳", "Turn right (R)", (a, b) => Turn(90));
-            Add(bar, "⇋", "Mirror", (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); });
-            bInvert = Add(bar, "Invert", "Black / white swap (I)", (a, b) => { if (img == null) return; img.Invert = !img.Invert; Changed(true); });
-            Sep(bar);
-            Add(bar, "Original", "The X-ray as taken", (a, b) => Style(0, 0, 100, 0, false));
-            Add(bar, "Natural", "Softer, even contrast", (a, b) => Style(0, 12, 85, 1, false));
-            Add(bar, "Crisp", "Strong contrast and sharp edges", (a, b) => Style(0, 30, 100, 2, false));
-            bSharpen = Add(bar, "Sharpen", "Sharpen: off, 1, 2, 3 (S)", (a, b) => { if (img == null) return; img.Sharpen = (img.Sharpen + 1) % 4; Changed(true); });
-            Host(bar, "Bright", tbBright); Host(bar, "Contrast", tbContrast); Host(bar, "Gamma", tbGamma);
-            Add(bar, "Reset", "Undo all adjustments", (a, b) => Style(0, 0, 100, 0, true));
-            Add(bar, "Full screen", "F11", (a, b) => ToggleFull()).Alignment = ToolStripItemAlignment.Right;
+            // ---------------------------------------------------------- left tool panel
+            var panel = new Card { Dock = DockStyle.Left, Width = 300, Fill = Theme.VPanel, Radius = 22, Padding = new Padding(18, 16, 14, 16) };
+            panel.BackColor = Theme.VBack;
+            var stack = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.VPanel };
+            panel.Controls.Add(stack);
+            int y = 0;
+            Action<Control, int> put = (c, h) => { c.Location = new Point(0, y); stack.Controls.Add(c); y += h; };
+            Func<string, Label> caps = t => new Label { Text = t, Font = Theme.Caps, ForeColor = Theme.VDim, AutoSize = true, BackColor = Theme.VPanel };
+            Func<FlowLayoutPanel> row = () => new FlowLayoutPanel { Width = 268, Height = 40, WrapContents = false, BackColor = Theme.VPanel, Margin = new Padding(0) };
 
-            // row 2: measure, mark, label, export
-            bar2.Items.Add(new ToolStripLabel("Measure:") { ForeColor = Theme.Dim });
-            ToolBtn("Length", Tool.Line, "Straight length in mm (M)");
-            ToolBtn("Canal length", Tool.Poly, "Click along the canal; double-click, right-click or Enter to finish");
-            ToolBtn("Angle", Tool.Angle, "Click one end, click the corner, click the other end");
-            ToolBtn("Calibrate", Tool.Calibrate, "Draw over something of known length, then type its length");
-            Sep(bar2);
-            bar2.Items.Add(new ToolStripLabel("Mark:") { ForeColor = Theme.Dim });
-            ToolBtn("Arrow", Tool.Arrow, "Drag to draw an arrow");
-            ToolBtn("Text", Tool.Text, "Click where the text goes");
-            bShowMarks = Add(bar2, "Show marks", "Show or hide measurements and marks", (a, b) => { canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = canvas.ShowMarks; canvas.Invalidate(); });
-            bShowMarks.Checked = true;
-            Add(bar2, "Undo mark", "Remove the last measurement or mark (Ctrl+Z)", (a, b) => canvas.UndoMark());
-            Add(bar2, "Clear marks", "Remove all measurements and marks", (a, b) =>
-            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); });
-            Sep(bar2);
-            Add(bar2, "Tooth", "Label which teeth this X-ray shows (T)", (a, b) => LabelTooth());
-            Add(bar2, "Note", "Write a note on this X-ray (N)", (a, b) => EditNote());
-            Sep(bar2);
-            Add(bar2, "Copy", "Copy the picture (Ctrl+C)", (a, b) => CopyPic());
-            Add(bar2, "Save as…", "Save the picture as JPEG or PNG (Ctrl+S)", (a, b) => SaveAs());
-            Add(bar2, "Print…", "Print (Ctrl+P)", (a, b) => PrintIt());
-            var more = new ToolStripDropDownButton("More") { ForeColor = Theme.Text };
-            more.DropDownItems.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
-            more.DropDownItems.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
-            bar2.Items.Add(more);
+            // header: ← name / date
+            var back = new ToolBtn("←", "Back (Esc)", tips, (a, b) => Close(), 36);
+            back.Location = new Point(0, 2); stack.Controls.Add(back);
+            lWho.SetBounds(44, 0, 224, 24); lWhen.SetBounds(44, 24, 224, 20);
+            lWho.BackColor = lWhen.BackColor = Theme.VPanel;
+            stack.Controls.Add(lWho); stack.Controls.Add(lWhen);
+            y = 56;
+            var r0 = row();
+            bTooth = new Pill { Text = "Label tooth", OnDark = true, Glyph = "", Height = 36 }; bTooth.AutoWidth(); bTooth.Click += (a, b) => LabelTooth();
+            var bNote = new Pill { Text = "Note", OnDark = true, Glyph = "", Height = 36 }; bNote.AutoWidth(); bNote.Click += (a, b) => EditNote();
+            r0.Controls.Add(bTooth); r0.Controls.Add(bNote);
+            put(r0, 52);
 
-            Controls.Add(canvas); Controls.Add(strip); Controls.Add(info); Controls.Add(bar2); Controls.Add(bar);
+            put(caps("IMAGE"), 22);
+            var r1 = row();
+            r1.Controls.Add(new ToolBtn("↺", "Turn left", tips, (a, b) => Turn(-90)));
+            r1.Controls.Add(new ToolBtn("↻", "Turn right (R)", tips, (a, b) => Turn(90)));
+            r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); }));
+            r1.Controls.Add(bInvert = new ToolBtn("◐", "Invert black and white (I)", tips, (a, b) => { if (img == null) return; img.Invert = !img.Invert; Changed(true); }));
+            r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
+            put(r1, 48);
 
-            foreach (var tb in new[] { tbBright, tbContrast, tbGamma })
-                tb.ValueChanged += (a, b) => { if (loading || img == null) return; img.Brightness = tbBright.Value; img.Contrast = tbContrast.Value; img.Gamma = tbGamma.Value; Changed(false); };
-            tbGamma.MouseDoubleClick += (a, b) => tbGamma.Value = 100;
-            tbBright.MouseDoubleClick += (a, b) => tbBright.Value = 0;
-            tbContrast.MouseDoubleClick += (a, b) => tbContrast.Value = 0;
+            put(caps("VIEW"), 22);
+            var r2 = row();
+            r2.Controls.Add(new ToolBtn("−", "Zoom out (−)", tips, (a, b) => canvas.ZoomAt(0.8f, Mid()), 34));
+            r2.Controls.Add(lZoom); lZoom.BackColor = Theme.VPanel;
+            r2.Controls.Add(new ToolBtn("+", "Zoom in (+)", tips, (a, b) => canvas.ZoomAt(1.25f, Mid()), 34));
+            r2.Controls.Add(new ToolBtn("⛶", "Fit to window (0)", tips, (a, b) => canvas.Fit(), 36));
+            r2.Controls.Add(new ToolBtn("1:1", "Actual size", tips, (a, b) => canvas.Actual(), 38));
+            r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
+            r2.Controls.Add(new ToolBtn("⤢", "Full screen (F11)", tips, (a, b) => ToggleFull(), 34));
+            put(r2, 48);
+
+            put(caps("MEASURE"), 22);
+            var r3 = row();
+            r3.Controls.Add(Tb("Length", Tool.Line, "Straight length in mm (M)", 64));
+            r3.Controls.Add(Tb("Canal", Tool.Poly, "Canal length: click along the canal, double-click or right-click to finish", 58));
+            r3.Controls.Add(Tb("Angle", Tool.Angle, "Click one end, the corner, then the other end", 56));
+            r3.Controls.Add(bShowMarks = new ToolBtn("👁", "Show or hide measurements and marks", tips, (a, b) => { canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); }, 40));
+            put(r3, 44);
+            var r3b = row();
+            r3b.Controls.Add(Tb("Calibrate", Tool.Calibrate, "Draw over something of known length (e.g. a file), then type its length", 84));
+            r3b.Controls.Add(new ToolBtn("Undo", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 54));
+            r3b.Controls.Add(new ToolBtn("Clear", "Remove all measurements and marks", tips, (a, b) =>
+            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 54));
+            put(r3b, 48);
+
+            put(caps("MARK"), 22);
+            var r4 = row();
+            r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw", 40));
+            r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes", 40));
+            put(r4, 48);
+
+            put(caps("ADJUST"), 22);
+            foreach (var t in new[] { Tuple.Create("Brightness", sBright), Tuple.Create("Contrast", sContrast), Tuple.Create("Gamma", sGamma) })
+            {
+                var l = new Label { Text = t.Item1, AutoSize = false, Size = new Size(84, 28), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
+                l.Location = new Point(0, y); stack.Controls.Add(l);
+                t.Item2.SetBounds(84, y, 184, 28); t.Item2.BackColor = Theme.VPanel; stack.Controls.Add(t.Item2);
+                y += 32;
+            }
+            sGamma.Format = v => (v / 100.0).ToString("0.00");
+            var adjHint = new Label { Text = "Or right-drag on the X-ray", AutoSize = true, ForeColor = Theme.VDim, BackColor = Theme.VPanel, Font = Theme.Small };
+            adjHint.Location = new Point(0, y + 8); stack.Controls.Add(adjHint);
+            var adjReset = new ToolBtn("Reset", "Brightness, contrast and gamma back to normal", tips, (a, b) => { if (img == null) return; img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); }, 60);
+            adjReset.Location = new Point(208, y); stack.Controls.Add(adjReset);
+            y += 48;
+
+            put(caps("FILTERS"), 24);
+            var ls = new Label { Text = "Style", AutoSize = false, Size = new Size(70, 32), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
+            ls.Location = new Point(0, y); stack.Controls.Add(ls);
+            styleSeg.SetBounds(70, y, 198, 32); styleSeg.BackColor = Theme.VPanel; stack.Controls.Add(styleSeg); y += 40;
+            var lsh = new Label { Text = "Sharpen", AutoSize = false, Size = new Size(70, 32), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
+            lsh.Location = new Point(0, y); stack.Controls.Add(lsh);
+            sharpSeg.SetBounds(70, y, 198, 32); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 50;
+            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Changed(true); };
+            sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
+
+            // export
+            Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 130, Margin = new Padding(0, 0, 8, 8) }; p.Click += h; return p; };
+            var r5 = new FlowLayoutPanel { Width = 276, Height = 96, BackColor = Theme.VPanel };
+            r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
+            r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
+            r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
+            var more = ex("More", "", null);
+            var moreMenu = new ContextMenuStrip();
+            moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
+            moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
+            moreMenu.Items.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
+            more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
+            r5.Controls.Add(more);
+            put(r5, 100);
+
+            // ---------------------------------------------------------- right strip and centre
+            var right = new Panel { Dock = DockStyle.Right, Width = 150, BackColor = Theme.VBack, Padding = new Padding(10, 0, 0, 0) };
+            strip.BackColor = Theme.VBack;
+            right.Controls.Add(strip);
+            var centre = new Panel { Dock = DockStyle.Fill, BackColor = Theme.VBack, Padding = new Padding(12, 0, 0, 0) };
+            centre.Controls.Add(canvas); centre.Controls.Add(info);
+
+            Controls.Add(centre); Controls.Add(right); Controls.Add(panel);
+
+            foreach (var sl in new[] { sBright, sContrast, sGamma })
+                sl.ValueChanged += () => { if (loading || img == null) return; img.Brightness = sBright.Value; img.Contrast = sContrast.Value; img.Gamma = sGamma.Value; Changed(false); };
             renderTimer.Tick += (a, b) => { renderTimer.Stop(); Render(true); };
             saveTimer.Tick += (a, b) => { saveTimer.Stop(); SaveNow(); };
             canvas.CalibrationLine += Calibrated;
-            canvas.ZoomChanged += UpdateInfo;
+            canvas.ZoomChanged += () => { lZoom.Text = Math.Round(canvas.Zoom * 100) + "%"; };
             canvas.MarksChanged += () => { if (img == null) return; img.Marks = canvas.Marks.ToList(); saveTimer.Stop(); saveTimer.Start(); };
             canvas.Adjust += (dx, dy) =>
             {
                 if (img == null) return;
                 loading = true;
-                tbContrast.Value = Clamp(tbContrast.Value + dx / 2, -100, 100);
-                tbBright.Value = Clamp(tbBright.Value - dy / 2, -100, 100);
+                sContrast.Value = sContrast.Value + dx / 2;
+                sBright.Value = sBright.Value - dy / 2;
                 loading = false;
-                img.Brightness = tbBright.Value; img.Contrast = tbContrast.Value;
+                img.Brightness = sBright.Value; img.Contrast = sContrast.Value;
                 Changed(false);
             };
             canvas.AskText += () => Ask.Text(this, "Text", "Text to put on the X-ray:", "");
             FormClosing += (a, b) => { if (saveTimer.Enabled) { saveTimer.Stop(); SaveNow(); } };
+        }
+
+        PointF Mid() { return new PointF(canvas.Width / 2f, canvas.Height / 2f); }
+
+        ToolBtn Tb(string text, Tool tool, string tip, int width)
+        {
+            var b = new ToolBtn(text, tip, tips, (a, e) => SetTool(canvas.Mode == tool ? Tool.Pan : tool), width);
+            toolButtons[tool] = b;
+            return b;
         }
 
         void SaveNow()
@@ -431,24 +504,6 @@ namespace ElhattabXRay
             if (img == null) return;
             try { Store.Update(img); }
             catch (Exception ex) { Log.Write("Could not save X-ray changes", ex); info.Text = "Could not save: " + ex.Message; }
-        }
-
-        ToolStripButton Add(ToolStrip t, string text, string tip, EventHandler click)
-        {
-            var b = new ToolStripButton(text) { ToolTipText = tip, ForeColor = Theme.Text, Margin = new Padding(2, 1, 2, 1) };
-            b.Click += click; t.Items.Add(b); return b;
-        }
-        void ToolBtn(string text, Tool tool, string tip)
-        {
-            var b = Add(bar2, text, tip, (a, e) => SetTool(canvas.Mode == tool ? Tool.Pan : tool));
-            toolButtons[tool] = b;
-        }
-        static void Sep(ToolStrip t) { t.Items.Add(new ToolStripSeparator()); }
-        void Host(ToolStrip t, string label, TrackBar tb)
-        {
-            t.Items.Add(new ToolStripLabel(label) { ForeColor = Theme.Dim });
-            tb.BackColor = Theme.Panel;
-            t.Items.Add(new ToolStripControlHost(tb) { AutoSize = false, Width = 110, ToolTipText = "Double-click to reset. Or right-drag on the X-ray." });
         }
 
         public string ShownId { get { return img == null ? null : img.Id; } }
@@ -459,6 +514,9 @@ namespace ElhattabXRay
             FillStrip();
             LoadImage();
         }
+
+        /// <summary>The default style changed in Settings: show the X-ray again with it.</summary>
+        public void Restyle() { if (img != null && img.Style < 0) { LoadSliders(); Render(true); } }
 
         /// <summary>Called when the list changes (new X-ray, label…): keeps showing the same image if it's still there.</summary>
         public void Refresh(List<XImage> images)
@@ -472,10 +530,10 @@ namespace ElhattabXRay
             {
                 index = i;
                 var fresh = list[i];
-                bool turned = img == null || fresh.Rotation != img.Rotation || fresh.FlipH != img.FlipH;
+                bool redraw = img == null || fresh.Rotation != img.Rotation || fresh.FlipH != img.FlipH || ImageOps.StyleOf(fresh) != ImageOps.StyleOf(img);
                 img = fresh;
                 canvas.Marks = (img.Marks ?? new List<Mark>()).ToList();
-                if (turned) Render(true); else { UpdateInfo(); canvas.Invalidate(); }
+                if (redraw) Render(true); else { UpdateInfo(); canvas.Invalidate(); }
             }
             if (!sameList) FillStrip(); else foreach (ThumbCtl t in strip.Controls.OfType<ThumbCtl>()) { var f = list.FirstOrDefault(x => x.Id == t.Img.Id); if (f != null) { t.Img = f; t.Invalidate(); } }
         }
@@ -488,7 +546,7 @@ namespace ElhattabXRay
             if (list != null)
                 for (int i = 0; i < list.Count; i++)
                 {
-                    var t = new ThumbCtl(list[i]) { Size = new Size(140, 170), Margin = new Padding(2, 2, 2, 6), Newest = i == index };
+                    var t = new ThumbCtl(list[i]) { Size = new Size(112, 140), Margin = new Padding(0, 0, 0, 10), Newest = i == index, Dark = true };
                     t.Click += (a, b) =>
                     {
                         var id = ((ThumbCtl)a).Img.Id;
@@ -527,29 +585,32 @@ namespace ElhattabXRay
             if (canvas.Mode == Tool.Poly) canvas.FinishPoly();
             img = list[index];
             canvas.Marks = (img.Marks ?? new List<Mark>()).ToList();
+            UseWaitCursor = true;
             try { src = ImageLoader.Load(img.FullPath); }
             catch (Exception ex)
             {
                 src = null; canvas.SetImage(null, false);
                 info.Text = "Can't open this X-ray: " + ex.Message;
                 Log.Write("Can't open " + img.FullPath, ex);
-                MarkStrip();
+                MarkStrip(); UseWaitCursor = false;
                 return;
             }
             LoadSliders();
             Render(false);
             MarkStrip();
+            UseWaitCursor = false;
         }
 
         void LoadSliders()
         {
             loading = true;
-            tbBright.Value = Clamp(img.Brightness, -100, 100);
-            tbContrast.Value = Clamp(img.Contrast, -100, 100);
-            tbGamma.Value = Clamp(img.Gamma == 0 ? 100 : img.Gamma, 20, 300);
+            sBright.SetQuiet(img.Brightness);
+            sContrast.SetQuiet(img.Contrast);
+            sGamma.SetQuiet(img.Gamma == 0 ? 100 : img.Gamma);
+            styleSeg.SetQuiet(ImageOps.StyleOf(img));
+            sharpSeg.SetQuiet(Math.Max(0, Math.Min(3, img.Sharpen)));
             loading = false;
         }
-        static int Clamp(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
         void Render(bool keepView)
         {
@@ -557,9 +618,8 @@ namespace ElhattabXRay
             canvas.SrcW = src.W; canvas.SrcH = src.H; canvas.Rotation = img.Rotation; canvas.Flip = img.FlipH;
             canvas.MmPerPixel = S.MmPerPixel > 0 ? S.MmPerPixel : img.MmPerPixel;
             canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img)), keepView);
-            bInvert.Checked = img.Invert;
-            bSharpen.Text = img.Sharpen == 0 ? "Sharpen" : "Sharpen " + img.Sharpen;
-            bSharpen.Checked = img.Sharpen > 0;
+            bInvert.Checked = img.Invert; bInvert.Invalidate();
+            lZoom.Text = Math.Round(canvas.Zoom * 100) + "%";
             UpdateInfo();
         }
 
@@ -567,10 +627,12 @@ namespace ElhattabXRay
         {
             if (img == null || list == null) return;
             var p = Store.GetPatient(img.PatientId);
-            string who = p != null ? p.Name + "  #" + p.Code : "Inbox (not filed)";
-            info.Text = who + "    •    " + Teeth.Describe(img.Teeth) + "    •    " + img.TakenAt.ToString("dd/MM/yyyy  h:mm tt") +
-                        "    •    " + (index + 1) + " of " + list.Count + "    •    zoom " + Math.Round(canvas.Zoom * 100) + "%" +
-                        (canvas.MmPerPixel > 0 ? "" : "    •    not calibrated") +
+            string who = p != null ? p.Name : "Inbox (not filed)";
+            lWho.Text = who;
+            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("dddd, d MMMM yyyy · h:mm tt")) + (p != null ? "  ·  #" + p.Code : "");
+            bTooth.Text = img.Teeth != "" ? img.Teeth : "Label tooth"; bTooth.AutoWidth(); bTooth.Invalidate();
+            info.Text = (index + 1) + " of " + list.Count + "    •    " + Teeth.Describe(img.Teeth) +
+                        (canvas.MmPerPixel > 0 ? "    •    " + canvas.MmPerPixel.ToString("0.###") + " mm/pixel" : "    •    not calibrated") +
                         (img.Note != "" ? "    •    ✎ " + img.Note : "");
             Text = who + " — " + Teeth.Describe(img.Teeth);
         }
@@ -582,23 +644,22 @@ namespace ElhattabXRay
             saveTimer.Stop(); saveTimer.Start();
         }
 
-        void Style(int b, int c, int g, int sharpen, bool resetAll)
+        void ResetAll()
         {
             if (img == null) return;
-            img.Brightness = b; img.Contrast = c; img.Gamma = g; img.Sharpen = sharpen;
-            if (resetAll) img.Invert = false;
+            img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; img.Sharpen = 0; img.Invert = false; img.Style = -1;
             LoadSliders(); Changed(true);
         }
 
         void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); }
 
-        void ToggleLoupe() { canvas.Loupe = !canvas.Loupe; bLoupe.Checked = canvas.Loupe; canvas.Invalidate(); }
+        void ToggleLoupe() { canvas.Loupe = !canvas.Loupe; bLoupe.Checked = canvas.Loupe; bLoupe.Invalidate(); canvas.Invalidate(); }
 
         void SetTool(Tool t)
         {
             if (canvas.Mode == Tool.Poly && t != Tool.Poly) canvas.FinishPoly();
             canvas.Mode = t;
-            foreach (var kv in toolButtons) kv.Value.Checked = kv.Key == t;
+            foreach (var kv in toolButtons) { kv.Value.Checked = kv.Key == t; kv.Value.Invalidate(); }
             canvas.Cursor = t == Tool.Pan ? Cursors.Default : Cursors.Cross;
         }
 
@@ -642,7 +703,7 @@ namespace ElhattabXRay
         {
             if (img == null) return;
             var t = Teeth.Parse(img.Teeth);
-            if (t.Count == 0) { MessageBox.Show(this, "Label the tooth first (Tooth button), so the app knows if it's upper, lower or a bitewing.", "Turn"); return; }
+            if (t.Count == 0) { MessageBox.Show(this, "Label the tooth first (Label tooth), so the app knows if it's upper, lower or a bitewing.", "Turn"); return; }
             bool up = t.Any(Teeth.IsUpper), low = t.Any(n => !Teeth.IsUpper(n));
             string what;
             if (up && low) { S.RotateBitewing = img.Rotation; what = "bitewings"; }
@@ -718,12 +779,12 @@ namespace ElhattabXRay
 
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
         {
-            if (ActiveControl is TrackBar && (k == Keys.Left || k == Keys.Right)) return base.ProcessCmdKey(ref msg, k);
+            if (ActiveControl is TextBox) return base.ProcessCmdKey(ref msg, k);
             if (img == null && k != Keys.Escape && k != Keys.F11) return base.ProcessCmdKey(ref msg, k);
             switch (k)
             {
-                case Keys.Left: Step(-1); return true;
-                case Keys.Right: Step(1); return true;
+                case Keys.Left: case Keys.Up: Step(-1); return true;
+                case Keys.Right: case Keys.Down: Step(1); return true;
                 case Keys.Enter: canvas.FinishPoly(); return true;
                 case Keys.Escape:
                     if (canvas.Mode != Tool.Pan) SetTool(Tool.Pan);
@@ -732,15 +793,18 @@ namespace ElhattabXRay
                     return true;
                 case Keys.F11: ToggleFull(); return true;
                 case Keys.D0: case Keys.NumPad0: canvas.Fit(); return true;
-                case Keys.Oemplus: case Keys.Add: canvas.ZoomAt(1.25f, new PointF(canvas.Width / 2f, canvas.Height / 2f)); return true;
-                case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(0.8f, new PointF(canvas.Width / 2f, canvas.Height / 2f)); return true;
+                case Keys.Oemplus: case Keys.Add: canvas.ZoomAt(1.25f, Mid()); return true;
+                case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(0.8f, Mid()); return true;
                 case Keys.R: Turn(90); return true;
                 case Keys.I: img.Invert = !img.Invert; Changed(true); return true;
-                case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; Changed(true); return true;
+                case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
+                case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
+                case Keys.D2: img.Style = 1; LoadSliders(); Changed(true); return true;
+                case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
                 case Keys.Control | Keys.Z: canvas.UndoMark(); return true;
                 case Keys.Control | Keys.C: CopyPic(); return true;
                 case Keys.Control | Keys.S: SaveAs(); return true;

@@ -34,6 +34,7 @@ namespace ElhattabXRay
             public int Gamma { get; set; }
             public bool Invert { get; set; }
             public int Sharpen { get; set; }
+            public int Style { get; set; }
             public bool Hidden { get; set; }
             public string SeriesId { get; set; }
             public int Slot { get; set; }
@@ -42,7 +43,7 @@ namespace ElhattabXRay
             public int Rotation { get; set; }
             public bool FlipH { get; set; }
             public List<Mark> Marks { get; set; }
-            public Extra() { Gamma = 100; Slot = -1; SeriesId = ""; Teeth = ""; Note = ""; Marks = new List<Mark>(); }
+            public Extra() { Style = -1; Gamma = 100; Slot = -1; SeriesId = ""; Teeth = ""; Note = ""; Marks = new List<Mark>(); }
         }
         class Extras
         {
@@ -230,6 +231,16 @@ namespace ElhattabXRay
             return d;
         }
 
+        public Dictionary<string, int> Counts()
+        {
+            var d = new Dictionary<string, int>();
+            using (var c = Conn())
+            using (var r = Cmd(c, "select patientId, count(*) from image where ifnull(deleteflag,'0')='0' group by patientId").ExecuteReader())
+                while (r.Read()) d[Str(r[0])] = Convert.ToInt32(r[1]);
+            foreach (var kv in local.Counts()) if (kv.Key == "") d[""] = kv.Value;
+            return d;
+        }
+
         // ------------------------------------------------------------------ images
         static bool IsMainPng(string name)
         {
@@ -303,7 +314,7 @@ namespace ElhattabXRay
         {
             Extra e; lock (L) extras.Images.TryGetValue(x.Id, out e);
             if (e == null) return;
-            x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen;
+            x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen; x.Style = e.Style;
             x.Hidden = e.Hidden; x.SeriesId = e.SeriesId ?? ""; x.Slot = e.Slot; x.Marks = (e.Marks ?? new List<Mark>()).ToList();
             if (all) { x.Teeth = e.Teeth ?? ""; x.Note = e.Note ?? ""; x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
         }
@@ -452,7 +463,7 @@ namespace ElhattabXRay
                 {
                     var src = img;
                     AddImage(img.FullPath, img.PatientId, img.TakenAt == DateTime.MinValue ? DateTime.Now : img.TakenAt, x =>
-                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Marks = src.Marks; });
+                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Style = src.Style; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Marks = src.Marks; });
                     local.Forget(img.Id);
                 }
                 else local.Update(img);
@@ -496,7 +507,7 @@ namespace ElhattabXRay
             lock (L)
                 extras.Images[x.Id] = new Extra
                 {
-                    Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Hidden = x.Hidden,
+                    Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Hidden = x.Hidden,
                     SeriesId = x.SeriesId ?? "", Slot = x.Slot, Marks = (x.Marks ?? new List<Mark>()).ToList(),
                     Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = all ? x.Rotation : 0, FlipH = all && x.FlipH
                 };
