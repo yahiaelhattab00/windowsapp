@@ -31,7 +31,7 @@ namespace ElhattabXRay
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(14), AutoScroll = true };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            Row(t, "Code", tCode);
+            // the patient code is kept behind the scenes (KP gives it), not shown
             Row(t, "Name", tName);
             var ageRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             ageRow.Controls.Add(cBirth); ageRow.Controls.Add(dBirth);
@@ -103,7 +103,7 @@ namespace ElhattabXRay
                 Func<string, string, bool> samePhone = (a, b) => a.Length >= 7 && b.Length >= 7 && a.Substring(a.Length - 7) == b.Substring(b.Length - 7);
                 var twin = Store.Patients.FirstOrDefault(x => Store.Norm(x.Name) == nn ||
                     new[] { ph, ph2 }.Any(a => samePhone(a, Store.PhoneDigits(x.Phone1)) || samePhone(a, Store.PhoneDigits(x.Phone2))));
-                if (twin != null && MessageBox.Show(this, "This looks like a patient who is already here:\n\n" + twin.Name + "   #" + twin.Code + (twin.Phone1 != "" ? "   " + twin.Phone1 : "") +
+                if (twin != null && MessageBox.Show(this, "This looks like a patient who is already here:\n\n" + twin.Name + (twin.Phone1 != "" ? "   " + twin.Phone1 : "") +
                         "\n\nAdd a new patient anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 { Existing = twin; DialogResult = DialogResult.Abort; return; }
             }
@@ -224,7 +224,7 @@ namespace ElhattabXRay
                 using (var pen = new Pen(Strong ? Theme.Orange : on ? Theme.Accent : Theme.Border, Strong ? 1.6f : 1f)) g.DrawPath(pen, p);
             }
             TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 8, Width - 180, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
-            var bits = new List<string> { "#" + P.Code };
+            var bits = new List<string>();
             if (P.AgeText != "") bits.Add(P.AgeText + " y");
             if (P.Phone1 != "") bits.Add(P.Phone1);
             if (P.Phone2 != "") bits.Add(P.Phone2);
@@ -330,7 +330,7 @@ namespace ElhattabXRay
             Controls.Add(list); Controls.Add(q); Controls.Add(bar);
             q.TextChanged += (s, e) => Fill();
             list.DoubleClick += (s, e) => Pick();
-            list.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + "   #" + p.Code + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };
+            list.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };
             AcceptButton = ok;
             Theme.Apply(this);
             Fill();

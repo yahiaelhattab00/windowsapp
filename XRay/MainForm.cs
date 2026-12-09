@@ -28,6 +28,8 @@ namespace ElhattabXRay
         Panel rail, content, home, page;
         RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme;
         StatsPage statsPage;
+        PatientScreen pscreen;
+        RailButton rbScreen;
         bool onStats;
         // patients page
         StatCard stPatients, stXrays;
@@ -124,6 +126,7 @@ namespace ElhattabXRay
         {
             kp.Start();
             if (sensor != null) sensor.Start();
+            if (S.ScreenOn && Screen.AllScreens.Length > 1) { try { OpenScreen(); } catch (Exception ex) { Log.Write("Patient screen could not open", ex); } }
             ShowHome();
             ShowState(kp.State);
             Log.Write("App started");
@@ -222,6 +225,9 @@ namespace ElhattabXRay
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
             rbStats = new RailButton("\uE9D2", "Statistics", tips);
             rbStats.Click += (s, e) => OpenStats();
+            rbScreen = new RailButton("\uE7F4", "Patient screen on the dental unit (open / close)", tips);
+            rbScreen.Click += (s, e) => ToggleScreen();
+            rbScreen.Active = pscreen != null && !pscreen.IsDisposed && pscreen.Visible;
             rbSettings = new RailButton("", "Settings", tips);
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();
@@ -229,14 +235,14 @@ namespace ElhattabXRay
             rbSettings.Click += (s, e) => OpenSettings();
             rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); };
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
             };
             rail.Controls.Add(railCard);
@@ -282,7 +288,7 @@ namespace ElhattabXRay
             top.Controls.Add(clock);
             homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink = MakeUpdateLink();
-            top.Controls.Add(stPatients); top.Controls.Add(stXrays); top.Controls.Add(homeStatus); top.Controls.Add(updateLink);
+            top.Controls.Add(homeStatus);     // patient and X-ray totals are on the Statistics page top.Controls.Add(updateLink);
             top.Resize += (s, e) => { homeStatus.Location = new Point(top.Width - homeStatus.Width, 6); updateLink.Location = new Point(top.Width - updateLink.Width - 4, 52); };
 
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
@@ -301,9 +307,9 @@ namespace ElhattabXRay
             };
 
             var sortRow = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Theme.Back };
-            sortSeg = new Segmented("Recent", "A–Z", "Code") { Location = new Point(0, 6) };
-            sortSeg.SetQuiet(sort == "az" ? 1 : sort == "code" ? 2 : 0);
-            sortSeg.Changed += () => { sort = sortSeg.Index == 1 ? "az" : sortSeg.Index == 2 ? "code" : "recent"; FillPatients(); };
+            sortSeg = new Segmented("Recent", "A–Z") { Location = new Point(0, 6) };
+            sortSeg.SetQuiet(sort == "az" ? 1 : 0);
+            sortSeg.Changed += () => { sort = sortSeg.Index == 1 ? "az" : "recent"; FillPatients(); };
             gridNote = L("", Theme.Small, Theme.Dim); gridNote.Location = new Point(sortSeg.Right + 16, 16);
             var removedLink = new LinkLabel { Text = "Removed patients", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             removedLink.LinkClicked += (s, e) => ShowRemovedPatients();
@@ -627,14 +633,14 @@ namespace ElhattabXRay
             editBtn.Visible = notesBtn.Visible = pinBtn.Visible = !inbox && current != null;
             if (inbox)
             {
-                codeChip.Text = "INBOX"; codeChip.AutoWidth();
+                codeChip.Text = "INBOX"; codeChip.AutoWidth(); codeChip.Visible = true;
                 lName.Text = "X-rays not filed to a patient";
                 xTitle.Text = "X-rays";
             }
             else if (current != null)
             {
                 var p = current;
-                codeChip.Text = "CODE  " + p.Code; codeChip.AutoWidth();
+                codeChip.Visible = false;          // the patient code isn't shown
                 lName.Text = p.Name;
                 var bits = new List<string>();
                 if (p.AgeText != "") bits.Add(p.AgeText + " years");
@@ -650,7 +656,7 @@ namespace ElhattabXRay
                 dNotes.Text = (h != "" ? "⚕ " + h + "\n" : "") + (n != "" ? "✎ " + n : "");
                 capSeg.SetQuiet(modeIndex >= 2 ? 1 : 0);
             }
-            lName.Left = codeChip.Right + 16;
+            lName.Left = codeChip.Visible ? codeChip.Right + 16 : codeChip.Left;
             editBtn.Location = new Point(lName.Right + 16, 10);
             notesBtn.Location = new Point(editBtn.Right + 8, 10);
             UpdatePinBtn();
@@ -914,7 +920,7 @@ namespace ElhattabXRay
             string teeth, seriesId; int slot; bool bw;
             PlanCapture(p, out teeth, out bw, out seriesId, out slot);
             int rot; bool flip;
-            Teeth.Orientation(teeth, bw, S, out rot, out flip);
+            SmartOrient(path, teeth, bw, out rot, out flip);
             XImage x;
             try
             {
@@ -958,7 +964,7 @@ namespace ElhattabXRay
             if (teeth != "")
             {
                 int rot; bool flip;
-                Teeth.Orientation(teeth, bw, S, out rot, out flip);
+                SmartOrient(x.FullPath, teeth, bw, out rot, out flip);
                 x.Teeth = teeth;
                 if (S.AutoRotate) { x.Rotation = rot; x.FlipH = flip; }
             }
@@ -977,6 +983,7 @@ namespace ElhattabXRay
             if (slot >= 0) FillMount();
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             QueueRefresh();
+            if (pscreen != null && !pscreen.IsDisposed && pscreen.Visible) pscreen.ShowXray(x, p);
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -1192,7 +1199,7 @@ namespace ElhattabXRay
                 {
                     bool untouched = x.Rotation == 0 && !x.FlipH;
                     x.Teeth = f.Teeth;
-                    if (untouched && S.AutoRotate) { int r; bool fl; Teeth.Orientation(x.Teeth, false, S, out r, out fl); x.Rotation = r; x.FlipH = fl; }
+                    if (untouched && S.AutoRotate) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); x.Rotation = r; x.FlipH = fl; }
                     Store.Update(x);
                 }
             }
@@ -1276,7 +1283,7 @@ namespace ElhattabXRay
         void RemovePatient(Patient p)
         {
             if (p == null) return;
-            if (MessageBox.Show(this, "Take " + p.Name + " (#" + p.Code + ") off the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
+            if (MessageBox.Show(this, "Take " + p.Name + " off the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
                 (Store.Lib.IsKp ? " (KP Dental hides them too)" : "") + " and can be put back from \"Removed patients\".", "Remove patient", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             try { Store.SetPatientRemoved(p.Id, true); S.Pin(p.Id, false); }
             catch (Exception ex) { Log.Write("Could not remove patient", ex); MessageBox.Show(this, "The patient could not be removed: " + ex.Message, "Remove patient"); return; }
@@ -1290,7 +1297,7 @@ namespace ElhattabXRay
             {
                 var lb = new ListBox { Location = new Point(12, 12), Size = new Size(496, 360), IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
                 foreach (var p in list.OrderBy(p => p.Name)) lb.Items.Add(p);
-                lb.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + "   #" + p.Code + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };
+                lb.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };
                 var back = Theme.Btn("Put back", (s, e) =>
                 {
                     foreach (Patient p in lb.SelectedItems.Cast<Patient>().ToList()) { Store.SetPatientRemoved(p.Id, false); lb.Items.Remove(p); }
@@ -1305,6 +1312,23 @@ namespace ElhattabXRay
             }
         }
 
+        /// <summary>How to turn a new X-ray: upper crowns down, lower crowns up, found from the picture when the tooth
+        /// is known (like Victor Ray). Not sure, or no tooth chosen: the turn from Settings (as taken by default).</summary>
+        void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip)
+        {
+            Teeth.Orientation(teeth, bitewing, S, out rot, out flip);
+            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(teeth) || string.IsNullOrEmpty(file)) return;
+            try
+            {
+                double ratio;
+                char c = CrownFinder.Find(ImageLoader.Load(file), out ratio);
+                int r;
+                if (CrownFinder.Rotation(teeth, c, out r)) rot = r;
+                Log.Write("Crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + ") for teeth " + teeth + ": turned " + rot + "°");
+            }
+            catch (Exception ex) { Log.Write("Could not check which way the teeth point", ex); }
+        }
+
         void LabelImage(XImage x)
         {
             using (var f = new ToothPicker(x.Teeth, "Which teeth does this X-ray show?"))
@@ -1312,7 +1336,7 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 bool untouched = x.Rotation == 0 && !x.FlipH;
                 x.Teeth = f.Teeth;
-                if (untouched) { int r; bool fl; Teeth.Orientation(x.Teeth, false, S, out r, out fl); x.Rotation = r; x.FlipH = fl; }
+                if (untouched) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); x.Rotation = r; x.FlipH = fl; }
                 Store.Update(x);
             }
         }
@@ -1431,6 +1455,12 @@ namespace ElhattabXRay
                 else { kp.Restart(); Balloon("Looking for KP Dental again…"); }
             };
             setPage.CheckUpdates = () => CheckUpdate(true);
+            setPage.ScreenOpen = () => OpenScreen();
+            setPage.ScreenChanged = () =>
+            {
+                if (pscreen != null && !pscreen.IsDisposed) { pscreen.PlaceOnScreen(); pscreen.Invalidate(); }
+                else if (S.ScreenOn) OpenScreen();
+            };
             setPage.FoldersChanged = (oldData, oldKp, oldKpData, oldMirror, recover) => FoldersChanged(oldData, oldKp, oldKpData, oldMirror, recover);
         }
 
@@ -1444,6 +1474,25 @@ namespace ElhattabXRay
             setPage.SetStatus(lastState == SensorState.Ready ? Theme.Green : Theme.Grey, sensorLine != null ? sensorLine.Text.TrimStart('●', ' ') : "");
             setPage.Refresh_();
             ShowState(lastState);
+        }
+
+        // ------------------------------------------------------------------ patient screen (dental unit monitor)
+        void OpenScreen()
+        {
+            if (pscreen == null || pscreen.IsDisposed)
+            {
+                pscreen = new PatientScreen(S);
+                pscreen.FormClosed += (s, e) => { if (rbScreen != null) { rbScreen.Active = false; rbScreen.Invalidate(); } };
+            }
+            pscreen.PlaceOnScreen();
+            pscreen.Show();
+            if (Screen.AllScreens.Length < 2) Balloon("Only one screen is connected: the patient screen covers this one. Press Esc to close it.");
+            if (rbScreen != null) { rbScreen.Active = true; rbScreen.Invalidate(); }
+        }
+
+        void ToggleScreen()
+        {
+            if (pscreen != null && !pscreen.IsDisposed && pscreen.Visible) pscreen.Close(); else OpenScreen();
         }
 
         void OpenStats()

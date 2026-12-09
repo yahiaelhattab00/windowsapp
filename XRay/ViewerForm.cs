@@ -629,7 +629,7 @@ namespace ElhattabXRay
             var p = Store.GetPatient(img.PatientId);
             string who = p != null ? p.Name : "Inbox (not filed)";
             lWho.Text = who;
-            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("dddd, d MMMM yyyy · h:mm tt")) + (p != null ? "  ·  #" + p.Code : "");
+            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("dddd, d MMMM yyyy · h:mm tt")) + "";
             bTooth.Text = img.Teeth != "" ? img.Teeth : "Label tooth"; bTooth.AutoWidth(); bTooth.Invalidate();
             info.Text = (index + 1) + " of " + list.Count + "    •    " + Teeth.Describe(img.Teeth) +
                         (canvas.MmPerPixel > 0 ? "    •    " + canvas.MmPerPixel.ToString("0.###") + " mm/pixel" : "    •    not calibrated") +
@@ -753,7 +753,7 @@ namespace ElhattabXRay
         {
             var pic = Picture(); if (pic == null) return;
             var p = Store.GetPatient(img.PatientId);
-            string caption = (p != null ? p.Name + "   #" + p.Code + "   " : "") + Teeth.Describe(img.Teeth) + "   " + img.TakenAt.ToString("dd/MM/yyyy") + (img.Note != "" ? "\n" + img.Note : "");
+            string caption = (p != null ? p.Name + "   " : "") + Teeth.Describe(img.Teeth) + "   " + img.TakenAt.ToString("dd/MM/yyyy") + (img.Note != "" ? "\n" + img.Note : "");
             using (var doc = new PrintDocument { DocumentName = "X-ray" })
             using (var dlg = new PrintDialog { Document = doc, UseEXDialog = true })
             {

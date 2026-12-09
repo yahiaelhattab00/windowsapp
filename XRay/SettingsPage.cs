@@ -19,6 +19,7 @@ namespace ElhattabXRay
         int[][] threeCols;
 
         // what the main window does when something here changes
+        public Action ScreenChanged, ScreenOpen;
         public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
@@ -65,10 +66,6 @@ namespace ElhattabXRay
         {
             // ---------- Patients & X-rays
             var folder = Add("Patients & X-rays");
-            var tSuggest = Tg(S.SuggestCode, v => S.SuggestCode = v);
-            folder.Row("Suggest the next patient code", Store.Lib != null && Store.Lib.IsKp
-                ? "KP Dental gives the code itself when a patient is saved."
-                : "Fill in the next whole-number code when you add a patient. You can change it.", tSuggest);
             lKpData = folder.Row("KP Dental's data folder", PathText(S.KpDataDir, "Not used – this app keeps its own list"),
                 null, Buttons(Btn("Change…", ChangeKpData), Btn("Open", () => OpenFolder(S.KpDataDir)), Btn("Don't use KP", StopKp))).Desc;
             folder.Items.Last().Note = "Patients, teeth, notes and X-rays are KP's own, so both programs show the same.";
@@ -122,7 +119,7 @@ namespace ElhattabXRay
             var fn = Add("Exported file names");
             var chips = new FlowLayoutPanel { AutoSize = false, WrapContents = true, BackColor = Theme.Panel, Margin = new Padding(0) };
             var parts = S.NameParts.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().ToLowerInvariant()).ToList();
-            foreach (var p in new[] { "Code", "Name", "Date", "Time", "Teeth" })
+            foreach (var p in new[] { "Name", "Date", "Time", "Teeth" })
             {
                 var c = new Chip(p) { Checked = parts.Contains(p.ToLowerInvariant()) };
                 c.Changed += () =>
@@ -185,8 +182,34 @@ namespace ElhattabXRay
             ct.Row("Start with the first X-ray", "The case starts when the first X-ray of the visit is taken; each X-ray moves the end. Off: start it by hand.", Tg(S.CaseAutoStart, v => S.CaseAutoStart = v));
             ct.Row("Stop", "Click the timer, or start a case for another patient. A case left running ends at its last X-ray after 4 hours.");
 
+            // ---------- Patient screen
+            var ps = Add("Patient screen (dental unit)");
+            ps.Intro = "A full screen on the monitor at the dental unit: your name and details while the patient waits, and each new X-ray big.";
+            ps.Row("Open it with the app", "Or use the screen button on the left rail. Esc or a double-click closes it.", Tg(S.ScreenOn, v => { S.ScreenOn = v; var c = ScreenChanged; if (c != null) c(); }), null);
+            var mons = new System.Collections.Generic.List<string> { "Auto" };
+            for (int i = 0; i < Screen.AllScreens.Length; i++) mons.Add("Screen " + (i + 1) + (Screen.AllScreens[i].Primary ? " (main)" : ""));
+            var mon = new Segmented(mons.ToArray());
+            mon.SetQuiet(S.ScreenMonitor < 0 || S.ScreenMonitor >= Screen.AllScreens.Length ? 0 : S.ScreenMonitor + 1);
+            mon.Changed += () => { S.ScreenMonitor = mon.Index - 1; S.Save(); var c = ScreenChanged; if (c != null) c(); };
+            ps.Row("Which monitor", "Auto uses the screen that isn't the main one.", null, mon);
+            var fW = new Field(S.ScreenWelcome, false) { Placeholder = "Welcome to Elhattab Dental Clinic", Tag = "wide" };
+            fW.Box.TextChanged += (a, b) => { S.ScreenWelcome = fW.Box.Text; S.SaveSoon(); var c = ScreenChanged; if (c != null) c(); };
+            ps.Row("Welcome line", null, null, fW);
+            ps.Row("Your name", "From Reports → Dentist: " + S.DoctorName);
+            var fL = new Field(S.ScreenLines, true) { Placeholder = "Degrees, specialties, phone… one per line", Tag = "wide", Height = 110 };
+            fL.Box.TextChanged += (a, b) => { S.ScreenLines = fL.Box.Text; S.SaveSoon(); var c = ScreenChanged; if (c != null) c(); };
+            ps.Row("Details under your name", "Up to 6 lines.", null, fL);
+            ps.Row("Show new X-rays", "Each new X-ray appears big on the screen, then the welcome comes back.", Tg(S.ScreenShowXrays, v => S.ScreenShowXrays = v));
+            ps.Row("Show the patient's first name", "\"Your X-ray, Ahmed\".", Tg(S.ScreenShowName, v => S.ScreenShowName = v));
+            var mins = new Segmented("1 min", "3 min", "5 min", "10 min");
+            int[] mv = { 1, 3, 5, 10 };
+            mins.SetQuiet(Math.Max(0, Array.IndexOf(mv, S.ScreenXrayMinutes)));
+            mins.Changed += () => { S.ScreenXrayMinutes = mv[mins.Index]; S.Save(); };
+            ps.Row("Keep the X-ray on screen for", null, null, mins);
+            ps.Row("", null, null, Buttons(Btn("Open the patient screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
+
             // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
-            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4 }, new[] { 5, 6, 7, 8 } };
+            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8 } };
             foreach (var c in cards) body.Controls.Add(c);
             foreach (var c in cards) c.Relayout += Arrange;
         }

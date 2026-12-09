@@ -440,13 +440,9 @@ namespace ElhattabXRay
             string initial = string.IsNullOrEmpty(P.Name) ? "?" : P.Name.Trim().Substring(0, 1);
             using (var b = new SolidBrush(Theme.Mix(Theme.Accent, Theme.Panel, 0.8))) g.FillEllipse(b, 16, 14, 36, 36);
             TextRenderer.DrawText(g, initial, Theme.Bold, new Rectangle(16, 14, 36, 36), Theme.Primary == Color.White ? Theme.Text : Theme.Mix(Theme.Primary, Theme.Text, 0.3), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            // code chip
-            string code = "#" + P.Code;
-            int cw = TextRenderer.MeasureText(code, Theme.Small).Width + 16;
-            using (var p = Theme.Round(new RectangleF(Width - cw - 14, 20, cw, 24), 12)) using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
-            TextRenderer.DrawText(g, code, Theme.Small, new Rectangle(Width - cw - 14, 20, cw, 24), Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // pinned mark (the patient code isn't shown)
             if (Pinned)
-                TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - cw - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // name
             TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 56, Width - 30, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             // count + when

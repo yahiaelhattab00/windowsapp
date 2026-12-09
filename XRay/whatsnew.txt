@@ -1,1 +1,1 @@
-Case timer, Statistics page, select several X-rays (teeth, turn, move, export, remove), remove and put back patients.
+Upper and lower teeth turned the right way by themselves when the tooth is chosen. Patient screen for the dental-unit monitor. Patient code and the two count boxes hidden.

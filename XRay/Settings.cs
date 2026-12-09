@@ -68,6 +68,14 @@ namespace ElhattabXRay
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
         public bool Clock24 { get; set; }
         public bool CaseAutoStart { get; set; }          // the case timer starts with the first X-ray
+        // patient screen on the dental unit's monitor
+        public bool ScreenOn { get; set; }
+        public int ScreenMonitor { get; set; }           // -1 = the screen that isn't the main one
+        public string ScreenWelcome { get; set; }
+        public string ScreenLines { get; set; }
+        public bool ScreenShowXrays { get; set; }
+        public bool ScreenShowName { get; set; }
+        public int ScreenXrayMinutes { get; set; }
         public System.Collections.Generic.List<string> Pinned { get; set; }   // patient ids shown first on the patients page
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
@@ -158,7 +166,11 @@ namespace ElhattabXRay
             DefaultStyle = 2; DarkTheme = false;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
-            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true; Pinned = new System.Collections.Generic.List<string>();
+            NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
+            ScreenOn = false; ScreenMonitor = -1; ScreenWelcome = "Welcome to Elhattab Dental Clinic";
+            ScreenLines = "BDS – Mansoura Manchester Dental Programme (MMDP)\r\nRestorative dentistry  ·  Endodontics\r\nFixed prosthodontics  ·  Implants";
+            ScreenShowXrays = true; ScreenShowName = true; ScreenXrayMinutes = 3;
+            Pinned = new System.Collections.Generic.List<string>();
         }
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }
