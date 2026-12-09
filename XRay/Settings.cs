@@ -67,6 +67,7 @@ namespace ElhattabXRay
         public string Logo { get; set; }
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
         public bool Clock24 { get; set; }
+        public bool CaseAutoStart { get; set; }          // the case timer starts with the first X-ray
         public System.Collections.Generic.List<string> Pinned { get; set; }   // patient ids shown first on the patients page
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
@@ -157,7 +158,7 @@ namespace ElhattabXRay
             DefaultStyle = 2; DarkTheme = false;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
-            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; Pinned = new System.Collections.Generic.List<string>();
+            NameParts = "code,name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true; Pinned = new System.Collections.Generic.List<string>();
         }
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }

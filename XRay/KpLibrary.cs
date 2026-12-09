@@ -222,6 +222,38 @@ namespace ElhattabXRay
             lock (L) cache = null;
         }
 
+        public List<Patient> RemovedPatients()
+        {
+            var list = new List<Patient>();
+            lock (L)
+                using (var c = Conn())
+                using (var r = Cmd(c, "select id,surname,name,sex,age,birthday,phone,telephone,email,address,annotation,caseIllness,newDate,createtime from patient where ifnull(deleteflag,'0')<>'0'").ExecuteReader())
+                    while (r.Read()) { var p = ReadPatient(r); p.Removed = true; list.Add(p); }
+            return list;
+        }
+
+        /// <summary>KP's own "deleted" flag: the patient leaves the list in both programs, nothing is erased.</summary>
+        public void SetPatientRemoved(string id, bool removed)
+        {
+            long n; if (!long.TryParse(id, out n)) return;
+            BeforeWrite();
+            using (var c = Conn())
+                Cmd(c, "update patient set deleteflag=@p0, updatetime=@p1 where id=@p2", removed ? "1" : "0", Store.Now(), n).ExecuteNonQuery();
+            lock (L) cache = null;
+            Log.Write((removed ? "Removed" : "Put back") + " patient " + id + " in KP Dental");
+        }
+
+        public List<XImage> AllImages()
+        {
+            var list = new List<XImage>();
+            using (var c = Conn())
+            using (var r = Cmd(c, "select id,patientId,toothLocation,imageTime from image where ifnull(deleteflag,'0')='0'").ExecuteReader())
+                while (r.Read())
+                    list.Add(new XImage { Id = "kp" + Str(r["id"]), PatientId = Str(r["patientId"]), Taken = Str(r["imageTime"]), Teeth = Teeth.FromKp(Str(r["toothLocation"]), S.KpMirrorTeeth) });
+            list.AddRange(local.AllImages().Where(x => x.PatientId == ""));
+            return list;
+        }
+
         public Dictionary<string, string> LastActivity()
         {
             var d = new Dictionary<string, string>();

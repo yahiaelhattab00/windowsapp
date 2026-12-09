@@ -26,7 +26,9 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
-        RailButton rbPatients, rbInbox, rbSettings, rbTheme;
+        RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme;
+        StatsPage statsPage;
+        bool onStats;
         // patients page
         StatCard stPatients, stXrays;
         StatusPill homeStatus, pageStatus;
@@ -39,6 +41,10 @@ namespace ElhattabXRay
         Pill codeChip, editBtn, notesBtn, pinBtn, toothBtn, removedBtn, fileAllBtn;
         Label greet, greetSub;
         ClockCard clock, clockSmall;
+        CasePill casePill;
+        Panel selBar; Label selLabel; Pill selectBtn;
+        readonly HashSet<string> selected = new HashSet<string>();
+        bool selectMode; string lastClicked;
         readonly ContextMenuStrip cardMenu = new ContextMenuStrip();
         Label lName, dInfo, dNotes, dCount, dFirst, dLast, sensorLine, xTitle, inboxNote;
         Card details, take, inboxCard, xrays;
@@ -214,6 +220,8 @@ namespace ElhattabXRay
             var ver = L("v" + Updater.CurrentText, Theme.Small, Theme.Dim);
             rbPatients = new RailButton("", "Patients", tips);
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
+            rbStats = new RailButton("\uE9D2", "Statistics", tips);
+            rbStats.Click += (s, e) => OpenStats();
             rbSettings = new RailButton("", "Settings", tips);
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();
@@ -221,14 +229,14 @@ namespace ElhattabXRay
             rbSettings.Click += (s, e) => OpenSettings();
             rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); };
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
             };
             rail.Controls.Add(railCard);
@@ -237,6 +245,8 @@ namespace ElhattabXRay
             BuildHome();
             BuildPatientPage();
             BuildSettingsPage();
+            statsPage = new StatsPage(S) { OpenPatient = p => OpenPatient(p) };
+            content.Controls.Add(statsPage);
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
 
             Controls.Add(content); Controls.Add(rail);
@@ -246,9 +256,10 @@ namespace ElhattabXRay
 
         void RebuildUi()
         {
-            bool wasHome = onHome, wasSettings = onSettings;
+            bool wasHome = onHome, wasSettings = onSettings, wasStats = onStats;
             BuildUi();
             if (wasSettings) OpenSettings();
+            else if (wasStats) OpenStats();
             else if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
             if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
         }
@@ -294,7 +305,10 @@ namespace ElhattabXRay
             sortSeg.SetQuiet(sort == "az" ? 1 : sort == "code" ? 2 : 0);
             sortSeg.Changed += () => { sort = sortSeg.Index == 1 ? "az" : sortSeg.Index == 2 ? "code" : "recent"; FillPatients(); };
             gridNote = L("", Theme.Small, Theme.Dim); gridNote.Location = new Point(sortSeg.Right + 16, 16);
-            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote);
+            var removedLink = new LinkLabel { Text = "Removed patients", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            removedLink.LinkClicked += (s, e) => ShowRemovedPatients();
+            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote); sortRow.Controls.Add(removedLink);
+            sortRow.Resize += (s, e) => removedLink.Location = new Point(sortRow.Width - removedLink.Width - 4, 16);
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
 
@@ -323,13 +337,17 @@ namespace ElhattabXRay
             pinBtn = Theme.Btn("Pin", (s, e) => TogglePin()); pinBtn.Glyph = "\uE718"; pinBtn.AutoWidth();
             tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
             clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            casePill = new CasePill { CurrentPatientId = () => current != null && !inboxSelected ? current.Id : null, Width = 230, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            casePill.Click += (s, e) => CaseClick();
+            tips.SetToolTip(casePill, "Case timer: how long you work on this patient.\nStarts with the first X-ray (Settings) or when you click.");
             pageStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink2 = MakeUpdateLink();
-            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
             {
                 pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
                 clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
+                casePill.Location = new Point(clockSmall.Left - casePill.Width - 4, 12);
                 updateLink2.Location = new Point(header.Width - updateLink2.Width - 600, 22);
             };
 
@@ -403,13 +421,30 @@ namespace ElhattabXRay
                 for (int i = 1; i < im.Items.Count; i++) im.Items[i].Visible = !kpMode;   // KP's own files are already in the list
                 im.Show(importBtn, 0, importBtn.Height);
             };
-            xHead.Controls.Add(xTitle); xHead.Controls.Add(sizeSeg); xHead.Controls.Add(removedBtn); xHead.Controls.Add(importBtn);
+            selectBtn = Theme.Btn("Select", (s, e) => { selectMode = !selectMode; if (!selectMode) ClearSelection(); UpdateSelBar(); });
+            selectBtn.Glyph = "\uE762"; selectBtn.AutoWidth();
+            tips.SetToolTip(selectBtn, "Pick several X-rays (or Ctrl+click, Shift+click, Ctrl+A)");
+            xHead.Controls.Add(xTitle); xHead.Controls.Add(sizeSeg); xHead.Controls.Add(removedBtn); xHead.Controls.Add(importBtn); xHead.Controls.Add(selectBtn);
             xHead.Layout += (s, e) =>
             {
                 int x = xHead.Width - sizeSeg.Width; sizeSeg.Location = new Point(x, 4);
                 x -= importBtn.Width + 10; importBtn.Location = new Point(x, 4);
                 x -= removedBtn.Width + 10; removedBtn.Location = new Point(x, 4);
+                x -= selectBtn.Width + 10; selectBtn.Location = new Point(x, 4);
             };
+            selBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Visible = false, BackColor = Theme.Panel, WrapContents = false, Padding = new Padding(0, 2, 0, 4) };
+            selLabel = L("", Theme.Bold, Theme.Text); selLabel.Margin = new Padding(0, 10, 12, 0);
+            selBar.Controls.Add(selLabel);
+            foreach (var b in new[]
+            {
+                SelBtn("All", "\uE8B3", () => SelectAll()),
+                SelBtn("Which teeth", "\uE8EC", () => BulkTeeth()),
+                SelBtn("Turn", "\uE7AD", () => BulkTurn(90)),
+                SelBtn("Move to…", "\uE8DE", () => BulkMove()),
+                SelBtn("Export…", "\uE78C", () => BulkExport()),
+                SelBtn("Remove", "\uE74D", () => BulkRemove()),
+                SelBtn("Done", "\uE711", () => { selectMode = false; ClearSelection(); UpdateSelBar(); }),
+            }) selBar.Controls.Add(b);
 
             seriesPanel = new Panel { Dock = DockStyle.Top, Height = 360, Visible = false, BackColor = Theme.Panel, Padding = new Padding(0, 4, 8, 10) };
             seriesTitle = L("", Theme.Bold, Theme.Text); seriesTitle.Margin = new Padding(0, 10, 10, 0);
@@ -424,7 +459,7 @@ namespace ElhattabXRay
             seriesPanel.Controls.Add(mount); seriesPanel.Controls.Add(sHead);
 
             thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
-            xrays.Controls.Add(thumbs); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(xHead);
+            xrays.Controls.Add(thumbs); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(selBar); xrays.Controls.Add(xHead);
 
             page.Controls.Add(xrays); page.Controls.Add(left); page.Controls.Add(Gap(8)); page.Controls.Add(header);
         }
@@ -458,7 +493,7 @@ namespace ElhattabXRay
             current = Store.GetPatient(p.Id) ?? p;
             inboxSelected = false;
             if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; showRemoved = false; }
-            if (before == null || before.Id != current.Id) severalTgl.Checked = S.SeveralByDefault;
+            if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); }
             onHome = false; LeaveSettings();
             home.Visible = false; page.Visible = true;
             rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
@@ -467,7 +502,7 @@ namespace ElhattabXRay
 
         void OpenInbox()
         {
-            current = null; inboxSelected = true; onHome = false; LeaveSettings();
+            current = null; inboxSelected = true; onHome = false; LeaveSettings(); selectMode = false; selected.Clear();
             activeSeries = null; modeIndex = 0; capSeg.SetQuiet(0);
             home.Visible = false; page.Visible = true;
             rbPatients.Active = false; rbInbox.Active = true; rbPatients.Invalidate(); rbInbox.Invalidate();
@@ -538,6 +573,9 @@ namespace ElhattabXRay
             bool pinned = S.IsPinned(p.Id);
             cardMenu.Items.Add(pinned ? "Unpin" : "Pin to the top", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
             cardMenu.Items.Add("Edit details…", null, (s, e) => { using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Items.Add(new ToolStripSeparator());
+            cardMenu.Items.Add("Remove patient…", null, (s, e) => RemovePatient(p));
+            cardMenu.Items.Add("Removed patients…", null, (s, e) => ShowRemovedPatients());
             cardMenu.Show(card, at);
         }
 
@@ -670,8 +708,8 @@ namespace ElhattabXRay
                     if (thumbs.Controls.Count > 1) thumbs.SetFlowBreak(thumbs.Controls[thumbs.Controls.Count - 2], true);
                     lastDay = day;
                 }
-                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, Size = size };
-                t.Click += (s, e) => OpenViewer(((ThumbCtl)s).Img.Id);
+                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, Size = size, Selected = selected.Contains(x.Id) };
+                t.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) ThumbClicked((ThumbCtl)s); };
                 thumbs.Controls.Add(t);
             }
             thumbs.ResumeLayout();
@@ -892,6 +930,7 @@ namespace ElhattabXRay
             {
                 Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Automatic is off).");
             }
+            else CaseXray(p.Id);
             Arrived(x, p, slot);
         }
 
@@ -926,6 +965,7 @@ namespace ElhattabXRay
             x.SeriesId = seriesId; x.Slot = slot;
             try { Store.Update(x); }
             catch (Exception ex) { Log.Write("Could not label the new KP X-ray", ex); Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + ex.Message); }
+            if (!string.IsNullOrEmpty(x.PatientId)) CaseXray(x.PatientId);
             Arrived(x, p, slot);
         }
 
@@ -1062,6 +1102,19 @@ namespace ElhattabXRay
             thumbMenu.Items.Clear();
             var x = MenuImage();
             if (x == null) { e.Cancel = true; return; }
+            if (selected.Count > 1 && selected.Contains(x.Id))
+            {
+                thumbMenu.Items.Add(selected.Count + " X-rays selected").Enabled = false;
+                thumbMenu.Items.Add("Which teeth…", null, (s, a) => BulkTeeth());
+                thumbMenu.Items.Add("Turn right", null, (s, a) => BulkTurn(90));
+                thumbMenu.Items.Add("Turn left", null, (s, a) => BulkTurn(-90));
+                thumbMenu.Items.Add("Move to another patient…", null, (s, a) => BulkMove());
+                thumbMenu.Items.Add("Export…", null, (s, a) => BulkExport());
+                thumbMenu.Items.Add(new ToolStripSeparator());
+                thumbMenu.Items.Add("Remove from the list…", null, (s, a) => BulkRemove());
+                if (showRemoved) thumbMenu.Items.Add("Put back in the list", null, (s, a) => { foreach (var i in SelectedImages()) { i.Hidden = false; Store.Update(i); } ClearSelection(); });
+                return;
+            }
             thumbMenu.Items.Add("Open", null, (s, a) => OpenViewer(x.Id));
             thumbMenu.Items.Add("Which teeth…", null, (s, a) => LabelImage(x));
             thumbMenu.Items.Add("Note…", null, (s, a) => { string t = Ask.Text(this, "Note", "Note for this X-ray:", x.Note); if (t != null) { x.Note = t.Trim(); Store.Update(x); } });
@@ -1075,6 +1128,181 @@ namespace ElhattabXRay
                 if (MessageBox.Show(this, "Remove this X-ray from the list?\n\nThe file is kept in the data folder and can be put back with \"Show removed\".", "Remove", MessageBoxButtons.OKCancel) == DialogResult.OK)
                 { x.Hidden = true; Store.Update(x); }
             });
+        }
+
+        // ------------------------------------------------------------------ several X-rays at once (like Victor Ray)
+        Pill SelBtn(string text, string glyph, Action a)
+        {
+            var b = Theme.Btn(text, (s, e) => a()); b.Glyph = glyph; b.AutoWidth(); b.Margin = new Padding(0, 4, 8, 0);
+            return b;
+        }
+
+        void ThumbClicked(ThumbCtl t)
+        {
+            var id = t.Img.Id;
+            bool ctrl = (ModifierKeys & Keys.Control) != 0, shift = (ModifierKeys & Keys.Shift) != 0;
+            if (shift && lastClicked != null)
+            {
+                var ids = thumbs.Controls.OfType<ThumbCtl>().Select(c => c.Img.Id).ToList();
+                int a = ids.IndexOf(lastClicked), b = ids.IndexOf(id);
+                if (a >= 0 && b >= 0) for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++) selected.Add(ids[i]);
+            }
+            else if (ctrl || selectMode || selected.Count > 0)
+            {
+                if (!selected.Remove(id)) selected.Add(id);
+            }
+            else { OpenViewer(id); return; }
+            lastClicked = id;
+            RepaintSelection();
+        }
+
+        void RepaintSelection()
+        {
+            foreach (var c in thumbs.Controls.OfType<ThumbCtl>()) { bool on = selected.Contains(c.Img.Id); if (c.Selected != on) { c.Selected = on; c.Invalidate(); } }
+            UpdateSelBar();
+        }
+
+        void UpdateSelBar()
+        {
+            if (selBar == null) return;
+            bool on = selectMode || selected.Count > 0;
+            selBar.Visible = on;
+            selLabel.Text = selected.Count == 0 ? "Click X-rays to pick them" : selected.Count + " selected";
+            selectBtn.Selected = on; selectBtn.Invalidate();
+            foreach (var b in selBar.Controls.OfType<Pill>()) if (b.Text != "All" && b.Text != "Done") b.Enabled = selected.Count > 0;
+        }
+
+        void SelectAll()
+        {
+            foreach (var c in thumbs.Controls.OfType<ThumbCtl>()) selected.Add(c.Img.Id);
+            selectMode = true; RepaintSelection();
+        }
+
+        void ClearSelection() { selected.Clear(); lastClicked = null; RepaintSelection(); }
+
+        List<XImage> SelectedImages() { return selected.Select(id => Store.GetImage(id)).Where(x => x != null).ToList(); }
+
+        void BulkTeeth()
+        {
+            var list = SelectedImages(); if (list.Count == 0) return;
+            using (var f = new ToothPicker(list.Count == 1 ? list[0].Teeth : "", "Which teeth do these " + list.Count + " X-rays show?"))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                foreach (var x in list)
+                {
+                    bool untouched = x.Rotation == 0 && !x.FlipH;
+                    x.Teeth = f.Teeth;
+                    if (untouched && S.AutoRotate) { int r; bool fl; Teeth.Orientation(x.Teeth, false, S, out r, out fl); x.Rotation = r; x.FlipH = fl; }
+                    Store.Update(x);
+                }
+            }
+        }
+
+        void BulkTurn(int deg) { foreach (var x in SelectedImages()) { x.Rotation = Settings.Norm(x.Rotation + deg); Store.Update(x); } }
+
+        void BulkMove()
+        {
+            var list = SelectedImages(); if (list.Count == 0) return;
+            using (var f = new PatientPicker("Move " + list.Count + " X-rays to…"))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
+                foreach (var x in list) { x.PatientId = f.Chosen.Id; x.SeriesId = ""; x.Slot = -1; Store.Update(x); }
+                ClearSelection(); FillPatients();
+            }
+        }
+
+        void BulkRemove()
+        {
+            var list = SelectedImages().Where(x => !x.Hidden).ToList(); if (list.Count == 0) return;
+            if (MessageBox.Show(this, "Remove " + list.Count + " X-ray(s) from the list?\n\nThe files are kept and can be put back with \"Show removed\".", "Remove", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            foreach (var x in list) { x.Hidden = true; Store.Update(x); }
+            ClearSelection();
+        }
+
+        void BulkExport()
+        {
+            var list = SelectedImages(); if (list.Count == 0) return;
+            using (var d = new FolderBrowserDialog { Description = "Save " + list.Count + " X-rays as pictures into…" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                int ok = 0, bad = 0;
+                Cursor = Cursors.WaitCursor;
+                foreach (var x in list)
+                {
+                    try
+                    {
+                        var p = Store.GetPatient(x.PatientId);
+                        string name = Settings.FileName(S, p != null ? p.Code : "", p != null ? p.Name : "", x.TakenAt, x.Teeth), path = Path.Combine(d.SelectedPath, name + ".jpg");
+                        for (int i = 2; File.Exists(path); i++) path = Path.Combine(d.SelectedPath, name + " -" + i + ".jpg");
+                        using (var b = ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x)))
+                        {
+                            var enc = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+                            var ps = new System.Drawing.Imaging.EncoderParameters(1); ps.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 95L);
+                            b.Save(path, enc, ps);
+                        }
+                        ok++;
+                    }
+                    catch (Exception ex) { bad++; Log.Write("Export failed " + x.Id, ex); }
+                }
+                Cursor = Cursors.Default;
+                MessageBox.Show(this, ok + " X-ray(s) saved." + (bad > 0 ? "\n" + bad + " could not be saved." : ""), "Export");
+                try { System.Diagnostics.Process.Start("explorer.exe", "\"" + d.SelectedPath + "\""); } catch { }
+            }
+        }
+
+        // ------------------------------------------------------------------ case timer
+        void CaseClick()
+        {
+            if (current == null || inboxSelected) { if (Cases.Active != null && MessageBox.Show(this, "Stop the case timer for " + Cases.Active.PatientName + "?", "Case timer", MessageBoxButtons.OKCancel) == DialogResult.OK) Cases.Stop(); casePill.Invalidate(); return; }
+            var a = Cases.Active;
+            if (a != null && a.PatientId == current.Id)
+            {
+                Cases.Stop();
+                Balloon("Case for " + current.Name + ": " + Cases.Words(a.Length) + (a.Xrays > 0 ? ", " + a.Xrays + " X-ray(s)" : "") + ".");
+            }
+            else Cases.Start(current, false);
+            casePill.Invalidate();
+        }
+
+        void CaseXray(string patientId)
+        {
+            var p = Store.GetPatient(patientId);
+            if (p == null) return;
+            Cases.OnXray(p, S.CaseAutoStart);
+            if (casePill != null) casePill.Invalidate();
+        }
+
+        // ------------------------------------------------------------------ removing patients
+        void RemovePatient(Patient p)
+        {
+            if (p == null) return;
+            if (MessageBox.Show(this, "Take " + p.Name + " (#" + p.Code + ") off the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
+                (Store.Lib.IsKp ? " (KP Dental hides them too)" : "") + " and can be put back from \"Removed patients\".", "Remove patient", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            try { Store.SetPatientRemoved(p.Id, true); S.Pin(p.Id, false); }
+            catch (Exception ex) { Log.Write("Could not remove patient", ex); MessageBox.Show(this, "The patient could not be removed: " + ex.Message, "Remove patient"); return; }
+            if (current != null && current.Id == p.Id) ShowHome(); else FillPatients();
+        }
+
+        void ShowRemovedPatients()
+        {
+            var list = Store.RemovedPatients();
+            using (var f = new Form { Text = "Removed patients", Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog, ClientSize = new Size(520, 440), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                var lb = new ListBox { Location = new Point(12, 12), Size = new Size(496, 360), IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
+                foreach (var p in list.OrderBy(p => p.Name)) lb.Items.Add(p);
+                lb.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + "   #" + p.Code + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };
+                var back = Theme.Btn("Put back", (s, e) =>
+                {
+                    foreach (Patient p in lb.SelectedItems.Cast<Patient>().ToList()) { Store.SetPatientRemoved(p.Id, false); lb.Items.Remove(p); }
+                    FillPatients();
+                }, 120, true);
+                back.Location = new Point(12, 386);
+                var close = Theme.Btn("Close", (s, e) => f.Close(), 100); close.Location = new Point(408, 386);
+                f.Controls.AddRange(new Control[] { lb, back, close });
+                if (list.Count == 0) lb.Items.Add("No removed patients.");
+                Theme.Apply(f);
+                f.ShowDialog(this);
+            }
         }
 
         void LabelImage(XImage x)
@@ -1208,6 +1436,7 @@ namespace ElhattabXRay
 
         void OpenSettings()
         {
+            LeaveSettings();
             onSettings = true; onHome = false;
             home.Visible = false; page.Visible = false; setPage.Visible = true; setPage.BringToFront();
             rbPatients.Active = false; rbInbox.Active = false; rbSettings.Active = true;
@@ -1217,8 +1446,24 @@ namespace ElhattabXRay
             ShowState(lastState);
         }
 
+        void OpenStats()
+        {
+            LeaveSettings();
+            onStats = true; onHome = false;
+            home.Visible = false; page.Visible = false; statsPage.Visible = true; statsPage.BringToFront();
+            rbPatients.Active = false; rbInbox.Active = false; rbStats.Active = true;
+            rbPatients.Invalidate(); rbInbox.Invalidate(); rbStats.Invalidate();
+            statsPage.Reload();
+        }
+
         void LeaveSettings()
         {
+            if (onStats || (statsPage != null && statsPage.Visible))
+            {
+                onStats = false;
+                if (statsPage != null) statsPage.Visible = false;
+                if (rbStats != null) { rbStats.Active = false; rbStats.Invalidate(); }
+            }
             if (!onSettings && (setPage == null || !setPage.Visible)) return;
             onSettings = false;
             if (setPage != null) setPage.Visible = false;
@@ -1304,8 +1549,10 @@ namespace ElhattabXRay
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
         {
             if (k == (Keys.Control | Keys.F) || k == (Keys.Control | Keys.K)) { ShowHome(); search.Focus(); search.SelectAll(); return true; }
+            if (k == Keys.Escape && (selected.Count > 0 || selectMode) && page != null && page.Visible) { selectMode = false; ClearSelection(); return true; }
             if (k == Keys.Escape && !onHome && !(ActiveControl is TextBox)) { ShowHome(); return true; }
             if (k == (Keys.Control | Keys.N)) { NewPatient(); return true; }
+            if (k == (Keys.Control | Keys.A) && page != null && page.Visible && !(ActiveControl is TextBox)) { SelectAll(); return true; }
             return base.ProcessCmdKey(ref msg, k);
         }
     }

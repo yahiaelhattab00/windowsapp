@@ -76,6 +76,7 @@ namespace ElhattabXRay
         public XImage Img;
         public bool Newest;          // also used as "selected" in the viewer's strip
         public bool Dark;            // in the dark viewer
+        public bool Selected;        // ticked for a group action
         bool hover;
         public ThumbCtl(XImage img)
         {
@@ -125,8 +126,13 @@ namespace ElhattabXRay
                     using (var p = Theme.Round(r, 11)) using (var b = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillPath(b, p);
                     TextRenderer.DrawText(g, tag.Trim(), Theme.Small, Rectangle.Round(r), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
-                Color edge = Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
-                if (edge != Color.Empty) using (var pen = new Pen(edge, Newest ? 3f : 2f)) g.DrawPath(pen, path);
+                Color edge = Selected ? Theme.Gold : Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
+                if (edge != Color.Empty) using (var pen = new Pen(edge, Selected ? 4f : Newest ? 3f : 2f)) g.DrawPath(pen, path);
+                if (Selected)
+                {
+                    using (var b = new SolidBrush(Theme.Gold)) g.FillEllipse(b, 10, 10, 26, 26);
+                    TextRenderer.DrawText(g, "\uE73E", new Font("Segoe MDL2 Assets", 10f), new Rectangle(10, 10, 26, 26), Theme.Brand, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
             }
         }
     }

@@ -179,8 +179,14 @@ namespace ElhattabXRay
                                           Btn("Open logs", () => { try { Process.Start("notepad.exe", "\"" + Log.FilePath + "\""); } catch { } }, ""),
                                           Btn("Open data folder", () => OpenFolder(Store.Lib != null && Store.Lib.IsKp ? S.KpDataDir : S.DataDir), "")));
 
+            // ---------- Case timer
+            var ct = Add("Case timer");
+            ct.Intro = "How long you work on a patient. The timer is at the top of the patient's page.";
+            ct.Row("Start with the first X-ray", "The case starts when the first X-ray of the visit is taken; each X-ray moves the end. Off: start it by hand.", Tg(S.CaseAutoStart, v => S.CaseAutoStart = v));
+            ct.Row("Stop", "Click the timer, or start a case for another patient. A case left running ends at its last X-ray after 4 hours.");
+
             // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
-            threeCols = new[] { new[] { 0, 1 }, new[] { 2, 3, 4 }, new[] { 5, 6, 7, 8 } };
+            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4 }, new[] { 5, 6, 7, 8 } };
             foreach (var c in cards) body.Controls.Add(c);
             foreach (var c in cards) c.Relayout += Arrange;
         }

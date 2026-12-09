@@ -318,7 +318,7 @@ namespace ElhattabXRay
     /// <summary>Big number with a label (Patients / X-rays at the top of the patients page).</summary>
     public class StatCard : Control
     {
-        public string Label, Value = "–";
+        public string Label, Value = "–", Sub = "";
         public StatCard(string label)
         {
             Label = label;
@@ -335,7 +335,13 @@ namespace ElhattabXRay
                 using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
             TextRenderer.DrawText(g, Label, Theme.Bold, new Rectangle(18, 12, Width - 30, 22), Theme.Dim, TextFormatFlags.Left);
-            TextRenderer.DrawText(g, Value, Theme.Huge, new Rectangle(14, 32, Width - 24, 50), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            if (string.IsNullOrEmpty(Sub))
+                TextRenderer.DrawText(g, Value, Theme.Huge, new Rectangle(14, 32, Width - 24, 50), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            else
+            {
+                TextRenderer.DrawText(g, Value, Value.Length > 9 ? Theme.Big : Theme.Huge, new Rectangle(14, 30, Width - 24, 46), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, Sub, Theme.Small, new Rectangle(18, Height - 28, Width - 30, 20), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
         }
     }
 
@@ -451,6 +457,51 @@ namespace ElhattabXRay
             // arrow
             using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - 50, Height - 50, 34, 34);
             TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 10f), new Rectangle(Width - 50, Height - 50, 34, 34), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// <summary>Case timer: ▶ Start case / ● 12:34 Stop. Ticks while a case is running.</summary>
+    public class CasePill : Control
+    {
+        readonly Timer t = new Timer { Interval = 1000 };
+        public Func<string> CurrentPatientId;
+        bool hover;
+        public CasePill()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(190, 36); Cursor = Cursors.Hand; Font = Theme.Bold;
+            t.Tick += (s, e) => { if (Cases.Active != null) Invalidate(); };
+            t.Start();
+        }
+        protected override void Dispose(bool disposing) { if (disposing) t.Dispose(); base.Dispose(disposing); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
+        public string TextNow()
+        {
+            var a = Cases.Active;
+            string me = CurrentPatientId != null ? CurrentPatientId() : null;
+            if (a == null) return "\u25B6  Start case";
+            if (a.PatientId == me) return "\u25CF  " + Cases.Clock(a.Length) + "   Stop";
+            string n = a.PatientName ?? ""; if (n.Length > 12) n = n.Substring(0, 12) + "…";
+            return n + "  " + Cases.Clock(a.Length);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            var a = Cases.Active;
+            string me = CurrentPatientId != null ? CurrentPatientId() : null;
+            bool mine = a != null && a.PatientId == me;
+            string s = TextNow();
+            int w = Math.Min(Width, TextRenderer.MeasureText(s, Font).Width + 30);
+            var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
+            Color fill = mine ? Theme.Brand : a != null ? Theme.Mix(Theme.Panel, Theme.Orange, 0.15) : hover ? Theme.Hover : Theme.Panel;
+            using (var p = Theme.Round(r, Height / 2f))
+            {
+                using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                if (!mine) using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
+            }
+            TextRenderer.DrawText(g, s, Font, Rectangle.Round(r), mine ? Theme.Gold : Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 

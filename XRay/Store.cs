@@ -24,6 +24,7 @@ namespace ElhattabXRay
         public string Notes { get; set; }
         public string MedicalHistory { get; set; }
         public string Created { get; set; }
+        public bool Removed { get; set; }          // taken off the list (kept, can be put back)
 
         public Patient()
         {
@@ -126,6 +127,10 @@ namespace ElhattabXRay
         Series NewSeries(string patientId, string template);
         List<Series> SeriesOf(string patientId);
         List<XImage> ImagesOfSeries(string seriesId);
+        /// <summary>Every X-ray (not removed), with patient, time and teeth only: for statistics.</summary>
+        List<XImage> AllImages();
+        void SetPatientRemoved(string id, bool removed);
+        List<Patient> RemovedPatients();
     }
 
     /// <summary>The library the app is using now. All windows go through here.</summary>
@@ -189,6 +194,9 @@ namespace ElhattabXRay
         public static Series GetSeries(string id) { return Lib.SeriesOf(null).FirstOrDefault(s => s.Id == id); }
         public static List<XImage> ImagesOfSeries(string seriesId) { return Lib.ImagesOfSeries(seriesId); }
 
+        public static List<XImage> AllImages() { return Lib.AllImages(); }
+        public static List<Patient> RemovedPatients() { return Lib.RemovedPatients(); }
+        public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); RaiseChanged(); }
         public static Dictionary<string, int> Counts() { return Lib.Counts(); }
         public static Dictionary<string, string> LastActivity() { return Lib.LastActivity(); }
 
@@ -355,7 +363,17 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Could not save the data file", ex); }
         }
 
-        public List<Patient> Patients() { lock (L) return db.Patients.Select(p => p.Copy()).ToList(); }
+        public List<Patient> Patients() { lock (L) return db.Patients.Where(p => !p.Removed).Select(p => p.Copy()).ToList(); }
+        public List<Patient> RemovedPatients() { lock (L) return db.Patients.Where(p => p.Removed).Select(p => p.Copy()).ToList(); }
+        public void SetPatientRemoved(string id, bool removed)
+        {
+            lock (L) { var p = db.Patients.FirstOrDefault(x => x.Id == id); if (p == null) return; p.Removed = removed; }
+            Save();
+        }
+        public List<XImage> AllImages()
+        {
+            lock (L) return db.Images.Where(i => !i.Hidden).Select(i => new XImage { Id = i.Id, PatientId = i.PatientId, Taken = i.Taken, Teeth = i.Teeth }).ToList();
+        }
         public Patient GetPatient(string id) { lock (L) { var p = db.Patients.FirstOrDefault(x => x.Id == id); return p == null ? null : p.Copy(); } }
         public string NewCode() { lock (L) { int n = db.NextCode; while (db.Patients.Any(p => p.Code == n.ToString())) n++; return n.ToString(); } }
 
