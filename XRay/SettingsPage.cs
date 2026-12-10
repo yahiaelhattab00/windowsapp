@@ -248,19 +248,30 @@ namespace ElhattabXRay
                 Buttons(Btn("Study all my X-rays now", () => { Assistant.StudyFast = true; StudyNow?.Invoke(); MessageBox.Show(this, "Hataba is studying every labelled or turned X-ray in the background. It takes a few minutes; keep working.", "Hataba"); }, "")));
             ai.Row("Learning KP's picture", Enhance.KpInfo == "" ? "He studies the pictures KP Dental already processed (40 a day in the background) so the Natural look matches KP." : Enhance.KpInfo, null);
             // online brain
-            ai.Row("Online brain ☁", "Off by default. When on, Hataba can send one X-ray picture (no name, no patient details) and your question to Claude, made by Anthropic, for a written second opinion. It needs internet and your own Anthropic API key (console.anthropic.com); each reading is charged to that account.",
+            ai.Row("Online brain ☁", "Off by default. When on, Hataba can send one X-ray picture (no name, no patient details) and your question to an online AI for a written second opinion. Gemini is free (Google may use what you send to improve its products); Claude is paid and doesn't. If the one you choose is busy, he asks the next one that has a key.",
                 Tg(S.OnlineOn, v => S.OnlineOn = v));
-            var fKey = new Field(OnlineBrain.KeyHint(), false) { Placeholder = "Paste your Anthropic API key (sk-ant-…)", Tag = "wide" };
-            fKey.Box.UseSystemPasswordChar = true;
-            fKey.Box.Enter += (a, b) => { if (fKey.Box.Text.Contains("…")) fKey.Box.Text = ""; };
-            fKey.Box.Leave += (a, b) => { var t = fKey.Box.Text.Trim(); if (t != "" && !t.Contains("…")) { OnlineBrain.SetKey(t); fKey.Box.Text = OnlineBrain.KeyHint(); } };
-            ai.Row("API key", "Kept encrypted on this PC for your Windows user only.", null, fKey);
+            var prov = new Segmented(OnlineBrain.Providers); prov.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineProvider))); prov.Width = prov.NeededWidth();
+            prov.Changed += () => { S.OnlineProvider = prov.Index; S.Save(); };
+            ai.Row("Ask first", null, prov);
+            Func<int, string, string, Field> keyField = (p, title, hint) =>
+            {
+                var fk = new Field(OnlineBrain.KeyHint(p), false) { Placeholder = hint, Tag = "wide" };
+                fk.Box.UseSystemPasswordChar = true;
+                fk.Box.Enter += (a, b) => { if (fk.Box.Text.Contains("…")) fk.Box.Text = ""; };
+                fk.Box.Leave += (a, b) => { var k = fk.Box.Text.Trim(); if (k != "" && !k.Contains("…")) { OnlineBrain.SetKey(p, k); fk.Box.Text = OnlineBrain.KeyHint(p); } };
+                ai.Row(title, null, null, fk);
+                return fk;
+            };
+            var kGem = keyField(1, "Gemini key (free)", "Free key from aistudio.google.com → Get API key");
+            var kGroq = keyField(2, "Groq key (free backup)", "Free key from console.groq.com → API keys");
+            var kCl = keyField(0, "Claude key (paid)", "Key from console.anthropic.com (sk-ant-…)");
             var model = new Segmented(OnlineBrain.ModelNames); model.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineModel))); model.Width = model.NeededWidth();
             model.Changed += () => { S.OnlineModel = model.Index; S.Save(); };
-            ai.Row("Which Claude", "Opus reads best; Sonnet is a good balance; Haiku is fastest and cheapest.", model);
-            ai.Row("Test it", null, null, Buttons(Btn("Test the online brain", () =>
+            ai.Row("Which Claude", "Only used for Claude: Opus reads best, Sonnet is balanced, Haiku is fastest.", model);
+            ai.Row("Test it", "Keys are kept encrypted on this PC for your Windows user only.", null, Buttons(Btn("Test the online brain", () =>
             {
-                var t = fKey.Box.Text.Trim(); if (t != "" && !t.Contains("…")) { OnlineBrain.SetKey(t); fKey.Box.Text = OnlineBrain.KeyHint(); }
+                foreach (var kv in new[] { Tuple.Create(1, kGem), Tuple.Create(2, kGroq), Tuple.Create(0, kCl) })
+                { var k = kv.Item2.Box.Text.Trim(); if (k != "" && !k.Contains("…")) { OnlineBrain.SetKey(kv.Item1, k); kv.Item2.Box.Text = OnlineBrain.KeyHint(kv.Item1); } }
                 Cursor = Cursors.WaitCursor;
                 System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));

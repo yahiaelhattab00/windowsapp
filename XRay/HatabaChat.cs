@@ -338,7 +338,7 @@ namespace ElhattabXRay
         public void SendOnline(string q, bool echo = true)
         {
             if (echo) Add("YOU", q);
-            if (!OnlineBrain.Ready) { Add("HATABA", "My online brain is off. Turn it on in Settings → Hataba and paste your Anthropic API key."); return; }
+            if (!OnlineBrain.Ready) { Add("HATABA", "My online brain is off. Turn it on in Settings → Hataba and paste a key (Gemini's is free)."); return; }
             var c = ctx != null ? ctx() : null;
             Bitmap pic = null; string notes = null;
             try
