@@ -1,2 +1,3 @@
-Play with Hataba: right-click him and pick "Play a game with me", or tell him "let's play". Three games: Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock, paper, scissors against him), and Which way up? (you and Hataba race to turn your own labelled X-rays the right way up).
-Click Hataba a lot and he reacts, and he picks how himself: some days he gets angry and sulks, some days he gets shy, blushes and hides, some days he's ticklish and laughs, and some days he's dramatic and faints. Now and then he changes his mind halfway.
+The thumbnails on the right of the viewer always stay in view now, and Hataba's Wrong button is no longer covered by them.
+With no tooth chosen, Hataba no longer suggests turning an X-ray upside down when its crowns already point up or down. He only suggests a turn for X-rays lying sideways, unless you chose the tooth or taught him that X-ray.
+Hataba hides by himself now and then, for half a minute or so: when he's shy, sleepy, cold or bored. He peeks out now and then, and clicking him finds him. You can also tell him "hide".

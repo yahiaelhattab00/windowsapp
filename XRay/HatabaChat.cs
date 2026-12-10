@@ -186,6 +186,7 @@ namespace ElhattabXRay
             foreach (var sc in HatabaBuddy.Scenes)
                 if (t.Contains(" " + sc) && Buddy != null && !t.Contains(" teach")) { Buddy.StartScene(sc); return Hataba.Pick("Sure!", "Watch me!", "On it!"); }
             if (Has(t, " sleep", " nap", " نام")) { if (Buddy != null) Buddy.StartScene("nap"); return "Just a short nap… zzz"; }
+            if (Has(t, " hide", " استخبى", " اتخبى")) { if (Buddy != null) Buddy.StartHide(null); mood = HatabaMood.Idle; return "Okay… *hides* 🙈 Click me to find me."; }
             foreach (var mv in new[] { "jump", "spin", "walk", "wave", "peek" })
                 if (t.Contains(" " + mv)) { if (Buddy != null) Buddy.DoMove(mv); return Hataba.Pick("Watch this!", "Ta-da!", "Like this?"); }
             if (Has(t, " weather", " الجو", " temperature", " hot", " cold"))
@@ -274,7 +275,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke · let's play\n• how do I measure?";
+            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · hide · joke · let's play\n• how do I measure?";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }

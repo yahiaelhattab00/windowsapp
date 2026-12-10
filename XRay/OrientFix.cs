@@ -120,7 +120,7 @@ namespace ElhattabXRay
             why = ""; unsure = "";
             if (raw == null || bitewing) return;
             string how; char side = CrownFinder.FindSide(raw, out how);
-            Think(raw, teeth, side, how, id, ref rot, ref flip, ref why, ref unsure);
+            Think(raw, teeth, side, how, id, baseRot, ref rot, ref flip, ref why, ref unsure);
             // a periapical is always read with the crowns at the top or the bottom, never lying sideways
             if (why != "" && !Upright(side, baseRot, rot))
             {
@@ -139,7 +139,7 @@ namespace ElhattabXRay
             return c == 'T' || c == 'B';
         }
 
-        static void Think(GrayImage raw, string teeth, char side, string how, string id, ref int rot, ref bool flip, ref string why, ref string unsure)
+        static void Think(GrayImage raw, string teeth, char side, string how, string id, int baseRot, ref int rot, ref bool flip, ref string why, ref string unsure)
         {
             int r;
             string word = side == 'R' ? "on the right" : side == 'L' ? "on the left" : side == 'T' ? "at the top" : side == 'B' ? "at the bottom" : "not clear";
@@ -151,6 +151,15 @@ namespace ElhattabXRay
                 { rot = r; flip = false; why = "crowns turned to face the bite (you told me it's the " + tj.ToLower() + " jaw)"; return; }
                 int bt = Brain.TurnFor(raw);
                 if (bt >= 0) { rot = bt; flip = false; why = "brain turned it " + bt + "°"; return; }
+                // With no tooth chosen he only guesses upper or lower, and a wrong guess turns a good X-ray upside down.
+                // So when the crowns already point up or down he leaves it alone: he only fixes X-rays lying sideways.
+                char now = side == '?' ? '?' : CrownFinder.After(side, baseRot, false);
+                if (now == 'T' || now == 'B')
+                {
+                    Log.Write("Hataba left an X-ray as it is: crowns already " + (now == 'T' ? "at the top" : "at the bottom") + " (" + how + "), no tooth chosen");
+                    return;
+                }
+                if (now == '?') { unsure = "I can't see which way the teeth point on this one"; Log.Write("Hataba left an X-ray as it is: crowns not clear (" + how + "), no tooth chosen"); return; }
                 bool f; double sure;
                 if (Assistant.PredictTurn(raw, out r, out f, out sure)) { rot = r; flip = f; why = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)"; return; }
                 double js; string jaw = Assistant.GuessJaw(raw, out js);
