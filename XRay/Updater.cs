@@ -116,6 +116,22 @@ namespace ElhattabXRay
             catch { return null; }
         }
 
+        // GitHub only counts a check against its hourly limit when something changed (the "ETag" answer), so checking often is fine
+        static string etag, lastJson;
+        static async Task<string> Releases()
+        {
+            var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/releases?per_page=30");
+            if (etag != null && lastJson != null) req.Headers.TryAddWithoutValidation("If-None-Match", etag);
+            using (var resp = await Http.SendAsync(req).ConfigureAwait(false))
+            {
+                if (resp.StatusCode == System.Net.HttpStatusCode.NotModified && lastJson != null) return lastJson;
+                resp.EnsureSuccessStatusCode();
+                lastJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                etag = resp.Headers.ETag != null ? resp.Headers.ETag.ToString() : null;
+                return lastJson;
+            }
+        }
+
         public class Result { public string State; public string Version; public string Msg; }   // none | ready | error
 
         public static async Task<Result> CheckAndDownload()
@@ -123,9 +139,7 @@ namespace ElhattabXRay
             try
             {
                 var pending = PendingVersion();
-                if (pending != null) return new Result { State = "ready", Version = pending };
-
-                string json = await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30").ConfigureAwait(false);
+                string json = await Releases().ConfigureAwait(false);
                 var list = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Dictionary<string, object>>>(json);
                 Dictionary<string, object> best = null; Version bestV = null;
                 foreach (var rel in list)
@@ -135,6 +149,7 @@ namespace ElhattabXRay
                     var v = Parse(Convert.ToString(rel["tag_name"]));
                     if (v != null && (bestV == null || v > bestV)) { bestV = v; best = rel; }
                 }
+                if (pending != null && (best == null || bestV <= Version.Parse(pending))) return new Result { State = "ready", Version = pending };   // already downloaded, nothing newer
                 if (best == null || bestV <= Current) return new Result { State = "none", Msg = "You have the latest version (" + CurrentText + ")." };
                 var blocked = ReadVer(RBBlocked);
                 if (blocked != null && bestV <= blocked) return new Result { State = "none", Msg = "Version " + bestV + " failed to start on this PC and was skipped." };

@@ -75,7 +75,7 @@ namespace ElhattabXRay
         bool refreshQueued, reallyExit, updateReady, hintShown;
         string updateText = "";
         readonly Timer kpTimer = new Timer { Interval = 3000 };
-        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 15 * 60 * 1000 }, applyTimer = new Timer { Interval = 20 * 1000 };
+        readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 2 * 60 * 1000 }, applyTimer = new Timer { Interval = 10 * 1000 };
         readonly Timer searchTimer = new Timer { Interval = 250 };
 
         static string StartHiddenFile { get { return Path.Combine(Settings.Dir, "start-hidden.txt"); } }
@@ -161,6 +161,7 @@ namespace ElhattabXRay
             else if (Store.Lib.IsKp && !S.KpRecoveryAsked) BeginInvoke((Action)(() => AskRecovery(false)));
 
             updTimer.Tick += (s, e) => CheckUpdate(false);
+            Activated += (s, e) => { if ((DateTime.Now - lastCheck).TotalSeconds > 60) CheckUpdate(false); };
             updTimer.Start();
             var healthy = new Timer { Interval = 8000 };
             healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); };   // still running after 8 seconds = the update is good
@@ -174,8 +175,9 @@ namespace ElhattabXRay
                 // the window is closed to the tray, nobody has clicked or typed for a minute, or another program
                 // has been in use (not this app) for 2 minutes
                 if (OursInFront()) lastUsed = DateTime.Now;
-                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 3) return;
-                if (!Visible || Idle.Seconds() >= 60 || (DateTime.Now - lastUsed).TotalMinutes >= 2) InstallUpdate(false);
+                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 2) return;
+                if (viewer != null && !viewer.IsDisposed && viewer.Visible && OursInFront()) return;      // never while you're reading an X-ray
+                if (!Visible || Idle.Seconds() >= 20 || (DateTime.Now - lastUsed).TotalSeconds >= 30) InstallUpdate(false);
             };
             applyTimer.Start();
         }
@@ -1592,8 +1594,10 @@ namespace ElhattabXRay
             if (recover && Store.Lib.IsKp) AskRecovery(true);
         }
 
+        DateTime lastCheck = DateTime.MinValue;
         async void CheckUpdate(bool fromUser)
         {
+            lastCheck = DateTime.Now;
             var r = await Updater.CheckAndDownload();
             if (r.State == "ready")
             {
