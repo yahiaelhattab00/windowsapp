@@ -111,8 +111,12 @@ namespace ElhattabXRay
             if (x == null || g == null) return;
             try
             {
+                string tj, ts;
+                if (Assistant.TaughtJawSide(x.Id, out tj, out ts)) { guess.Text = "You taught me: " + (tj + " " + ts).Trim().ToLower() + ". Type the tooth and press Enter."; teeth.SelectAll(); return; }
                 var b = Brain.Look(g, x.Rotation, x.FlipH);
-                if (b.Turn > 0)
+                string how; char side = CrownFinder.FindSide(g, out how);
+                int turned = x.FlipH ? Settings.Norm(x.Rotation - b.Turn) : Settings.Norm(x.Rotation + b.Turn);
+                if (b.Turn > 0 && OrientFix.Upright(side, x.Rotation, turned))
                 {
                     x.Rotation = x.FlipH ? Settings.Norm(x.Rotation - b.Turn) : Settings.Norm(x.Rotation + b.Turn);   // turn it his way first
                     b = Brain.Look(g, x.Rotation, x.FlipH);

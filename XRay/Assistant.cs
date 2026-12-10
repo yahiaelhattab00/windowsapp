@@ -386,6 +386,20 @@ namespace ElhattabXRay
             return true;
         }
 
+        /// <summary>What the doctor taught about this very X-ray (its teeth label, or upper/lower and right/left he told Hataba).</summary>
+        public static bool TaughtJawSide(string id, out string jaw, out string side)
+        {
+            jaw = side = "";
+            if (string.IsNullOrEmpty(id)) return false;
+            lock (gate)
+            {
+                var e = Mem.Examples.FirstOrDefault(m => m.Id == id && m.Taught);
+                if (e == null) return false;
+                jaw = e.Jaw ?? ""; side = e.Side ?? "";
+            }
+            return jaw != "" || side != "";
+        }
+
         /// <summary>Upper or lower jaw for an X-ray with no tooth chosen, from the X-rays the doctor labelled ("" when not sure).</summary>
         public static string GuessJaw(GrayImage g, out double sure)
         {
@@ -544,6 +558,21 @@ namespace ElhattabXRay
                             if (b.Fdi > 0) { rep.MainTooth = b.Fdi; rep.Tooth = b.Fdi.ToString(); }
                             rep.Reasons = new List<string> { "my trained brain (" + Brain.Summary.Split('.')[0].ToLower() + ")" };
                             if (b.Turn > 0) rep.Reasons.Add("it looks like it needs turning " + b.Turn + "° clockwise");
+                        }
+                    }
+                    // what the doctor taught on this very X-ray always wins over his guesses
+                    if (x != null)
+                    {
+                        string tj, ts; JawSide(x.Teeth, out tj, out ts);
+                        string kj, ks;
+                        if (TaughtJawSide(x.Id, out kj, out ks)) { if (tj == "") tj = kj; if (ts == "") ts = ks; }
+                        if (tj != "" || ts != "")
+                        {
+                            if (tj != "") { rep.Jaw = tj; rep.JawSure = 1; }
+                            if (ts != "") { rep.Side = ts; rep.SideSure = 1; }
+                            if (!string.IsNullOrEmpty(x.Teeth)) { rep.Tooth = x.Teeth; rep.MainTooth = Anatomy.MainTooth(x.Teeth); }
+                            rep.Trained = null;
+                            rep.Reasons = new List<string> { "you taught me this one" };
                         }
                     }
                 }

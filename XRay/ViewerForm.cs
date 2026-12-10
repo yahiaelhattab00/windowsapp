@@ -1019,9 +1019,9 @@ namespace ElhattabXRay
         {
             if (img == null || aiReport == null || aiReport.Jaw == "" || src == null) return;
             string pseudo = aiReport.Jaw == "Upper" ? (aiReport.Side == "Left" ? "26" : "16") : (aiReport.Side == "Left" ? "36" : "46");
-            double r; char c = CrownFinder.Find(src, out r);
+            string how; char c = CrownFinder.FindSide(src, out how);
             int rot;
-            if (!CrownFinder.Rotation(pseudo, c, out rot)) { info.Text = "The assistant can't tell which way the crowns point on this X-ray."; return; }
+            if (!CrownFinder.Rotation(pseudo, c, out rot) || !OrientFix.Upright(c, img.Rotation, rot)) { info.Text = "The assistant can't tell which way the crowns point on this X-ray."; return; }
             img.Rotation = rot; img.FlipH = false; SaveNow(); Render(false); TurnTaught();
             info.Text = "Turned as " + (aiReport.Jaw + " " + aiReport.Side).Trim().ToLower() + ". Label the teeth to teach the assistant.";
         }
@@ -1252,7 +1252,7 @@ namespace ElhattabXRay
             try
             {
                 int rot; bool flip; string why, unsure;
-                OrientFix.Decide(src, x.Teeth, false, S, out rot, out flip, out why, out unsure);
+                OrientFix.Decide(src, x.Teeth, false, S, out rot, out flip, out why, out unsure, x.Id);
                 if (why == "" || (Settings.Norm(rot) == Settings.Norm(x.Rotation) && flip == x.FlipH))
                 {
                     if (unsure == "") OrientFix.MarkChecked(x.Id);   // he thinks it's already the right way
@@ -1338,7 +1338,7 @@ namespace ElhattabXRay
                     int br, r; bool bf, fl; string why = "", unsure = "";
                     Teeth.Orientation(img.Teeth, false, S, out br, out bf);
                     r = br; fl = bf;
-                    if (OrientFix.On && src != null) try { OrientFix.Decide(src, img.Teeth, false, S, out r, out fl, out why, out unsure); } catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); r = br; fl = bf; why = ""; }
+                    if (OrientFix.On && src != null) try { OrientFix.Decide(src, img.Teeth, false, S, out r, out fl, out why, out unsure, img.Id); } catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); r = br; fl = bf; why = ""; }
                     img.Rotation = br; img.FlipH = bf;
                     if (why != "" && (Settings.Norm(r) != Settings.Norm(br) || fl != bf))
                     {

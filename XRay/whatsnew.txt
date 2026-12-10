@@ -1,3 +1,3 @@
-Hataba now suggests how to turn an X-ray and waits for you. A bar above the X-ray shows his turn with a small picture: press Right and he turns it (and learns), press Wrong and it stays as it is.
-He now also looks at X-rays with no tooth chosen and at X-rays already in your library (once, the first time you open each one). With no tooth chosen he uses upper or lower from the X-rays you labelled.
-Turn off "Ask me before turning" in Settings → Hataba or on his right-click menu to let him turn X-rays himself again. Ctrl+Shift+F still stops him completely.
+Hataba never suggests a turn that leaves the teeth lying sideways. As in any periapical, the crowns and roots always end up pointing up or down: upper crowns down, lower crowns up.
+He now finds the crowns on any side of the picture, from the direction the teeth run and from the air next to the crowns. When he can't see it clearly, he doesn't suggest a quarter turn.
+What you taught him on an X-ray (its teeth label, or upper or lower and right or left) now always wins when you open that X-ray again, in the viewer, in Teaching and in his turn suggestions.
