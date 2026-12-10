@@ -29,15 +29,21 @@ namespace ElhattabXRay
         // Learned from Victor Ray's pictures of the clinic's own X-rays (two shots, matched pixel for pixel at screen size):
         // the picture is split into detail bands (finest first), each band gets its own strength, then a smooth S-shaped tone curve.
         static readonly double[] BandSigma = { 1.05, 2.09, 4.19, 8.37, 16.7, 33.5, 67.0 };          // full-resolution pixels
-        static readonly double[] BandW = { 1.72541, 3.02872, 3.44414, 2.20191, 2.11394, -0.34615, 1.60882 };
+        // 2.14: after a non-local-means clean-up (grain removed, trabeculae and edges kept) the middle bands —
+        // trabecular bone, PDL, canal walls — are lifted and the finest band is kept low, so there is no grain.
+        // Chosen side by side with Victor Ray on the clinic's own X-rays.
+        static readonly double[] BandW = { 0.5, 1.7, 3.8, 3.6, 3.0, 0.6, 1.6 };
         const double BaseW = 0.61722, ConstW = 0.24592;
-        const double ToneK = 4.5823, ToneX0 = 0.3932, ToneA = 1.4892, ToneC = -0.4401, ToneLo = -0.3, ToneHi = 1.4;
+        const double ToneK = 5.5, ToneX0 = 0.40, ToneA = 1.4892, ToneC = -0.4401, ToneLo = -0.3, ToneHi = 1.4;
         static readonly double[][] StyleGain =
         {
-            new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 },          // Original: like Victor Ray
-            new[] { 0.45, 0.65, 0.85, 1.0, 1.0, 1.0, 1.0 },       // Natural: calmer, less grain
-            new[] { 1.25, 1.4, 1.35, 1.2, 1.1, 1.0, 1.0 },        // Crisp: more detail than Victor Ray
+            new[] { 0.5, 0.7, 0.8, 0.85, 0.9, 1.0, 1.0 },         // Original: soft, close to the raw picture
+            new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 },          // Natural: clean and clear (default)
+            new[] { 1.6, 1.35, 1.12, 1.05, 1.0, 1.0, 1.0 },       // Crisp: sharper edges
         };
+        /// <summary>Grain removal strength (× the grain measured in each picture). The AI assistant may change it per X-ray.</summary>
+        public static double CleanStrength = 2.0;
+        [ThreadStatic] public static double LastNoise;
 
         static double Tone(double x) { return ToneC + ToneA / (1 + Math.Exp(-ToneK * (x - ToneX0))); }
 
@@ -139,18 +145,16 @@ namespace ElhattabXRay
             if (sc >= 0.4)
             {
                 double noise = Noise(f, g.Mask, w, h);
-                int gr = Math.Max(1, (int)Math.Round(4 * sc));
-                f = Guided(f, w, h, gr, (float)(36 * noise * noise));          // strong grain smoothing, edges kept
-                f = Fft.Wiener(f, w, h, 5.5 * sc, 0.012);                       // gentler deblur: no blotchy texture
-                f = Guided(f, w, h, Math.Max(1, (int)Math.Round(2 * sc)), (float)(6.25 * noise * noise));   // clean up what the deblur brought back
+                LastNoise = noise;
+                f = NonLocalMeans(f, w, h, (float)(Assistant.CleanFor(noise) * noise), 3, 2);
             }
             for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
 
             var gain = StyleGain[style];
             var wts = new double[BandW.Length];
-            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b] * (b < 2 && sc >= 0.4 ? (style == 2 ? 0.25 : 0.0) : 1.0);   // the deconvolution already restored the finest detail
+            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b];
             int sh = Math.Max(0, Math.Min(3, sharpen));
-            wts[0] += 0.9 * sh + 0.4 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra);
+            wts[0] += 0.7 * sh + 0.3 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra); wts[2] += 0.3 * sh;
 
             var acc = new float[n];
             float[] prev = f;
@@ -186,6 +190,66 @@ namespace ElhattabXRay
             return o;
         }
 
+        static readonly float[] expLut = MakeExp();
+        static float[] MakeExp() { var t = new float[2049]; for (int i = 0; i <= 2048; i++) t[i] = (float)Math.Exp(-i / 256.0); return t; }
+
+        /// <summary>Non-local means: each pixel becomes the average of nearby pixels whose small patch looks the same
+        /// (search ±R, patch ±P). Removes the sensor's grain without blurring edges or bone pattern.</summary>
+        public static float[] NonLocalMeans(float[] f, int w, int h, float hNoise, int R, int P)
+        {
+            if (hNoise <= 1e-6f) return f;
+            int n = w * h;
+            var acc = new float[n]; var wsum = new float[n];
+            var d2 = new float[n]; var hb = new float[n];
+            float inv = 256f / (hNoise * hNoise * (2 * P + 1) * (2 * P + 1));
+            var opt = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+            for (int dy = -R; dy <= R; dy++)
+                for (int dx = -R; dx <= R; dx++)
+                {
+                    int ddy = dy, ddx = dx;
+                    // squared difference to the shifted picture
+                    System.Threading.Tasks.Parallel.For(0, h, opt, y =>
+                    {
+                        int yy = y + ddy; if (yy < 0) yy = 0; else if (yy >= h) yy = h - 1;
+                        int row = y * w, row2 = yy * w;
+                        for (int x = 0; x < w; x++)
+                        {
+                            int xx = x + ddx; if (xx < 0) xx = 0; else if (xx >= w) xx = w - 1;
+                            float d = f[row + x] - f[row2 + xx]; d2[row + x] = d * d;
+                        }
+                    });
+                    // patch sums: across, then down
+                    System.Threading.Tasks.Parallel.For(0, h, opt, y =>
+                    {
+                        int row = y * w; float s = 0;
+                        for (int x = -P; x <= P; x++) s += d2[row + Math.Max(0, Math.Min(w - 1, x))];
+                        for (int x = 0; x < w; x++)
+                        {
+                            hb[row + x] = s;
+                            s += d2[row + Math.Min(w - 1, x + P + 1)] - d2[row + Math.Max(0, x - P)];
+                        }
+                    });
+                    System.Threading.Tasks.Parallel.For(0, h, opt, y =>
+                    {
+                        int row = y * w;
+                        int yy = y + ddy; if (yy < 0) yy = 0; else if (yy >= h) yy = h - 1;
+                        int row2 = yy * w;
+                        for (int x = 0; x < w; x++)
+                        {
+                            float s = 0;
+                            for (int k = -P; k <= P; k++) { int r = y + k; if (r < 0) r = 0; else if (r >= h) r = h - 1; s += hb[r * w + x]; }
+                            float t = s * inv;
+                            float wt = t >= 2048 ? 0 : expLut[(int)t];
+                            int xx = x + ddx; if (xx < 0) xx = 0; else if (xx >= w) xx = w - 1;
+                            acc[row + x] += wt * f[row2 + xx]; wsum[row + x] += wt;
+                        }
+                    });
+                }
+            var o = new float[n];
+            for (int i = 0; i < n; i++) o[i] = wsum[i] > 0 ? acc[i] / wsum[i] : f[i];
+            return o;
+        }
+
         static double Sig(double x, double s) { return s <= 0 ? x : 1 / (1 + Math.Exp(-s * (x - 0.5))); }
 
         /// <summary>Gaussian blur of the given sigma (three box blurs).</summary>
@@ -199,7 +263,7 @@ namespace ElhattabXRay
         }
 
         /// <summary>Grain level: median absolute difference from a light blur (robust to edges).</summary>
-        static double Noise(float[] f, bool[] mask, int w, int h)
+        public static double Noise(float[] f, bool[] mask, int w, int h)
         {
             var b = Gauss(f, w, h, 1.0);
             var d = new List<float>(f.Length / 7 + 1);

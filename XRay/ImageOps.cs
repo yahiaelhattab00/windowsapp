@@ -22,7 +22,7 @@ namespace ElhattabXRay
             return o;
         }
 
-        public static int StyleOf(XImage a) { return a.Style >= 0 ? a.Style : Settings.DefaultStyleNow; }
+        public static int StyleOf(XImage a) { if (a.Style >= 0) return a.Style; int s = Assistant.StyleFor(a); return s >= 0 ? s : Settings.DefaultStyleNow; }
 
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {

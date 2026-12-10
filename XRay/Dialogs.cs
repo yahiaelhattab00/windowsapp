@@ -196,6 +196,7 @@ namespace ElhattabXRay
     public class MatchRow : Control
     {
         public readonly Patient P; readonly int count; public readonly bool Strong; bool hover;
+        public bool Compact;          // narrow list beside the new-patient card: no Open button
         public MatchRow(Patient p, int n, bool strong)
         {
             P = p; count = n; Strong = strong;
@@ -223,12 +224,20 @@ namespace ElhattabXRay
                 using (var b = new SolidBrush(on ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
                 using (var pen = new Pen(Strong ? Theme.Orange : on ? Theme.Accent : Theme.Border, Strong ? 1.6f : 1f)) g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 8, Width - 180, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+            int ax = 12, tx = 64;
+            Avatar.Draw(g, new RectangleF(ax, (Height - 42) / 2f, 42, 42), P);
+            int right = Compact ? 70 : 180;
+            TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", Compact ? 10.5f : 11.5f), new Rectangle(tx, 8, Width - right - tx + 16, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             var bits = new List<string>();
             if (P.AgeText != "") bits.Add(P.AgeText + " y");
             if (P.Phone1 != "") bits.Add(P.Phone1);
             if (P.Phone2 != "") bits.Add(P.Phone2);
-            TextRenderer.DrawText(g, string.Join("   ·   ", bits), Theme.Small, new Rectangle(16, 36, Width - 180, 20), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, string.Join("   ·   ", bits), Theme.Small, new Rectangle(tx, 36, Width - right - tx + 16, 20), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (Compact)
+            {
+                TextRenderer.DrawText(g, count + "\nX-rays", Theme.Small, new Rectangle(Width - 66, 6, 56, Height - 12), Strong ? Theme.Orange : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                return;
+            }
             TextRenderer.DrawText(g, count + " X-rays", Theme.Small, new Rectangle(Width - 170, 8, 80, 48), Theme.Dim, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             var btn = new Rectangle(Width - 80, 16, 66, 32);
             using (var p = Theme.Round(btn, 16)) using (var b = new SolidBrush(Theme.Primary)) g.FillPath(b, p);
@@ -325,7 +334,7 @@ namespace ElhattabXRay
             bar.Controls.Add(Theme.Btn("Cancel", (s, e) => DialogResult = DialogResult.Cancel, 100));
             bar.Controls.Add(Theme.Btn("New patient", (s, e) =>
             {
-                using (var f = new PatientForm(null)) if (f.ShowDialog(this) == DialogResult.OK) { Chosen = f.P; DialogResult = DialogResult.OK; }
+                using (var f = new PatientCardForm(null, q.Text)) if (f.ShowDialog(this) == DialogResult.OK) { Chosen = f.Chosen ?? f.P; DialogResult = DialogResult.OK; }
             }, 120));
             Controls.Add(list); Controls.Add(q); Controls.Add(bar);
             q.TextChanged += (s, e) => Fill();

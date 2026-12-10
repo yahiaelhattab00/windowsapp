@@ -37,6 +37,7 @@ namespace ElhattabXRay
         public event Action<double, double> PointerAt;
         public event Action<Point> MenuAt;                     // right-click without dragging
         public Func<double, double, double, double, string> DensityBox;   // original-file box -> label
+        public AiReport Ai; public bool ShowAi = true;                     // the assistant's findings, drawn on top
         bool adjustMoved;        // original-file pixel under the mouse, (-1,-1) when off the X-ray
         public float Zoom { get { return zoom; } }
 
@@ -273,7 +274,38 @@ namespace ElhattabXRay
                     DrawMark(g, font, type, drawing, "");
                 }
             }
+            if (ShowAi && Ai != null) DrawAi(g);
             if (Loupe && ClientRectangle.Contains(mouse) && !dragging) DrawLoupe(g);
+        }
+
+        void DrawAi(Graphics g)
+        {
+            Func<PointF, PointF> S = p => ToScreen(ShownFromSrc(p.X, p.Y));
+            using (var font = new Font("Segoe UI Semibold", 9.5f))
+                foreach (var f in Ai.Findings)
+                {
+                    if (f.Kind == "endo")
+                    {
+                        var a = S(f.Crown); var t = S(f.Tip);
+                        using (var pen = new Pen(Color.FromArgb(150, f.Color), 2f) { DashStyle = DashStyle.Dash }) g.DrawLine(pen, a, t);
+                        using (var b = new SolidBrush(f.Color)) g.FillEllipse(b, t.X - 4, t.Y - 4, 8, 8);
+                        if (f.HasApex)
+                        {
+                            var x = S(f.Apex);
+                            using (var pen = new Pen(f.Color, 2f)) { g.DrawLine(pen, t, x); g.DrawEllipse(pen, x.X - 6, x.Y - 6, 12, 12); }
+                            string lab = f.Gap.ToString("0.0") + " mm";
+                            var sz = g.MeasureString(lab, font);
+                            using (var bg = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillRectangle(bg, x.X + 10, x.Y - sz.Height / 2, sz.Width, sz.Height);
+                            using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, x.X + 10, x.Y - sz.Height / 2);
+                        }
+                    }
+                    else if (f.Kind == "lesion")
+                    {
+                        var c = S(f.Center); float r = f.Radius * zoom;
+                        using (var pen = new Pen(f.Color, 2.5f) { DashStyle = DashStyle.Dot }) g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
+                        using (var b = new SolidBrush(f.Color)) g.DrawString("?", font, b, c.X + r * 0.75f, c.Y - r);
+                    }
+                }
         }
 
         /// <summary>Draws the marks onto a full-size picture of the shown X-ray (for copy, save and print).</summary>
@@ -379,6 +411,9 @@ namespace ElhattabXRay
         readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
         Pill bEndo, bColour, bDmap;
+        readonly Toggle aiToggle = new Toggle();
+        readonly AiPanel aiPanel = new AiPanel();
+        ToolBtn aiEye; int aiTop, aiStackEnd; List<Control> aiBelow; AiReport aiReport; int aiRun;
         public Action<string> TakeXray;           // patient id: get the next X-ray for this patient
         readonly StatusPill sensorPill = new StatusPill { OnDark = true, Full = true };
         readonly NoteCard noteCard = new NoteCard();
@@ -515,9 +550,26 @@ namespace ElhattabXRay
             legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
             put(legend, 48);
 
+            // offline AI assistant
+            var aiHead = caps("AI ASSISTANT"); aiHead.Location = new Point(0, y + 4); stack.Controls.Add(aiHead);
+            aiToggle.Location = new Point(176, y); aiToggle.BackColor = Theme.VPanel; aiToggle.Checked = S.AssistantOn; stack.Controls.Add(aiToggle);
+            aiEye = new ToolBtn("👁", "Show the assistant's marks on the X-ray (J toggles the assistant)", tips, (a, b) => { S.AssistantOverlay = !S.AssistantOverlay; S.SaveSoon(); canvas.ShowAi = S.AssistantOverlay; aiEye.Checked = !S.AssistantOverlay; aiEye.Invalidate(); canvas.Invalidate(); }, 40);
+            aiEye.Location = new Point(228, y - 4); aiEye.Checked = !S.AssistantOverlay; stack.Controls.Add(aiEye);
+            canvas.ShowAi = S.AssistantOverlay;
+            y += 30;
+            aiPanel.SetBounds(0, y, 268, 40); aiPanel.BackColor = Theme.VPanel; aiPanel.Off = !S.AssistantOn; stack.Controls.Add(aiPanel);
+            aiTop = y; y += 40 + 8; aiBelow = new List<Control>();
+            int firstBelow = stack.Controls.Count;
+            aiToggle.Changed += () => { S.AssistantOn = aiToggle.Checked; S.Save(); aiPanel.Off = !S.AssistantOn; if (S.AssistantOn) Analyze(); else { canvas.Ai = null; canvas.Invalidate(); } LayoutAi(); };
+            aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
+            aiPanel.ApplyTurn += () => AiTurn();
+            aiPanel.LabelTeeth += () => LabelTooth();
+
             put(caps("X-RAY INFO"), 22);
             foreach (var l in new[] { lSize, lMm, lPix }) { l.BackColor = Theme.VPanel; l.ForeColor = l == lSize ? Theme.VText : Theme.VDim; }
             put(lSize, 24); put(lMm, 22); put(lPix, 48);
+            for (int i = firstBelow; i < stack.Controls.Count; i++) aiBelow.Add(stack.Controls[i]);
+            aiStackEnd = y;
             canvas.PointerAt += (px, py) => ShowPixel(px, py);
             canvas.MenuAt += pt => ViewerMenu(canvas, pt);
             Action onSensor = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { sensorPill.Set(SensorStatus.Dot, SensorStatus.Text); })); } catch { } };
@@ -525,7 +577,7 @@ namespace ElhattabXRay
             FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
             sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
-            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Changed(true); };
+            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true); };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
@@ -689,9 +741,76 @@ namespace ElhattabXRay
                 return;
             }
             LoadSliders();
+            canvas.Ai = null; aiReport = null;
             Render(false);
             MarkStrip();
             UseWaitCursor = false;
+            Analyze();
+        }
+
+        /// <summary>The assistant reads the X-ray in the background (it never slows the viewer down).</summary>
+        void Analyze()
+        {
+            var x = img; var g = src;
+            if (x == null || g == null) return;
+            int run = ++aiRun;
+            double mm = S.MmPerPixel > 0 ? S.MmPerPixel : x.MmPerPixel;
+            if (!S.AssistantOn)
+            {
+                // still learn from labelled X-rays, quietly
+                System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g); } catch { } });
+                aiPanel.Off = true; LayoutAi(); return;
+            }
+            aiPanel.Busy = true; aiPanel.Off = false; LayoutAi();
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                AiReport rep = null;
+                try
+                {
+                    Assistant.Learn(x, g);
+                    if (g.F != null) Assistant.NoteNoise(x.Id, Enhance.Noise(g.F, g.Mask, g.W, g.H));
+                    rep = Assistant.Analyze(x, g, mm);
+                }
+                catch (Exception ex) { Log.Write("Assistant failed on " + x.Id, ex); }
+                try
+                {
+                    if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() =>
+                    {
+                        if (run != aiRun || img != x) return;
+                        aiReport = rep; aiPanel.Busy = false; aiPanel.Report = rep;
+                        canvas.Ai = rep; canvas.Invalidate(); LayoutAi();
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        void LayoutAi()
+        {
+            if (aiBelow == null) return;
+            float k = aiPanel.Width / 268f;
+            int h = (int)Math.Round(aiPanel.Needed() * k);
+            int want = aiPanel.Top + h + (int)Math.Round(8 * k);
+            int dy = want - aiBelow.Select(c => c.Top).DefaultIfEmpty(want).Min();
+            aiPanel.Height = h; aiPanel.Invalidate();
+            if (dy != 0)
+            {
+                // keep the gap from the box to the next heading
+                foreach (var c in aiBelow) c.Top += dy;
+                aiPanel.Parent.Height += dy;
+                var sc = aiPanel.Parent.Parent as DarkScroller; if (sc != null) sc.PerformLayout();
+            }
+        }
+
+        void AiTurn()
+        {
+            if (img == null || aiReport == null || aiReport.Jaw == "" || src == null) return;
+            string pseudo = aiReport.Jaw == "Upper" ? (aiReport.Side == "Left" ? "26" : "16") : (aiReport.Side == "Left" ? "36" : "46");
+            double r; char c = CrownFinder.Find(src, out r);
+            int rot;
+            if (!CrownFinder.Rotation(pseudo, c, out rot)) { info.Text = "The assistant can't tell which way the crowns point on this X-ray."; return; }
+            img.Rotation = rot; img.FlipH = false; SaveNow(); Render(false);
+            info.Text = "Turned as " + (aiReport.Jaw + " " + aiReport.Side).Trim().ToLower() + ". Label the teeth to teach the assistant.";
         }
 
         void LoadSliders()
@@ -881,6 +1000,7 @@ namespace ElhattabXRay
                 if (untouched && S.AutoRotate) { int r; bool fl; Teeth.Orientation(img.Teeth, false, S, out r, out fl); img.Rotation = r; img.FlipH = fl; }
                 SaveNow();
                 Render(true);
+                Analyze();      // the assistant learns from the label
             }
         }
 
@@ -1026,6 +1146,7 @@ namespace ElhattabXRay
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
+                case Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;

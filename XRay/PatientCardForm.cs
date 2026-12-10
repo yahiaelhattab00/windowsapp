@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace ElhattabXRay
+{
+    /// <summary>Add or edit a patient on one clean card: name (matches show while typing, so nobody is added twice),
+    /// male/female, age, phone; more details fold out. Save opens the patient, ready for the X-ray.</summary>
+    public class PatientCardForm : Form
+    {
+        public Patient P;              // saved patient (new or edited)
+        public Patient Chosen;         // an existing patient picked from the matches
+        readonly bool isNew;
+        readonly Patient preview = new Patient();
+        readonly Avatar.Box face = new Avatar.Box { Size = new Size(86, 86), OnDark = true };
+        readonly Field fName = new Field("", false) { Placeholder = "Full name" };
+        readonly Field fAge = new Field("", false) { Placeholder = "Age" };
+        readonly Field fPhone = new Field("", false) { Placeholder = "Phone number" };
+        readonly Field fPhone2 = new Field("", false) { Placeholder = "Second phone" };
+        readonly Field fAddress = new Field("", false) { Placeholder = "Address" };
+        readonly Field fEmail = new Field("", false) { Placeholder = "Email" };
+        readonly Field fMed = new Field("", true) { Placeholder = "Medical history: allergies, diabetes, blood thinners…" };
+        readonly Field fNotes = new Field("", true) { Placeholder = "Notes" };
+        readonly Segmented sex = new Segmented("♂  Male", "♀  Female");
+        readonly Label sexHint = new Label { AutoSize = true };
+        readonly CheckBox cBirth = new CheckBox { Text = "Birth date", AutoSize = true };
+        readonly DateTimePicker dBirth = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", Width = 130 };
+        readonly Label title = new Label { AutoSize = true }, sub = new Label { AutoSize = true }, matchHead = new Label { AutoSize = false };
+        readonly FlowLayoutPanel matches = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        readonly Panel more = new Panel();
+        readonly LinkLabel moreLink = new LinkLabel { AutoSize = true, Text = "More details  ▾" };
+        readonly Pill save, cancel;
+        readonly Timer wait = new Timer { Interval = 180 };
+        bool sexTouched;
+        const int W = 820, H0 = 560, MoreH = 250;
+        Point drag;
+
+        public PatientCardForm(Patient p = null, string presetName = null)
+        {
+            isNew = p == null;
+            P = p ?? new Patient { Code = Settings.Current == null || Settings.Current.SuggestCode ? Store.NewCode() : "" };
+            preview.Id = "";
+            Text = isNew ? "New patient" : "Edit patient";
+            Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; KeyPreview = true;
+            ClientSize = new Size(W, H0); BackColor = Theme.Panel; DoubleBuffered = true;
+
+            // header (drawn in OnPaint): avatar, title
+            face.Location = new Point(28, 18);
+            title.Text = isNew ? "New patient" : "Edit patient"; title.Font = new Font("Segoe UI Semibold", 18f); title.ForeColor = Color.White; title.BackColor = Color.Transparent; title.Location = new Point(130, 30);
+            sub.Text = isNew ? "Type the name — patients who are already here show on the right." : "Change anything, then Save.";
+            sub.Font = Theme.UiFont; sub.ForeColor = Color.FromArgb(220, 255, 255, 255); sub.BackColor = Color.Transparent; sub.Location = new Point(132, 70);
+            var close = new Label { Text = "", Font = new Font("Segoe MDL2 Assets", 11f), ForeColor = Color.White, BackColor = Color.Transparent, AutoSize = false, Size = new Size(40, 40), Location = new Point(W - 52, 12), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
+            close.Click += (s, e) => DialogResult = DialogResult.Cancel;
+
+            int x = 32, y = 146, lw = 440;
+            Controls.Add(Cap("NAME", x, y)); fName.SetBounds(x, y + 22, lw, 46); fName.Box.Font = new Font("Segoe UI", 13f);
+            y += 84;
+            Controls.Add(Cap("PATIENT IS", x, y)); sex.Location = new Point(x - 4, y + 20); sex.Height = 42; sex.Width = 260; sex.SetQuiet(-1);
+            sexHint.Location = new Point(x + 266, y + 33); sexHint.Font = Theme.Small; sexHint.ForeColor = Theme.Dim;
+            y += 80;
+            Controls.Add(Cap("AGE", x, y)); fAge.SetBounds(x, y + 22, 110, 42);
+            cBirth.Location = new Point(x + 126, y + 32); dBirth.Location = new Point(x + 230, y + 30); dBirth.Enabled = false;
+            Controls.Add(Cap("PHONE", x + 0, y + 76)); fPhone.SetBounds(x, y + 98, lw, 42);
+            y += 156;
+            moreLink.Location = new Point(x + 2, y); moreLink.LinkColor = Theme.Primary == Color.White ? Theme.Accent : Theme.Primary; moreLink.ActiveLinkColor = Theme.Accent; moreLink.LinkBehavior = LinkBehavior.HoverUnderline; moreLink.Font = Theme.Bold;
+            moreLink.Click += (s, e) => ShowMore(!more.Visible);
+
+            // more details
+            more.SetBounds(0, H0 - 74, W, MoreH); more.Visible = false; more.BackColor = Theme.Panel;
+            int mx = 32, mw = (W - 64 - 20) / 2;
+            more.Controls.Add(Cap("SECOND PHONE", mx, 0)); fPhone2.SetBounds(mx, 20, mw, 40); more.Controls.Add(fPhone2);
+            more.Controls.Add(Cap("EMAIL", mx + mw + 20, 0)); fEmail.SetBounds(mx + mw + 20, 20, mw, 40); more.Controls.Add(fEmail);
+            more.Controls.Add(Cap("ADDRESS", mx, 70)); fAddress.SetBounds(mx, 90, W - 64, 40); more.Controls.Add(fAddress);
+            more.Controls.Add(Cap("MEDICAL HISTORY", mx, 140)); fMed.SetBounds(mx, 160, mw, 78); more.Controls.Add(fMed);
+            more.Controls.Add(Cap("NOTES", mx + mw + 20, 140)); fNotes.SetBounds(mx + mw + 20, 160, mw, 78); more.Controls.Add(fNotes);
+
+            // matches (right)
+            int rx = 500, rw = W - rx - 24;
+            matchHead.SetBounds(rx, 146, rw, 20); matchHead.Font = Theme.Caps; matchHead.ForeColor = Theme.Dim;
+            matches.SetBounds(rx - 6, 170, rw + 10, 290); matches.BackColor = Theme.Panel;
+
+            save = Theme.Btn(isNew ? "Save — ready for X-ray" : "Save", (s, e) => SaveClose(), 0, true);
+            save.Glyph = ""; save.Height = 46; save.Font = new Font("Segoe UI Semibold", 11f); save.AutoWidth();
+            cancel = Theme.Btn("Cancel", (s, e) => DialogResult = DialogResult.Cancel, 110); cancel.Height = 46;
+            PlaceButtons();
+
+            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, matchHead, matches, more, save, cancel });
+            CancelButton = cancel;
+
+            // values
+            if (isNew && !string.IsNullOrEmpty(presetName))
+            {
+                string d = Store.PhoneDigits(presetName);
+                if (d.Length >= 6 && d.Length * 2 >= presetName.Replace(" ", "").Length) P.Phone1 = presetName; else P.Name = presetName;
+            }
+            fName.Box.Text = P.Name; fPhone.Box.Text = P.Phone1; fPhone2.Box.Text = P.Phone2; fAddress.Box.Text = P.Address;
+            fEmail.Box.Text = P.Email; fMed.Box.Text = P.MedicalHistory; fNotes.Box.Text = P.Notes;
+            DateTime b;
+            cBirth.Checked = Store.TryDate(P.BirthDate, out b);
+            dBirth.Value = cBirth.Checked ? b : DateTime.Today.AddYears(-30);
+            dBirth.Enabled = cBirth.Checked; fAge.Enabled = !cBirth.Checked;
+            fAge.Box.Text = cBirth.Checked ? "" : P.AgeText;
+            cBirth.CheckedChanged += (s, e) => { dBirth.Enabled = cBirth.Checked; fAge.Enabled = !cBirth.Checked; if (cBirth.Checked) fAge.Box.Text = ((int)((DateTime.Today - dBirth.Value).TotalDays / 365.25)).ToString(); };
+            dBirth.ValueChanged += (s, e) => { if (cBirth.Checked) fAge.Box.Text = Math.Max(0, (int)((DateTime.Today - dBirth.Value).TotalDays / 365.25)).ToString(); };
+            fAge.Box.KeyPress += (s, e) => { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
+            fAge.Box.MaxLength = 3;
+            string g0 = isNew ? "" : (Genders.IsConfirmed(P) || P.Gender == "Female" ? Genders.Of(P) : "");
+            if (g0 != "") { sex.SetQuiet(g0 == "Female" ? 1 : 0); sexTouched = true; }
+            sex.Changed += () => { sexTouched = true; sexHint.Text = ""; UpdateFace(); };
+            if (!string.IsNullOrEmpty(P.MedicalHistory) || !string.IsNullOrEmpty(P.Notes) || !string.IsNullOrEmpty(P.Phone2) || !string.IsNullOrEmpty(P.Address) || !string.IsNullOrEmpty(P.Email)) ShowMore(true);
+
+            wait.Tick += (s, e) => { wait.Stop(); FillMatches(); };
+            fName.Box.TextChanged += (s, e) => { GuessSex(); UpdateFace(); wait.Stop(); wait.Start(); };
+            fPhone.Box.TextChanged += (s, e) => { wait.Stop(); wait.Start(); };
+            fName.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Down) { var r = matches.Controls.OfType<MatchRow>().FirstOrDefault(); if (r != null) { r.Focus(); e.SuppressKeyPress = true; } } };
+            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail })
+                f.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SaveClose(); } };
+            GuessSex(); UpdateFace(); FillMatches();
+            Theme.Apply(this);
+            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
+            BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
+            face.BackColor = Theme.Mix(Theme.Brand, Color.White, 0.05); title.ForeColor = Color.White;
+            Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
+            Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
+            Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
+            // drag by the header
+            MouseDown += (s, e) => { if (e.Button == MouseButtons.Left && e.Y < 120) drag = e.Location; };
+            MouseMove += (s, e) => { if (e.Button == MouseButtons.Left && drag != Point.Empty) Location = new Point(Location.X + e.X - drag.X, Location.Y + e.Y - drag.Y); };
+            MouseUp += (s, e) => drag = Point.Empty;
+        }
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+
+        Label Cap(string t, int x, int y) { return new Label { Text = t, Font = Theme.Caps, ForeColor = Theme.Dim, AutoSize = true, Location = new Point(x + 2, y), BackColor = Color.Transparent }; }
+
+        void PlaceButtons()
+        {
+            int by = ClientSize.Height - 66;
+            int sw = save.Width;
+            save.Location = new Point(W - 28 - sw, by);
+            cancel.Location = new Point(save.Left - 12 - cancel.Width, by);
+        }
+
+        /// <summary>Screen scale (1 before Windows scales the form for the monitor's DPI).</summary>
+        float K { get { return fName.Width / 440f; } }
+
+        void ShowMore(bool on)
+        {
+            more.Visible = on;
+            moreLink.Text = on ? "Fewer details  ▴" : "More details  ▾";
+            float k = K;
+            ClientSize = new Size(ClientSize.Width, (int)Math.Round((on ? H0 + MoreH : H0) * k));
+            more.Top = (int)Math.Round((H0 - 80) * k);
+            int by = ClientSize.Height - (int)Math.Round(66 * k);
+            save.Top = by; cancel.Top = by;
+            Invalidate();
+        }
+
+        void GuessSex()
+        {
+            if (sexTouched) return;
+            string g = Genders.Guess(fName.Box.Text);
+            sex.SetQuiet(g == "Female" ? 1 : g == "Male" ? 0 : -1);
+            sexHint.Text = g == "" ? "" : "guessed from the name";
+        }
+
+        string ChosenSex() { return sex.Index == 0 ? "Male" : sex.Index == 1 ? "Female" : ""; }
+
+        void UpdateFace()
+        {
+            preview.Name = fName.Box.Text.Trim();
+            preview.Gender = ChosenSex();
+            face.Patient = preview; face.Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            float k = K; int hh = (int)Math.Round(122 * k);
+            using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, hh), Theme.Mix(Theme.Brand, Color.White, 0.06), Theme.Mix(Theme.Brand, Color.Black, 0.25), 0f)) g.FillRectangle(b, 0, 0, Width, hh);
+            using (var b = new SolidBrush(Color.FromArgb(40, Theme.Gold))) g.FillEllipse(b, Width - 220 * k, -90 * k, 260 * k, 200 * k);
+            using (var pen = new Pen(Theme.Gold, 3)) g.DrawLine(pen, 0, hh, Width, hh);
+            using (var pen = new Pen(Theme.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            base.OnPaint(e);
+        }
+
+        void FillMatches()
+        {
+            string q = fName.Box.Text.Trim(), ph = fPhone.Box.Text.Trim();
+            var found = new List<Patient>();
+            if (q.Length >= 2) found.AddRange(Store.Similar(q, 12));
+            if (Store.PhoneDigits(ph).Length >= 6) foreach (var x in Store.Similar(ph, 6)) if (!found.Any(f => f.Id == x.Id)) found.Insert(0, x);
+            found = found.Where(x => x.Id != P.Id).Take(12).ToList();
+            matches.SuspendLayout();
+            foreach (Control c in matches.Controls.Cast<Control>().ToList()) c.Dispose();
+            matches.Controls.Clear();
+            var counts = Store.Counts();
+            string nq = Store.Norm(q), dq = Store.PhoneDigits(ph);
+            foreach (var p in found)
+            {
+                int n; counts.TryGetValue(p.Id, out n);
+                bool strong = (nq != "" && Store.Norm(p.Name) == nq) ||
+                    (dq.Length >= 7 && (Store.PhoneDigits(p.Phone1).EndsWith(dq.Substring(dq.Length - 7)) || Store.PhoneDigits(p.Phone2).EndsWith(dq.Substring(dq.Length - 7))));
+                var r = new MatchRow(p, n, strong) { Width = matches.ClientSize.Width - 22, Compact = true };
+                r.Click += (s, e) => { if (!isNew) return; Chosen = ((MatchRow)s).P; DialogResult = DialogResult.OK; };
+                matches.Controls.Add(r);
+            }
+            matches.ResumeLayout();
+            if (!isNew) matchHead.Text = found.Count == 0 ? "NO LOOK-ALIKE PATIENTS" : "LOOK-ALIKE PATIENTS";
+            else matchHead.Text = q.Length < 2 && dq.Length < 6 ? "ALREADY HERE?  START TYPING" : found.Count == 0 ? "✓  NEW — NOBODY LIKE THIS YET" : "ALREADY HERE?  CLICK TO OPEN";
+            matchHead.ForeColor = found.Any() ? Theme.Orange : found.Count == 0 && q.Length >= 2 ? Theme.Green : Theme.Dim;
+        }
+
+        void SaveClose()
+        {
+            string name = fName.Box.Text.Trim();
+            if (name == "") { fName.Box.Focus(); sub.Text = "Type the patient's name first."; return; }
+            int age; int.TryParse(fAge.Box.Text.Trim(), out age);
+            if (isNew)
+            {
+                string nn = Store.Norm(name), ph = Store.PhoneDigits(fPhone.Box.Text), ph2 = Store.PhoneDigits(fPhone2.Box.Text);
+                Func<string, string, bool> samePhone = (a, b) => a.Length >= 7 && b.Length >= 7 && a.Substring(a.Length - 7) == b.Substring(b.Length - 7);
+                var twin = Store.Patients.FirstOrDefault(x => Store.Norm(x.Name) == nn ||
+                    new[] { ph, ph2 }.Any(a => samePhone(a, Store.PhoneDigits(x.Phone1)) || samePhone(a, Store.PhoneDigits(x.Phone2))));
+                if (twin != null)
+                {
+                    var r = MessageBox.Show(this, twin.Name + (twin.Phone1 != "" ? "   " + twin.Phone1 : "") + " is already here.\n\nYes – open that patient\nNo – add a new patient anyway",
+                        "Same patient?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    if (r == DialogResult.Cancel) return;
+                    if (r == DialogResult.Yes) { Chosen = twin; DialogResult = DialogResult.OK; return; }
+                }
+            }
+            if (!Store.Lib.IsKp && string.IsNullOrEmpty(P.Code)) P.Code = Store.NewCode();
+            P.Name = name; P.Phone1 = fPhone.Box.Text.Trim(); P.Phone2 = fPhone2.Box.Text.Trim();
+            P.Address = fAddress.Box.Text.Trim(); P.Email = fEmail.Box.Text.Trim(); P.Notes = fNotes.Box.Text.Trim(); P.MedicalHistory = fMed.Box.Text.Trim();
+            string gsex = ChosenSex();
+            if (gsex != "") P.Gender = gsex;
+            if (cBirth.Checked) { P.BirthDate = dBirth.Value.ToString("yyyy-MM-dd"); P.AgeYears = 0; P.AgeOn = ""; }
+            else { P.BirthDate = ""; P.AgeYears = Math.Max(0, Math.Min(120, age)); P.AgeOn = DateTime.Today.ToString("yyyy-MM-dd"); }
+            try { Store.SavePatient(P); }
+            catch (Exception ex) { Log.Write("Patient not saved", ex); MessageBox.Show(this, "The patient could not be saved: " + ex.Message, Text); return; }
+            if (gsex != "") Genders.Confirm(P.Id, gsex);
+            DialogResult = DialogResult.OK;
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e) { wait.Dispose(); base.OnFormClosed(e); }
+    }
+}

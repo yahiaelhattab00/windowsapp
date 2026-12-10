@@ -163,6 +163,19 @@ namespace ElhattabXRay
             theme.SetQuiet(S.ThemeMode == 1 ? 0 : S.ThemeMode == 2 ? 2 : 1);
             theme.Changed += () => { S.ThemeMode = theme.Index == 0 ? 1 : theme.Index == 2 ? 2 : 0; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
             ap.Row("Theme", null, theme);
+            var sws = new ThemeSwatch[Theme.PaletteNames.Length];
+            for (int i = 0; i < sws.Length; i++)
+            {
+                var sw = sws[i] = new ThemeSwatch(i) { Chosen = S.Palette == i };
+                sw.Click += (a, b) =>
+                {
+                    if (S.Palette == sw.Palette) return;
+                    S.Palette = sw.Palette; S.Save();
+                    foreach (var o in sws) { o.Chosen = o == sw; o.Invalidate(); }
+                    var t = ThemeChanged; if (t != null) BeginInvoke(t);
+                };
+            }
+            ap.Row("Colours", "Elhattab is your clinic's green and gold. Indigo and Clinic blue are new looks; each works in light and dark.", null, Buttons(sws));
             var clock = new Segmented("12-hour (AM/PM)", "24-hour");
             clock.SetQuiet(S.Clock24 ? 1 : 0);
             var lNow = ap.Row("Time", "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now", clock).Desc;
@@ -213,8 +226,21 @@ namespace ElhattabXRay
             ps.Row("Keep the X-ray on screen for", null, null, mins);
             ps.Row("", null, null, Buttons(Btn("Show the Chairside screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
 
+            // ---------- AI assistant
+            var ai = Add("AI assistant");
+            ai.Intro = "Works offline on this PC — nothing is sent anywhere. It gives hints; you decide. Press J in the viewer to switch it on or off.";
+            ai.Row("Assistant", "Reads every X-ray you open.", Tg(S.AssistantOn, v => S.AssistantOn = v));
+            ai.Row("Tune each picture", "Cleans grainy X-rays harder and keeps more detail on clean ones; learns which style you pick for which kind of picture.", Tg(S.AssistantTune, v => S.AssistantTune = v));
+            ai.Row("Upper / lower, right / left", "Learns from X-rays you label with teeth. It starts suggesting after 12 labelled X-rays, and only when it's sure.", Tg(S.AssistantOrient, v => S.AssistantOrient = v));
+            ai.Row("Root filling length", "Finds root fillings and estimates how far each ends from the radiographic apex (good 0–2 mm, short, or reaching the apex).", Tg(S.AssistantEndo, v => S.AssistantEndo = v));
+            ai.Row("Dark areas at root tips", "Circles a dark area just past a root filling's tip that may be a lesion or cyst.", Tg(S.AssistantLesion, v => S.AssistantLesion = v));
+            var mem = Assistant.Mem;
+            ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,
+                Buttons(Btn("Forget what it learned", () => { if (MessageBox.Show(this, "The assistant forgets everything it learned from your X-rays and answers. Continue?", "AI assistant", MessageBoxButtons.OKCancel) == DialogResult.OK) Assistant.Forget(); }, "")));
+            ai.Items.Last().Note = "Hints only — not a diagnosis. Always check the X-ray yourself.";
+
             // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
-            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8 } };
+            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8, 11 } };
             foreach (var c in cards) body.Controls.Add(c);
             foreach (var c in cards) c.Relayout += Arrange;
         }
