@@ -195,9 +195,13 @@ namespace ElhattabXRay
         static string Anon(string s) { using (var h = SHA1.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes("hataba|" + (s ?? "")))).Replace("-", "").Substring(0, 16).ToLowerInvariant(); }
 
         /// <summary>X-rays the doctor labelled with teeth (they're turned the right way too).</summary>
+        static List<XImage> labelledCache; static DateTime labelledAt;
+        /// <summary>How many labelled X-rays (cached for a minute; for the screens).</summary>
+        public static int LabelledCount { get { if (labelledCache == null || (DateTime.Now - labelledAt).TotalSeconds > 60) { labelledCache = Labelled(); labelledAt = DateTime.Now; } return labelledCache.Count; } }
         public static List<XImage> Labelled()
         {
-            return Store.AllImages().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth) && File.Exists(x.FullPath)).ToList();
+            // AllImages gives quick summaries (no file path): open each labelled one fully
+            return Store.AllImagesFull().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth) && !string.IsNullOrEmpty(x.File) && File.Exists(x.FullPath)).ToList();
         }
 
         /// <summary>Writes the labelled X-rays as small right-way-up JPEGs + labels.csv. Returns how many.</summary>
@@ -357,7 +361,7 @@ namespace ElhattabXRay
                 if (S == null || !S.TrainAtNight || !TrainerReady || Training) return;
                 if (DateTime.Now.Hour < 1 || DateTime.Now.Hour >= 6) return;
                 DateTime last; if (DateTime.TryParse(S.LastTrain, out last) && (DateTime.Now - last).TotalHours < 20) return;
-                int n = Labelled().Count;
+                int n = LabelledCount;
                 if (n < 60 || (File.Exists(ModelFile) && n < S.LastTrainLabels + 25)) return;
                 TrainHere(told);
             }

@@ -21,6 +21,7 @@ namespace ElhattabXRay
         readonly TextBox teeth;
         readonly Label title, guess, help, count;
         readonly HashSet<string> skipped = new HashSet<string>();
+        int unlabelled;
 
         public TeachForm()
         {
@@ -52,8 +53,11 @@ namespace ElhattabXRay
             row.Controls.Add(Btn("Finish", () => Close()));
             side.Controls.Add(help); side.Controls.Add(row); side.Controls.Add(guess); side.Controls.Add(teeth); side.Controls.Add(tl); side.Controls.Add(count); side.Controls.Add(title);
 
-            queue = Store.AllImages().Where(i => !i.Hidden && string.IsNullOrEmpty(i.Teeth) && File.Exists(i.FullPath))
-                .OrderByDescending(i => i.Taken).ToList();
+            // every X-ray, one by one: unlabelled first (newest first), then the labelled ones to check
+            var all = Store.AllImagesFull().Where(i => !i.Hidden).ToList();
+            queue = all.Where(i => string.IsNullOrEmpty(i.Teeth)).OrderByDescending(i => i.Taken)
+                .Concat(all.Where(i => !string.IsNullOrEmpty(i.Teeth)).OrderByDescending(i => i.Taken)).ToList();
+            unlabelled = all.Count(i => string.IsNullOrEmpty(i.Teeth));
             Shown += (s, e) => Next();
             FormClosed += (s, e) => { if (shown != null) shown.Dispose(); if (saved > 0) Hataba.Say("Thanks for teaching me " + saved + " X-rays! Train my brain in Settings → Hataba when you have enough.", HatabaMood.Love, 10); };
         }
@@ -67,20 +71,23 @@ namespace ElhattabXRay
 
         void Next()
         {
-            if (x != null && string.IsNullOrEmpty(x.Teeth)) skipped.Add(x.Id);
+            if (x != null) skipped.Add(x.Id);
+            x = null;
             while (++ix < queue.Count)
             {
                 var c = queue[ix];
-                if (!string.IsNullOrEmpty(c.Teeth) || skipped.Contains(c.Id)) continue;
+                if (c == null || c.Hidden || skipped.Contains(c.Id) || string.IsNullOrEmpty(c.File) || !File.Exists(c.FullPath)) continue;
                 try { g = ImageLoader.Load(c.FullPath); } catch { g = null; }
                 if (g == null) continue;
                 x = c; break;
             }
-            if (ix >= queue.Count) { x = null; MessageBox.Show(this, saved > 0 ? "That's all of them — you taught Hataba " + saved + " X-rays." : "No unlabelled X-rays left.", "Teaching Hataba"); Close(); return; }
+            if (x == null) { MessageBox.Show(this, saved > 0 ? "That's all of them — you taught Hataba " + saved + " X-rays." : queue.Count == 0 ? "I couldn't find any X-rays. Is KP Dental's data folder reachable?" : "That's all the X-rays.", "Teaching Hataba"); Close(); return; }
             var p = Store.GetPatient(x.PatientId);
-            title.Text = p != null ? p.Name : "Inbox";
-            count.Text = "Taught now: " + saved + "   ·   left: " + (queue.Count - ix - 1) + "\nIn his training set: " + Brain.Labelled().Count;
-            Suggest();
+            bool review = !string.IsNullOrEmpty(x.Teeth);
+            title.Text = (p != null ? p.Name : "Inbox");
+            count.Text = (review ? "CHECKING A LABELLED ONE" : "NEW — not labelled yet") + "   ·   " + (ix + 1) + " of " + queue.Count + " (" + unlabelled + " unlabelled)\nTaught now: " + saved + "   ·   in his training set: " + Brain.LabelledCount;
+            if (!review) Suggest();
+            else { teeth.Text = x.Teeth; teeth.SelectAll(); guess.Text = "Labelled " + x.Teeth + ". Enter if right, or type the right tooth and turn it if needed. (S skips.)"; }
             Draw();
             teeth.Focus();
         }
