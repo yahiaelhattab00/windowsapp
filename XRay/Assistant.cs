@@ -468,7 +468,6 @@ namespace ElhattabXRay
                 {
                     double cx = apexOk ? ex : tx, cy = apexOk ? ey : ty;
                     cx += dxn * 1.0 / px; cy += dyn * 1.0 / px;
-                    double z, diff;
                     double z, dk;
                     if (Ring(f, mk, W, H, px, cx, cy, out z, out dk) && z > Mem.LesionZ && dk > 0.06)
                     {
