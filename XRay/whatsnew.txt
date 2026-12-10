@@ -1,1 +1,1 @@
-Bone density: point at the X-ray to read density and D1–D5 (estimate), draw a box to measure an area (D), and a colour map of D1–D5 (Shift+D).
+X-rays look like Victor Ray's (learned from your own X-rays): cleaner and clearer. Viewer controls laid out like Victor Ray: sensor state, Take X-ray, note card, icon tools, delete, and Copy/Print/Export/To phone always at the bottom.

@@ -852,6 +852,7 @@ namespace ElhattabXRay
             if (homeStatus != null) homeStatus.Set(c, t);
             if (pageStatus != null) pageStatus.Set(c, t);
             if (setPage != null) setPage.SetStatus(c, t);
+            SensorStatus.Set(c, t);
             if (S.Sounds && st == SensorState.Ready && lastSoundState != SensorState.Ready && lastSoundState != SensorState.Unknown) { try { System.Media.SystemSounds.Asterisk.Play(); } catch { } }
             lastSoundState = st;
             if (sensorLine != null) { sensorLine.Text = "●  " + t; sensorLine.ForeColor = c == Theme.Grey ? Theme.Dim : c; }
@@ -1095,6 +1096,14 @@ namespace ElhattabXRay
             {
                 viewer = new ViewerForm(S);
                 viewer.FormClosed += (s, e) => { viewer = null; };
+                viewer.TakeXray = pid =>
+                {
+                    var p = Store.GetPatient(pid);
+                    if (p == null) { Balloon("This X-ray is in the Inbox: open a patient first, then take the X-ray."); return; }
+                    if (current == null || current.Id != p.Id || inboxSelected) OpenPatient(p);
+                    if (!S.AutoFile) { S.AutoFile = true; S.Save(); if (autoTgl != null) autoTgl.Checked = true; }
+                    SensorStatus.Set(lastState == SensorState.Ready ? Theme.Green : Theme.Orange, "Ready for " + p.Name.Split(' ')[0] + " – take the X-ray");
+                };
             }
             viewer.Show(list, at);
             if (!viewer.Visible) viewer.Show(this);

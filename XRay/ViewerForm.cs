@@ -150,6 +150,15 @@ namespace ElhattabXRay
             else { drawing = null; Invalidate(); }
         }
 
+        public bool Drawing { get { return drawing != null; } }
+        public void FinishPolyIfReal()
+        {
+            if (drawing != null && Mode == Tool.Poly && drawing.Count >= 3) { drawing.RemoveAt(drawing.Count - 1); FinishPoly(); }
+            else CancelDrawing();
+        }
+        /// <summary>Esc while measuring: throws away the measurement being drawn.</summary>
+        public void CancelDrawing() { drawing = null; Invalidate(); }
+
         protected override void OnMouseWheel(MouseEventArgs e) { ZoomAt(e.Delta > 0 ? 1.2f : 1 / 1.2f, e.Location); }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -370,6 +379,9 @@ namespace ElhattabXRay
         readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
         Pill bEndo, bColour, bDmap;
+        public Action<string> TakeXray;           // patient id: get the next X-ray for this patient
+        readonly StatusPill sensorPill = new StatusPill { OnDark = true, Full = true };
+        readonly NoteCard noteCard = new NoteCard();
         DensityLegend legend;
         readonly Label lSize = new Label { AutoSize = false, Size = new Size(268, 22), Font = Theme.Bold },
                        lMm = new Label { AutoSize = false, Size = new Size(268, 20), Font = Theme.UiFont },
@@ -407,15 +419,24 @@ namespace ElhattabXRay
             // header: ← name / date
             var back = new ToolBtn("←", "Back (Esc)", tips, (a, b) => Close(), 36);
             back.Location = new Point(0, 2); stack.Controls.Add(back);
-            lWho.SetBounds(44, 0, 224, 24); lWhen.SetBounds(44, 24, 224, 20);
+            lWho.SetBounds(44, 0, 186, 24); lWhen.SetBounds(44, 24, 186, 20);
             lWho.BackColor = lWhen.BackColor = Theme.VPanel;
             stack.Controls.Add(lWho); stack.Controls.Add(lWhen);
-            y = 56;
+            var del = new ToolBtn("🗑", "Remove this X-ray from the list (Delete)… the file is kept", tips, (a, b) => RemoveThis(), 36);
+            del.Location = new Point(232, 2); stack.Controls.Add(del);
+            y = 52;
+            // sensor state and Take X-ray (like Victor Ray)
+            sensorPill.SetBounds(0, y, 268, 36); sensorPill.BackColor = Theme.VPanel; stack.Controls.Add(sensorPill); y += 42;
+            var take = new Pill { Text = "Take X-ray", OnDark = true, Primary = true, Glyph = "\uE722", Height = 40, Width = 268 };
+            tips.SetToolTip(take, "The sensor is always ready: the next X-ray goes to this patient and opens here");
+            take.Click += (a, b) => { var t = TakeXray; if (t != null && img != null) t(img.PatientId); };
+            take.Location = new Point(0, y); stack.Controls.Add(take); y += 50;
             var r0 = row();
             bTooth = new Pill { Text = "Label tooth", OnDark = true, Glyph = "", Height = 36 }; bTooth.AutoWidth(); bTooth.Click += (a, b) => LabelTooth();
             var bNote = new Pill { Text = "Note", OnDark = true, Glyph = "", Height = 36 }; bNote.AutoWidth(); bNote.Click += (a, b) => EditNote();
             r0.Controls.Add(bTooth); r0.Controls.Add(bNote);
-            put(r0, 52);
+            put(r0, 46);
+            noteCard.SetBounds(0, y, 268, 36); noteCard.Click += (a, b) => EditNote(); stack.Controls.Add(noteCard); y += 44;
 
             put(caps("IMAGE"), 22);
             var r1 = row();
@@ -439,23 +460,21 @@ namespace ElhattabXRay
 
             put(caps("MEASURE"), 22);
             var r3 = row();
-            r3.Controls.Add(Tb("Length", Tool.Line, "Straight length in mm (M)", 64));
-            r3.Controls.Add(Tb("Canal", Tool.Poly, "Canal length: click along the canal, double-click or right-click to finish", 58));
-            r3.Controls.Add(Tb("Angle", Tool.Angle, "Click one end, the corner, then the other end", 56));
+            r3.Controls.Add(Tb("📏", Tool.Line, "Length in mm (M)", 40));
+            r3.Controls.Add(Tb("∿", Tool.Poly, "Canal length: click along the canal, double-click or right-click to finish (K)", 40));
+            r3.Controls.Add(Tb("∠", Tool.Angle, "Angle: click one end, the corner, then the other end (A)", 40));
+            r3.Controls.Add(Tb("⟷", Tool.Calibrate, "Calibrate: draw over something of known length (e.g. a file), then type its length (Shift+C)", 40));
+            r3.Controls.Add(Tb("▣", Tool.Density, "Bone density: drag a box on the bone, D1–D5 estimate (D)", 40));
             r3.Controls.Add(bShowMarks = new ToolBtn("👁", "Show or hide measurements and marks", tips, (a, b) => { canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); }, 40));
             put(r3, 44);
-            var r3b = row();
-            r3b.Controls.Add(Tb("Calibrate", Tool.Calibrate, "Draw over something of known length (e.g. a file), then type its length", 84));
-            r3b.Controls.Add(Tb("D1–5", Tool.Density, "Bone density: drag a box on the bone to read its density and Misch class D1–D5 (estimate) (D)", 52));
-            r3b.Controls.Add(new ToolBtn("Undo", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 54));
-            r3b.Controls.Add(new ToolBtn("Clear", "Remove all measurements and marks", tips, (a, b) =>
-            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 54));
-            put(r3b, 48);
 
             put(caps("MARK"), 22);
             var r4 = row();
-            r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw", 40));
-            r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes", 40));
+            r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw (Q)", 40));
+            r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes (X)", 40));
+            r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 40));
+            r4.Controls.Add(new ToolBtn("✕", "Remove all measurements and marks", tips, (a, b) =>
+            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 40));
             put(r4, 48);
 
             put(caps("ADJUST"), 22);
@@ -499,25 +518,30 @@ namespace ElhattabXRay
             put(lSize, 24); put(lMm, 22); put(lPix, 48);
             canvas.PointerAt += (px, py) => ShowPixel(px, py);
             canvas.MenuAt += pt => ViewerMenu(canvas, pt);
+            Action onSensor = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { sensorPill.Set(SensorStatus.Dot, SensorStatus.Text); })); } catch { } };
+            SensorStatus.Changed += onSensor;
+            FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
+            sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Changed(true); };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
             Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 130, Margin = new Padding(0, 0, 8, 8) }; p.Click += h; return p; };
-            var r5 = new FlowLayoutPanel { Width = 276, Height = 144, BackColor = Theme.VPanel };
+            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 96, BackColor = Theme.VPanel, Padding = new Padding(0, 8, 0, 0) };
             r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
             r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
             r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
             r5.Controls.Add(ex("To phone", "\uE8EA", (a, b) => ToPhone()));
-            var more = ex("More", "", null);
+            var more = ex("More", "", null); more.Width = 0; more.Visible = false;
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
             moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
             moreMenu.Items.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
             r5.Controls.Add(more);
-            put(r5, 148);
+            panel.Controls.Add(r5);           // always visible at the bottom, like Victor Ray
+            y += 8;
 
             // ---------------------------------------------------------- right strip and centre
             var right = new Panel { Dock = DockStyle.Right, Width = 150, BackColor = Theme.VBack, Padding = new Padding(10, 0, 0, 0) };
@@ -726,6 +750,11 @@ namespace ElhattabXRay
             add("Print…   (Ctrl+P)", PrintIt);
             add("To phone…   (P)", ToPhone);
             m.Items.Add(new ToolStripSeparator());
+            add("Use this turn for all X-rays of this arch", UseForArch);
+            add("Make this style the default", () => { S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); });
+            add("Show the file in its folder", () => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
+            add("Remove this X-ray from the list…", RemoveThis);
+            m.Items.Add(new ToolStripSeparator());
             add("Keyboard shortcuts   (F1)", () => Shortcuts.Show(this));
             m.Show(at, pt);
         }
@@ -779,6 +808,7 @@ namespace ElhattabXRay
         void UpdateInfo()
         {
             if (img == null || list == null) return;
+            noteCard.Note = img.Note ?? ""; noteCard.Invalidate();
             if (src != null)
             {
                 lSize.Text = src.W + " × " + src.H + " px";
@@ -816,7 +846,8 @@ namespace ElhattabXRay
 
         void SetTool(Tool t)
         {
-            if (canvas.Mode == Tool.Poly && t != Tool.Poly) canvas.FinishPoly();
+            // switching tools: keep a canal line only if at least two points were clicked (the last point follows the mouse)
+            if (canvas.Mode == Tool.Poly && t != Tool.Poly) canvas.FinishPolyIfReal();
             canvas.Mode = t;
             foreach (var kv in toolButtons) { kv.Value.Checked = kv.Key == t; kv.Value.Invalidate(); }
             canvas.Cursor = t == Tool.Pan ? Cursors.Default : Cursors.Cross;
@@ -848,6 +879,17 @@ namespace ElhattabXRay
                 SaveNow();
                 Render(true);
             }
+        }
+
+        void RemoveThis()
+        {
+            if (img == null || list == null) return;
+            if (MessageBox.Show(this, "Remove this X-ray from the list?\n\nThe file is kept and can be put back with \"Show removed\" on the patient's page.", "Remove", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            img.Hidden = true; SaveNow();
+            list.RemoveAt(index);
+            if (list.Count == 0) { Close(); return; }
+            index = Math.Min(index, list.Count - 1);
+            FillStrip(); LoadImage();
         }
 
         void EditNote()
@@ -966,6 +1008,7 @@ namespace ElhattabXRay
                 case Keys.Right: case Keys.Down: Step(1); return true;
                 case Keys.Enter: canvas.FinishPoly(); return true;
                 case Keys.Escape:
+                    if (canvas.Drawing) { canvas.CancelDrawing(); return true; }
                     if (canvas.Mode != Tool.Pan) SetTool(Tool.Pan);
                     else if (full) ToggleFull();
                     else Close();
@@ -1001,7 +1044,7 @@ namespace ElhattabXRay
                 case Keys.X: SetTool(canvas.Mode == Tool.Text ? Tool.Pan : Tool.Text); return true;
                 case Keys.Shift | Keys.C: SetTool(canvas.Mode == Tool.Calibrate ? Tool.Pan : Tool.Calibrate); return true;
                 case Keys.V: canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); return true;
-                case Keys.Delete: canvas.UndoMark(); return true;
+                case Keys.Delete: if (canvas.Marks.Count > 0) canvas.UndoMark(); else RemoveThis(); return true;
                 case Keys.Home: if (list != null && list.Count > 0) { index = 0; LoadImage(); } return true;
                 case Keys.End: if (list != null && list.Count > 0) { index = list.Count - 1; LoadImage(); } return true;
                 case Keys.F: ToggleFull(); return true;

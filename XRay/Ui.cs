@@ -349,6 +349,7 @@ namespace ElhattabXRay
     public class StatusPill : Control
     {
         public Color Dot = Theme.Grey;
+        public bool OnDark, Full;          // dark viewer panel; fill the whole width
         public StatusPill()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -359,15 +360,17 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
-            int w = TextRenderer.MeasureText(Text ?? "", Font).Width + 44;
+            int w = Full ? Width : TextRenderer.MeasureText(Text ?? "", Font).Width + 44;
             var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
             using (var p = Theme.Round(r, Height / 2f))
             {
-                using (var b = new SolidBrush(Theme.Panel)) g.FillPath(b, p);
-                using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
+                using (var b = new SolidBrush(OnDark ? Theme.VField : Theme.Panel)) g.FillPath(b, p);
+                if (!OnDark) using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
-            using (var b = new SolidBrush(Dot)) g.FillEllipse(b, r.X + 14, Height / 2f - 5, 10, 10);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)r.X + 30, 0, w - 34, Height), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            int tw = TextRenderer.MeasureText(Text ?? "", Font).Width;
+            float x0 = Full ? r.X + (r.Width - tw - 18) / 2 : r.X + 14;
+            using (var b = new SolidBrush(Dot)) g.FillEllipse(b, x0, Height / 2f - 5, 10, 10);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)x0 + 16, 0, (int)r.Right - (int)x0 - 16, Height), OnDark ? Theme.VText : Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }
     }
 
@@ -498,6 +501,35 @@ namespace ElhattabXRay
                 if (!mine) using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
             TextRenderer.DrawText(g, s, Font, Rectangle.Round(r), mine ? Theme.Gold : Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// <summary>The sensor's state, shared by every window (main window, viewer).</summary>
+    public static class SensorStatus
+    {
+        public static Color Dot = Theme.Grey;
+        public static string Text = "Sensor";
+        public static event Action Changed;
+        public static void Set(Color c, string t) { if (c == Dot && t == Text) return; Dot = c; Text = t; var h = Changed; if (h != null) h(); }
+    }
+
+    /// <summary>The X-ray's note under Label tooth / Note (click to edit), like Victor Ray.</summary>
+    public class NoteCard : Control
+    {
+        public string Note = "";
+        bool hover;
+        public NoteCard() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Cursor = Cursors.Hand; }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.VPanel);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10))
+            using (var b = new SolidBrush(hover ? Theme.Mix(Theme.VField, Color.White, 0.06) : Theme.VField)) g.FillPath(b, p);
+            bool has = !string.IsNullOrWhiteSpace(Note);
+            TextRenderer.DrawText(g, "✎", Theme.Bold, new Rectangle(10, 0, 20, Height), Theme.Gold, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, has ? Note.Replace("\r", " ").Replace("\n", " ") : "Add a note…", Theme.UiFont, new Rectangle(32, 0, Width - 40, Height), has ? Theme.VText : Theme.VDim, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         }
     }
 

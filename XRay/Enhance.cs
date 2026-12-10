@@ -26,9 +26,26 @@ namespace ElhattabXRay
         static readonly P Endo = new P { Sig = 6.0, K = 0.005, Gam = 1.6, Lc = 1.6, Ls = 15, S = 3.0, Den = 0.8, Lo = 0.5, Hi = 99.7 };
 
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
+        // Learned from Victor Ray's pictures of the clinic's own X-rays (two shots, matched pixel for pixel at screen size):
+        // the picture is split into detail bands (finest first), each band gets its own strength, then a smooth S-shaped tone curve.
+        static readonly double[] BandSigma = { 1.05, 2.09, 4.19, 8.37, 16.7, 33.5, 67.0 };          // full-resolution pixels
+        static readonly double[] BandW = { 1.72541, 3.02872, 3.44414, 2.20191, 2.11394, -0.34615, 1.60882 };
+        const double BaseW = 0.61722, ConstW = 0.24592;
+        const double ToneK = 4.5823, ToneX0 = 0.3932, ToneA = 1.4892, ToneC = -0.4401, ToneLo = -0.3, ToneHi = 1.4;
+        static readonly double[][] StyleGain =
+        {
+            new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 },          // Original: like Victor Ray
+            new[] { 0.45, 0.65, 0.85, 1.0, 1.0, 1.0, 1.0 },       // Natural: calmer, less grain
+            new[] { 1.25, 1.4, 1.35, 1.2, 1.1, 1.0, 1.0 },        // Crisp: more detail than Victor Ray
+        };
+
+        static double Tone(double x) { return ToneC + ToneA / (1 + Math.Exp(-ToneK * (x - ToneX0))); }
+
+        /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
         public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
             style = Math.Max(0, Math.Min(2, style));
+            if (filter != 1) return Learned(g, style, scale, sharpen);
             var p = filter == 1 ? Endo : Styles[style];
             int w = g.W, h = g.H, n = w * h;
             var f = new float[n];
@@ -102,15 +119,102 @@ namespace ElhattabXRay
             return o;
         }
 
+        static GrayImage Learned(GrayImage g, int style, double scale, int sharpen)
+        {
+            int w = g.W, h = g.H, n = w * h;
+            var f = new float[n];
+            if (g.F != null) Array.Copy(g.F, f, n); else for (int i = 0; i < n; i++) f[i] = g.Px[i] / 255f;
+            if (g.Mask != null)
+            {
+                var vals = new List<float>();
+                for (int i = 0; i < n; i += 7) if (!g.Mask[i]) vals.Add(f[i]);
+                vals.Sort();
+                float mid = vals.Count > 0 ? vals[vals.Count / 2] : 0.5f;
+                for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
+            }
+            for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
+
+            double sc = Math.Max(0.05, scale);
+            var gain = StyleGain[style];
+            var wts = new double[BandW.Length];
+            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b];
+            int sh = Math.Max(0, Math.Min(3, sharpen));
+            wts[0] += 0.9 * sh + 0.4 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra);
+
+            var acc = new float[n];
+            float[] prev = f;
+            double applied = 0;     // blur already in prev
+            for (int b = 0; b < BandSigma.Length; b++)
+            {
+                double s = BandSigma[b] * sc;
+                float[] cur;
+                if (s < 0.45) cur = prev;
+                else { cur = Gauss(prev, w, h, Math.Sqrt(Math.Max(0.01, s * s - applied * applied))); applied = s; }
+                float wb = (float)wts[b];
+                if (wb != 0) for (int i = 0; i < n; i++) acc[i] += wb * (prev[i] - cur[i]);
+                prev = cur;
+            }
+            for (int i = 0; i < n; i++) acc[i] += (float)(BaseW * prev[i] + ConstW);
+
+            // smooth S-shaped tone curve as a table
+            var lut = new byte[4096];
+            for (int i = 0; i < 4096; i++)
+            {
+                double x = ToneLo + (ToneHi - ToneLo) * i / 4095.0;
+                double y = Tone(x);
+                lut[i] = (byte)Math.Round(255 * Math.Max(0, Math.Min(1, y)));
+            }
+            var o = new GrayImage(w, h) { Mask = g.Mask };
+            float k = (float)(4095 / (ToneHi - ToneLo));
+            for (int i = 0; i < n; i++)
+            {
+                int x = (int)((acc[i] - ToneLo) * k);
+                o.Px[i] = lut[x < 0 ? 0 : x > 4095 ? 4095 : x];
+            }
+            if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
+            return o;
+        }
+
         static double Sig(double x, double s) { return s <= 0 ? x : 1 / (1 + Math.Exp(-s * (x - 0.5))); }
 
         /// <summary>Gaussian blur of the given sigma (three box blurs).</summary>
         public static float[] Gauss(float[] src, int w, int h, double sigma)
         {
+            if (sigma < 3) return GaussExact(src, w, h, sigma);
             // box radius for 3 passes: w = sqrt(12 s^2 / 3 + 1)
             int r = (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) / 2);
             if (r < 1) r = 1;
             return Blur(src, w, h, r);
+        }
+
+        /// <summary>True Gaussian (separable kernel) for small blurs, where box blurs are too coarse.</summary>
+        static float[] GaussExact(float[] src, int w, int h, double sigma)
+        {
+            int r = Math.Max(1, (int)Math.Ceiling(3 * sigma));
+            var k = new float[2 * r + 1]; double sum = 0;
+            for (int i = -r; i <= r; i++) { double v = Math.Exp(-i * i / (2 * sigma * sigma)); k[i + r] = (float)v; sum += v; }
+            for (int i = 0; i < k.Length; i++) k[i] /= (float)sum;
+            var t = new float[src.Length]; var o = new float[src.Length];
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    float a = 0;
+                    for (int j = -r; j <= r; j++) { int xx = x + j; xx = xx < 0 ? 0 : xx >= w ? w - 1 : xx; a += k[j + r] * src[row + xx]; }
+                    t[row + x] = a;
+                }
+            });
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float a = 0;
+                    for (int j = -r; j <= r; j++) { int yy = y + j; yy = yy < 0 ? 0 : yy >= h ? h - 1 : yy; a += k[j + r] * t[yy * w + x]; }
+                    o[y * w + x] = a;
+                }
+            });
+            return o;
         }
 
         static byte[] ToBytes(float[] f)
