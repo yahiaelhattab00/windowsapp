@@ -577,7 +577,7 @@ namespace ElhattabXRay
             FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
             // Hataba stands in the corner of the X-ray
             try { var buddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle))); buddy.WhatNow = HatabaSummary; }
-            catch (Exception ex) { Log.Write("Hataba could not join the viewer", ex); }
+            catch (Exception hx) { Log.Write("Hataba could not join the viewer", hx); }
             Action onSwitch = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { aiToggle.Checked = Hataba.On; })); } catch { } };
             Hataba.Switched += onSwitch;
             FormClosed += (a, b) => Hataba.Switched -= onSwitch;
