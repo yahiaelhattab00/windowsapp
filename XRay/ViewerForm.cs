@@ -867,13 +867,14 @@ namespace ElhattabXRay
         {
             if (!OnlineBrain.Ready || !S.OnlineLocate || x == null || g == null) return;
             OnlineBrain.Place cached; lock (placeCache) placeCache.TryGetValue(x.Id + "|" + x.Rotation + x.FlipH, out cached);
+            if (cached == null) cached = Assistant.PlaceOf(x.Id + "|" + x.Rotation + x.FlipH);          // another PC already asked
             Bitmap pic = null;
             if (cached == null) try { pic = ImageOps.ToBitmap(ImageOps.Render(g, x)); } catch { return; }
             System.Threading.Tasks.Task.Run(() =>
             {
                 var p = cached ?? OnlineBrain.Locate(pic);
                 if (pic != null) pic.Dispose();
-                if (p.Error == null) lock (placeCache) placeCache[x.Id + "|" + x.Rotation + x.FlipH] = p;
+                if (p.Error == null) { lock (placeCache) placeCache[x.Id + "|" + x.Rotation + x.FlipH] = p; if (cached == null) Assistant.RememberPlace(x.Id + "|" + x.Rotation + x.FlipH, p); }
                 try
                 {
                     if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() =>
