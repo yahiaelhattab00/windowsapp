@@ -11,7 +11,7 @@ namespace ElhattabXRay
     /// Wheel = zoom, drag = move, double-click = fit, ← → = pick another "before", Esc = close.</summary>
     public class CompareForm : Form
     {
-        class Pane : Control
+        internal class Pane : Control
         {
             public Bitmap Pic; public string Title = "", Sub = "";
             public CompareForm Owner_;
