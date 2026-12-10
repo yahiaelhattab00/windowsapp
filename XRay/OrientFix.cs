@@ -112,34 +112,61 @@ namespace ElhattabXRay
         /// No tooth chosen: his trained brain, then the turns the doctor taught him, then upper/lower from the doctor's
         /// labels plus which way the crowns point. Tooth chosen: which way the crowns point, then his brain for mirrors.
         /// </summary>
-        public static void Decide(GrayImage raw, string teeth, bool bitewing, Settings s, out int rot, out bool flip, out string why, out string unsure)
+        public static void Decide(GrayImage raw, string teeth, bool bitewing, Settings s, out int rot, out bool flip, out string why, out string unsure, string id = null)
         {
             teeth = teeth ?? "";
             Teeth.Orientation(teeth, bitewing, s, out rot, out flip);
+            int baseRot = rot; bool baseFlip = flip;
             why = ""; unsure = "";
             if (raw == null || bitewing) return;
-            double ratio; char c = CrownFinder.Find(raw, out ratio);
+            string how; char side = CrownFinder.FindSide(raw, out how);
+            Think(raw, teeth, side, how, id, ref rot, ref flip, ref why, ref unsure);
+            // a periapical is always read with the crowns at the top or the bottom, never lying sideways
+            if (why != "" && !Upright(side, baseRot, rot))
+            {
+                Log.Write("Hataba dropped a turn that would leave the teeth sideways (" + why + "; " + how + ")");
+                rot = baseRot; flip = baseFlip; why = "";
+                unsure = "I can't see which way the teeth point on this one";
+            }
+        }
+
+        /// <summary>After this turn the crowns are at the top or the bottom. When he can't see where the crowns are,
+        /// he never turns it a quarter turn from how it is (that could lay the teeth sideways).</summary>
+        public static bool Upright(char side, int fromRot, int rot)
+        {
+            if (side == '?') return Settings.Norm(rot - fromRot) % 180 == 0;
+            char c = CrownFinder.After(side, rot, false);
+            return c == 'T' || c == 'B';
+        }
+
+        static void Think(GrayImage raw, string teeth, char side, string how, string id, ref int rot, ref bool flip, ref string why, ref string unsure)
+        {
             int r;
+            string word = side == 'R' ? "on the right" : side == 'L' ? "on the left" : side == 'T' ? "at the top" : side == 'B' ? "at the bottom" : "not clear";
             if (teeth == "")
             {
+                // what the doctor taught on this very X-ray comes first
+                string tj, ts;
+                if (Assistant.TaughtJawSide(id, out tj, out ts) && tj != "" && CrownFinder.Rotation(tj == "Upper", side, out r))
+                { rot = r; flip = false; why = "crowns turned to face the bite (you told me it's the " + tj.ToLower() + " jaw)"; return; }
                 int bt = Brain.TurnFor(raw);
                 if (bt >= 0) { rot = bt; flip = false; why = "brain turned it " + bt + "°"; return; }
                 bool f; double sure;
                 if (Assistant.PredictTurn(raw, out r, out f, out sure)) { rot = r; flip = f; why = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)"; return; }
                 double js; string jaw = Assistant.GuessJaw(raw, out js);
-                if (jaw != "" && CrownFinder.Rotation(jaw == "Upper", c, out r))
+                if (jaw != "" && CrownFinder.Rotation(jaw == "Upper", side, out r))
                 {
                     rot = r; flip = false;
                     why = "crowns turned to face the bite (looks like the " + jaw.ToLower() + " jaw, " + Math.Round(js * 100) + "% sure)";
                     return;
                 }
-                unsure = c == '?' ? "I can't see which way the teeth point on this one" : "I can't tell upper from lower on this one yet";
-                Log.Write("Hataba left an X-ray as it is: crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + "), jaw not known");
+                unsure = side == '?' ? "I can't see which way the teeth point on this one" : "I can't tell upper from lower on this one yet";
+                Log.Write("Hataba left an X-ray as it is: crowns " + word + " (" + how + "), jaw not known");
                 return;
             }
-            bool found = CrownFinder.Rotation(teeth, c, out r);
+            bool found = CrownFinder.Rotation(teeth, side, out r);
             if (found) { rot = r; why = "crowns turned to face the bite"; }
-            Log.Write("Crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + ") for teeth " + teeth + ": turned " + rot + "°");
+            Log.Write("Crowns " + word + " (" + how + ") for teeth " + teeth + ": turned " + rot + "°");
             CheckWithBrain(raw, teeth, found, ref rot, ref flip, ref why);
             if (why == "") unsure = "I can't see which way the crowns point on this one";
         }

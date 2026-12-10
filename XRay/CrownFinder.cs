@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace ElhattabXRay
 {
@@ -82,7 +83,6 @@ namespace ElhattabXRay
         public static bool Rotation(string teeth, char crowns, out int rotation)
         {
             rotation = 0;
-            if (crowns != 'R' && crowns != 'B') return false;
             var t = Teeth.Parse(teeth);
             if (t.Count == 0) return false;
             bool up = t.All_(n => n / 10 % 5 == 1 || n / 10 % 5 == 2), low = t.All_(n => n / 10 % 5 == 3 || n / 10 % 5 == 4);
@@ -94,9 +94,69 @@ namespace ElhattabXRay
         public static bool Rotation(bool upper, char crowns, out int rotation)
         {
             rotation = 0;
-            if (crowns != 'R' && crowns != 'B') return false;
-            rotation = upper ? (crowns == 'R' ? 90 : 0) : (crowns == 'R' ? 270 : 180);
+            // clockwise turns: the right side goes to the bottom, the top to the right, and so on
+            if (upper) { if (crowns == 'B') rotation = 0; else if (crowns == 'R') rotation = 90; else if (crowns == 'T') rotation = 180; else if (crowns == 'L') rotation = 270; else return false; }
+            else { if (crowns == 'T') rotation = 0; else if (crowns == 'L') rotation = 90; else if (crowns == 'B') rotation = 180; else if (crowns == 'R') rotation = 270; else return false; }
             return true;
+        }
+
+        /// <summary>Where the crowns are after turning (clockwise) and mirroring, as the X-ray is shown.</summary>
+        public static char After(char side, int rotation, bool flip)
+        {
+            if (side == '?') return '?';
+            const string ring = "TRBL";   // a clockwise quarter turn moves each side one step along
+            int i = ring.IndexOf(side); if (i < 0) return '?';
+            char c = ring[(i + Settings.Norm(rotation) / 90) % 4];
+            if (flip) c = c == 'L' ? 'R' : c == 'R' ? 'L' : c;
+            return c;
+        }
+
+        /// <summary>
+        /// Which side of the picture the crowns are on: 'R', 'L', 'T', 'B', or '?' when not clear.
+        /// As in any periapical: the teeth run from crown to root, so the strongest edges run along them, and the crowns
+        /// end next to air (the darkest part of the picture, between and beyond the crowns) while the roots end in bone.
+        /// When the edges and the air disagree about which way the teeth lie, it says '?'. When the air doesn't show
+        /// which end the crowns are, it goes by this clinic's sensor (crowns on the right or at the bottom).
+        /// </summary>
+        public static char FindSide(GrayImage g, out string how)
+        {
+            how = "";
+            double ratio; char c = Find(g, out ratio);
+            char axis = c == 'R' ? 'H' : c == 'B' ? 'V' : '?';   // H: teeth lying across the picture
+            double t, b, l, r;
+            if (!Air(g, out t, out b, out l, out r)) { how = "no air found"; return axis == 'H' ? 'R' : axis == 'V' ? 'B' : '?'; }
+            var sides = new[] { new KeyValuePair<char, double>('T', t), new KeyValuePair<char, double>('B', b), new KeyValuePair<char, double>('L', l), new KeyValuePair<char, double>('R', r) };
+            Array.Sort(sides, (p, q) => q.Value.CompareTo(p.Value));
+            char air = sides[0].Value >= 1.8 * sides[1].Value ? sides[0].Key : '?';
+            char airAxis = air == '?' ? '?' : (air == 'L' || air == 'R') ? 'H' : 'V';
+            how = "edges " + ratio.ToString("0.00") + ", air T" + Math.Round(t) + " B" + Math.Round(b) + " L" + Math.Round(l) + " R" + Math.Round(r);
+            if (axis != '?' && airAxis != '?' && axis != airAxis) { how += " (disagree)"; return '?'; }
+            if (axis == 'H') return (l + r) > 0 && Math.Abs(l - r) / (l + r) >= 0.5 && l > r ? 'L' : 'R';
+            if (axis == 'V') return (t + b) > 0 && Math.Abs(t - b) / (t + b) >= 0.5 && t > b ? 'T' : 'B';
+            return air;
+        }
+
+        /// <summary>How much air (the darkest 4% of the picture) lies in the top, bottom, left and right thirds.</summary>
+        static bool Air(GrayImage g, out double top, out double bottom, out double left, out double right)
+        {
+            top = bottom = left = right = 0;
+            if (g == null || g.W < 64 || g.H < 64) return false;
+            const int k = 4;
+            var hist = new int[256]; int cnt = 0;
+            for (int y = 0; y < g.H; y += k) for (int x = 0; x < g.W; x += k) { int i = y * g.W + x; if (g.Mask != null && g.Mask[i]) continue; hist[g.Px[i]]++; cnt++; }
+            if (cnt < 100) return false;
+            int dark = 0; for (int a = 0, acc = 0; a < 256; a++) { acc += hist[a]; if (acc * 25 >= cnt) { dark = a; break; } }
+            int n = 0;
+            for (int y = 0; y < g.H; y += k)
+                for (int x = 0; x < g.W; x += k)
+                {
+                    int i = y * g.W + x; if (g.Mask != null && g.Mask[i]) continue;
+                    if (g.Px[i] > dark) continue;
+                    n++;
+                    if (y < g.H / 3) top++; else if (y >= 2 * g.H / 3) bottom++;
+                    if (x < g.W / 3) left++; else if (x >= 2 * g.W / 3) right++;
+                }
+            return n >= 30;
         }
 
         static bool All_(this System.Collections.Generic.List<int> l, Func<int, bool> f) { foreach (var x in l) if (!f(x)) return false; return true; }
