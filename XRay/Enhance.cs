@@ -32,9 +32,11 @@ namespace ElhattabXRay
         // 2.14: after a non-local-means clean-up (grain removed, trabeculae and edges kept) the middle bands —
         // trabecular bone, PDL, canal walls — are lifted and the finest band is kept low, so there is no grain.
         // Chosen side by side with Victor Ray on the clinic's own X-rays.
-        static readonly double[] BandW = { 0.5, 1.7, 3.8, 3.6, 3.0, 0.6, 1.6 };
-        const double BaseW = 0.61722, ConstW = 0.24592;
-        const double ToneK = 5.5, ToneX0 = 0.40, ToneA = 1.4892, ToneC = -0.4401, ToneLo = -0.3, ToneHi = 1.4;
+        // 2.21: fitted pixel-for-pixel to KP Dental's own processed previews of the same X-rays (exactly aligned,
+        // so the fit isn't watered down like the screenshot fits were): brighter, natural, KP-like contrast.
+        static readonly double[] BandW = { 0.8, 3.134, 2.80, 2.80, 2.291, -0.391, 1.637 };
+        const double BaseW = 0.641, ConstW = 0.108;
+        const double ToneK = 3.315, ToneX0 = -0.035, ToneA = 2.243, ToneC = -1.216, ToneLo = -0.3, ToneHi = 1.4;
         static readonly double[][] StyleGain =
         {
             new[] { 0.5, 0.7, 0.8, 0.85, 0.9, 1.0, 1.0 },         // Original: soft, close to the raw picture
@@ -146,7 +148,7 @@ namespace ElhattabXRay
             {
                 double noise = Noise(f, g.Mask, w, h);
                 LastNoise = noise;
-                f = NonLocalMeans(f, w, h, (float)(Assistant.CleanFor(noise) * noise), 3, 2);
+                f = NonLocalMeans(f, w, h, (float)(0.4 * Assistant.CleanFor(noise) * noise), 3, 2);   // light: KP keeps a fine natural grain
             }
             for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
 

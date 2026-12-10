@@ -19,7 +19,7 @@ namespace ElhattabXRay
         static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
         static readonly ConcurrentDictionary<string, double> scales = new ConcurrentDictionary<string, double>();
-        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x) + "x" + Enhance.Extra + "f" + x.Filter + "v4"; }
+        static string Key(XImage x) { return x.Id + "|" + x.Rotation + x.FlipH + x.Brightness + "," + x.Contrast + "," + x.Gamma + x.Invert + x.Sharpen + "s" + ImageOps.StyleOf(x) + "x" + Enhance.Extra + "f" + x.Filter + "v5"; }
 
         /// <summary>Returns the preview if ready; otherwise starts making it and calls back on the UI thread.</summary>
         public static Bitmap Get(XImage x, Control ui, Action done)
