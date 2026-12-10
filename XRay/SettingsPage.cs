@@ -244,6 +244,8 @@ namespace ElhattabXRay
             ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,
                 Buttons(Btn("Forget what it learned", () => { if (MessageBox.Show(this, "The assistant forgets everything it learned from your X-rays and answers. Continue?", "AI assistant", MessageBoxButtons.OKCancel) == DialogResult.OK) Assistant.Forget(); }, "")));
             ai.Items.Last().Note = "Hints only — not a diagnosis. Always check the X-ray yourself.";
+            ai.Row("Shared memory", (Assistant.SyncState == "" ? "Everything he learns on any PC is shared through the clinic's KP folder, so every PC gets just as smart." : Assistant.SyncState), null,
+                Buttons(Btn("Sync now", () => { System.Threading.Tasks.Task.Run(() => Assistant.Sync()); MessageBox.Show(this, "Hataba is sharing what he learned with the other PCs.", "Hataba"); }, "")));
 
             // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
             threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8, 11 } };
