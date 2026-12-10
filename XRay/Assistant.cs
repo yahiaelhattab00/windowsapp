@@ -65,6 +65,9 @@ namespace ElhattabXRay
             public List<string> Notes = new List<string>();              // things the doctor asked Hataba to remember
             public Dictionary<string, string> Answers = new Dictionary<string, string>();   // taught question -> answer
             public string CallMe;                        // how Hataba addresses the doctor
+            public long Updated;                         // last time the doctor taught him something on this PC
+            public long Born;                            // when this memory started (after "forget")
+            public string Machine;
         }
         static Memory mem;
         static readonly object gate = new object();
@@ -93,15 +96,107 @@ namespace ElhattabXRay
         public static void Save(bool now = false)
         {
             dirty = true;
+            if (mem != null) mem.Updated = DateTime.UtcNow.Ticks;
             if (!now && (DateTime.Now - lastSave).TotalSeconds < 20) return;
             lock (gate)
             {
                 try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(Mem)); lastSave = DateTime.Now; dirty = false; }
                 catch (Exception ex) { Log.Write("Assistant memory could not be saved", ex); }
             }
+            System.Threading.Tasks.Task.Run(() => Sync());       // share it with the other PCs
         }
         public static void Flush() { if (dirty) Save(true); }
-        public static void Forget() { lock (gate) { mem = new Memory(); } models = null; Save(true); }
+        public static void Forget()
+        {
+            lock (gate) { mem = new Memory { Born = DateTime.UtcNow.Ticks }; }
+            models = null; Save(true);
+            // tell the other PCs to forget too
+            try { var d = SharedDir; if (d != null) File.WriteAllText(Path.Combine(d, "reset.txt"), DateTime.UtcNow.Ticks.ToString()); } catch { }
+            System.Threading.Tasks.Task.Run(() => Sync());
+        }
+
+        // ------------------------------------------------------------------ one memory for every PC in the clinic
+        /// <summary>The clinic's shared folder (next to KP Dental's data, which every PC can reach).</summary>
+        static string SharedDir
+        {
+            get
+            {
+                try
+                {
+                    var kp = Store.Lib as KpLibrary;
+                    if (kp == null || string.IsNullOrEmpty(kp.Root) || !Directory.Exists(kp.Root)) return null;
+                    var d = Path.Combine(kp.Root, ".elhattab", "hataba");
+                    Directory.CreateDirectory(d);
+                    return d;
+                }
+                catch { return null; }
+            }
+        }
+
+        public static string SyncState = "";
+        static readonly object syncGate = new object();
+
+        /// <summary>Shares what Hataba learned on this PC and takes in what he learned on the others.
+        /// Each PC writes only its own file, so two PCs never overwrite each other.</summary>
+        public static void Sync()
+        {
+            if (!System.Threading.Monitor.TryEnter(syncGate)) return;
+            try
+            {
+                var dir = SharedDir;
+                if (dir == null) { SyncState = "Only on this PC (the clinic's shared KP folder isn't reachable)."; return; }
+                var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                long reset = 0; try { var rf = Path.Combine(dir, "reset.txt"); if (File.Exists(rf)) long.TryParse(File.ReadAllText(rf).Trim(), out reset); } catch { }
+                string me = Environment.MachineName;
+                int pcs = 1;
+                var others = new List<Memory>();
+                foreach (var file in Directory.GetFiles(dir, "*.json"))
+                {
+                    if (string.Equals(Path.GetFileNameWithoutExtension(file), me, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { var o = js.Deserialize<Memory>(File.ReadAllText(file)); if (o != null && Math.Max(o.Updated, o.Born) >= reset) { others.Add(o); pcs++; } }
+                    catch (Exception ex) { Log.Write("Hataba memory from " + Path.GetFileName(file) + " could not be read", ex); }
+                }
+                lock (gate)
+                {
+                    var m = Mem;
+                    if (reset > 0 && Math.Max(m.Born, m.Updated) < reset) { mem = m = new Memory { Born = reset }; }
+                    foreach (var o in others) Merge(m, o);
+                    m.Machine = me;
+                    models = null;
+                    File.WriteAllText(Path.Combine(dir, me + ".json"), js.Serialize(m));
+                    File.WriteAllText(FilePath, js.Serialize(m));
+                    dirty = false; lastSave = DateTime.Now;
+                }
+                SyncState = "Shared by " + pcs + (pcs == 1 ? " PC" : " PCs") + " through the clinic's KP folder · last sync " + DateTime.Now.ToString(Settings.TimeFormat);
+            }
+            catch (Exception ex) { Log.Write("Hataba memory could not be shared", ex); SyncState = "Couldn't reach the shared folder just now."; }
+            finally { System.Threading.Monitor.Exit(syncGate); }
+        }
+
+        static void Merge(Memory m, Memory o)
+        {
+            if (o.Examples != null)
+                foreach (var e in o.Examples)
+                {
+                    var mine = m.Examples.FirstOrDefault(x => x.Id == e.Id);
+                    if (mine == null) m.Examples.Add(e);
+                    else if (e.Taught && !mine.Taught) { m.Examples.Remove(mine); m.Examples.Add(e); }
+                }
+            if (o.Noise != null) foreach (var kv in o.Noise) if (!m.Noise.ContainsKey(kv.Key)) m.Noise[kv.Key] = kv.Value;
+            if (o.StyleVotes != null) foreach (var kv in o.StyleVotes) { int c; m.StyleVotes.TryGetValue(kv.Key, out c); m.StyleVotes[kv.Key] = Math.Max(c, kv.Value); }
+            m.Right = Math.Max(m.Right, o.Right); m.Wrong = Math.Max(m.Wrong, o.Wrong);
+            bool newer = o.Updated > m.Updated;
+            if (o.Answers != null) foreach (var kv in o.Answers) if (newer || !m.Answers.ContainsKey(kv.Key)) m.Answers[kv.Key] = kv.Value;
+            if (newer)
+            {
+                // the latest corrections win: thresholds, notes, name
+                if (o.LesionZ > 0) m.LesionZ = o.LesionZ; if (o.ShortMm > 0) m.ShortMm = o.ShortMm;
+                if (o.VoidK > 0) m.VoidK = o.VoidK; if (o.OverhangMm > 0) m.OverhangMm = o.OverhangMm;
+                if (o.Notes != null) m.Notes = o.Notes.ToList();
+                if (!string.IsNullOrEmpty(o.CallMe)) m.CallMe = o.CallMe;
+                m.Updated = o.Updated;
+            }
+        }
 
         // ------------------------------------------------------------------ 1. picture tuning
         static double TypicalNoise()

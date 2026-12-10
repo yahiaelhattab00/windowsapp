@@ -133,13 +133,19 @@ namespace ElhattabXRay
             OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
         }
 
+        static System.Threading.Timer keepSync;
+
         void StudyLater()
         {
             var t = new System.Threading.Thread(() =>
             {
                 try
                 {
-                    System.Threading.Thread.Sleep(90000);
+                    System.Threading.Thread.Sleep(20000);
+                    Assistant.Sync();                                   // what Hataba learned on the other PCs
+                    var syncTimer = new System.Threading.Timer(_ => Assistant.Sync(), null, 600000, 600000);
+                    GC.KeepAlive(syncTimer); keepSync = syncTimer;
+                    System.Threading.Thread.Sleep(70000);
                     var todo = Store.AllImages().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth)).OrderByDescending(x => x.Taken).Take(400).ToList();
                     int n = 0;
                     foreach (var x in todo)
