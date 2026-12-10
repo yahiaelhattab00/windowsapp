@@ -16,6 +16,7 @@ namespace ElhattabXRay
         public AiReport Report;
         public Action<AiFinding, bool> Judge;      // ✓ / ✗ on a finding
         public Action Reread;                      // read the X-ray again after learning
+        public Action<string> Label;               // label this X-ray's teeth (FDI, e.g. "46")
         public int PatientXrays;
     }
 
@@ -63,6 +64,31 @@ namespace ElhattabXRay
             {
                 if (mem.Notes.Count == 0) return "My notebook is empty. Say \"remember …\" and I'll write it down.";
                 return "My notebook:\n" + string.Join("\n", mem.Notes.Skip(Math.Max(0, mem.Notes.Count - 8)).Select(n => "• " + n));
+            }
+
+            // ---- "this is 46" / "lower right 6": label the X-ray (the best lesson there is)
+            var fdi = Regex.Match(" " + raw + " ", @"[^0-9]([1-4][1-8])(?:\s*(?:,|and|و|-)\s*([1-4][1-8]))*[^0-9]");
+            if (fdi.Success && c != null && c.Image != null && c.Label != null && (Has(t, " this is", " it's", " its ", " it is", " ده ", " دي ", " tooth", " سنه", " ضرس") || raw.Trim().Length <= 12))
+            {
+                var nums = Regex.Matches(raw, @"(?<![0-9])[1-4][1-8](?![0-9])").Cast<Match>().Select(x => x.Value).Distinct().ToList();
+                c.Label(string.Join(" ", nums));
+                mood = HatabaMood.Party;
+                return "Labelled " + string.Join(", ", nums) + " — and I learned from it: crowns, distal side and the tooth's shape. Thanks!";
+            }
+            var word = Regex.Match(t, @" (upper|lower|فوق|تحت) (right|left|يمين|شمال|يسار) ([1-8])\b");
+            if (word.Success && c != null && c.Image != null && c.Label != null)
+            {
+                bool up = word.Groups[1].Value == "upper" || word.Groups[1].Value == "فوق"; bool right = word.Groups[2].Value == "right" || word.Groups[2].Value == "يمين";
+                int q = up ? (right ? 1 : 2) : (right ? 4 : 3);
+                c.Label(q + word.Groups[3].Value);
+                mood = HatabaMood.Party;
+                return "Labelled " + q + word.Groups[3].Value + " — learned from it. Thanks!";
+            }
+            if (Has(t, " why", " how do you know", " how did you", " ليه", " عرفت ازاي"))
+            {
+                if (c == null || c.Report == null) return "Open an X-ray and ask me again.";
+                if (c.Report.Reasons.Count == 0) return "I'm not sure where this one is yet. Label it (\"this is 46\") and I'll learn how you know.";
+                return "Here's how I worked it out: " + string.Join("; ", c.Report.Reasons) + ".";
             }
 
             // ---- corrections on what he found
