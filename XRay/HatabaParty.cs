@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace ElhattabXRay
 {
     /// <summary>
-    /// Party games for 2 to 4 players on one PC, in Arabic, with Hataba as the host:
+    /// Party games for 2 to 4 players on one PC, in English, with Hataba as the host:
     /// Hataba's quiz, Reaction race, Draw and guess, Connect four, Hataba says.
     /// Each player has one key: player 1 = A, player 2 = L, player 3 = Z, player 4 = M.
     /// </summary>
@@ -18,14 +18,14 @@ namespace ElhattabXRay
         readonly int[] score = new int[4];
         static readonly Keys[] pkeys = { Keys.A, Keys.L, Keys.Z, Keys.M };
         static readonly Color[] pcol = { Color.FromArgb(240, 190, 60), Color.FromArgb(80, 170, 255), Color.FromArgb(60, 200, 120), Color.FromArgb(235, 110, 200) };
-        static string PName(int i) { return "لاعب " + "١٢٣٤"[i] + " (" + pkeys[i] + ")"; }
+        static string PName(int i) { return "Player " + (i + 1) + " (" + pkeys[i] + ")"; }
         int PlayerOf(Keys k) { for (int i = 0; i < np; i++) if (pkeys[i] == k) return i; return -1; }
         static bool IsArabic(string s) { return s != null && s.Any(c => c >= 0x0600 && c <= 0x06FF); }
-        static string Num(int n) { return new string(n.ToString().Select(c => char.IsDigit(c) ? (char)('٠' + (c - '0')) : c).ToArray()); }
+        static string Num(int n) { return n.ToString(); }
 
         static void Rtl(Graphics g, string s, Font f, Color c, RectangleF r, StringAlignment al = StringAlignment.Near, StringAlignment line = StringAlignment.Near)
         {
-            using (var sf = new StringFormat(StringFormatFlags.DirectionRightToLeft) { Alignment = al, LineAlignment = line })
+            using (var sf = new StringFormat { Alignment = al, LineAlignment = line })
             using (var b = new SolidBrush(c)) g.DrawString(s, f, b, r, sf);
         }
 
@@ -38,9 +38,9 @@ namespace ElhattabXRay
         /// <summary>The party part of the menu: how many players, their keys, and the five games.</summary>
         void PartyMenu(int y)
         {
-            var head = new Label { Text = "ألعاب جماعية: من ٢ لـ ٤ لاعبين على نفس الجهاز", Font = new Font("Segoe UI Semibold", 15f), ForeColor = Theme.VText, AutoSize = true, Location = new Point(220, y), RightToLeft = RightToLeft.Yes };
+            var head = new Label { Text = "Party games: 2 to 4 players on one PC", Font = new Font("Segoe UI Semibold", 15f), ForeColor = Theme.VText, AutoSize = true, Location = new Point(220, y) };
             menu.Controls.Add(head);
-            var cnt = new Label { Text = "عدد اللاعبين:", AutoSize = true, ForeColor = Theme.VDim, Location = new Point(220, y + 44), RightToLeft = RightToLeft.Yes };
+            var cnt = new Label { Text = "Players:", AutoSize = true, ForeColor = Theme.VDim, Location = new Point(220, y + 44) };
             menu.Controls.Add(cnt);
             for (int n = 2; n <= 4; n++)
             {
@@ -49,13 +49,13 @@ namespace ElhattabXRay
                 b.FlatAppearance.BorderColor = Theme.Gold; b.Click += (s, e) => { np = k; BuildMenu(); };
                 menu.Controls.Add(b);
             }
-            menu.Controls.Add(new Label { Text = "كل لاعب له زرار: " + string.Join("، ", Enumerable.Range(0, np).Select(i => "لاعب " + "١٢٣٤"[i] + " = " + pkeys[i])), AutoSize = true, ForeColor = Theme.VDim, Location = new Point(510, y + 44), RightToLeft = RightToLeft.Yes });
+            menu.Controls.Add(new Label { Text = "One key each: " + string.Join(", ", Enumerable.Range(0, np).Select(i => "player " + (i + 1) + " = " + pkeys[i])), AutoSize = true, ForeColor = Theme.VDim, Location = new Point(510, y + 44) });
             int gy = y + 90;
-            AddGame(220, gy, "❓  مسابقة حطبة", "أسئلة عامة خفيفة. اللي يدوس زرّه الأول يجاوب. ١٠ أسئلة.", StartQuiz, true); gy += 72;
-            AddGame(220, gy, "⚡  مين الأسرع؟", "استنى لما حطبة يقول «دلوقتي!» وادوس قبل الكل. اللي يدوس بدري يخسر نقطة.", StartReact, true); gy += 72;
-            AddGame(220, gy, "✏️  ارسم وخمّن", "واحد يرسم كلمة من عند حطبة والباقيين يخمّنوا.", StartDraw, true); gy += 72;
-            AddGame(220, gy, "🔴  أربعة في صف", "لاعب ١ ضد لاعب ٢. أول واحد يعمل ٤ في صف يكسب.", () => { Array.Clear(score, 0, 4); StartC4(); }, true); gy += 72;
-            AddGame(220, gy, "🗣️  حطبة بيقول", "نفّذ بس لما حطبة يقول «حطبة بيقول». آخر واحد يفضل في اللعبة يكسب.", StartSays, true);
+            AddGame(220, gy, "❓  Hataba's quiz", "Light general questions. First to press their key answers. 10 questions.", StartQuiz); gy += 72;
+            AddGame(220, gy, "⚡  Reaction race", "Wait for Hataba to shout NOW!, then press before everyone else. Pressing early loses a point.", StartReact); gy += 72;
+            AddGame(220, gy, "✏️  Draw and guess", "One player draws a word Hataba gives them, the others guess it.", StartDraw); gy += 72;
+            AddGame(220, gy, "🔴  Connect four", "Player 1 against player 2. First to get 4 in a row wins.", () => { Array.Clear(score, 0, 4); StartC4(); }); gy += 72;
+            AddGame(220, gy, "🗣️  Hataba says", "Only do it when he starts with \"Hataba says\". The last player still in wins.", StartSays);
         }
 
         /// <summary>Keys during a party game. True when the key was used.</summary>
@@ -110,7 +110,7 @@ namespace ElhattabXRay
         {
             var a = board.ClientRectangle; float x = a.Width - 20;
             using (var f = new Font("Segoe UI Semibold", 13f))
-                for (int i = 0; i < n; i++)
+                for (int i = n - 1; i >= 0; i--)
                 {
                     string s = PName(i) + ": " + Num(score[i]);
                     var sz = g.MeasureString(s, f);
@@ -124,19 +124,19 @@ namespace ElhattabXRay
         {
             after = null; game = game + "-end";
             int best = score.Take(np).Max(); var win = Enumerable.Range(0, np).Where(i => score[i] == best).ToList();
-            Say(win.Count == 1 ? "مبروك يا " + PName(win[0]) + "! كسبت بـ " + Num(best) + " 🏆" : "تعادل! " + string.Join(" و ", win.Select(PName)) + " 🤝", "party", 60);
+            Say(win.Count == 1 ? PName(win[0]) + " wins with " + Num(best) + "! 🏆" : "It's a tie! " + string.Join(" and ", win.Select(PName)) + " 🤝", "party", 60);
             HatabaSound.Mood(HatabaMood.Party);
-            AgainButtons(again, true);
+            AgainButtons(again, false);
         }
 
         FlowLayoutPanel Row()
         {
-            var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 76, Padding = new Padding(20, 10, 20, 0), BackColor = Theme.VBack, FlowDirection = FlowDirection.RightToLeft };
+            var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 76, Padding = new Padding(20, 10, 20, 0), BackColor = Theme.VBack, FlowDirection = FlowDirection.LeftToRight };
             board.Controls.Add(row); return row;
         }
         Button RowBtn(FlowLayoutPanel row, string text, Color back, Action click, int w = 190)
         {
-            var b = new Button { Text = text, Size = new Size(w, 52), FlatStyle = FlatStyle.Flat, BackColor = back, ForeColor = back == Theme.VPanel ? Theme.VText : Color.White, Font = new Font("Segoe UI Semibold", 12f), Cursor = Cursors.Hand, RightToLeft = RightToLeft.Yes, TabStop = false };
+            var b = new Button { Text = text, Size = new Size(w, 52), FlatStyle = FlatStyle.Flat, BackColor = back, ForeColor = back == Theme.VPanel ? Theme.VText : Color.White, Font = new Font("Segoe UI Semibold", 12f), Cursor = Cursors.Hand, TabStop = false };
             b.FlatAppearance.BorderColor = Theme.Gold; b.Click += (s, e) => click(); row.Controls.Add(b); return b;
         }
 
@@ -144,46 +144,46 @@ namespace ElhattabXRay
         class Q { public string T; public string[] A; public int C; public Q(string t, int c, params string[] a) { T = t; C = c; A = a; } }
         static readonly Q[] quiz =
         {
-            new Q("أي كوكب اسمه الكوكب الأحمر؟", 0, "المريخ", "الزهرة", "المشتري", "زحل"),
-            new Q("السنة الكبيسة فيها كام يوم؟", 1, "٣٦٥", "٣٦٦", "٣٦٤", "٣٦٠"),
-            new Q("إيه أكبر محيط في العالم؟", 2, "الأطلسي", "الهندي", "الهادئ", "المتجمد الشمالي"),
-            new Q("إيه عاصمة اليابان؟", 2, "كيوتو", "أوساكا", "طوكيو", "سول"),
-            new Q("فريق كورة القدم فيه كام لاعب في الملعب؟", 2, "٩", "١٠", "١١", "١٢"),
-            new Q("النبات بياخد أي غاز من الهوا؟", 1, "الأكسجين", "ثاني أكسيد الكربون", "النيتروجين", "الهيليوم"),
-            new Q("٧ × ٨ = ؟", 1, "٥٤", "٥٦", "٥٨", "٦٤"),
-            new Q("إيه أكبر حيوان على الأرض؟", 1, "الفيل", "الحوت الأزرق", "الزرافة", "القرش"),
-            new Q("أزرق + أصفر = أي لون؟", 0, "أخضر", "بنفسجي", "برتقالي", "بني"),
-            new Q("العالم فيه كام قارة؟", 2, "٥", "٦", "٧", "٨"),
-            new Q("إيه أصغر عدد أولي؟", 2, "صفر", "١", "٢", "٣"),
-            new Q("إيه عاصمة فرنسا؟", 1, "ليون", "باريس", "نيس", "مارسيليا"),
-            new Q("ساعتين فيهم كام دقيقة؟", 1, "١٠٠", "١٢٠", "١٤٠", "١٦٠"),
-            new Q("المية بتغلي عند كام درجة مئوية (عند سطح البحر)؟", 1, "٩٠", "١٠٠", "١١٠", "١٢٠"),
-            new Q("أي آلة موسيقية فيها ٨٨ مفتاح؟", 2, "الجيتار", "الكمان", "البيانو", "الناي"),
-            new Q("إيه أسرع حيوان على الأرض؟", 1, "الأسد", "الفهد", "الحصان", "الغزال"),
-            new Q("الشكل السداسي له كام ضلع؟", 1, "٥", "٦", "٧", "٨"),
-            new Q("أي كوكب أقرب للشمس؟", 2, "الزهرة", "الأرض", "عطارد", "المريخ"),
-            new Q("إيه عاصمة إيطاليا؟", 1, "ميلانو", "روما", "فينيسيا", "نابولي"),
-            new Q("الأسبوع فيه كام ساعة؟", 2, "١٤٨", "١٥٦", "١٦٨", "١٧٢"),
-            new Q("مين رسم الموناليزا؟", 2, "بيكاسو", "فان جوخ", "ليوناردو دافنشي", "مايكل أنجلو"),
-            new Q("أي بحر موجود شمال مصر؟", 1, "البحر الأحمر", "البحر المتوسط", "البحر الأسود", "البحر الميت"),
-            new Q("١٥ + ٢٧ = ؟", 1, "٤١", "٤٢", "٤٣", "٤٤"),
-            new Q("العنكبوت له كام رجل؟", 1, "٦", "٨", "١٠", "١٢"),
-            new Q("كأس العالم ٢٠٢٢ اتلعب فين؟", 0, "قطر", "روسيا", "البرازيل", "أمريكا"),
-            new Q("أي معدن بيبقى سايل في درجة حرارة الأوضة؟", 1, "الحديد", "الزئبق", "الفضة", "الرصاص"),
-            new Q("إيه أصلب مادة طبيعية؟", 2, "الدهب", "الحديد", "الألماس", "الكوارتز"),
-            new Q("قوس قزح فيه كام لون؟", 2, "٥", "٦", "٧", "٨"),
-            new Q("أي طير رمز للسلام؟", 1, "النسر", "الحمامة", "الغراب", "الببغاء"),
-            new Q("إيه عاصمة السعودية؟", 2, "جدة", "مكة", "الرياض", "الدمام"),
-            new Q("الكيلو فيه كام جرام؟", 2, "١٠", "١٠٠", "١٠٠٠", "١٠٠٠٠"),
-            new Q("أي كوكب مشهور بالحلقات اللي حواليه؟", 1, "المريخ", "زحل", "عطارد", "الزهرة"),
-            new Q("النحل بيعمل إيه؟", 1, "لبن", "عسل", "حرير", "قطن"),
-            new Q("الجيتار العادي فيه كام وتر؟", 2, "٤", "٥", "٦", "٧"),
-            new Q("إيه أكبر دولة في العالم في المساحة؟", 3, "كندا", "الصين", "أمريكا", "روسيا"),
-            new Q("أي مدينة اسمها «التفاحة الكبيرة»؟", 2, "لوس أنجلوس", "شيكاغو", "نيويورك", "بوسطن"),
-            new Q("إيه أطول نهر في أفريقيا؟", 2, "الكونغو", "النيجر", "النيل", "الزمبيزي"),
-            new Q("الإنسان البالغ عنده كام سنّة دائمة (بضروس العقل)؟", 2, "٢٨", "٣٠", "٣٢", "٣٦"),
-            new Q("إيه أصلب حاجة في جسم الإنسان؟", 3, "عضم الفخد", "الجمجمة", "الضوافر", "مينا السنان"),
-            new Q("أي بلد فيها برج إيفل؟", 0, "فرنسا", "إيطاليا", "إسبانيا", "ألمانيا"),
+            new Q("Which planet is called the Red Planet?", 0, "Mars", "Venus", "Jupiter", "Saturn"),
+            new Q("How many days are in a leap year?", 1, "365", "366", "364", "360"),
+            new Q("What is the largest ocean in the world?", 2, "Atlantic", "Indian", "Pacific", "Arctic"),
+            new Q("What is the capital of Japan?", 2, "Kyoto", "Osaka", "Tokyo", "Seoul"),
+            new Q("How many players does a football team have on the pitch?", 2, "9", "10", "11", "12"),
+            new Q("Which gas do plants take from the air?", 1, "Oxygen", "Carbon dioxide", "Nitrogen", "Helium"),
+            new Q("7 × 8 = ?", 1, "54", "56", "58", "64"),
+            new Q("What is the largest animal on Earth?", 1, "Elephant", "Blue whale", "Giraffe", "Shark"),
+            new Q("Blue + yellow = which colour?", 0, "Green", "Purple", "Orange", "Brown"),
+            new Q("How many continents are there?", 2, "5", "6", "7", "8"),
+            new Q("What is the smallest prime number?", 2, "0", "1", "2", "3"),
+            new Q("What is the capital of France?", 1, "Lyon", "Paris", "Nice", "Marseille"),
+            new Q("How many minutes are in two hours?", 1, "100", "120", "140", "160"),
+            new Q("At how many °C does water boil at sea level?", 1, "90", "100", "110", "120"),
+            new Q("Which instrument has 88 keys?", 2, "Guitar", "Violin", "Piano", "Flute"),
+            new Q("What is the fastest land animal?", 1, "Lion", "Cheetah", "Horse", "Gazelle"),
+            new Q("How many sides does a hexagon have?", 1, "5", "6", "7", "8"),
+            new Q("Which planet is closest to the Sun?", 2, "Venus", "Earth", "Mercury", "Mars"),
+            new Q("What is the capital of Italy?", 1, "Milan", "Rome", "Venice", "Naples"),
+            new Q("How many hours are in a week?", 2, "148", "156", "168", "172"),
+            new Q("Who painted the Mona Lisa?", 2, "Picasso", "Van Gogh", "Leonardo da Vinci", "Michelangelo"),
+            new Q("Which sea is north of Egypt?", 1, "Red Sea", "Mediterranean", "Black Sea", "Dead Sea"),
+            new Q("15 + 27 = ?", 1, "41", "42", "43", "44"),
+            new Q("How many legs does a spider have?", 1, "6", "8", "10", "12"),
+            new Q("Where was the 2022 World Cup played?", 0, "Qatar", "Russia", "Brazil", "USA"),
+            new Q("Which metal is liquid at room temperature?", 1, "Iron", "Mercury", "Silver", "Lead"),
+            new Q("What is the hardest natural material?", 2, "Gold", "Iron", "Diamond", "Quartz"),
+            new Q("How many colours are in a rainbow?", 2, "5", "6", "7", "8"),
+            new Q("Which bird is a symbol of peace?", 1, "Eagle", "Dove", "Crow", "Parrot"),
+            new Q("What is the capital of Saudi Arabia?", 2, "Jeddah", "Mecca", "Riyadh", "Dammam"),
+            new Q("How many grams are in a kilogram?", 2, "10", "100", "1000", "10000"),
+            new Q("Which planet is famous for its rings?", 1, "Mars", "Saturn", "Mercury", "Venus"),
+            new Q("What do bees make?", 1, "Milk", "Honey", "Silk", "Cotton"),
+            new Q("How many strings does a normal guitar have?", 2, "4", "5", "6", "7"),
+            new Q("What is the largest country by area?", 3, "Canada", "China", "USA", "Russia"),
+            new Q("Which city is called the Big Apple?", 2, "Los Angeles", "Chicago", "New York", "Boston"),
+            new Q("What is the longest river in Africa?", 2, "Congo", "Niger", "Nile", "Zambezi"),
+            new Q("How many permanent teeth does an adult have, with wisdom teeth?", 2, "28", "30", "32", "36"),
+            new Q("What is the hardest part of the human body?", 3, "Thigh bone", "Skull", "Nails", "Tooth enamel"),
+            new Q("Which country has the Eiffel Tower?", 0, "France", "Italy", "Spain", "Germany"),
         };
         List<Q> qs; int qi, buzz = -1, qShown = -1; readonly bool[] qOut = new bool[4]; string qPhase = ""; DateTime qAt; DateTime qNextTease;
 
@@ -191,7 +191,7 @@ namespace ElhattabXRay
         {
             BeginParty("quiz");
             qs = quiz.OrderBy(_ => rnd.Next()).Take(10).ToList(); qi = -1;
-            Say("أهلاً بيكم في مسابقة حطبة! 🎤 اللي يعرف الإجابة يدوس زرّه الأول.", "party", 3);
+            Say("Welcome to Hataba's quiz! 🎤 Know the answer? Press your key first.", "party", 3);
             Later(2500, NextQ);
         }
 
@@ -200,7 +200,7 @@ namespace ElhattabXRay
             qi++;
             if (qi >= qs.Count) { EndParty(StartQuiz); return; }
             buzz = -1; qShown = -1; Array.Clear(qOut, 0, 4); qPhase = "ask"; qAt = DateTime.Now; qNextTease = qAt.AddSeconds(7);
-            Say("سؤال " + Num(qi + 1) + " من " + Num(qs.Count) + ". مين يعرف؟", "think", 3);
+            Say("Question " + Num(qi + 1) + " of " + Num(qs.Count) + ". Who knows it?", "think", 3);
         }
 
         bool QuizKey(Keys k, int p)
@@ -210,7 +210,7 @@ namespace ElhattabXRay
             {
                 if (p < 0 || qOut[p]) return p >= 0;
                 buzz = p; qAt = DateTime.Now; HatabaSound.Mood(HatabaMood.Alert);
-                Say(PName(p) + "! اختار ١ أو ٢ أو ٣ أو ٤ 👀", "alert", 8);
+                Say(PName(p) + "! Pick 1, 2, 3 or 4 👀", "alert", 8);
                 return true;
             }
             int n = k >= Keys.D1 && k <= Keys.D4 ? k - Keys.D1 : k >= Keys.NumPad1 && k <= Keys.NumPad4 ? k - Keys.NumPad1 : -1;
@@ -230,12 +230,12 @@ namespace ElhattabXRay
             if (n == q.C)
             {
                 score[buzz]++; qShown = q.C; qPhase = "show"; HatabaSound.Mood(HatabaMood.Happy);
-                Say(Hataba.Pick("صح! برافو يا ", "إجابة عبقرية يا ", "الله عليك يا ") + PName(buzz) + " 🎉", "happy", 3);
+                Say(Hataba.Pick("Correct! Well done, ", "Genius answer, ", "Brilliant, ") + PName(buzz) + " 🎉", "happy", 3);
                 Later(2000, NextQ);
                 return;
             }
             score[buzz]--; qOut[buzz] = true; HatabaSound.Mood(HatabaMood.Sweat);
-            Say("غلط! نقطة ناقصة يا " + PName(buzz) + " 😬 حد تاني يعرف؟", "sweat", 4);
+            Say("Wrong! Minus one point, " + PName(buzz) + " 😬 Anyone else?", "sweat", 4);
             buzz = -1; qAt = DateTime.Now;
             if (Enumerable.Range(0, np).All(i => qOut[i])) QuizReveal();
         }
@@ -243,7 +243,7 @@ namespace ElhattabXRay
         void QuizReveal()
         {
             var q = qs[qi]; qShown = q.C; qPhase = "show"; buzz = -1;
-            Say("الإجابة كانت: " + q.A[q.C], "think", 3);
+            Say("The answer was: " + q.A[q.C], "think", 3);
             Later(2600, NextQ);
         }
 
@@ -251,16 +251,16 @@ namespace ElhattabXRay
         {
             if (qPhase != "ask") return;
             var now = DateTime.Now;
-            if (buzz >= 0 && (now - qAt).TotalSeconds > 8) { Say("الوقت خلص يا " + PName(buzz) + "! ⏰", "sweat", 3); qOut[buzz] = true; score[buzz]--; buzz = -1; qAt = now; if (Enumerable.Range(0, np).All(i => qOut[i])) QuizReveal(); }
+            if (buzz >= 0 && (now - qAt).TotalSeconds > 8) { Say("Time's up, " + PName(buzz) + "! ⏰", "sweat", 3); qOut[buzz] = true; score[buzz]--; buzz = -1; qAt = now; if (Enumerable.Range(0, np).All(i => qOut[i])) QuizReveal(); }
             else if (buzz < 0 && (now - qAt).TotalSeconds > 15) QuizReveal();
-            else if (buzz < 0 && now >= qNextTease) { qNextTease = now.AddSeconds(30); Say(Hataba.Pick("سهلة دي! 😏", "يلا يا جماعة، الوقت بيجري ⏳", "أنا عارفها على فكرة 🤭"), "think", 3); }
+            else if (buzz < 0 && now >= qNextTease) { qNextTease = now.AddSeconds(30); Say(Hataba.Pick("This one's easy! 😏", "Come on, time is running ⏳", "I know it, by the way 🤭"), "think", 3); }
         }
 
         RectangleF QRect(int i)
         {
             var a = board.ClientRectangle; float w = Math.Min(330, (a.Width - 260) / 2f), h = 64, x0 = a.Width / 2f - w - 10, y0 = a.Height / 2f - 10;
-            // right to left: option 1 top right, 2 top left, 3 bottom right, 4 bottom left
-            return new RectangleF(i % 2 == 0 ? x0 + w + 20 : x0, y0 + (i / 2) * (h + 16), w, h);
+            // option 1 top left, 2 top right, 3 bottom left, 4 bottom right
+            return new RectangleF(i % 2 == 0 ? x0 : x0 + w + 20, y0 + (i / 2) * (h + 16), w, h);
         }
 
         void PaintQuiz(Graphics g)
@@ -280,29 +280,29 @@ namespace ElhattabXRay
                 }
             using (var f = new Font("Segoe UI", 12f))
             {
-                string st = qPhase == "ask" ? (buzz >= 0 ? "دور " + PName(buzz) + ": دوس رقم الإجابة أو اضغط عليها" : "ادوس زرّك لو عارف") : "";
+                string st = qPhase == "ask" ? (buzz >= 0 ? PName(buzz) + "'s turn: press the answer's number or click it" : "Press your key if you know it") : "";
                 if (game.EndsWith("-end")) st = "";
                 Rtl(g, st, f, buzz >= 0 ? pcol[buzz] : Theme.VDim, new RectangleF(120, QRect(2).Bottom + 20, a.Width - 300, 30), StringAlignment.Center);
                 var outs = Enumerable.Range(0, np).Where(i => qOut[i]).Select(PName).ToList();
-                if (outs.Count > 0 && qPhase == "ask") Rtl(g, "خرجوا من السؤال ده: " + string.Join("، ", outs), f, Theme.VDim, new RectangleF(120, QRect(2).Bottom + 50, a.Width - 300, 30), StringAlignment.Center);
+                if (outs.Count > 0 && qPhase == "ask") Rtl(g, "Out of this question: " + string.Join(", ", outs), f, Theme.VDim, new RectangleF(120, QRect(2).Bottom + 50, a.Width - 300, 30), StringAlignment.Center);
             }
         }
 
         // ================================================================ 2. Reaction race
         string rPhase = ""; DateTime rGo; int rWin = -1; double rMs; int rFoul = -1;
 
-        void StartReact() { BeginParty("react"); Say("أول واحد يوصل ٥ نقط يكسب. ما تدوسش قبل ما أقول «دلوقتي!» 😉", "think", 3); Later(2800, NextReact); }
+        void StartReact() { BeginParty("react"); Say("First to 5 points wins. Don't press before I say NOW! 😉", "think", 3); Later(2800, NextReact); }
 
         void NextReact()
         {
             rPhase = "wait"; rWin = -1; rFoul = -1;
             rGo = DateTime.Now.AddMilliseconds(1500 + rnd.Next(4000));
-            Say(Hataba.Pick("استعدوا…", "استنوا… استنوا…", "ركّزوا… 👀"), "think", 10);
+            Say(Hataba.Pick("Get ready…", "Wait… wait…", "Focus… 👀"), "think", 10);
         }
 
         void ReactStep()
         {
-            if (rPhase == "wait" && DateTime.Now >= rGo) { rPhase = "go"; Say("دلوقتي!!! ⚡", "shock", 3); HatabaSound.Mood(HatabaMood.Shock); }
+            if (rPhase == "wait" && DateTime.Now >= rGo) { rPhase = "go"; Say("NOW!!! ⚡", "shock", 3); HatabaSound.Mood(HatabaMood.Shock); }
         }
 
         void ReactKey(int p)
@@ -310,13 +310,13 @@ namespace ElhattabXRay
             if (rPhase == "wait")
             {
                 score[p]--; rFoul = p; rPhase = "foul"; HatabaSound.Mood(HatabaMood.Sweat);
-                Say(PName(p) + " داس بدري! نقطة ناقصة 😅", "sweat", 3);
+                Say(PName(p) + " pressed too early! Minus one point 😅", "sweat", 3);
                 Later(2000, NextReact);
             }
             else if (rPhase == "go")
             {
                 rWin = p; rMs = (DateTime.Now - rGo).TotalMilliseconds; score[p]++; rPhase = "won"; HatabaSound.Mood(HatabaMood.Happy);
-                Say(PName(p) + " الأسرع! " + Num((int)rMs) + " ملّي ثانية 🚀", "happy", 3);
+                Say(PName(p) + " is fastest! " + Num((int)rMs) + " ms 🚀", "happy", 3);
                 if (score[p] >= 5) Later(1800, () => EndParty(StartReact)); else Later(2200, NextReact);
             }
         }
@@ -327,18 +327,15 @@ namespace ElhattabXRay
             var r = new RectangleF(a.Width / 2f - d / 2 - 60, a.Height / 2f - d / 2 + 10, d, d);
             Color c = rPhase == "go" ? Theme.Green : rPhase == "won" ? pcol[Math.Max(0, rWin)] : rPhase == "foul" ? Theme.Grey : Theme.Red;
             using (var b = new SolidBrush(c)) g.FillEllipse(b, r);
-            string s = rPhase == "go" ? "دلوقتي!" : rPhase == "won" ? PName(rWin) : rPhase == "foul" ? "بدري!" : rPhase == "wait" ? "استنى" : "";
+            string s = rPhase == "go" ? "NOW!" : rPhase == "won" ? PName(rWin) : rPhase == "foul" ? "Too early!" : rPhase == "wait" ? "Wait…" : "";
             using (var f = new Font("Segoe UI Semibold", 26f)) Rtl(g, s, f, Color.White, r, StringAlignment.Center, StringAlignment.Center);
-            using (var f = new Font("Segoe UI", 12f)) Rtl(g, "أول واحد يوصل ٥ نقط يكسب", f, Theme.VDim, new RectangleF(r.X - 100, r.Bottom + 14, r.Width + 200, 30), StringAlignment.Center);
+            using (var f = new Font("Segoe UI", 12f)) Rtl(g, "First to 5 points wins", f, Theme.VDim, new RectangleF(r.X - 100, r.Bottom + 14, r.Width + 200, 30), StringAlignment.Center);
         }
 
         // ================================================================ 3. Draw and guess
         static readonly string[] words =
         {
-            "قطة", "بيت", "شمس", "شجرة", "عربية", "سمكة", "عجلة", "جيتار", "بيتزا", "صاروخ", "شمسية", "ساعة", "موبايل", "تفاحة", "موزة",
-            "كرسي", "نضارة", "تاج", "كورة", "نجمة", "قمر", "مركب", "طيارة", "جمل", "هرم", "وردة", "تعبان", "آيس كريم", "تورتة", "مفتاح",
-            "كتاب", "كوباية", "جزمة", "برنيطة", "قوس قزح", "كوبري", "كلب", "فيل", "فرشة سنان", "سلّم", "شمعة", "طيارة ورق", "قطر", "جبل",
-            "سحابة", "قلب", "عنكبوت", "لمبة", "سرير", "فانوس", "ضرس", "نخلة", "بطريق", "زرافة", "مقص", "شنطة", "باب", "شباك", "سمكة قرش", "فراشة"
+            "cat", "house", "sun", "tree", "car", "fish", "bicycle", "guitar", "pizza", "rocket", "umbrella", "clock", "phone", "apple", "banana", "chair", "glasses", "crown", "ball", "star", "moon", "boat", "plane", "camel", "pyramid", "flower", "snake", "ice cream", "cake", "key", "book", "cup", "shoe", "hat", "rainbow", "bridge", "dog", "elephant", "toothbrush", "ladder", "candle", "kite", "train", "mountain", "cloud", "heart", "spider", "lamp", "bed", "lantern", "molar", "palm tree", "penguin", "giraffe", "scissors", "bag", "door", "window", "shark", "butterfly"
         };
         int drawer, dRound, dRounds; string dPhase = "", word = ""; DateTime dAt, dTease;
         readonly List<List<Point>> strokes = new List<List<Point>>(); List<Point> stroke;
@@ -356,29 +353,29 @@ namespace ElhattabXRay
             var left = words.Where(w => !usedWords.Contains(w)).ToList(); if (left.Count == 0) { usedWords.Clear(); left = words.ToList(); }
             word = left[rnd.Next(left.Count)]; usedWords.Add(word);
             dPhase = "ready";
-            Say(PName(drawer) + " هيرسم. الباقيين بصّوا بعيد! 🙈", "think", 60);
+            Say(PName(drawer) + " draws. Everyone else, look away! 🙈", "think", 60);
             var row = Row();
-            RowBtn(row, "👁  اعرض كلمتي", Theme.VPanel, () => { if (dPhase != "ready" && dPhase != "peek") return; dPhase = "peek"; dAt = DateTime.Now; });
-            RowBtn(row, "✏️  ابدأ الرسم", Theme.Green, StartDrawing);
+            RowBtn(row, "👁  Show my word", Theme.VPanel, () => { if (dPhase != "ready" && dPhase != "peek") return; dPhase = "peek"; dAt = DateTime.Now; });
+            RowBtn(row, "✏️  Start drawing", Theme.Green, StartDrawing);
         }
 
         void StartDrawing()
         {
             if (dPhase != "ready" && dPhase != "peek") return;
             dPhase = "draw"; dAt = DateTime.Now; dTease = dAt.AddSeconds(12); board.Controls.Clear();
-            Say("يلا ارسم! معاك دقيقة ونص ⏳", "happy", 3);
+            Say("Draw! You have a minute and a half ⏳", "happy", 3);
             var row = Row();
-            for (int i = 0; i < np; i++) { int k = i; if (k != drawer) RowBtn(row, PName(k) + " عرفها", pcol[k], () => DrawGuessed(k), 180); }
-            RowBtn(row, "محدش عرفها", Theme.VPanel, () => DrawGuessed(-1), 140);
-            RowBtn(row, "🧽 امسح", Theme.VPanel, () => { strokes.Clear(); stroke = null; }, 110);
+            for (int i = 0; i < np; i++) { int k = i; if (k != drawer) RowBtn(row, PName(k) + " got it", pcol[k], () => DrawGuessed(k), 180); }
+            RowBtn(row, "Nobody got it", Theme.VPanel, () => DrawGuessed(-1), 140);
+            RowBtn(row, "🧽 Clear", Theme.VPanel, () => { strokes.Clear(); stroke = null; }, 110);
         }
 
         void DrawGuessed(int who)
         {
             if (dPhase != "draw") return;
             dPhase = "done"; board.Controls.Clear();
-            if (who >= 0) { score[who]++; score[drawer]++; HatabaSound.Mood(HatabaMood.Party); Say("صح! الكلمة كانت «" + word + "». نقطة لـ " + PName(who) + " ونقطة للرسّام 🎨", "party", 4); }
-            else { Say("الكلمة كانت «" + word + "» 😅", "sad", 4); }
+            if (who >= 0) { score[who]++; score[drawer]++; HatabaSound.Mood(HatabaMood.Party); Say("Correct! The word was \"" + word + "\". A point for " + PName(who) + " and one for the artist 🎨", "party", 4); }
+            else { Say("The word was \"" + word + "\" 😅", "sad", 4); }
             Later(3200, () =>
             {
                 dRound++; drawer = (drawer + 1) % np;
@@ -393,7 +390,7 @@ namespace ElhattabXRay
             if (dPhase == "draw")
             {
                 if ((now - dAt).TotalSeconds > 90) DrawGuessed(-1);
-                else if (now >= dTease) { dTease = now.AddSeconds(14 + rnd.Next(8)); Say(Hataba.Pick("ده جمل ولا سحابة؟ 🤔", "رسم فنان! 🎨", "أنا عارفها… لأ مش عارفها 😅", "قرّبتوا! يمكن…", "بيكاسو بنفسه! 😂"), "think", 3); }
+                else if (now >= dTease) { dTease = now.AddSeconds(14 + rnd.Next(8)); Say(Hataba.Pick("Is that a camel or a cloud? 🤔", "What an artist! 🎨", "I know it… no, I don't 😅", "Getting close! Maybe…", "Picasso himself! 😂"), "think", 3); }
             }
         }
 
@@ -411,9 +408,9 @@ namespace ElhattabXRay
             using (var f = new Font("Segoe UI Semibold", 14f))
             {
                 if (dPhase == "peek") using (var big = new Font("Segoe UI Semibold", 40f)) Rtl(g, word, big, Theme.Red, r, StringAlignment.Center, StringAlignment.Center);
-                else if (dPhase == "ready") Rtl(g, "الرسّام: " + PName(drawer) + "\nدوس «اعرض كلمتي» والباقيين يبصّوا بعيد", f, Color.FromArgb(90, 90, 100), r, StringAlignment.Center, StringAlignment.Center);
-                else if (dPhase == "draw") { int left = Math.Max(0, 90 - (int)(DateTime.Now - dAt).TotalSeconds); Rtl(g, "الرسّام: " + PName(drawer) + "   ⏳ " + Num(left), f, pcol[drawer], new RectangleF(r.X, r.Y + 6, r.Width - 10, 30)); }
-                else if (dPhase == "done") Rtl(g, "الكلمة: " + word, f, Theme.Red, new RectangleF(r.X, r.Y + 6, r.Width - 10, 30));
+                else if (dPhase == "ready") Rtl(g, "Artist: " + PName(drawer) + "\nPress Show my word while the others look away", f, Color.FromArgb(90, 90, 100), r, StringAlignment.Center, StringAlignment.Center);
+                else if (dPhase == "draw") { int left = Math.Max(0, 90 - (int)(DateTime.Now - dAt).TotalSeconds); Rtl(g, "Artist: " + PName(drawer) + "   ⏳ " + Num(left), f, pcol[drawer], new RectangleF(r.X, r.Y + 6, r.Width - 10, 30)); }
+                else if (dPhase == "done") Rtl(g, "The word: " + word, f, Theme.Red, new RectangleF(r.X, r.Y + 6, r.Width - 10, 30));
             }
         }
 
@@ -423,7 +420,7 @@ namespace ElhattabXRay
         void StartC4()
         {
             Begin("c4"); after = null; Array.Clear(c4, 0, c4.Length); c4Turn = 0; c4Over = false; c4Line.Clear();
-            Say((np > 2 ? "اللعبة دي لاتنين: لاعب ١ ضد لاعب ٢. " : "") + "دور " + PName(0) + ". اضغط على عمود أو دوس رقمه (١ لـ ٧).", "happy", 5);
+            Say((np > 2 ? "This one is for two: player 1 against player 2. " : "") + PName(0) + " starts. Click a column or press its number (1 to 7).", "happy", 5);
         }
 
         RectangleF C4Rect()
@@ -442,18 +439,18 @@ namespace ElhattabXRay
         {
             if (game != "c4" || c4Over || col < 0 || col > 6) return;
             int row = -1; for (int y = 0; y < 6; y++) if (c4[col, y] == 0) { row = y; break; }
-            if (row < 0) { Say("العمود ده مليان! 🙃", "sweat", 2); return; }
+            if (row < 0) { Say("That column is full! 🙃", "sweat", 2); return; }
             c4[col, row] = c4Turn + 1; HatabaSound.Move("Jump");
             if (C4Win(col, row))
             {
                 c4Over = true; score[c4Turn]++; HatabaSound.Mood(HatabaMood.Party);
-                Say("أربعة في صف! مبروك يا " + PName(c4Turn) + " 🏆", "party", 60);
-                game = "c4-end"; AgainButtons(StartC4, true); return;
+                Say("Four in a row! " + PName(c4Turn) + " wins 🏆", "party", 60);
+                game = "c4-end"; AgainButtons(StartC4, false); return;
             }
             bool full = true; for (int x = 0; x < 7; x++) if (c4[x, 5] == 0) full = false;
-            if (full) { c4Over = true; Say("اللوحة اتملت! تعادل 🤝", "think", 60); game = "c4-end"; AgainButtons(StartC4, true); return; }
+            if (full) { c4Over = true; Say("The board is full! It's a tie 🤝", "think", 60); game = "c4-end"; AgainButtons(StartC4, false); return; }
             c4Turn ^= 1;
-            Say(rnd.Next(3) == 0 ? Hataba.Pick("حركة حلوة! 👌", "أوه… خطيرة دي 😮", "متأكد؟ 🤔", "أنا كنت هلعبها برضه!") + " دور " + PName(c4Turn) : "دور " + PName(c4Turn), rnd.Next(2) == 0 ? "think" : "happy", 30);
+            Say(rnd.Next(3) == 0 ? Hataba.Pick("Nice move! 👌", "Ooh… dangerous 😮", "Are you sure? 🤔", "I'd have played that too!") + " " + PName(c4Turn) + "'s turn" : PName(c4Turn) + "'s turn", rnd.Next(2) == 0 ? "think" : "happy", 30);
         }
 
         bool C4Win(int cx, int cy)
@@ -495,21 +492,22 @@ namespace ElhattabXRay
         // ================================================================ 5. Hataba says
         readonly bool[] alive = new bool[4], pressed = new bool[4];
         string hPhase = "", order = ""; bool hSays, hPress; DateTime hEnd; int hRound;
-        static readonly string[] pressOrders = { "دوس زرّك!", "اضغط بسرعة!", "يلا دوس!", "دوس دلوقتي!" };
-        static readonly string[] stillOrders = { "ما تدوسش!", "ولا حركة!", "اثبت مكانك!", "إيدك بعيد عن الزرار!" };
+        static readonly string[] pressOrders = { "press your key!", "press it fast!", "go, press!", "press now!" };
+        static readonly string[] stillOrders = { "don't press!", "don't move!", "freeze!", "hands off your key!" };
 
         void StartSays()
         {
             BeginParty("says"); hRound = 0; hPhase = "intro";
             for (int i = 0; i < 4; i++) alive[i] = i < np;
-            Say("لما أقول «حطبة بيقول» نفّذوا. من غيرها؟ ما تعملوش حاجة! 😈", "think", 4);
+            Say("Do it only when I say \"Hataba says\". Without it? Do nothing! 😈", "think", 4);
             Later(4000, NextOrder);
         }
 
         void NextOrder()
         {
             hRound++; hSays = rnd.Next(3) != 0; hPress = rnd.Next(4) != 0;
-            order = (hSays ? "حطبة بيقول: " : "") + (hPress ? pressOrders[rnd.Next(pressOrders.Length)] : stillOrders[rnd.Next(stillOrders.Length)]);
+            order = (hSays ? "Hataba says: " : "") + (hPress ? pressOrders[rnd.Next(pressOrders.Length)] : stillOrders[rnd.Next(stillOrders.Length)]);
+            if (!hSays) order = char.ToUpper(order[0]) + order.Substring(1);
             Array.Clear(pressed, 0, 4); hPhase = "order";
             hEnd = DateTime.Now.AddMilliseconds(Math.Max(1100, 2800 - hRound * 90));
             Say(order, hSays ? "alert" : "think", 4);
@@ -519,15 +517,15 @@ namespace ElhattabXRay
         {
             if (hPhase != "order" || !alive[p] || pressed[p]) return;
             pressed[p] = true;
-            if (!(hSays && hPress)) Out(p, hSays ? "حطبة قال ما تدوسش! 😂" : "حطبة ما قالش «حطبة بيقول»! 😈");
+            if (!(hSays && hPress)) Out(p, hSays ? "Hataba said don't press! 😂" : "Hataba didn't say \"Hataba says\"! 😈");
         }
 
-        void Out(int p, string why) { alive[p] = false; HatabaSound.Mood(HatabaMood.Sweat); Say(PName(p) + " خرج! " + why, "party", 3); }
+        void Out(int p, string why) { alive[p] = false; HatabaSound.Mood(HatabaMood.Sweat); Say(PName(p) + " is out! " + why, "party", 3); }
 
         void SaysStep()
         {
             if (hPhase != "order" || DateTime.Now < hEnd) return;
-            if (hSays && hPress) foreach (var who in Enumerable.Range(0, np).Where(i => alive[i] && !pressed[i]).ToList()) Out(who, "ما داسش في الوقت! ⏰");
+            if (hSays && hPress) foreach (var who in Enumerable.Range(0, np).Where(i => alive[i] && !pressed[i]).ToList()) Out(who, "didn't press in time! ⏰");
             hPhase = "gap";
             int left = Enumerable.Range(0, np).Count(i => alive[i]);
             if (left <= 1)
@@ -537,9 +535,9 @@ namespace ElhattabXRay
                     int w = Enumerable.Range(0, np).FirstOrDefault(i => alive[i]);
                     if (left == 1) score[w]++;
                     game = "says-end"; after = null;
-                    Say(left == 1 ? "مبروك يا " + PName(w) + "! آخر واحد صامد 🏆" : "كلكم خرجتوا! محدش كسب 😂", "party", 60);
+                    Say(left == 1 ? PName(w) + " wins, the last one standing! 🏆" : "You're all out! Nobody wins 😂", "party", 60);
                     HatabaSound.Mood(HatabaMood.Party);
-                    AgainButtons(StartSays, true);
+                    AgainButtons(StartSays, false);
                 });
                 return;
             }
@@ -555,10 +553,10 @@ namespace ElhattabXRay
             using (var f = new Font("Segoe UI Semibold", 13f))
                 for (int i = 0; i < np; i++)
                 {
-                    var r = new RectangleF(x0 - (i + 1) * (w + 16), a.Height / 2f, w, h);
+                    var r = new RectangleF(x0 - np * (w + 16) + i * (w + 16), a.Height / 2f, w, h);
                     using (var b = new SolidBrush(alive[i] ? Color.FromArgb(70, pcol[i]) : Color.FromArgb(40, 40, 40))) g.FillRectangle(b, r);
                     using (var p = new Pen(alive[i] ? pcol[i] : Theme.Grey, pressed[i] && hPhase == "order" ? 5 : 2)) g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height);
-                    Rtl(g, PName(i) + "\n" + (alive[i] ? (pressed[i] && hPhase == "order" ? "داس ✋" : "في اللعبة") : "خرج ❌"), f, alive[i] ? Color.White : Theme.Grey, r, StringAlignment.Center, StringAlignment.Center);
+                    Rtl(g, PName(i) + "\n" + (alive[i] ? (pressed[i] && hPhase == "order" ? "pressed ✋" : "still in") : "out ❌"), f, alive[i] ? Color.White : Theme.Grey, r, StringAlignment.Center, StringAlignment.Center);
                 }
         }
     }
