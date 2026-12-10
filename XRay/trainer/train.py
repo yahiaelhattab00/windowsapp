@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Hataba's trainer: teaches Hataba's own X-ray brain from the X-rays Dr. Yahia labelled.
+"""Hataba's trainer: teaches Hataba's own X-ray brain from the X-rays Dr. Yahia labelled or turned by hand.
 
 The Elhattab X-Ray app exports the labelled X-rays (no names, no patient details) as
   <data>/images/*.jpg   - each X-ray turned the right way (crowns of upper teeth down)
   <data>/labels.csv     - file, group (anonymous patient code), jaw, side, pos
+                          (jaw/side/pos are empty for X-rays he only turned by hand: they teach turning)
 
 This script fine-tunes a small image network (MobileNetV3) with four answers:
   turn  - how far the picture must be turned clockwise (0, 90, 180, 270)
@@ -194,9 +195,10 @@ def main():
     if dev == "cpu":
         torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
     rows = read_rows(a.data)
-    print("Labelled X-rays:", len(rows), "| device:", dev, flush=True)
+    turned_only = sum(1 for r in rows if r["jaw"] < 0 and r["side"] < 0)
+    print("X-rays:", len(rows), "(" + str(turned_only) + " turned by hand, teaching turning only) | device:", dev, flush=True)
     if len(rows) < 60:
-        print("Hataba needs at least 60 labelled X-rays to train his brain (has " + str(len(rows)) + "). Use Teaching mode first.")
+        print("Hataba needs at least 60 X-rays, labelled or turned by hand, to train his brain (has " + str(len(rows)) + "). Use Teaching mode first.")
         sys.exit(3)
     tr, va = split(rows)
     print("Training on", len(tr), "· testing on", len(va), flush=True)

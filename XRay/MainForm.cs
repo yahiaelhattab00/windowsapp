@@ -1056,6 +1056,7 @@ namespace ElhattabXRay
             try
             {
                 x = Store.AddImage(path, p != null ? p.Id : "", DateTime.Now, i => { i.Teeth = teeth; i.SeriesId = seriesId; i.Slot = slot; i.Rotation = rot; i.FlipH = flip; });
+                if (orientWhy != "") OrientFix.Note(x, orientBaseRot, orientBaseFlip, orientWhy);
             }
             catch (Exception ex)
             {
@@ -1097,7 +1098,7 @@ namespace ElhattabXRay
                 int rot; bool flip;
                 SmartOrient(x.FullPath, teeth, bw, out rot, out flip);
                 x.Teeth = teeth;
-                if (S.AutoRotate) { x.Rotation = rot; x.FlipH = flip; }
+                if (S.AutoRotate) ApplyOrient(x, rot, flip);
             }
             x.SeriesId = seriesId; x.Slot = slot;
             try { Store.Update(x); }
@@ -1115,8 +1116,8 @@ namespace ElhattabXRay
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             QueueRefresh();
             Chairside.NewXray(x, p);
-            bool iTurned = (DateTime.Now - lastHatabaTurn).TotalSeconds < 20;
-            Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! " + (iTurned ? "I turned it the way you taught me — press R if I got it wrong." : "Let me have a look…"), HatabaMood.Think, 5);
+            var fix = OrientFix.Pending(x);
+            Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! " + (fix != null ? "I " + fix.What + " so it reads the right way. Ctrl+Z puts it back." : "Let me have a look…"), HatabaMood.Think, fix != null ? 8 : 5);
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -1341,7 +1342,7 @@ namespace ElhattabXRay
                 {
                     bool untouched = x.Rotation == 0 && !x.FlipH;
                     x.Teeth = f.Teeth;
-                    if (untouched && S.AutoRotate) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); x.Rotation = r; x.FlipH = fl; }
+                    if (untouched && S.AutoRotate) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); ApplyOrient(x, r, fl); }
                     Store.Update(x);
                 }
             }
@@ -1352,7 +1353,7 @@ namespace ElhattabXRay
         /// <summary>Hataba learns how this X-ray was turned (in the background).</summary>
         static void LearnTurn(XImage x)
         {
-            System.Threading.Tasks.Task.Run(() => { try { System.Threading.Thread.Sleep(1500); Assistant.Learn(x, ImageLoader.Load(x.FullPath), true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
+            System.Threading.Tasks.Task.Run(() => { try { System.Threading.Thread.Sleep(1500); Brain.NoteHandTurn(x); Assistant.Learn(x, ImageLoader.Load(x.FullPath), true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
         }
 
         void BulkMove()
@@ -1463,10 +1464,13 @@ namespace ElhattabXRay
         /// <summary>How to turn a new X-ray: upper crowns down, lower crowns up, found from the picture when the tooth
         /// is known (like Victor Ray). Not sure, or no tooth chosen: the turn from Settings (as taken by default).</summary>
         DateTime lastHatabaTurn = DateTime.MinValue;
+        /// <summary>What Hataba changed in the last SmartOrient (empty: only the turn from Settings), and the turn from Settings, for Undo.</summary>
+        string orientWhy = ""; int orientBaseRot; bool orientBaseFlip;
         void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip)
         {
             Teeth.Orientation(teeth, bitewing, S, out rot, out flip);
-            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file)) return;
+            orientWhy = ""; orientBaseRot = rot; orientBaseFlip = flip;
+            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file) || !OrientFix.On) return;
             if (string.IsNullOrEmpty(teeth))
             {
                 // no teeth chosen: Hataba turns it the way he learned from the doctor, if he's sure
@@ -1475,10 +1479,10 @@ namespace ElhattabXRay
                     int r; bool f; double sure;
                     var raw = ImageLoader.Load(file);
                     int bt = Brain.TurnFor(raw);
-                    if (bt >= 0) { rot = bt; flip = false; lastHatabaTurn = DateTime.Now; Log.Write("Hataba's brain turned the X-ray " + bt + "°"); return; }
+                    if (bt >= 0) { rot = bt; flip = false; lastHatabaTurn = DateTime.Now; orientWhy = "brain turned it " + bt + "°"; Log.Write("Hataba's brain turned the X-ray " + bt + "°"); return; }
                     if (Assistant.PredictTurn(raw, out r, out f, out sure))
                     {
-                        rot = r; flip = f; lastHatabaTurn = DateTime.Now;
+                        rot = r; flip = f; lastHatabaTurn = DateTime.Now; orientWhy = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)";
                         Log.Write("Hataba turned the X-ray " + r + "°" + (f ? " mirrored" : "") + " (" + Math.Round(sure * 100) + "% sure)");
                     }
                 }
@@ -1488,12 +1492,24 @@ namespace ElhattabXRay
             try
             {
                 double ratio;
-                char c = CrownFinder.Find(ImageLoader.Load(file), out ratio);
+                var raw = ImageLoader.Load(file);
+                char c = CrownFinder.Find(raw, out ratio);
                 int r;
-                if (CrownFinder.Rotation(teeth, c, out r)) rot = r;
+                bool found = CrownFinder.Rotation(teeth, c, out r);
+                if (found) rot = r;
                 Log.Write("Crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + ") for teeth " + teeth + ": turned " + rot + "°");
+                string why = found && (rot != orientBaseRot) ? "crowns turned to face the bite" : "";
+                OrientFix.CheckWithBrain(raw, teeth, found, ref rot, ref flip, ref why);
+                if (rot != orientBaseRot || flip != orientBaseFlip) { orientWhy = why == "" ? "crowns turned to face the bite" : why; lastHatabaTurn = DateTime.Now; }
             }
             catch (Exception ex) { Log.Write("Could not check which way the teeth point", ex); }
+        }
+
+        /// <summary>Applies SmartOrient's answer to an X-ray and remembers Hataba's part of it for Undo.</summary>
+        void ApplyOrient(XImage x, int rot, bool flip)
+        {
+            x.Rotation = rot; x.FlipH = flip;
+            if (orientWhy != "") OrientFix.Note(x, orientBaseRot, orientBaseFlip, orientWhy);
         }
 
         void LabelImage(XImage x)
@@ -1503,7 +1519,7 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 bool untouched = x.Rotation == 0 && !x.FlipH;
                 x.Teeth = f.Teeth;
-                if (untouched) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); x.Rotation = r; x.FlipH = fl; }
+                if (untouched) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); ApplyOrient(x, r, fl); }
                 Store.Update(x);
             }
         }

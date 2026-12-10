@@ -62,6 +62,9 @@ namespace ElhattabXRay
 
         public static bool Ready { get { Look(); lock (gate) return session != null; } }
 
+        /// <summary>How often the trained brain tells right from left on X-rays it hasn't seen (0 = no brain). It's also how well he spots a mirrored X-ray.</summary>
+        public static double SideAccuracy { get { Look(); lock (gate) return info == null ? 0 : info.Acc("side"); } }
+
         public static string Summary
         {
             get
@@ -72,7 +75,7 @@ namespace ElhattabXRay
                     if (info == null) return State != "" ? State : "No trained brain yet. Label X-rays in Teaching mode, then train him (Colab or this PC).";
                     Func<string, string> p = k => info.Acc(k) > 0 ? Math.Round(100 * info.Acc(k)) + "%" : "–";
                     DateTime m; string when = DateTime.TryParse(info.made, out m) ? m.ToString("d MMM yyyy") : info.made;
-                    return "Trained " + when + " on " + info.examples + " X-rays (" + (info.where == "colab" ? "Google Colab" : "a clinic PC") + "). Right on new X-rays: turning " + p("turn") + ", upper/lower " + p("jaw") + ", right/left " + p("side") + ", tooth " + p("pos") + "."
+                    return "Trained " + when + " on " + info.examples + " X-rays (" + (info.where == "colab" ? "Google Colab" : "a clinic PC") + "). Right on new X-rays: turning " + p("turn") + ", upper/lower " + p("jaw") + ", right/left (spots mirrored X-rays) " + p("side") + ", tooth " + p("pos") + "."
                         + (session == null && State != "" ? " · " + State : "");
                 }
             }
@@ -204,12 +207,44 @@ namespace ElhattabXRay
             return Store.AllImagesFull().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth) && !string.IsNullOrEmpty(x.File) && File.Exists(x.FullPath)).ToList();
         }
 
+        // ------------------------------------------------------------------ X-rays the doctor turned by hand (he learns turning from them too)
+        static string HandFile { get { return Path.Combine(Dir, "turned-by-hand.txt"); } }
+        static readonly object handGate = new object();
+
+        /// <summary>The doctor turned or mirrored this X-ray himself, so it's now the right way: Hataba can learn turning from it without a label.</summary>
+        public static void NoteHandTurn(XImage x)
+        {
+            if (x == null || string.IsNullOrEmpty(x.Id)) return;
+            try { lock (handGate) { var have = HandTurnedIds(); if (have.Contains(x.Id)) return; File.AppendAllText(HandFile, x.Id + "\n"); } }
+            catch (Exception ex) { Log.Write("Could not note a turned X-ray", ex); }
+        }
+
+        static HashSet<string> HandTurnedIds()
+        {
+            try { if (File.Exists(HandFile)) return new HashSet<string>(File.ReadAllLines(HandFile).Select(l => l.Trim()).Where(l => l != "")); } catch { }
+            return new HashSet<string>();
+        }
+
+        /// <summary>X-rays turned by hand that have no teeth label (labelled ones are already in the dataset).</summary>
+        static List<XImage> TurnedOnly()
+        {
+            HashSet<string> ids; lock (handGate) ids = HandTurnedIds();
+            if (ids.Count == 0) return new List<XImage>();
+            return ids.Select(id => Store.GetImage(id)).Where(x => x != null && !x.Hidden && string.IsNullOrEmpty(x.Teeth) && !string.IsNullOrEmpty(x.File) && File.Exists(x.FullPath)).ToList();
+        }
+
+        /// <summary>Everything he can train on: labelled X-rays plus X-rays turned by hand (cached for a minute).</summary>
+        static int trainCount = -1; static DateTime trainCountAt;
+        public static int TrainingCount { get { if (trainCount < 0 || (DateTime.Now - trainCountAt).TotalSeconds > 60) { trainCount = LabelledCount + TurnedOnly().Count; trainCountAt = DateTime.Now; } return trainCount; } }
+
         /// <summary>Writes the labelled X-rays as small right-way-up JPEGs + labels.csv. Returns how many.</summary>
         public static int Export(string folder, Action<string> progress)
         {
             var imgDir = Path.Combine(folder, "images"); Directory.CreateDirectory(imgDir);
             var rows = new StringBuilder("file,group,jaw,side,pos\n");
             var list = Labelled(); int n = 0, done = 0;
+            var turnedOnly = new HashSet<string>(TurnedOnly().Select(t => t.Id));
+            list.AddRange(TurnedOnly());
             var jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
             var ep = new EncoderParameters(1); ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
             var keep = new HashSet<string>();
@@ -218,7 +253,7 @@ namespace ElhattabXRay
                 done++;
                 if (progress != null && done % 20 == 0) progress("Preparing X-rays for training… " + done + " / " + list.Count);
                 string jaw, side; Assistant.JawSide(x.Teeth, out jaw, out side);
-                if (jaw == "" && side == "") continue;                  // e.g. a bitewing with both jaws
+                if (jaw == "" && side == "" && !turnedOnly.Contains(x.Id)) continue;    // e.g. a bitewing with both jaws (turned-by-hand ones teach turning only)
                 int main = Anatomy.MainTooth(x.Teeth);
                 int pos = jaw != "" && side != "" && main > 0 ? main % 10 : 0;
                 string name = Anon(x.Id) + "-" + Settings.Norm(x.Rotation) + (x.FlipH ? "f" : "") + ".jpg";
@@ -335,7 +370,7 @@ namespace ElhattabXRay
                         lock (sb) File.WriteAllText(log, sb.ToString());
                         fresh = p.ExitCode == 0;
                         msg = p.ExitCode == 0 ? "I trained a new brain on " + n + " X-rays! " + LastRun.Replace("NEW BRAIN SAVED: ", "")
-                            : p.ExitCode == 3 ? "I need at least 60 labelled X-rays to train (I have " + n + "). Teach me some more in Teaching mode."
+                            : p.ExitCode == 3 ? "I need at least 60 X-rays to train, labelled or turned by you (I have " + n + "). Teach me some more in Teaching mode."
                             : p.ExitCode == 4 ? "I trained on " + n + " X-rays, but the new brain wasn't better than my current one, so I kept the old one."
                             : "Training failed — see " + log;
                     }
@@ -361,7 +396,7 @@ namespace ElhattabXRay
                 if (S == null || !S.TrainAtNight || !TrainerReady || Training) return;
                 if (DateTime.Now.Hour < 1 || DateTime.Now.Hour >= 6) return;
                 DateTime last; if (DateTime.TryParse(S.LastTrain, out last) && (DateTime.Now - last).TotalHours < 20) return;
-                int n = LabelledCount;
+                int n = TrainingCount;
                 if (n < 60 || (File.Exists(ModelFile) && n < S.LastTrainLabels + 25)) return;
                 TrainHere(told);
             }

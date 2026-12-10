@@ -233,6 +233,8 @@ namespace ElhattabXRay
             var ai = Add("Hataba · حطبة — your AI assistant");
             ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. Click him to hear what he sees, drag him anywhere, Ctrl+J (or J in the viewer) hides him.";
             ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
+            ai.Row("Fix turned and mirrored X-rays", "Hataba turns new X-rays so the crowns face the bite, and mirrors them back when the tooth you chose is on the other side from what the picture shows. Ctrl+Z in the viewer undoes a fix. Off: X-rays keep only the turn from \"Turning new X-rays\"."
+                + (S.HatabaFixUndos > 0 ? " You've undone " + S.HatabaFixUndos + " of his fixes on this PC." : ""), Tg(S.HatabaFixesXrays, v => OrientFix.Set(v)));
             ai.Row("Tune each picture", "Cleans grainy X-rays harder and keeps more detail on clean ones; learns which style you pick for which kind of picture.", Tg(S.AssistantTune, v => S.AssistantTune = v));
             ai.Row("Upper / lower, right / left", "Learns from X-rays you label with teeth. It starts suggesting after 12 labelled X-rays, and only when it's sure.", Tg(S.AssistantOrient, v => S.AssistantOrient = v));
             ai.Row("Root filling length", "Finds root fillings and estimates how far each ends from the radiographic apex (good 0–2 mm, short, or reaching the apex).", Tg(S.AssistantEndo, v => S.AssistantEndo = v));
@@ -285,7 +287,7 @@ namespace ElhattabXRay
                 System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
             }, "")));
-            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + " (he needs 60 to start; 500+ makes him good).", null,
+            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + ", plus " + Math.Max(0, Brain.TrainingCount - Brain.LabelledCount) + " you turned by hand that teach him turning (he needs 60 to start; 500+ makes him good).", null,
                 Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE")));
             ai.Row("Train on Google Colab", "Free and fast (Google's GPU). Puts the labelled X-rays (pictures only, no names) and the trainer in a \"Hataba\" folder in your Google Drive; you press Run all in Colab; the new brain comes back through Drive by itself."
                 + (string.IsNullOrEmpty(S.ColabDir) ? "" : " Folder: " + S.ColabDir), null,
