@@ -1,1 +1,1 @@
-Everything Hataba learns is shared by every PC: his lessons (newest wins), online location answers, X-ray turns/looks/marks/series, his settings and the Settings passcode.
+Hataba stands in the empty space beside the X-ray, never on it, and moves there by himself when the window or zoom changes. Fixed his empty "My online brain says: ." message.

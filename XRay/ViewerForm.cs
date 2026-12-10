@@ -40,6 +40,8 @@ namespace ElhattabXRay
         public AiReport Ai; public bool ShowAi = true;                     // the assistant's findings, drawn on top
         bool adjustMoved;        // original-file pixel under the mouse, (-1,-1) when off the X-ray
         public float Zoom { get { return zoom; } }
+        /// <summary>Where the X-ray is drawn in this control.</summary>
+        public Rectangle ImageBounds { get { return bmp == null ? Rectangle.Empty : new Rectangle((int)origin.X, (int)origin.Y, (int)(bmp.Width * zoom), (int)(bmp.Height * zoom)); } }
 
         public ImageCanvas()
         {
@@ -607,6 +609,7 @@ namespace ElhattabXRay
             try
             {
                 vbuddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle)));
+                if (vbuddy != null) vbuddy.Avoid = () => RectangleToClient(canvas.RectangleToScreen(canvas.ImageBounds));
                 vbuddy.WhatNow = HatabaSummary;
                 vbuddy.Context = () => new HatabaContext
                 {
@@ -886,7 +889,9 @@ namespace ElhattabXRay
                         if (p.Side != "" && p.Sure >= 0.4) { aiReport.Side = p.Side; aiReport.SideSure = p.Sure; }
                         if (p.Main > 0) aiReport.MainTooth = p.Main;
                         aiPanel.Report = aiReport; aiPanel.Invalidate(); LayoutAi();
-                        string say = "My online brain says: " + (p.Jaw + " " + p.Side).Trim().ToLower() + (p.Main > 0 ? ", tooth " + p.Main : "") + (p.Why != "" ? " — " + p.Why.TrimEnd('.') : "") + ".";
+                        string where = ((p.Jaw + " " + p.Side).Trim().ToLower() + (p.Main > 0 ? ", tooth " + p.Main : "")).Trim(' ', ',');
+                        if (where == "" && p.Turn == 0) { if (Hataba.On) Hataba.Say("My online brain isn't sure where this X-ray is. Label it and I'll learn it.", HatabaMood.Think, 8, this); return; }
+                        string say = where == "" ? "My online brain isn't sure of the tooth." : "My online brain says: " + where + (p.Why != "" ? " — " + p.Why.TrimEnd('.') : "") + ".";
                         if (p.Turn != 0) say += " It also thinks the X-ray should be turned " + p.Turn + "° clockwise.";
                         if (p.Mirrored) say += " It may be mirrored (H).";
                         say += " Press ✓ if right, ✗ if wrong — either way I learn.";
