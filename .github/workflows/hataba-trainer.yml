@@ -1,0 +1,39 @@
+name: Hataba trainer - self test
+
+on:
+  push:
+    branches: [main, 'xray-*']
+    paths:
+      - 'XRay/trainer/**'
+      - '.github/workflows/hataba-trainer.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install (CPU)
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install pillow numpy onnx onnxscript onnxruntime
+      - name: Train on a fake dataset
+        run: |
+          python XRay/trainer/selftest.py /tmp/ds
+          python XRay/trainer/train.py --data /tmp/ds --out /tmp/brain --epochs 3
+          python -c "import json;print(json.load(open('/tmp/brain/model.json')))"
+      - name: Second run must test against the first brain
+        run: |
+          python XRay/trainer/train.py --data /tmp/ds --out /tmp/brain --epochs 1 || test $? -eq 4
+      - name: Check the brain loads and answers
+        run: |
+          python - <<'PY'
+          import onnxruntime as ort, numpy as np
+          s = ort.InferenceSession('/tmp/brain/hataba-brain.onnx', providers=['CPUExecutionProvider'])
+          print([i.name for i in s.get_inputs()], [o.name for o in s.get_outputs()])
+          out = s.run(None, {'image': np.zeros((1,1,224,224), np.float32)})
+          print([o.shape for o in out]); assert [o.shape[1] for o in out] == [4,2,2,8]
+          PY
