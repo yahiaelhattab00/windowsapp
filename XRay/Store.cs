@@ -241,7 +241,9 @@ namespace ElhattabXRay
                 else if (c == 'ؤ') c = 'و';
                 b.Append(char.IsWhiteSpace(c) ? ' ' : c);
             }
-            return System.Text.RegularExpressions.Regex.Replace(b.ToString(), " +", " ").Trim();
+            string r = System.Text.RegularExpressions.Regex.Replace(b.ToString(), " +", " ").Trim();
+            // compound names written with or without a space: عبد الله = عبدالله, ابو بكر = ابوبكر
+            return System.Text.RegularExpressions.Regex.Replace(r, @"(^| )(عبد|ابو) ", "$1$2");
         }
 
         public static string PhoneDigits(string s) { return Digits(s); }
