@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -47,23 +48,32 @@ namespace ElhattabXRay
     public class PatientScreen : Form
     {
         readonly Settings S;
-        readonly Timer tick = new Timer { Interval = 1000 };
+        // 20 frames a second while the welcome shows (it moves); once a second while an X-ray shows
+        readonly Timer tick = new Timer { Interval = 50 };
         Bitmap xray; string xrayTitle = "", xraySub = ""; DateTime xrayUntil = DateTime.MaxValue;
         Bitmap logo;
-        string lastMinute = "", guest = "";
+        string lastSecond = "", guest = "";
+        Patient guestP;
+        readonly DateTime born = DateTime.Now;
+        DateTime shownAt = DateTime.Now;
 
         public PatientScreen(Settings s)
         {
             S = s;
             Text = "Elhattab X-Ray – Chairside screen"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual; BackColor = Theme.Brand; KeyPreview = true;
+            StartPosition = FormStartPosition.Manual; BackColor = Color.Black; KeyPreview = true;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             try { using (var ic = new Icon(MainForm.AppIcon, 256, 256)) logo = ic.ToBitmap(); } catch { }
             PlaceOnScreen();
             tick.Tick += (a, b) =>
             {
-                if (xray != null && DateTime.Now > xrayUntil) { ClearXray(); return; }
-                string m = DateTime.Now.ToString("HH:mm"); if (m != lastMinute) { lastMinute = m; Invalidate(); }
+                if (xray != null)
+                {
+                    if (DateTime.Now > xrayUntil) { ClearXray(); return; }
+                    string sec = DateTime.Now.ToString("HH:mm"); if (sec != lastSecond) { lastSecond = sec; Invalidate(); }
+                    return;
+                }
+                if (Visible) Invalidate();
             };
             tick.Start();
             KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape) Close(); else if (xray != null) ClearXray(); };
@@ -85,12 +95,12 @@ namespace ElhattabXRay
             Bounds = sc.Bounds;
         }
 
-        Patient guestP;
-        public void ShowWelcome() { guest = ""; guestP = null; ClearXray(); }
+        public void ShowWelcome() { guest = ""; guestP = null; shownAt = DateTime.Now; ClearXray(); }
         public void Greet(Patient p)
         {
-            guest = p != null && S.ScreenShowName ? First(p.Name) : "";
-            guestP = guest != "" ? p : null;
+            string g = p != null && S.ScreenShowName ? First(p.Name) : "";
+            if (g != guest || (g != "" && guestP != p)) shownAt = DateTime.Now;
+            guest = g; guestP = guest != "" ? p : null;
             if (xray == null) Invalidate();
         }
         static string First(string name) { var n = (name ?? "").Trim(); int i = n.IndexOf(' '); return i > 0 ? n.Substring(0, i) : n; }
@@ -115,12 +125,90 @@ namespace ElhattabXRay
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
-        void ClearXray() { if (xray != null) { xray.Dispose(); xray = null; } Invalidate(); }
+        void ClearXray() { if (xray != null) { xray.Dispose(); xray = null; } shownAt = DateTime.Now; Invalidate(); }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { tick.Dispose(); if (xray != null) xray.Dispose(); if (logo != null) logo.Dispose(); }
+            if (disposing)
+            {
+                tick.Dispose(); if (xray != null) xray.Dispose(); if (logo != null) logo.Dispose();
+                if (back != null) back.Dispose(); if (amb != null) amb.Dispose(); if (amb2 != null) amb2.Dispose();
+                if (motesArt != null) foreach (var m in motesArt) m.Dispose();
+            }
             base.Dispose(disposing);
+        }
+
+        // ------------------------------------------------------------------ art, made once
+        Bitmap back; Size backFor;                 // the still background: deep gradient and a soft vignette
+        Bitmap amb, amb2;                          // big soft light (gold, and a lighter clinic colour)
+        Bitmap[] motesArt;                         // small gold sparks at 8 brightness levels
+        class Mote { public float X, Y, R, Speed, Phase; }
+        readonly List<Mote> motes = new List<Mote>();
+        static readonly Random rnd = new Random();
+        static readonly StringFormat typo = MakeTypo();
+        static StringFormat MakeTypo() { var f = new StringFormat(StringFormat.GenericTypographic); f.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces; return f; }
+
+        static Color Deep { get { return Theme.Mix(Theme.Brand, Color.Black, 0.78); } }
+
+        void MakeArt(int W, int H)
+        {
+            if (back != null && backFor == new Size(W, H)) return;
+            if (back != null) back.Dispose();
+            backFor = new Size(W, H);
+            back = new Bitmap(Math.Max(1, W), Math.Max(1, H), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(back))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var all = new Rectangle(0, 0, W, H);
+                using (var b = new LinearGradientBrush(all, Theme.Mix(Theme.Brand, Color.Black, 0.62), Theme.Mix(Theme.Brand, Color.Black, 0.9), 60f)) g.FillRectangle(b, all);
+                // vignette: the edges sink into black
+                using (var path = new GraphicsPath())
+                {
+                    path.AddEllipse(-W * 0.25f, -H * 0.35f, W * 1.5f, H * 1.7f);
+                    using (var pb = new PathGradientBrush(path) { CenterColor = Color.FromArgb(0, 0, 0, 0), SurroundColors = new[] { Color.FromArgb(170, 0, 0, 0) }, FocusScales = new PointF(0.55f, 0.5f) })
+                        g.FillRectangle(pb, all);
+                }
+            }
+            if (amb == null) amb = Glow(160, Theme.Gold, 70);
+            if (amb2 == null) amb2 = Glow(160, Theme.Mix(Theme.Brand, Color.White, 0.35), 60);
+            if (motesArt == null) { motesArt = new Bitmap[8]; for (int i = 0; i < 8; i++) motesArt[i] = Glow(32, Theme.Mix(Theme.Gold, Color.White, 0.35), 40 + i * 30); }
+            if (motes.Count == 0)
+                for (int i = 0; i < 46; i++)
+                    motes.Add(new Mote { X = (float)rnd.NextDouble(), Y = (float)rnd.NextDouble(), R = 4 + (float)rnd.NextDouble() * 9, Speed = 0.006f + (float)rnd.NextDouble() * 0.014f, Phase = (float)(rnd.NextDouble() * Math.PI * 2) });
+        }
+
+        /// <summary>A round soft light: full colour in the middle, gone at the edge.</summary>
+        static Bitmap Glow(int size, Color c, int alpha)
+        {
+            var b = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(b))
+            using (var path = new GraphicsPath())
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                path.AddEllipse(0, 0, size, size);
+                using (var pb = new PathGradientBrush(path) { CenterColor = Color.FromArgb(Math.Min(255, alpha), c), SurroundColors = new[] { Color.FromArgb(0, c) } })
+                {
+                    var blend = new Blend { Factors = new[] { 0f, 0.25f, 0.7f, 1f }, Positions = new[] { 0f, 0.35f, 0.7f, 1f } };
+                    pb.Blend = blend; g.FillEllipse(pb, 0, 0, size, size);
+                }
+            }
+            return b;
+        }
+
+        // ------------------------------------------------------------------ helpers
+        static float Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return (float)(1 - Math.Pow(1 - t, 3)); }
+
+        /// <summary>Letter-spaced text (for small capitals labels). Returns its width; draws only when b is given.</summary>
+        static float Tracked(Graphics g, string s, Font f, Brush b, float x, float y, float track)
+        {
+            float cx = x;
+            foreach (char c in s)
+            {
+                string cs = c.ToString();
+                if (b != null) g.DrawString(cs, f, b, cx, y, typo);
+                cx += g.MeasureString(cs, f, PointF.Empty, typo).Width + track;
+            }
+            return Math.Max(0, cx - x - track);
         }
 
         static void Corners(Graphics g, RectangleF r, float len, float w, Color c)
@@ -134,87 +222,212 @@ namespace ElhattabXRay
             }
         }
 
+        static string PartOfDay(DateTime n) { return n.Hour < 5 ? "Good evening" : n.Hour < 12 ? "Good morning" : n.Hour < 17 ? "Good afternoon" : "Good evening"; }
+
+        // ------------------------------------------------------------------ paint
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            var g = e.Graphics;
             int W = ClientSize.Width, H = ClientSize.Height;
+            if (W < 10 || H < 10) return;
+            MakeArt(W, H);
+            g.CompositingQuality = CompositingQuality.HighSpeed;
+            g.InterpolationMode = InterpolationMode.Bilinear;
+            g.DrawImageUnscaled(back, 0, 0);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             float u = Math.Max(0.5f, Math.Min(W / 1920f, H / 1080f));
-            var gold = Theme.Gold; var cream = Theme.Cream;
-            using (var bg = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Brand, Color.Black, 0.1), Theme.Mix(Theme.Brand, Color.Black, 0.55), 70f)) g.FillRectangle(bg, ClientRectangle);
+            double T = (DateTime.Now - born).TotalSeconds;
             var now = DateTime.Now;
-            string clock = now.ToString(Settings.Clock24Now ? "HH:mm" : "h:mm");
-            string ampm = Settings.Clock24Now ? "" : now.ToString("tt");
+            var gold = Theme.Gold; var cream = Theme.Cream;
+            float m = 38 * u;
 
-            if (xray != null)
+            // a hairline gold frame with brighter corners, like a printed invitation
+            using (var p = new Pen(Color.FromArgb(70, gold), Math.Max(1f, 1.2f * u))) g.DrawRectangle(p, m, m, W - 2 * m, H - 2 * m);
+            Corners(g, new RectangleF(m - 8 * u, m - 8 * u, W - 2 * m + 16 * u, H - 2 * m + 16 * u), 34 * u, 2.2f * u, Color.FromArgb(210, gold));
+
+            if (xray != null) { PaintXray(g, W, H, u, now); return; }
+
+            // slow drifting light
+            g.InterpolationMode = InterpolationMode.Bilinear;
+            float big = H * 1.05f;
+            g.DrawImage(amb, (float)(W * 0.72 + Math.Sin(T * 0.11) * W * 0.06) - big / 2, (float)(H * 0.45 + Math.Cos(T * 0.09) * H * 0.07) - big / 2, big, big);
+            g.DrawImage(amb2, (float)(W * 0.18 + Math.Cos(T * 0.07) * W * 0.05) - big * 0.45f, (float)(H * 0.78 + Math.Sin(T * 0.08) * H * 0.06) - big * 0.45f, big * 0.9f, big * 0.9f);
+
+            // gold sparks rising slowly and twinkling
+            foreach (var mo in motes)
             {
-                float pad = 48 * u, capW = W * 0.27f;
-                var area = new RectangleF(capW + pad, pad, W - capW - 2 * pad, H - 2 * pad);
-                float k = Math.Min(area.Width / xray.Width, area.Height / xray.Height);
-                float w = xray.Width * k, h = xray.Height * k;
-                var r = new RectangleF(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
-                using (var p = Theme.Round(new RectangleF(r.X - 10 * u, r.Y - 10 * u, r.Width + 20 * u, r.Height + 20 * u), 22 * u)) using (var b = new SolidBrush(Color.Black)) g.FillPath(b, p);
-                g.DrawImage(xray, r);
-                Corners(g, new RectangleF(r.X - 26 * u, r.Y - 26 * u, r.Width + 52 * u, r.Height + 52 * u), 60 * u, 6 * u, gold);
-                if (logo != null) g.DrawImage(logo, pad, pad, 110 * u, 110 * u);
-                using (var f1 = new Font("Segoe UI Semibold", 36 * u)) using (var br = new SolidBrush(cream))
-                    g.DrawString(xrayTitle, f1, br, new RectangleF(pad, pad + 150 * u, capW - pad, 220 * u));
-                using (var f2 = new Font("Segoe UI", 22 * u)) using (var br = new SolidBrush(gold))
-                    g.DrawString(xraySub, f2, br, new RectangleF(pad, pad + 380 * u, capW - pad, 200 * u));
-                using (var f3 = new Font("Segoe UI Semibold", 19 * u)) using (var br = new SolidBrush(cream))
-                    g.DrawString(S.DoctorName, f3, br, new RectangleF(pad, H - pad - 96 * u, capW - pad, 44 * u));
-                using (var f4 = new Font("Segoe UI", 17 * u)) using (var br = new SolidBrush(gold))
-                    g.DrawString(now.ToString(Settings.TimeFormat), f4, br, new RectangleF(pad, H - pad - 48 * u, capW - pad, 40 * u));
-                return;
+                double my = (mo.Y - T * mo.Speed) % 1.0; if (my < 0) my += 1;
+                double mx = mo.X + Math.Sin(T * 0.25 + mo.Phase) * 0.012;
+                double tw = 0.5 + 0.5 * Math.Sin(T * 1.1 + mo.Phase * 3);
+                double edge = Math.Min(1, Math.Min(my, 1 - my) * 6);
+                int lvl = (int)Math.Round(tw * edge * 7); if (lvl <= 0) continue;
+                float r = mo.R * u;
+                g.DrawImage(motesArt[Math.Min(7, lvl)], (float)(mx * W) - r, (float)(my * H) - r, 2 * r, 2 * r);
             }
 
-            // ---- welcome: logo tile on the left, your name and details on the right, clock card at the bottom
-            float leftW = W * 0.36f;
-            using (var b = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillRectangle(b, 0, 0, leftW, H);
-            float ls = Math.Min(leftW * 0.62f, H * 0.42f);
-            var lr = new RectangleF((leftW - ls) / 2, (H - ls) / 2 - 40 * u, ls, ls);
-            using (var b = new SolidBrush(Color.FromArgb(60, Theme.Gold))) g.FillRectangle(b, lr.X + ls * 0.12f, lr.Y + ls * 0.12f, ls, ls);
-            if (logo != null) g.DrawImage(logo, lr);
-            Corners(g, new RectangleF(lr.X - 34 * u, lr.Y - 34 * u, ls + 68 * u + ls * 0.12f, ls + 68 * u + ls * 0.12f), 54 * u, 5 * u, gold);
             string clinic = string.IsNullOrWhiteSpace(S.ClinicName) ? "Elhattab Dental Clinic" : S.ClinicName.Trim();
-            using (var f = new Font("Segoe UI Semibold", 22 * u)) using (var br = new SolidBrush(cream))
+            float intro = Ease((now - shownAt).TotalSeconds / 1.1);
+
+            // ---- top bar: small logo and the clinic in spaced capitals, the date on the right
+            float top = m + 30 * u;
+            if (logo != null) g.DrawImage(logo, m + 34 * u, top - 6 * u, 46 * u, 46 * u);
+            using (var f = new Font("Segoe UI Semibold", 14 * u)) using (var br = new SolidBrush(Color.FromArgb(230, gold)))
+                Tracked(g, clinic.ToUpperInvariant(), f, br, m + 96 * u, top + 6 * u, 5 * u);
+            using (var f = new Font("Segoe UI", 14 * u)) using (var br = new SolidBrush(Color.FromArgb(170, cream)))
             {
-                var sz = g.MeasureString(clinic, f);
-                g.DrawString(clinic, f, br, (leftW - sz.Width) / 2, lr.Bottom + ls * 0.12f + 70 * u);
+                string d = now.ToString("dddd  ·  d MMMM yyyy").ToUpperInvariant();
+                float w = Tracked(g, d, f, null, 0, 0, 4 * u);
+                Tracked(g, d, f, br, W - m - 34 * u - w, top + 6 * u, 4 * u);
             }
 
-            float x0 = leftW + W * 0.06f, tw = W - x0 - W * 0.05f, y = H * 0.17f;
-            string welcome = guest != "" ? "Welcome, " + guest : (string.IsNullOrWhiteSpace(S.ScreenWelcome) ? "Welcome" : S.ScreenWelcome.Trim());
-            float wx = x0;
-            if (guestP != null) { Avatar.Draw(g, new RectangleF(x0, y - 8 * u, 60 * u, 60 * u), guestP, true); wx = x0 + 76 * u; }
-            using (var f = new Font("Segoe UI Semibold", 26 * u)) using (var br = new SolidBrush(gold)) { g.DrawString(welcome.ToUpperInvariant(), f, br, new RectangleF(wx, y, tw - (wx - x0), 60 * u)); y += 70 * u; }
-            float nameSize = 72 * u;
-            using (var f0 = new Font("Segoe UI Semibold", nameSize)) { var sz = g.MeasureString(S.DoctorName, f0); if (sz.Width > tw) nameSize *= tw / sz.Width; }
-            using (var f = new Font("Segoe UI Semibold", nameSize)) using (var br = new SolidBrush(cream)) { g.DrawString(S.DoctorName, f, br, x0 - 6 * u, y); y += f.GetHeight(g) + 10 * u; }
-            using (var pen = new Pen(gold, 5 * u)) g.DrawLine(pen, x0, y + 6 * u, x0 + 180 * u, y + 6 * u);
-            y += 44 * u;
-            var lines = (S.ScreenLines ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l != "").Take(6).ToList();
-            using (var f = new Font("Segoe UI", 25 * u))
-                foreach (var l in lines)
+            // ---- the emblem on the right: logo in a slowly turning gold ring with second marks, like a fine watch
+            float R = Math.Min(H * 0.21f, W * 0.15f);
+            var c = new PointF(W * 0.735f, H * 0.5f);
+            float breathe = (float)(1 + 0.035 * Math.Sin(T * 0.8));
+            g.DrawImage(amb, c.X - R * 1.7f * breathe, c.Y - R * 1.7f * breathe, R * 3.4f * breathe, R * 3.4f * breathe);
+            using (var b = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillEllipse(b, c.X - R * 1.08f, c.Y - R * 1.08f, R * 2.16f, R * 2.16f);
+            using (var p = new Pen(Color.FromArgb(120, gold), Math.Max(1f, 1.3f * u))) g.DrawEllipse(p, c.X - R * 1.08f, c.Y - R * 1.08f, R * 2.16f, R * 2.16f);
+            using (var p = new Pen(Color.FromArgb(38, cream), Math.Max(1f, u))) g.DrawEllipse(p, c.X - R * 1.3f, c.Y - R * 1.3f, R * 2.6f, R * 2.6f);
+            float spin = (float)(T * 14 % 360), spin2 = (float)(-T * 8 % 360);
+            using (var p = new Pen(gold, 3f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(p, c.X - R * 1.3f, c.Y - R * 1.3f, R * 2.6f, R * 2.6f, spin, 64);
+            using (var p = new Pen(Color.FromArgb(150, gold), 1.6f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(p, c.X - R * 1.19f, c.Y - R * 1.19f, R * 2.38f, R * 2.38f, spin2 + 180, 38);
+            double secNow = now.Second + now.Millisecond / 1000.0;
+            for (int i = 0; i < 60; i++)
+            {
+                double ang = (i * 6 - 90) * Math.PI / 180;
+                bool hour = i % 5 == 0, passed = i <= secNow;
+                float r1 = R * 1.42f, r2 = R * (hour ? 1.5f : 1.46f);
+                int al = passed ? (hour ? 230 : 170) : (hour ? 70 : 34);
+                using (var p = new Pen(Color.FromArgb(al, passed ? gold : cream), (hour ? 2.2f : 1.3f) * u))
+                    g.DrawLine(p, c.X + (float)Math.Cos(ang) * r1, c.Y + (float)Math.Sin(ang) * r1, c.X + (float)Math.Cos(ang) * r2, c.Y + (float)Math.Sin(ang) * r2);
+            }
+            if (logo != null)
+            {
+                float ls = R * 1.45f, fy = (float)Math.Sin(T * 0.9) * 5 * u;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(logo, c.X - ls / 2, c.Y - ls / 2 + fy, ls, ls);
+                g.InterpolationMode = InterpolationMode.Bilinear;
+            }
+
+            // ---- the words on the left: a small label, the big line, a gold rule, the doctor, then one detail at a time
+            float x0 = W * 0.105f, maxW = W * 0.47f;
+            float rise = (1 - intro) * 26 * u; int fade = (int)(255 * intro);
+            string label = guest != "" ? PartOfDay(now) + "  ·  Welcome" : PartOfDay(now);
+            string head = guest != "" ? guest : (string.IsNullOrWhiteSpace(S.ScreenWelcome) ? "Welcome" : S.ScreenWelcome.Trim());
+            float hs = (guest != "" ? 128 : 80) * u;
+            Font hf = null;
+            for (int k = 0; k < 12; k++)
+            {
+                if (hf != null) hf.Dispose();
+                hf = new Font("Segoe UI Light", hs);
+                var sz = g.MeasureString(head, hf, (int)maxW);
+                if (sz.Height <= hf.GetHeight(g) * (guest != "" ? 1.05f : 2.1f) && g.MeasureString(head.Split(' ').OrderByDescending(w => w.Length).First(), hf).Width <= maxW) break;
+                hs *= 0.9f;
+            }
+            var hsz = g.MeasureString(head, hf, (int)maxW);
+            float lh;
+            using (var lf = new Font("Segoe UI Semibold", 17 * u)) lh = lf.GetHeight(g);
+            float dName = 34 * u;
+            float blockH = lh + 22 * u + hsz.Height + 40 * u + dName * 1.4f + 30 * u + 40 * u;
+            float y = H * 0.5f - blockH / 2 + rise;
+
+            float lx = x0;
+            if (guestP != null)
+            {
+                Avatar.Draw(g, new RectangleF(x0, y - 14 * u, lh + 28 * u, lh + 28 * u), guestP, true);
+                lx = x0 + lh + 44 * u;
+            }
+            using (var lf = new Font("Segoe UI Semibold", 17 * u)) using (var br = new SolidBrush(Color.FromArgb(fade, gold)))
+                Tracked(g, label.ToUpperInvariant(), lf, br, lx, y, 7 * u);
+            y += lh + 22 * u;
+            using (var br = new SolidBrush(Color.FromArgb(fade, cream))) g.DrawString(head, hf, br, new RectangleF(x0 - hs * 0.06f, y, maxW + hs * 0.1f, hsz.Height + 10 * u));
+            hf.Dispose();
+            y += hsz.Height + 24 * u;
+
+            // the gold rule grows in, and a soft shine runs along it now and then
+            float ruleW = 150 * u * Ease((now - shownAt).TotalSeconds / 1.6 - 0.25);
+            if (ruleW > 1)
+            {
+                using (var p = new Pen(Color.FromArgb(220, gold), 3f * u)) g.DrawLine(p, x0, y, x0 + ruleW, y);
+                double sp = (T % 5.5) / 1.1;
+                if (sp < 1)
                 {
-                    // each detail as a soft pill
-                    var sz = g.MeasureString(l, f);
-                    var pr = new RectangleF(x0, y, Math.Min(tw, sz.Width + 44 * u), sz.Height + 16 * u);
-                    using (var p = Theme.Round(pr, pr.Height / 2)) using (var b = new SolidBrush(Color.FromArgb(34, Theme.Cream))) g.FillPath(b, p);
-                    using (var br = new SolidBrush(cream)) g.DrawString(l, f, br, pr.X + 22 * u, pr.Y + 8 * u);
-                    y += pr.Height + 16 * u;
+                    float sx = x0 + (float)sp * ruleW, sw = 40 * u;
+                    var rr = new RectangleF(sx - sw, y - 3 * u, sw * 2, 6 * u);
+                    using (var lb = new LinearGradientBrush(rr, Color.FromArgb(0, Color.White), Color.FromArgb(0, Color.White), 0f))
+                    {
+                        var cb = new ColorBlend { Colors = new[] { Color.FromArgb(0, Color.White), Color.FromArgb(230, Color.White), Color.FromArgb(0, Color.White) }, Positions = new[] { 0f, 0.5f, 1f } };
+                        lb.InterpolationColors = cb;
+                        g.SetClip(new RectangleF(x0, y - 3 * u, ruleW, 6 * u));
+                        g.FillRectangle(lb, rr);
+                        g.ResetClip();
+                    }
                 }
-
-            // clock card
-            var cr = new RectangleF(W - W * 0.05f - 420 * u, H - 210 * u, 420 * u, 150 * u);
-            using (var p = Theme.Round(cr, 28 * u)) using (var b = new SolidBrush(Color.FromArgb(46, 0, 0, 0))) g.FillPath(b, p);
-            using (var f = new Font("Segoe UI Semibold", 58 * u)) using (var br = new SolidBrush(cream))
-            {
-                var sz = g.MeasureString(clock, f);
-                g.DrawString(clock, f, br, cr.X + 28 * u, cr.Y + 12 * u);
-                if (ampm != "") using (var fa = new Font("Segoe UI Semibold", 22 * u)) using (var bg2 = new SolidBrush(gold)) g.DrawString(ampm, fa, bg2, cr.X + 22 * u + sz.Width, cr.Y + 60 * u);
             }
-            using (var f = new Font("Segoe UI", 19 * u)) using (var br = new SolidBrush(gold)) g.DrawString(now.ToString("dddd, d MMMM"), f, br, cr.X + 34 * u, cr.Y + 104 * u);
+            y += 40 * u;
+
+            using (var f = new Font("Segoe UI Semilight", dName)) using (var br = new SolidBrush(Color.FromArgb(fade, cream)))
+                g.DrawString(S.DoctorName, f, br, x0 - 2 * u, y);
+            y += dName * 1.4f + 30 * u;
+
+            var lines = (S.ScreenLines ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l != "").Take(8).ToList();
+            if (lines.Count > 0)
+            {
+                const double each = 5.5;
+                double tl = (now - shownAt).TotalSeconds; if (tl < 0) tl = 0;
+                int idx = (int)(tl / each) % lines.Count;
+                double ph = tl % each;
+                double a = lines.Count == 1 ? 1 : Math.Min(1, Math.Min(ph / 0.7, (each - ph) / 0.7));
+                a *= intro;
+                float dy = lines.Count == 1 ? 0 : (float)((1 - Math.Min(1, ph / 0.7)) * 12 * u);
+                using (var f = new Font("Segoe UI", 23 * u)) using (var br = new SolidBrush(Color.FromArgb((int)(220 * Math.Max(0, a)), Theme.Mix(gold, cream, 0.35))))
+                    g.DrawString(lines[idx], f, br, new RectangleF(x0, y + dy, maxW, 80 * u));
+                // small dots: which detail is showing
+                if (lines.Count > 1)
+                    for (int i = 0; i < lines.Count; i++)
+                        using (var b = new SolidBrush(Color.FromArgb(i == idx ? 220 : 60, gold)))
+                            g.FillEllipse(b, x0 + i * 18 * u, y + 58 * u, 7 * u, 7 * u);
+            }
+
+            // ---- the time, bottom right, light and large
+            string clock = now.ToString(Settings.Clock24Now ? "HH:mm" : "h:mm");
+            string ampm = Settings.Clock24Now ? "" : now.ToString("tt").ToUpperInvariant();
+            using (var f = new Font("Segoe UI Light", 66 * u)) using (var br = new SolidBrush(Color.FromArgb(235, cream)))
+            using (var fa = new Font("Segoe UI Semibold", 15 * u)) using (var ba = new SolidBrush(gold))
+            {
+                var sz = g.MeasureString(clock, f, PointF.Empty, typo);
+                float aw = ampm != "" ? Tracked(g, ampm, fa, null, 0, 0, 3 * u) + 14 * u : 0;
+                float cx = W - m - 40 * u - sz.Width - aw, cy = H - m - 40 * u - sz.Height;
+                g.DrawString(clock, f, br, cx, cy, typo);
+                if (ampm != "") Tracked(g, ampm, fa, ba, cx + sz.Width + 14 * u, cy + sz.Height * 0.62f, 3 * u);
+            }
+        }
+
+        void PaintXray(Graphics g, int W, int H, float u, DateTime now)
+        {
+            var gold = Theme.Gold; var cream = Theme.Cream;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            float pad = 70 * u, capW = W * 0.27f;
+            var area = new RectangleF(capW + pad, pad, W - capW - 2 * pad, H - 2 * pad);
+            float k = Math.Min(area.Width / xray.Width, area.Height / xray.Height);
+            float w = xray.Width * k, h = xray.Height * k;
+            var r = new RectangleF(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+            using (var p = Theme.Round(new RectangleF(r.X - 10 * u, r.Y - 10 * u, r.Width + 20 * u, r.Height + 20 * u), 18 * u)) using (var b = new SolidBrush(Color.Black)) g.FillPath(b, p);
+            g.DrawImage(xray, r);
+            Corners(g, new RectangleF(r.X - 26 * u, r.Y - 26 * u, r.Width + 52 * u, r.Height + 52 * u), 50 * u, 2.5f * u, gold);
+            if (logo != null) g.DrawImage(logo, pad, pad, 90 * u, 90 * u);
+            using (var f = new Font("Segoe UI Semibold", 15 * u)) using (var br = new SolidBrush(gold))
+                Tracked(g, "YOUR X-RAY", f, br, pad, pad + 140 * u, 6 * u);
+            using (var f1 = new Font("Segoe UI Light", 44 * u)) using (var br = new SolidBrush(cream))
+                g.DrawString(xrayTitle.StartsWith("Your X-ray, ") ? xrayTitle.Substring(12) : "", f1, br, new RectangleF(pad - 3 * u, pad + 176 * u, capW - pad, 200 * u));
+            using (var p = new Pen(gold, 2.5f * u)) g.DrawLine(p, pad, pad + 270 * u, pad + 110 * u, pad + 270 * u);
+            using (var f2 = new Font("Segoe UI", 22 * u)) using (var br = new SolidBrush(Theme.Mix(gold, cream, 0.35)))
+                g.DrawString(xraySub, f2, br, new RectangleF(pad, pad + 300 * u, capW - pad, 200 * u));
+            using (var f3 = new Font("Segoe UI Semilight", 22 * u)) using (var br = new SolidBrush(cream))
+                g.DrawString(S.DoctorName, f3, br, new RectangleF(pad, H - pad - 100 * u, capW - pad, 44 * u));
+            using (var f4 = new Font("Segoe UI", 17 * u)) using (var br = new SolidBrush(gold))
+                g.DrawString(now.ToString(Settings.TimeFormat), f4, br, new RectangleF(pad, H - pad - 52 * u, capW - pad, 40 * u));
         }
     }
 }

@@ -1,3 +1,3 @@
-The five party games are now in English: Hataba's quiz, Reaction race, Draw and guess, Connect four and Hataba says.
-They're for 2 to 4 people on one PC: right-click Hataba, then "Play a game with me…", and pick the number of players.
-Each player has one key: player 1 A, player 2 L, player 3 Z, player 4 M.
+The Chairside welcome screen is redesigned: a deep dark background with a fine gold frame, soft moving light and slow rising gold sparks.
+Your logo sits in a turning gold ring with second marks, like a watch. The words fade in, the gold line shines now and then, and your detail lines show one at a time.
+When you open a patient's file it greets them: "Good evening · Welcome" and their first name, big. The X-ray view on that screen got the same look.
