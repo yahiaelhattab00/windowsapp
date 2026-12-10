@@ -13,7 +13,7 @@ namespace ElhattabXRay
     /// and Which way up? (you and Hataba race to put your own X-rays the right way up).
     /// Opened from his right-click menu, or by telling him "let's play".
     /// </summary>
-    public class HatabaGames : Form
+    public partial class HatabaGames : Form
     {
         static HatabaGames open;
         /// <summary>Opens the games window (or brings it forward). Safe to call from any thread.</summary>
@@ -39,14 +39,20 @@ namespace ElhattabXRay
 
         HatabaGames()
         {
-            Text = "Play with Hataba"; StartPosition = FormStartPosition.CenterScreen; Size = new Size(900, 640); MinimumSize = new Size(760, 560);
+            Text = "Play with Hataba"; StartPosition = FormStartPosition.CenterScreen; Size = new Size(940, 860); MinimumSize = new Size(800, 600); menu.AutoScroll = true;
             BackColor = Theme.VBack; ForeColor = Theme.VText; Font = Theme.UiFont; KeyPreview = true; Icon = MainForm.AppIcon;
             Controls.Add(board); Controls.Add(menu);
             BuildMenu();
             board.Paint += (s, e) => PaintBoard(e.Graphics);
             board.MouseDown += (s, e) => BoardClick(e.Location);
+            board.MouseMove += (s, e) => DrawMove(e.Location, e.Button);
+            board.MouseUp += (s, e) => DrawUp();
             tick.Tick += (s, e) => { t++; Step(); board.Invalidate(); };
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { if (board.Visible) Back(); else Close(); } };
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape) { if (board.Visible) Back(); else Close(); }
+                else if (board.Visible && PartyKey(e.KeyCode)) { e.Handled = true; e.SuppressKeyPress = true; }
+            };
             FormClosed += (s, e) => { tick.Stop(); open = null; };
         }
 
@@ -62,14 +68,16 @@ namespace ElhattabXRay
             AddGame(220, 100, "🦠  Cavity bugs", "Zap the bugs before they eat the tooth. 30 seconds." + (S != null && S.HatabaBestZap > 0 ? "  Your best: " + S.HatabaBestZap : ""), StartZap);
             AddGame(220, 200, "🪥  Brush · Floss · Bug", "Rock, paper, scissors, dental style. Best of 5 against Hataba." + (S != null && (S.HatabaRpsYou + S.HatabaRpsHim) > 0 ? "  Matches: you " + S.HatabaRpsYou + ", Hataba " + S.HatabaRpsHim : ""), StartRps);
             AddGame(220, 300, "🦷  Which way up?", "Your own labelled X-rays, turned around. You and Hataba race to put each one the right way up. 10 rounds.", StartTurn);
-            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 420) });
+            PartyMenu(400);
+            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 860) });
         }
 
-        void AddGame(int x, int y, string name, string about, Action start)
+        void AddGame(int x, int y, string name, string about, Action start, bool ar = false)
         {
             var b = new Button { Text = name, Location = new Point(x, y), Size = new Size(260, 64), FlatStyle = FlatStyle.Flat, BackColor = Theme.VPanel, ForeColor = Theme.VText, Font = new Font("Segoe UI Semibold", 13f), Cursor = Cursors.Hand, TextAlign = ContentAlignment.MiddleLeft };
             b.FlatAppearance.BorderColor = Theme.Gold; b.Click += (s, e) => start();
             var l = new Label { Text = about, Location = new Point(x + 275, y + 6), Size = new Size(360, 56), ForeColor = Theme.VDim };
+            if (ar) { b.RightToLeft = RightToLeft.Yes; b.TextAlign = ContentAlignment.MiddleRight; l.RightToLeft = RightToLeft.Yes; l.TextAlign = ContentAlignment.TopRight; }
             menu.Controls.Add(b); menu.Controls.Add(l);
         }
 
@@ -320,29 +328,30 @@ namespace ElhattabXRay
         }
 
         // ================================================================ shared
-        void AgainButtons(Action again)
+        void AgainButtons(Action again, bool ar = false)
         {
             board.Controls.Clear();
             var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 84, Padding = new Padding(200, 10, 0, 0), BackColor = Theme.VBack };
             if (again != null)
             {
-                var b = new Button { Text = "Play again", Size = new Size(180, 56), FlatStyle = FlatStyle.Flat, BackColor = Theme.Green, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 13f), Cursor = Cursors.Hand };
+                var b = new Button { Text = ar ? "العب تاني" : "Play again", RightToLeft = ar ? RightToLeft.Yes : RightToLeft.No, Size = new Size(180, 56), FlatStyle = FlatStyle.Flat, BackColor = Theme.Green, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 13f), Cursor = Cursors.Hand };
                 b.FlatAppearance.BorderSize = 0; b.Click += (s, e) => again(); row.Controls.Add(b);
             }
-            var m = new Button { Text = "Other games", Size = new Size(180, 56), FlatStyle = FlatStyle.Flat, BackColor = Theme.VPanel, ForeColor = Theme.VText, Font = new Font("Segoe UI Semibold", 13f), Cursor = Cursors.Hand };
+            var m = new Button { Text = ar ? "ألعاب تانية" : "Other games", RightToLeft = ar ? RightToLeft.Yes : RightToLeft.No, Size = new Size(180, 56), FlatStyle = FlatStyle.Flat, BackColor = Theme.VPanel, ForeColor = Theme.VText, Font = new Font("Segoe UI Semibold", 13f), Cursor = Cursors.Hand };
             m.FlatAppearance.BorderColor = Theme.Gold; m.Click += (s, e) => Back(); row.Controls.Add(m);
             board.Controls.Add(row);
             if (!tick.Enabled) tick.Start();
         }
 
-        void Step() { if (game == "zap") StepZap(); if (DateTime.Now > sayUntil && game != "" && !game.EndsWith("-end")) { say = ""; face = game == "zap" ? "alert" : "idle"; } }
+        void Step() { if (game == "zap") StepZap(); else PartyStep(); if (DateTime.Now > sayUntil && game != "" && !game.EndsWith("-end")) { say = ""; face = game == "zap" ? "alert" : "idle"; } }
 
-        void BoardClick(Point p) { if (game == "zap") ClickZap(p); }
+        void BoardClick(Point p) { if (game == "zap") ClickZap(p); else PartyClick(p); }
 
         void PaintBoard(Graphics g)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (game.StartsWith("zap")) PaintZap(g);
+            if (PartyPaint(g)) { }
+            else if (game.StartsWith("zap")) PaintZap(g);
             else if (game.StartsWith("rps")) PaintRps(g);
             else if (game.StartsWith("turn")) PaintTurn(g);
             // Hataba in the corner, with what he says
@@ -352,11 +361,12 @@ namespace ElhattabXRay
             if (say != "")
                 using (var f = new Font("Segoe UI", 11f))
                 {
-                    var sz = g.MeasureString(say, f, 220);
+                    var sz = IsArabic(say) ? g.MeasureString(say, f, 220, new StringFormat(StringFormatFlags.DirectionRightToLeft)) : g.MeasureString(say, f, 220);
                     var box = new RectangleF(a.Width - 250, r.Y - sz.Height - 24, 236, sz.Height + 14);
                     using (var bg = new SolidBrush(Color.White)) g.FillRectangle(bg, box);
                     g.DrawRectangle(Pens.Black, box.X, box.Y, box.Width, box.Height);
-                    g.DrawString(say, f, Brushes.Black, new RectangleF(box.X + 8, box.Y + 7, 222, sz.Height + 4));
+                    if (IsArabic(say)) Rtl(g, say, f, Color.Black, new RectangleF(box.X + 8, box.Y + 7, 222, sz.Height + 4));
+                    else g.DrawString(say, f, Brushes.Black, new RectangleF(box.X + 8, box.Y + 7, 222, sz.Height + 4));
                 }
         }
 
