@@ -143,6 +143,9 @@ namespace ElhattabXRay
                 }
             if (Has(t, " style", " skin", " look")) return "I can be: " + string.Join(", ", HatabaArt.SkinNames) + ". Say e.g. \"style game boy\".";
             if (Has(t, " dance", " party", " celebrate", " ارقص")) { mood = HatabaMood.Party; if (Buddy != null) Buddy.DoMove("Dance"); return "♪ ♫ Root canal rock! ♫ ♪"; }
+            foreach (var sc in HatabaBuddy.Scenes)
+                if (t.Contains(" " + sc) && Buddy != null && !t.Contains(" teach")) { Buddy.StartScene(sc); return Hataba.Pick("Sure!", "Watch me!", "On it!"); }
+            if (Has(t, " sleep", " nap", " نام")) { if (Buddy != null) Buddy.StartScene("nap"); return "Just a short nap… zzz"; }
             foreach (var mv in new[] { "jump", "spin", "walk", "wave", "peek" })
                 if (t.Contains(" " + mv)) { if (Buddy != null) Buddy.DoMove(mv); return Hataba.Pick("Watch this!", "Ta-da!", "Like this?"); }
             if (Has(t, " weather", " الجو", " temperature", " hot", " cold"))
