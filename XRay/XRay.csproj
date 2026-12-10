@@ -8,7 +8,7 @@
     <AssemblyName>ElhattabXRay</AssemblyName>
     <RootNamespace>ElhattabXRay</RootNamespace>
     <Product>Elhattab X-Ray</Product>
-    <Version>2.26.1</Version>
+    <Version>2.27.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -22,6 +22,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,6 +44,7 @@
     <Content Include="Install.cmd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Uninstall.cmd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="whatsnew.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="trainer\train.py;trainer\setup-trainer.ps1;trainer\Hataba_Colab.ipynb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

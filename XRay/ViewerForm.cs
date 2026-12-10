@@ -842,7 +842,7 @@ namespace ElhattabXRay
                         Hataba.Mood(mood == HatabaMood.Sweat || mood == HatabaMood.Shock || mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
                         if (said != null) Hataba.Say(said, mood, 10, this);
                         if (rep != null && rep.MainTooth == 0 && rep.Tooth != "") { int mt; if (int.TryParse(rep.Tooth.Split(' ')[0], out mt)) rep.MainTooth = mt; }
-                        if (string.IsNullOrEmpty(x.Teeth)) LocateOnline(x, g, run);      // not labelled yet: check with the online brain
+                        if (string.IsNullOrEmpty(x.Teeth) && (rep == null || rep.Trained == null || rep.Trained.Fdi == 0)) LocateOnline(x, g, run);   // his own brain unsure: ask online      // not labelled yet: check with the online brain
                         else if (vbuddy != null) vbuddy.React(mood);
                     }));
                 }

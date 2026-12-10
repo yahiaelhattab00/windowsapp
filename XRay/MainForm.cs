@@ -133,7 +133,15 @@ namespace ElhattabXRay
             OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
         }
 
-        static System.Threading.Timer keepSync, keepStudy;
+        static System.Threading.Timer keepSync, keepStudy, keepBrain;
+
+        void OpenTeaching()
+        {
+            try { using (var f = new TeachForm()) f.ShowDialog(this); }
+            catch (Exception ex) { Log.Write("Teaching mode failed", ex); MessageBox.Show(this, "Teaching mode couldn't open: " + ex.Message, "Hataba"); }
+            RefreshAfterTeaching();
+        }
+        void RefreshAfterTeaching() { try { Store.RaiseChanged(); } catch { } }
 
         /// <summary>"Update ready" sits left of the pills (never under the case timer), measured after its text changes.</summary>
         void PlaceUpdateLinks()
@@ -163,6 +171,7 @@ namespace ElhattabXRay
                     var syncTimer = new System.Threading.Timer(_ => Assistant.Sync(), null, 600000, 600000);
                     keepStudy = new System.Threading.Timer(_ => Study(), null, 3 * 3600000, 3 * 3600000);   // a little more study every 3 hours
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
+                    keepBrain = new System.Threading.Timer(_ => Brain.Tick((m, ok) => Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12)), null, 30000, 600000);   // Colab brain arriving, night training
                     System.Threading.Thread.Sleep(70000);
                     Study();
                 }
@@ -212,6 +221,7 @@ namespace ElhattabXRay
             StudyLater();
             try
             {
+                Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
                 hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0 };
             hataba.WhatNow = () =>
@@ -1461,7 +1471,10 @@ namespace ElhattabXRay
                 try
                 {
                     int r; bool f; double sure;
-                    if (Assistant.PredictTurn(ImageLoader.Load(file), out r, out f, out sure))
+                    var raw = ImageLoader.Load(file);
+                    int bt = Brain.TurnFor(raw);
+                    if (bt >= 0) { rot = bt; flip = false; lastHatabaTurn = DateTime.Now; Log.Write("Hataba's brain turned the X-ray " + bt + "°"); return; }
+                    if (Assistant.PredictTurn(raw, out r, out f, out sure))
                     {
                         rot = r; flip = f; lastHatabaTurn = DateTime.Now;
                         Log.Write("Hataba turned the X-ray " + r + "°" + (f ? " mirrored" : "") + " (" + Math.Round(sure * 100) + "% sure)");
@@ -1597,6 +1610,7 @@ namespace ElhattabXRay
         {
             // a problem on the settings page must never stop the app from opening
             setPage = new SettingsPage(S);
+            setPage.TeachNow = () => OpenTeaching();
             setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
             setPage.LookChanged = () => QueueRefresh();
             setPage.StudyNow = () => new System.Threading.Thread(Study) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
@@ -1619,6 +1633,7 @@ namespace ElhattabXRay
 
         void OpenSettings()
         {
+            if (!onSettings && !Passcode.Check(this)) return;
             LeaveSettings();
             onSettings = true; onHome = false;
             home.Visible = false; page.Visible = false; setPage.Visible = true; setPage.BringToFront();

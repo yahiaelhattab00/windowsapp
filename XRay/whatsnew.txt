@@ -1,1 +1,1 @@
-Much less grain: stronger edge-preserving smoothing and a gentler deblur.
+Hataba gets his own brain: Teaching mode to label X-rays fast, training on Google Colab (free GPU) or overnight on a clinic PC, and the trained brain reads every X-ray offline (turn, upper/lower, right/left, tooth). Settings are now locked with your passcode.
