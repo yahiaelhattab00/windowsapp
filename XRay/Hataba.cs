@@ -435,22 +435,91 @@ namespace ElhattabXRay
             }
         }
 
-        /// <summary>bob: hop height in sprite pixels (0 or 1). look/wave are kept for the animation code.</summary>
-        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false)
+        /// <summary>Everything is drawn on a 32 × 36 pixel canvas: the tooth sits at (4, 6) so hats and umbrellas fit.</summary>
+        public const int CW = 32, CH = 36, OX = 4, OY = 6;
+
+        class Part { public int X, Y; public string[] Rows; public Part(int x, int y, params string[] rows) { X = x; Y = y; Rows = rows; } }
+        static readonly Dictionary<char, Color> clothPal = new Dictionary<char, Color>
         {
-            string f = asleep ? "sleep" : blink && mood == HatabaMood.Idle ? "blink"
+            { 'K', Color.FromArgb(38, 30, 28) }, { 'W', Color.FromArgb(255, 252, 240) }, { 'H', Color.White }, { 'G', Color.FromArgb(214, 176, 72) },
+            { 'R', Color.FromArgb(214, 52, 60) }, { 'r', Color.FromArgb(150, 30, 40) }, { 'B', Color.FromArgb(50, 90, 190) }, { 'b', Color.FromArgb(30, 55, 130) },
+            { 'Y', Color.FromArgb(255, 214, 60) }, { 'O', Color.FromArgb(240, 130, 40) }, { 'D', Color.FromArgb(70, 70, 80) }, { 'V', Color.FromArgb(130, 70, 190) },
+            { 'T', Color.FromArgb(60, 170, 150) }, { 'w', Color.FromArgb(235, 235, 235) }, { 'g', Color.FromArgb(120, 200, 120) }, { 'L', Color.FromArgb(120, 200, 220) },
+        };
+        static readonly Dictionary<string, Part[]> clothes = new Dictionary<string, Part[]>
+        {
+            { "sunglasses", new[] { new Part(7, 17, "KKKKKKKKKKKKKKKKKK", "KDDDDDKKKKKKDDDDDK", ".KDHDK......KDHDK.", "..KKK........KKK..") } },
+            { "beanie", new[] { new Part(6, 1, "..........WW..........", ".........WRRW.........", "......KKKKKKKKKK......", "....KKRRRRRRRRRRKK....", "...KRRrRRrRRrRRrRRK...", "..KRRRRRRRRRRRRRRRRK..", "..KwwwwwwwwwwwwwwwwK..", "..KwwwwwwwwwwwwwwwwK..", "...KKKKKKKKKKKKKKKK...") } },
+            { "scarf", new[] { new Part(6, 21, "..KKKKKKKKKKKKKKKKKK..", ".KRRwwRRwwRRwwRRwwRRK.", ".KRRwwRRwwRRwwRRwwRRK.", "..KKKKKKKKKKKKKKRRwK..", "..............KRRwK...", "..............KwwRK...", "..............KRRwK...", "..............KKKKK...") } },
+            { "nightcap", new[] { new Part(5, 0, "......................KYK", "....................KBBK.", "..................KBBBK..", "..............KKKBBbBK...", "..........KKKBBBBBBBK....", ".......KKBBBBbBBBBBK.....", ".....KKBBBBBBBBBBBBK.....", "....KBBBBBBBBBBBBBBBK....", "...KwwwwwwwwwwwwwwwwwK...", "...KKKKKKKKKKKKKKKKKKK...") } },
+            { "party", new[] { new Part(11, 0, "....Y....", "...KRK...", "..KYYYK..", "..KRRRK..", ".KYYYYYK.", ".KRRRRRK.", "KYYYYYYYK", "KKKKKKKKK"),
+                new Part(3, 3, "R..", "...", "..B"),
+                new Part(26, 4, "Y.", "..", ".g") } },
+            { "santa", new[] { new Part(6, 0, ".................KwK", "..............KKKwwK", "..........KKKRRRRK..", ".......KKRRRRRRRK...", ".....KKRRRRRRRRRK...", "....KRRRRRRRRRRRRK..", "...KwwwwwwwwwwwwwwK.", "..KwwwwwwwwwwwwwwwwK", "..KKKKKKKKKKKKKKKKKK") } },
+            { "scrubs", new[] { new Part(6, 4, "......KKKKKKKKKK......", "....KKTTTTTTTTTTKK....", "...KTTTTTgTTTTgTTTK...", "..KTTgTTTTTTgTTTTTTK..", "..KTTTTTTTTTTTTTTTTK..", "..KKKKKKKKKKKKKKKKKK..") } },
+            { "cap", new[] { new Part(6, 4, "......KKKKKKKKKK......", "....KKBBBBBBBBBBKK....", "...KBBBBBBwwBBBBBBK...", "..KBBBBBBBBBBBBBBBBK..", "..KKKKKKKKKKKKKKKKKKKKKK", "..................KbbbbK", "..................KKKKKK") } },
+            { "umbrella", new[] { new Part(1, 0, "..........KKKKKKKKKK..........", ".......KKKBBBBBBBBBBKKK.......", ".....KKBBBBBBBBBBBBBBBBKK.....", "...KKBBBBBwBBBBBBwBBBBBBBKK...", "..KBBBBBBwwBBBBBBwwBBBBBBBBK..", ".KBBBBBBBwwBBBBBBwwBBBBBBBBBK.", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "..............K...............", "..............K..............."),
+                new Part(3, 12, "L.", "..", ".L"),
+                new Part(27, 10, ".L", "..", "L.") } },
+            { "fanoos", new[] { new Part(24, 14, "..KK..", ".KYYK.", "KOYYOK", "KYOOYK", "KOYYOK", ".KYYK.", "..KK..", "...K..") } },
+            { "crown", new[] { new Part(10, 0, "K...K...K...K", "KK.KYK.KYK.KK", "KYKYYYKYYYKYK", "KYYYRYYYBYYYK", "KYYYYYYYYYYYK", "KKKKKKKKKKKKK") } },
+        };
+        public static IEnumerable<string> ClothesNames { get { return clothes.Keys; } }
+
+        static string FrameFor(HatabaMood mood, bool blink, bool asleep)
+        {
+            return asleep ? "sleep" : blink && mood == HatabaMood.Idle ? "blink"
                 : mood == HatabaMood.Happy || mood == HatabaMood.Wave ? "happy" : mood == HatabaMood.Think ? "think" : mood == HatabaMood.Alert ? "alert"
                 : mood == HatabaMood.Sweat ? "sweat" : mood == HatabaMood.Party ? "party" : mood == HatabaMood.Shock ? "shock" : mood == HatabaMood.Love ? "love" : "idle";
-            int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / SW, r.Height / SH)));
-            int w = SW * px, h = SH * px;
+        }
+
+        static readonly Dictionary<string, Bitmap> scenes = new Dictionary<string, Bitmap>();
+        /// <summary>The whole 32 × 36 picture: tooth (hopping), shadow (on the floor), clothes; mirrored when he looks the other way.</summary>
+        static Bitmap Scene(string frame, string[] wear, int hop, bool flip)
+        {
+            string key = frame + "|" + Skin + "|" + string.Join(",", wear ?? new string[0]) + "|" + hop + "|" + flip;
+            lock (scenes)
+            {
+                Bitmap b; if (scenes.TryGetValue(key, out b)) return b;
+                if (scenes.Count > 300) { foreach (var v in scenes.Values) v.Dispose(); scenes.Clear(); }
+                b = new Bitmap(CW, CH, PixelFormat.Format32bppArgb);
+                var spr = Sprite(frame);
+                for (int y = 0; y < SH; y++)
+                    for (int x = 0; x < SW; x++)
+                    {
+                        var c = spr.GetPixel(x, y); if (c.A == 0) continue;
+                        bool shadow = y >= SH - 2;
+                        int yy = y + OY - (shadow ? 0 : hop);
+                        if (yy >= 0 && yy < CH) b.SetPixel(x + OX, yy, c);
+                    }
+                if (wear != null)
+                    foreach (var w in wear)
+                    {
+                        Part[] parts; if (!clothes.TryGetValue(w, out parts)) continue;
+                        foreach (var p in parts)
+                            for (int y = 0; y < p.Rows.Length; y++)
+                                for (int x = 0; x < p.Rows[y].Length; x++)
+                                {
+                                    Color c; if (!clothPal.TryGetValue(p.Rows[y][x], out c)) continue;
+                                    int X = p.X + x, Y = p.Y + y - hop;
+                                    if (X >= 0 && X < CW && Y >= 0 && Y < CH) b.SetPixel(X, Y, c);
+                                }
+                    }
+                if (flip) b.RotateFlip(RotateFlipType.RotateNoneFlipX);
+                scenes[key] = b;
+                return b;
+            }
+        }
+
+        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false, string[] wear = null, bool flip = false)
+        {
+            var spr = Scene(FrameFor(mood, blink, asleep), wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
+            int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / CW, r.Height / CH)));
+            int w = CW * px, h = CH * px;
             float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
             var st = g.Save();
             g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half; g.SmoothingMode = SmoothingMode.None;
-            var spr = Sprite(f);
-            int hop = (int)Math.Round(bob) * px;
-            // the shadow stays on the floor, the body hops
-            g.DrawImage(spr, new RectangleF(x0, y0 + (SH - 2) * px, w, 2 * px), new RectangleF(0, SH - 2, SW, 2), GraphicsUnit.Pixel);
-            g.DrawImage(spr, new RectangleF(x0, y0 - hop, w, (SH - 2) * px), new RectangleF(0, 0, SW, SH - 2), GraphicsUnit.Pixel);
+            g.DrawImage(spr, new RectangleF(x0, y0, w, h), new RectangleF(0, 0, CW, CH), GraphicsUnit.Pixel);
             g.Restore(st);
         }
 
@@ -458,7 +527,7 @@ namespace ElhattabXRay
         public static Bitmap Still(int w, int h, HatabaMood mood = HatabaMood.Happy, bool asleep = false)
         {
             var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp)) Draw(g, new RectangleF(0, 0, w, h), mood, false, PointF.Empty, 0, 0, asleep);
+            using (var g = Graphics.FromImage(bmp)) Draw(g, new RectangleF(0, 0, w, h), mood, false, PointF.Empty, 0, 0, asleep, HatabaWardrobe.Now());
             return bmp;
         }
     }
@@ -486,7 +555,7 @@ namespace ElhattabXRay
         {
             Host = host; this.place = place; this.area = area;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            int pz = Math.Max(3, (int)Math.Round(3.5 * K)); Size = new Size(HatabaArt.SW * pz, HatabaArt.SH * pz + pz);
+            int pz = Math.Max(3, (int)Math.Round(3.5 * K)); Size = new Size(HatabaArt.CW * pz, HatabaArt.CH * pz);
             bubble = new HatabaBubble(this);
             Cursor = Cursors.Hand;
             tick.Tick += (s, e) => Animate();
@@ -512,10 +581,24 @@ namespace ElhattabXRay
                 style.DropDownItems.Add(it);
             }
             menu.Items.Add(style);
+            var outfit = new ToolStripMenuItem("Clothes");
+            foreach (var o in new[] { "auto" }.Concat(HatabaArt.ClothesNames).Concat(new[] { "none" }))
+            {
+                string on = o;
+                var it = new ToolStripMenuItem(on == "auto" ? "Automatic (weather, time, mood)" : on == "none" ? "Nothing" : char.ToUpper(on[0]) + on.Substring(1));
+                it.Click += (s, e) => { var st = Settings.Current; st.HatabaOutfit = on; st.Save(); Hataba.Restyle(); React(HatabaMood.Happy); };
+                outfit.DropDownItems.Add(it);
+            }
+            menu.Items.Add(outfit);
+            var moves = new ToolStripMenuItem("Do a move");
+            foreach (var mv in new[] { "Jump", "Spin", "Walk", "Dance", "Wave", "Look", "Peek" }) { string n = mv; moves.DropDownItems.Add(n, null, (s, e) => DoMove(n)); }
+            menu.Items.Add(moves);
             menu.Opening += (s, e) =>
             {
                 teach.Visible = TeachSide != null;
                 foreach (ToolStripMenuItem it in style.DropDownItems) it.Checked = it.Text == HatabaArt.SkinNames[HatabaArt.Skin];
+                string cur = Settings.Current != null ? (Settings.Current.HatabaOutfit ?? "auto") : "auto";
+                foreach (ToolStripMenuItem it in outfit.DropDownItems) it.Checked = it.Text.StartsWith(cur == "auto" ? "Automatic" : cur == "none" ? "Nothing" : char.ToUpper(cur[0]) + cur.Substring(1));
             };
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
@@ -568,9 +651,63 @@ namespace ElhattabXRay
             int m = (int)(14 * K);
             int x = a.Right - Width - m + off.X, y = a.Bottom - Height - m + off.Y;
             x = Math.Max(a.Left, Math.Min(a.Right - Width, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - Height, y));
-            Location = new Point(x, y);
+            Location = new Point(x, y); basePos = Location;
             bubble.Place();
         }
+
+        // ---------------- moves
+        enum Move { None, Look, Jump, Spin, Walk, Wave, Yawn, Dance, Peek }
+        Move move; int moveT; Point basePos; int walkDx; DateTime nextMove = DateTime.Now.AddSeconds(25);
+        static readonly Random rnd = new Random();
+
+        /// <summary>Starts a little move (also called from the menu and the chat).</summary>
+        public void DoMove(string name)
+        {
+            Move m; if (!Enum.TryParse(name, true, out m)) m = (Move)rnd.Next(1, 9);
+            move = m; moveT = 0;
+            if (m == Move.Wave) React(HatabaMood.Wave);
+            if (m == Move.Dance) React(HatabaMood.Party);
+        }
+
+        void StepMove(out int hop, out bool flip)
+        {
+            hop = 0; flip = false;
+            if (move == Move.None)
+            {
+                if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
+                {
+                    var night = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
+                    var choices = night ? new[] { Move.Yawn, Move.Look, Move.Yawn, Move.Peek } : new[] { Move.Look, Move.Jump, Move.Spin, Move.Walk, Move.Wave, Move.Look, Move.Peek };
+                    DoMove(choices[rnd.Next(choices.Length)].ToString());
+                    nextMove = DateTime.Now.AddSeconds(35 + rnd.Next(60));
+                }
+                return;
+            }
+            moveT++;
+            int pz = Math.Max(1, Width / HatabaArt.CW);
+            switch (move)
+            {
+                case Move.Look: flip = moveT > 4 && moveT < 26; if (moveT > 30) move = Move.None; break;
+                case Move.Jump: { int[] h = { 1, 3, 5, 5, 4, 2, 0, 0, 1, 0 }; hop = moveT < h.Length ? h[moveT] : 0; if (moveT >= h.Length) move = Move.None; break; }
+                case Move.Spin: flip = (moveT / 2) % 2 == 1; hop = moveT < 14 ? 1 : 0; if (moveT > 16) move = Move.None; break;
+                case Move.Walk:
+                    {
+                        int steps = 18;                                  // walk away and come back
+                        int dir = moveT <= steps ? -1 : 1;
+                        flip = dir < 0;                                  // he faces where he walks
+                        hop = (moveT / 2) % 2;
+                        walkDx = (moveT <= steps ? -moveT : -(2 * steps - moveT)) * pz;
+                        if (moveT >= 2 * steps) { walkDx = 0; move = Move.None; }
+                        break;
+                    }
+                case Move.Wave: if (moveT > 40) move = Move.None; break;
+                case Move.Yawn: if (moveT == 2) React(HatabaMood.Shock); if (moveT == 18) React(HatabaMood.Idle); if (moveT > 24) move = Move.None; break;
+                case Move.Dance: flip = (moveT / 4) % 2 == 1; hop = (moveT / 2) % 3; if (moveT > 48) move = Move.None; break;
+                case Move.Peek: hop = 0; peek = moveT < 10 ? moveT * 3 : moveT < 26 ? 30 : Math.Max(0, 30 - (moveT - 26) * 3); if (moveT > 36) { peek = 0; move = Move.None; } break;
+            }
+        }
+        string lastWear;
+        int peek;      // sinks down out of sight and pops back up (in canvas pixels)
 
         /// <summary>A short reaction (hop, sweat, party…) without saying anything.</summary>
         public void React(HatabaMood m) { mood = m; moodUntil = DateTime.Now.AddSeconds(3.5); }
@@ -612,7 +749,7 @@ namespace ElhattabXRay
             {
                 var c = Cursor.Position; int dx = c.X - downAt.X, dy = c.Y - downAt.Y;
                 if (Math.Abs(dx) + Math.Abs(dy) > 4) moved = true;
-                if (moved) { Location = new Point(downLoc.X + dx, downLoc.Y + dy); bubble.Place(); }
+                if (moved) { Location = new Point(downLoc.X + dx, downLoc.Y + dy); basePos = Location; bubble.Place(); }
             }
             base.OnMouseMove(e);
         }
@@ -647,10 +784,29 @@ namespace ElhattabXRay
             // retro stepping: a one-pixel hop now and then, quick hops when happy or waving
             float bob = mood == HatabaMood.Party ? ((t / 2) % 3 == 0 ? 2 : (t / 2) % 3 == 1 ? 1 : 0) : mood == HatabaMood.Shock ? (t % 2) : mood == HatabaMood.Wave || mood == HatabaMood.Happy || mood == HatabaMood.Love ? ((t / 4) % 2) : ((t / 12) % 8 == 0 ? 1 : 0);
             float wave = mood == HatabaMood.Wave ? (float)(0.5 + 0.5 * Math.Sin(t * 0.45)) : 0f;
-            var look = mood == HatabaMood.Think ? new PointF(1.8f, -1.6f) : new PointF((float)Math.Sin(t * 0.013) * 1.2f, 0);
+            int mh; bool flip; StepMove(out mh, out flip);
+            if (mh > 0) bob = mh;
+            var wear = HatabaWardrobe.Now(mood);
+            if (mood != HatabaMood.Party)
+            {
+                string sig = string.Join(",", wear);
+                if (lastWear != null && sig != lastWear && Hataba.IsFront(Host))
+                {
+                    string news = wear.Contains("umbrella") ? "It's raining in Damietta — got my umbrella! ☂" : wear.Contains("beanie") ? "Brrr, it's cold today. Beanie on!"
+                        : wear.Contains("nightcap") ? "Getting late, doctor… nightcap time. 🌙" : wear.Contains("sunglasses") ? "Hot and sunny out there — shades on! 😎"
+                        : wear.Contains("santa") ? "Happy New Year season! 🎅" : wear.Contains("fanoos") ? "Ramadan Kareem! 🏮" : wear.Contains("scrubs") ? "Clinic time — scrubs on!" : wear.Contains("crown") ? "Three right answers in a row — I earned a crown! 👑" : null;
+                    if (news != null && !bubble.Visible) bubble.Say(news, 6);
+                }
+                lastWear = sig;
+            }
             using (var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppArgb))
             {
-                using (var g = Graphics.FromImage(bmp)) HatabaArt.Draw(g, new RectangleF(0, 0, Width, Height), mood, DateTime.Now < blinkEnd, look, bob, wave);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    int pz = Math.Max(1, Width / HatabaArt.CW);
+                    if (peek > 0) g.SetClip(new Rectangle(0, 0, Width, Height - 2 * pz));
+                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, wear, flip);
+                }
                 SetBits(bmp);
             }
         }
@@ -673,7 +829,7 @@ namespace ElhattabXRay
             try
             {
                 hb = bmp.GetHbitmap(Color.FromArgb(0)); old = SelectObject(mem, hb);
-                var size = new SIZE(bmp.Width, bmp.Height); var src = new POINT(0, 0); var top = new POINT(Left, Top);
+                var size = new SIZE(bmp.Width, bmp.Height); var src = new POINT(0, 0); var top = new POINT((basePos.IsEmpty ? Left : basePos.X) + walkDx, basePos.IsEmpty ? Top : basePos.Y);
                 var bl = new BLEND { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
                 UpdateLayeredWindow(Handle, screen, ref top, ref size, mem, ref src, 0, ref bl, 2 /*ULW_ALPHA*/);
             }

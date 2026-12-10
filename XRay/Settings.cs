@@ -75,7 +75,10 @@ namespace ElhattabXRay
         public bool AssistantLesion { get; set; }
         public bool AssistantVoids { get; set; }          // gaps inside root fillings
         public bool AssistantOverhang { get; set; }       // restoration overhangs
-        public int HatabaSkin { get; set; }               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips
+        public int HatabaSkin { get; set; }
+        public string HatabaOutfit { get; set; }          // auto, none, or one piece of clothing
+        public double WeatherLat { get; set; }
+        public double WeatherLon { get; set; }           // for Hataba's weather clothes (0 = Damietta)               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips
         public bool AssistantOverlay { get; set; }       // draw its findings on the X-ray
         public int ImageTuning { get; set; }             // version of the image look the default style was last set for
         public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue
@@ -178,7 +181,7 @@ namespace ElhattabXRay
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = 1; ImageTuning = 0; DarkTheme = false;
-            AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
+            HatabaOutfit = "auto"; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
