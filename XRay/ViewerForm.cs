@@ -613,6 +613,13 @@ namespace ElhattabXRay
                     PatientXrays = img != null && img.PatientId != "" ? Store.ImagesOf(img.PatientId).Count : 0,
                     Judge = (f, right) => { Assistant.Feedback(f, right); if (right) vbuddy.StartScene("love"); else vbuddy.Sad(); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
                     Reread = () => BeginInvoke((Action)Analyze),
+                    Label = teeth => BeginInvoke((Action)(() =>
+                    {
+                        if (img == null) return;
+                        img.Teeth = teeth; SaveNow(); Render(true);
+                        var x = img; var g = src;
+                        System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g, true); } catch { } }).ContinueWith(_ => { try { BeginInvoke((Action)Analyze); } catch { } });
+                    })),
                 };
                 vbuddy.TeachSide = (j, sd) => { if (img != null && src != null) { Assistant.Teach(img, src, j, sd); Analyze(); } };
             }
@@ -846,7 +853,8 @@ namespace ElhattabXRay
             mood = HatabaMood.Happy;
             if (r == null) { mood = HatabaMood.Idle; return null; }
             var parts = new List<string>();
-            if (r.Jaw != "") parts.Add("This looks like the " + (r.Jaw + " " + r.Side).Trim().ToLower() + ".");
+            if (r.Tooth != "") parts.Add("This looks like " + (r.Jaw + " " + r.Side).Trim().ToLower() + ", tooth " + r.Tooth + " — " + string.Join(", ", r.Reasons.Take(2)) + ".");
+            else if (r.Jaw != "") parts.Add("This looks like the " + (r.Jaw + " " + r.Side).Trim().ToLower() + ".");
             var endo = r.Findings.Where(f => f.Kind == "endo").ToList();
             int good = endo.Count(f => f.HasApex && f.Gap >= 0.3 && f.Gap <= Assistant.Mem.ShortMm);
             var shortOnes = endo.Where(f => f.HasApex && f.Gap > Assistant.Mem.ShortMm).ToList();

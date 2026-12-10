@@ -29,6 +29,8 @@ namespace ElhattabXRay
         public double Accuracy;                      // how often it was right on those (leave-one-out)
         public double Noise;
         public double Difficulty;                    // 0 easy … 10 very tricky
+        public string Tooth = "", ToothType = "";     // e.g. "46 / 47", "Molar"
+        public List<string> Reasons = new List<string>();   // how he worked out where it is
         public List<string> Why = new List<string>();  // what made it tricky
         public string Level { get { return Difficulty < 3 ? "Easy" : Difficulty < 6 ? "Moderate" : "Tricky"; } }
         public string Summary()
@@ -51,7 +53,7 @@ namespace ElhattabXRay
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         // ------------------------------------------------------------------ memory (what it learned)
-        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; public string Rot; }
+        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; public string Rot; public string Thumb; public int Tooth; }
         public class Memory
         {
             public List<Example> Examples = new List<Example>();
@@ -353,7 +355,10 @@ namespace ElhattabXRay
                 var f = old != null ? Dec(old.Feat) : Features(g);
                 if (f == null) return;
                 if (old != null) Mem.Examples.Remove(old);
-                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f), Taught = old != null && old.Taught, Rot = rot });
+                string thumb = old != null ? old.Thumb : null;
+                if (rot != "" || jaw != "")
+                    try { bool dn; double su; thumb = Convert.ToBase64String(Anatomy.Thumb(g, x.Rotation, x.FlipH, out dn, out su)); } catch { }
+                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f), Taught = old != null && old.Taught, Rot = rot, Thumb = thumb, Tooth = Anatomy.MainTooth(x.Teeth) });
                 models = null;
             }
             Save(rotationSure);
@@ -379,7 +384,7 @@ namespace ElhattabXRay
             var r = ModelFor("rot"); var j = ModelFor("jaw"); var s = ModelFor("side");
             Func<Model, int, string> line = (m, need) => m.F.Count < need ? m.F.Count + " learned (needs " + need + " to start)" : m.F.Count + " learned · right " + Math.Round(100 * m.Acc) + "% of the time";
             var mm = Mem;
-            return "Turning X-rays: " + line(r, 10) + "\nUpper / lower: " + line(j, 12) + "\nRight / left: " + line(s, 12)
+            return Anatomy.Report() + "\nTurning X-rays: " + line(r, 10) + "\nUpper / lower: " + line(j, 12) + "\nRight / left: " + line(s, 12)
                 + "\nYour ✓/✗: " + mm.Right + " right, " + mm.Wrong + " wrong";
         }
 
@@ -400,13 +405,16 @@ namespace ElhattabXRay
         }
 
         /// <summary>Already learned this X-ray as it is now (same labels and turn)?</summary>
+        /// <summary>Examples that have the shown-way picture (for the anatomy models).</summary>
+        public static List<Example> ThumbExamples() { lock (gate) return Mem.Examples.Where(e => !string.IsNullOrEmpty(e.Thumb)).ToList(); }
+
         public static bool UpToDate(XImage x)
         {
             string jaw, side; JawSide(x.Teeth, out jaw, out side);
             lock (gate)
             {
                 var e = Mem.Examples.FirstOrDefault(o => o.Id == x.Id); if (e == null) return false;
-                return (e.Rot ?? "") == RotLabel(x) && (jaw == "" || e.Jaw == jaw) && (side == "" || e.Side == side);
+                return (e.Rot ?? "") == RotLabel(x) && !string.IsNullOrEmpty(e.Thumb) && e.Tooth == Anatomy.MainTooth(x.Teeth) && (jaw == "" || e.Jaw == jaw) && (side == "" || e.Side == side);
             }
         }
 
@@ -484,6 +492,14 @@ namespace ElhattabXRay
                     if (f != null && mj.F.Count >= 12 && mj.Acc >= 0.65) { string j = Vote(mj, f, -1, out sj); if (sj >= 0.7) { rep.Jaw = j; rep.JawSure = sj; } }
                     if (f != null && ms.F.Count >= 12 && ms.Acc >= 0.65) { string s = Vote(ms, f, -1, out ss); if (ss >= 0.7) { rep.Side = s; rep.SideSure = ss; } }
                     rep.Accuracy = mj.F.Count >= 12 ? mj.Acc : 0;
+                    // Dr. Yahia's way: crowns up/down for the jaw, the distal side for right/left, the middle tooth's shape
+                    if (x != null && (x.Rotation != 0 || x.FlipH || !string.IsNullOrEmpty(x.Teeth) || turnedByDoctorOrHataba(x)))
+                    {
+                        var an = Anatomy.Read(g, x);
+                        if (an.Jaw != "") { rep.Jaw = an.Jaw; rep.JawSure = an.JawSure; }
+                        if (an.Side != "") { rep.Side = an.Side; rep.SideSure = an.SideSure; }
+                        rep.Tooth = an.Teeth(); rep.ToothType = an.Type; rep.Reasons = an.Why;
+                    }
                 }
                 Roots(g, mmPerPx > 0 ? mmPerPx : 0.02, rep, S.AssistantEndo, S.AssistantLesion, S.AssistantVoids, S.AssistantOverhang);
             }
@@ -491,8 +507,11 @@ namespace ElhattabXRay
             return rep;
         }
 
+        static bool turnedByDoctorOrHataba(XImage x) { return true; }
+
         public static string JawSideText(AiReport r)
         {
+            if (r.Tooth != "") return "Looks like " + (r.Jaw + " " + r.Side).Trim().ToLower() + " · tooth " + r.Tooth + "  (" + (int)Math.Round(100 * Math.Min(r.JawSure, r.SideSure)) + "% sure)";
             if (r.Jaw == "" && r.Side == "")
                 return r.Learned < 12 ? "Upper/lower: still learning (" + r.Learned + " of 12 labelled X-rays)" : "Upper/lower: not sure on this one";
             string t = "Looks like " + ((r.Jaw + " " + r.Side).Trim()).ToLower();
