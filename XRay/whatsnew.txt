@@ -1,1 +1,1 @@
-Teaching mode now shows every X-ray one by one (unlabelled first, then labelled ones to check). Fixed: Teaching mode, training export and Hataba's study could not find KP X-ray files.
+Hataba makes sounds now: little 8-bit chirps when he talks, reacts or does a move you ask for. Settings → Hataba → His sounds (Normal, Soft, Off), or right-click him → Sounds, or tell him "be quiet".
