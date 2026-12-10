@@ -786,6 +786,7 @@ namespace ElhattabXRay
         {
             get
             {
+                if (place == "viewer") return "TR";     // on X-rays he always stands top-right, beside the thumbnails
                 var s = Settings.Current; string v;
                 if (s == null || s.HatabaSpots == null || !s.HatabaSpots.TryGetValue(place, out v)) return "BR";
                 return v == "TL" || v == "TR" || v == "BL" || v == "BR" ? v : "BR";
@@ -1032,7 +1033,7 @@ namespace ElhattabXRay
                     var a = AreaOnScreen();
                     var mid = new Point(Location.X + Width / 2, Location.Y + Height / 2);
                     string c = (mid.Y < a.Top + a.Height / 2 ? "T" : "B") + (mid.X < a.Left + a.Width / 2 ? "L" : "R");
-                    Corner = c;
+                    Corner = c; c = Corner;                      // the viewer keeps him top-right
                     walkTo = CornerPos(c);
                     var d = Math.Abs(walkTo.X - Location.X) + Math.Abs(walkTo.Y - Location.Y);
                     if (d > 4 * K) { walking = true; basePos = Location; if (!bubble.Visible) bubble.Say(Hataba.Pick("I'll stand over here, out of your way.", "Moving to the corner so you can see!", "Corner it is!"), 3); }
