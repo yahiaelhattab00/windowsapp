@@ -76,6 +76,9 @@ namespace ElhattabXRay
         public bool AssistantVoids { get; set; }          // gaps inside root fillings
         public bool AssistantOverhang { get; set; }       // restoration overhangs
         public int HatabaSkin { get; set; }
+        public bool OnlineOn { get; set; }                // Hataba's online brain (Claude), off by default
+        public string OnlineKey { get; set; }             // the doctor's Anthropic API key, encrypted for this Windows user
+        public int OnlineModel { get; set; }              // 0 Sonnet, 1 Opus, 2 Haiku
         public string HatabaOutfit { get; set; }          // auto, none, or one piece of clothing
         public double WeatherLat { get; set; }
         public double WeatherLon { get; set; }           // for Hataba's weather clothes (0 = Damietta)               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips

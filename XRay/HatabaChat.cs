@@ -231,7 +231,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke\n• how do I measure?";
+            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke\n• how do I measure?";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }
@@ -308,13 +308,40 @@ namespace ElhattabXRay
             log.ScrollToCaret();
         }
 
+        /// <summary>Asks the online brain (Claude) in the background, with the X-ray when one is open.</summary>
+        public void SendOnline(string q, bool echo = true)
+        {
+            if (echo) Add("YOU", q);
+            if (!OnlineBrain.Ready) { Add("HATABA", "My online brain is off. Turn it on in Settings → Hataba and paste your Anthropic API key."); return; }
+            var c = ctx != null ? ctx() : null;
+            Bitmap pic = null; string notes = null;
+            try
+            {
+                if (c != null && c.Gray != null && c.Image != null) pic = ImageOps.ToBitmap(ImageOps.Render(c.Gray, c.Image), c.Image.Filter);
+                if (c != null && c.Report != null) notes = string.Join("; ", c.Report.Findings.Select(f => f.Text)) + (c.Report.Jaw != "" ? "; looks like " + c.Report.Jaw + " " + c.Report.Side : "");
+            }
+            catch (Exception ex) { Log.Write("Online brain picture", ex); }
+            Add("HATABA", pic != null ? "Let me think about this X-ray online… 🧠" : "Thinking online… 🧠");
+            SetFace(HatabaMood.Think); buddy.React(HatabaMood.Think);
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                string a = OnlineBrain.Ask(q, pic, notes);
+                if (pic != null) pic.Dispose();
+                try { if (!IsDisposed) BeginInvoke((Action)(() => { Add("HATABA ☁", a); SetFace(HatabaMood.Happy); buddy.React(HatabaMood.Happy); })); } catch { }
+            });
+        }
+
         void Send()
         {
             string q = box.Text.Trim(); if (q == "") return;
-            box.Clear(); Add("YOU", q);
+            box.Clear();
+            var online = System.Text.RegularExpressions.Regex.Match(q, @"^\s*(ask online|online|\?\?|اسأل)\s*:?\s*(.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (online.Success) { Add("YOU", q); SendOnline(online.Groups[2].Value.Trim() == "" ? "Please read this X-ray." : online.Groups[2].Value.Trim(), false); return; }
+            Add("YOU", q);
             HatabaMood mood; string a;
             try { HatabaBrain.Buddy = buddy; a = HatabaBrain.Reply(q, ctx != null ? ctx() : null, out mood); }
             catch (Exception ex) { Log.Write("Hataba chat", ex); a = "Oops, I got confused. Try again?"; mood = HatabaMood.Sweat; }
+            if (a.StartsWith("Hmm, I didn't get that") && OnlineBrain.Ready) { SendOnline(q, false); return; }   // the offline brain doesn't know: ask the online one
             Add("HATABA", a);
             SetFace(mood);
             buddy.React(mood);

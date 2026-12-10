@@ -713,6 +713,8 @@ namespace ElhattabXRay
             var menu = new ContextMenuStrip();
             menu.Items.Add("Chat with Hataba…   (Ctrl+Shift+J)", null, (s, e) => OpenChat());
             menu.Items.Add("What do you see?", null, (s, e) => Clicked());
+            var askOnline = new ToolStripMenuItem("Ask my online brain to read this X-ray ☁", null, (s, e) => { OpenChat(); chat.SendOnline("Please read this X-ray."); });
+            menu.Items.Add(askOnline);
             var teach = new ToolStripMenuItem("Teach me: this X-ray is…");
             foreach (var js in new[] { "Upper Right", "Upper Left", "Lower Right", "Lower Left", "Upper", "Lower" })
             {
@@ -746,7 +748,8 @@ namespace ElhattabXRay
             menu.Items.Add(scenes);
             menu.Opening += (s, e) =>
             {
-                teach.Visible = TeachSide != null;
+                teach.Visible = TeachSide != null; askOnline.Visible = TeachSide != null;
+                askOnline.Text = OnlineBrain.Ready ? "Ask my online brain to read this X-ray ☁" : "Online brain is off (Settings → Hataba)"; askOnline.Enabled = OnlineBrain.Ready;
                 foreach (ToolStripMenuItem it in style.DropDownItems) it.Checked = it.Text == HatabaArt.SkinNames[HatabaArt.Skin];
                 string cur = Settings.Current != null ? (Settings.Current.HatabaOutfit ?? "auto") : "auto";
                 foreach (ToolStripMenuItem it in outfit.DropDownItems) it.Checked = it.Text.StartsWith(cur == "auto" ? "Automatic" : cur == "none" ? "Nothing" : char.ToUpper(cur[0]) + cur.Substring(1));

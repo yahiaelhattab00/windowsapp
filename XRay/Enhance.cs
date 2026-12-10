@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 
@@ -127,6 +128,48 @@ namespace ElhattabXRay
             return o;
         }
 
+        // ---------------------------------------------------------- learned from KP Dental's own processed copies
+        static double[] kpW;            // bands 2..7, base, constant (in the tone's input units)
+        public static int ModelVersion; public static string KpInfo = "";
+        public static double ToneInverse(double y)
+        {
+            double z = (y - ToneC) / ToneA; z = Math.Max(1e-4, Math.Min(1 - 1e-4, z));
+            return ToneX0 - Math.Log(1 / z - 1) / ToneK;
+        }
+        public static double[] CurrentWeightsForKp() { return new[] { BandW[1], BandW[2], BandW[3], BandW[4], BandW[5], BandW[6], BaseW, ConstW }; }
+        public static void SetKpModel(double[] w, int pairs, double rmseNew, double rmseOld, bool better)
+        {
+            KpInfo = "Learned from " + pairs + " KP pictures · fit " + rmseNew.ToString("0.000") + " (built-in " + rmseOld.ToString("0.000") + ")" + (better ? " — in use" : " — built-in is still better");
+            var nw = better ? w : null;
+            if ((nw == null) != (kpW == null) || (nw != null && kpW != null && nw.Where((v, i) => Math.Abs(v - kpW[i]) > 1e-4).Any())) { kpW = nw; ModelVersion++; }
+            Log.Write("Hataba/KP: " + KpInfo);
+        }
+
+        /// <summary>The raw picture's bands as the viewer computes them (no grain clean-up), for KP learning.</summary>
+        public static float[][] BandsForLearning(GrayImage g)
+        {
+            int w = g.W, h = g.H, n = w * h;
+            var f = new float[n];
+            Array.Copy(g.F, f, n);
+            if (g.Mask != null)
+            {
+                var vals = new List<float>(); for (int i = 0; i < n; i += 7) if (!g.Mask[i]) vals.Add(f[i]); vals.Sort();
+                float mid = vals.Count > 0 ? vals[vals.Count / 2] : 0.5f; for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
+            }
+            for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
+            var o = new float[BandSigma.Length + 1][];
+            float[] prev = f; double applied = 0;
+            for (int b = 0; b < BandSigma.Length; b++)
+            {
+                double s = BandSigma[b];
+                var cur = Gauss(prev, w, h, Math.Sqrt(Math.Max(0.01, s * s - applied * applied))); applied = s;
+                var d = new float[n]; for (int i = 0; i < n; i++) d[i] = prev[i] - cur[i];
+                o[b] = d; prev = cur;
+            }
+            o[BandSigma.Length] = prev;
+            return o;
+        }
+
         static GrayImage Learned(GrayImage g, int style, double scale, int sharpen)
         {
             int w = g.W, h = g.H, n = w * h;
@@ -154,7 +197,16 @@ namespace ElhattabXRay
 
             var gain = StyleGain[style];
             var wts = new double[BandW.Length];
-            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b];
+            var kw = kpW;
+            double baseW = BaseW, constW = ConstW;
+            if (kw != null)
+            {
+                // KP-learned: bands 2..7, base, constant; the finest band keeps the same ratio to band 2 as built-in
+                double[] bw = { BandW[0] * (kw[0] / BandW[1]), kw[0], kw[1], kw[2], kw[3], kw[4], kw[5] };
+                for (int b = 0; b < wts.Length; b++) wts[b] = bw[b] * gain[b];
+                baseW = kw[6]; constW = kw[7];
+            }
+            else for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b];
             int sh = Math.Max(0, Math.Min(3, sharpen));
             wts[0] += 0.7 * sh + 0.3 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra); wts[2] += 0.3 * sh;
 
@@ -171,7 +223,7 @@ namespace ElhattabXRay
                 if (wb != 0) for (int i = 0; i < n; i++) acc[i] += wb * (prev[i] - cur[i]);
                 prev = cur;
             }
-            for (int i = 0; i < n; i++) acc[i] += (float)(BaseW * prev[i] + ConstW);
+            for (int i = 0; i < n; i++) acc[i] += (float)(baseW * prev[i] + constW);
 
             // smooth S-shaped tone curve as a table
             var lut = new byte[4096];

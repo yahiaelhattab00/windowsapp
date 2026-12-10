@@ -627,11 +627,12 @@ namespace ElhattabXRay
 
             // export
             Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 126, Margin = new Padding(0, 0, 10, 8) }; p.Click += h; return p; };
-            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 104, BackColor = Theme.VPanel, Padding = new Padding(0, 10, 0, 0), WrapContents = true };
+            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 150, BackColor = Theme.VPanel, Padding = new Padding(0, 10, 0, 0), WrapContents = true };
             r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
             r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
             r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
             r5.Controls.Add(ex("To phone", "\uE8EA", (a, b) => ToPhone()));
+            r5.Controls.Add(ex("Before/after", "\uE8A9", (a, b) => CompareIt()));
             var more = ex("More", "", null); more.Width = 0; more.Visible = false;
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
@@ -936,6 +937,7 @@ namespace ElhattabXRay
             add("Turn right   (R)", () => Turn(90));
             add("Turn left   (Shift+R)", () => Turn(-90));
             add("Mirror   (H)", () => { img.FlipH = !img.FlipH; Changed(true); TurnTaught(); });
+            add("Before / after   (B)", CompareIt);
             add((img.Invert ? "Undo invert" : "Invert") + "   (I)", () => { img.Invert = !img.Invert; Changed(true); });
             var st = new ToolStripMenuItem("Style");
             for (int i = 0; i < 3; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
@@ -1045,6 +1047,13 @@ namespace ElhattabXRay
             if (img == null) return;
             img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; img.Sharpen = 0; img.Invert = false; img.Style = -1;
             LoadSliders(); Changed(true);
+        }
+
+        void CompareIt()
+        {
+            if (img == null || src == null) return;
+            if (string.IsNullOrEmpty(img.PatientId)) { info.Text = "File this X-ray to a patient first to compare it."; return; }
+            var f = new CompareForm(img, src); f.Show(this);
         }
 
         void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); TurnTaught(); }
@@ -1252,6 +1261,7 @@ namespace ElhattabXRay
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
+                case Keys.B: CompareIt(); return true;
                 case Keys.J: case Keys.Control | Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
                 case Keys.Control | Keys.Shift | Keys.J: if (vbuddy != null && Hataba.On) vbuddy.OpenChat(); return true;
                 case Keys.T: LabelTooth(); return true;

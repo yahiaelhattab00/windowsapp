@@ -246,6 +246,25 @@ namespace ElhattabXRay
             ai.Items.Last().Note = "Hints only — not a diagnosis. Always check the X-ray yourself.";
             ai.Row("Report card", Assistant.ReportCard().Replace("\n", "  ·  "), null,
                 Buttons(Btn("Study all my X-rays now", () => { Assistant.StudyFast = true; StudyNow?.Invoke(); MessageBox.Show(this, "Hataba is studying every labelled or turned X-ray in the background. It takes a few minutes; keep working.", "Hataba"); }, "")));
+            ai.Row("Learning KP's picture", Enhance.KpInfo == "" ? "He studies the pictures KP Dental already processed (40 a day in the background) so the Natural look matches KP." : Enhance.KpInfo, null);
+            // online brain
+            ai.Row("Online brain ☁", "Off by default. When on, Hataba can send one X-ray picture (no name, no patient details) and your question to Claude, made by Anthropic, for a written second opinion. It needs internet and your own Anthropic API key (console.anthropic.com); each reading is charged to that account.",
+                Tg(S.OnlineOn, v => S.OnlineOn = v));
+            var fKey = new Field(OnlineBrain.KeyHint(), false) { Placeholder = "Paste your Anthropic API key (sk-ant-…)", Tag = "wide" };
+            fKey.Box.UseSystemPasswordChar = true;
+            fKey.Box.Enter += (a, b) => { if (fKey.Box.Text.Contains("…")) fKey.Box.Text = ""; };
+            fKey.Box.Leave += (a, b) => { var t = fKey.Box.Text.Trim(); if (t != "" && !t.Contains("…")) { OnlineBrain.SetKey(t); fKey.Box.Text = OnlineBrain.KeyHint(); } };
+            ai.Row("API key", "Kept encrypted on this PC for your Windows user only.", null, fKey);
+            var model = new Segmented(OnlineBrain.ModelNames); model.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineModel))); model.Width = model.NeededWidth();
+            model.Changed += () => { S.OnlineModel = model.Index; S.Save(); };
+            ai.Row("Which Claude", "Opus reads best; Sonnet is a good balance; Haiku is fastest and cheapest.", model);
+            ai.Row("Test it", null, null, Buttons(Btn("Test the online brain", () =>
+            {
+                var t = fKey.Box.Text.Trim(); if (t != "" && !t.Contains("…")) { OnlineBrain.SetKey(t); fKey.Box.Text = OnlineBrain.KeyHint(); }
+                Cursor = Cursors.WaitCursor;
+                System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
+                    .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
+            }, "")));
             ai.Row("Shared memory", (Assistant.SyncState == "" ? "Everything he learns on any PC is shared through the clinic's KP folder, so every PC gets just as smart." : Assistant.SyncState), null,
                 Buttons(Btn("Sync now", () => { System.Threading.Tasks.Task.Run(() => Assistant.Sync()); MessageBox.Show(this, "Hataba is sharing what he learned with the other PCs.", "Hataba"); }, "")));
 
