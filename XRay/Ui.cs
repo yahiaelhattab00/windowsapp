@@ -619,3 +619,70 @@ namespace ElhattabXRay
         }
     }
 }
+
+namespace ElhattabXRay
+{
+    using System;
+    using System.Drawing;
+    using System.Drawing.Drawing2D;
+    using System.Windows.Forms;
+
+    /// <summary>Scrolls its Content with the mouse wheel (or by dragging the slim bar) and draws a thin dark scrollbar,
+    /// instead of Windows' white scrollbars.</summary>
+    public class DarkScroller : Panel
+    {
+        public readonly Panel Content = new Panel { Location = Point.Empty };
+        int offset; bool dragging; int dragFrom, offFrom;
+        const int Bar = 6;
+        public DarkScroller()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            AutoScroll = false;
+            Controls.Add(Content);
+            Content.SizeChanged += (a, b) => Clamp();
+            Content.ControlAdded += (a, b) => Hook(b.Control);
+        }
+        void Hook(Control c)
+        {
+            c.MouseWheel += (a, e) => { ScrollBy(-e.Delta); if (e is HandledMouseEventArgs) ((HandledMouseEventArgs)e).Handled = true; };
+            c.ControlAdded += (a, b) => Hook(b.Control);
+            foreach (Control k in c.Controls) Hook(k);
+        }
+        int Max { get { return Math.Max(0, Content.Height - ClientSize.Height); } }
+        public void ScrollBy(int delta) { offset += delta / 2; Clamp(); }
+        void Clamp()
+        {
+            offset = Math.Max(0, Math.Min(Max, offset));
+            if (Content.Top != -offset) Content.Top = -offset;
+            Invalidate();
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); Clamp(); }
+        protected override void OnMouseWheel(MouseEventArgs e) { ScrollBy(-e.Delta); }
+        Rectangle Thumb()
+        {
+            if (Max <= 0) return Rectangle.Empty;
+            int h = Math.Max(30, ClientSize.Height * ClientSize.Height / Math.Max(1, Content.Height));
+            int y = (int)((ClientSize.Height - h) * (offset / (double)Max));
+            return new Rectangle(ClientSize.Width - Bar - 1, y, Bar, h);
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            var t = Thumb(); if (t.IsEmpty) return;
+            if (e.X >= ClientSize.Width - Bar - 6) { dragging = true; dragFrom = e.Y; offFrom = offset; Capture = true; }
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!dragging) return;
+            var t = Thumb(); int track = ClientSize.Height - t.Height;
+            if (track > 0) { offset = offFrom + (int)((e.Y - dragFrom) * Max / (double)track); Clamp(); }
+        }
+        protected override void OnMouseUp(MouseEventArgs e) { dragging = false; Capture = false; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(BackColor);
+            var t = Thumb(); if (t.IsEmpty) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Theme.Round(t, Bar / 2f)) using (var b = new SolidBrush(Color.FromArgb(90, 255, 255, 255))) g.FillPath(b, p);
+        }
+    }
+}

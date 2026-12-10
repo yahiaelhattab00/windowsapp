@@ -407,10 +407,12 @@ namespace ElhattabXRay
             canvas.BackColor = Color.Black;
 
             // ---------------------------------------------------------- left tool panel
-            var panel = new Card { Dock = DockStyle.Left, Width = 300, Fill = Theme.VPanel, Radius = 22, Padding = new Padding(18, 16, 14, 16) };
+            var panel = new Card { Dock = DockStyle.Left, Width = 310, Fill = Theme.VPanel, Radius = 22, Padding = new Padding(18, 16, 12, 16) };
             panel.BackColor = Theme.VBack;
-            var stack = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.VPanel };
-            panel.Controls.Add(stack);
+            // the tools scroll with the mouse wheel, with a slim dark bar (no white Windows scrollbars)
+            var scroller = new DarkScroller { Dock = DockStyle.Fill, BackColor = Theme.VPanel };
+            var stack = scroller.Content; stack.BackColor = Theme.VPanel; stack.Width = 268;
+            panel.Controls.Add(scroller);
             int y = 0;
             Action<Control, int> put = (c, h) => { c.Location = new Point(0, y); stack.Controls.Add(c); y += h; };
             Func<string, Label> caps = t => new Label { Text = t, Font = Theme.Caps, ForeColor = Theme.VDim, AutoSize = true, BackColor = Theme.VPanel };
@@ -527,8 +529,8 @@ namespace ElhattabXRay
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
-            Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 130, Margin = new Padding(0, 0, 8, 8) }; p.Click += h; return p; };
-            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 96, BackColor = Theme.VPanel, Padding = new Padding(0, 8, 0, 0) };
+            Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 126, Margin = new Padding(0, 0, 10, 8) }; p.Click += h; return p; };
+            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 104, BackColor = Theme.VPanel, Padding = new Padding(0, 10, 0, 0), WrapContents = true };
             r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
             r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
             r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
@@ -542,6 +544,7 @@ namespace ElhattabXRay
             r5.Controls.Add(more);
             panel.Controls.Add(r5);           // always visible at the bottom, like Victor Ray
             y += 8;
+            stack.Height = y;
 
             // ---------------------------------------------------------- right strip and centre
             var right = new Panel { Dock = DockStyle.Right, Width = 150, BackColor = Theme.VBack, Padding = new Padding(10, 0, 0, 0) };
