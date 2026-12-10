@@ -280,7 +280,7 @@ namespace ElhattabXRay
                 System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
             }, "")));
-            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.Labelled().Count + " (he needs 60 to start; 500+ makes him good).", null,
+            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + " (he needs 60 to start; 500+ makes him good).", null,
                 Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE")));
             ai.Row("Train on Google Colab", "Free and fast (Google's GPU). Puts the labelled X-rays (pictures only, no names) and the trainer in a \"Hataba\" folder in your Google Drive; you press Run all in Colab; the new brain comes back through Drive by itself."
                 + (string.IsNullOrEmpty(S.ColabDir) ? "" : " Folder: " + S.ColabDir), null,

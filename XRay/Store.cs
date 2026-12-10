@@ -196,6 +196,14 @@ namespace ElhattabXRay
         public static List<XImage> ImagesOfSeries(string seriesId) { return Lib.ImagesOfSeries(seriesId); }
 
         public static List<XImage> AllImages() { return Lib.AllImages(); }
+        /// <summary>Every X-ray with its file, turn and settings (slower than AllImages, which only has summaries). Removed ones included (Hidden).</summary>
+        public static List<XImage> AllImagesFull()
+        {
+            var list = new List<XImage>();
+            foreach (var p in Patients) { try { list.AddRange(Lib.ImagesOf(p.Id, true)); } catch (Exception ex) { Log.Write("Could not list X-rays of " + p.Id, ex); } }
+            try { list.AddRange(Lib.ImagesOf("", true)); } catch { }
+            return list;
+        }
         public static List<Patient> RemovedPatients() { return Lib.RemovedPatients(); }
         public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); RaiseChanged(); }
         public static Dictionary<string, int> Counts() { return Lib.Counts(); }

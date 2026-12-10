@@ -1,1 +1,1 @@
-Hataba stands in the empty space beside the X-ray, never on it, and moves there by himself when the window or zoom changes. Fixed his empty "My online brain says: ." message.
+Teaching mode now shows every X-ray one by one (unlabelled first, then labelled ones to check). Fixed: Teaching mode, training export and Hataba's study could not find KP X-ray files.

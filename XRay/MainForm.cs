@@ -187,7 +187,8 @@ namespace ElhattabXRay
             if (System.Threading.Interlocked.Exchange(ref studying, 1) == 1) return;
             try
             {
-                var todo = Store.AllImages().Where(x => !x.Hidden && (!string.IsNullOrEmpty(x.Teeth) || x.Rotation != 0 || x.FlipH)).OrderByDescending(x => x.Taken).Take(1500).ToList();
+                var full = Store.AllImagesFull();
+                var todo = full.Where(x => !x.Hidden && (!string.IsNullOrEmpty(x.Teeth) || x.Rotation != 0 || x.FlipH)).OrderByDescending(x => x.Taken).Take(1500).ToList();
                 int n = 0;
                 foreach (var x in todo)
                 {
@@ -201,7 +202,7 @@ namespace ElhattabXRay
                 try
                 {
                     KpTeacher.Apply();
-                    int k = KpTeacher.Study(Store.AllImages().Where(x => !x.Hidden).OrderByDescending(x => x.Taken), Assistant.StudyFast ? 120 : 40);
+                    int k = KpTeacher.Study(full.Where(x => !x.Hidden).OrderByDescending(x => x.Taken), Assistant.StudyFast ? 120 : 40);
                     if (k > 0) Log.Write("Hataba learned KP's picture from " + k + " more X-rays");
                 }
                 catch (Exception ex) { Log.Write("KP learning stopped", ex); }
