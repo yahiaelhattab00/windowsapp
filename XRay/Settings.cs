@@ -76,6 +76,7 @@ namespace ElhattabXRay
         public bool AssistantVoids { get; set; }          // gaps inside root fillings
         public bool AssistantOverhang { get; set; }       // restoration overhangs
         public int HatabaSkin { get; set; }
+        public int HatabaSoundLevel { get; set; }        // Hataba's sounds: 0 normal, 1 soft, 2 off (this PC only)
         public bool OnlineOn { get; set; }                // Hataba's online brain (Claude), off by default
         public string OnlineKey { get; set; }             // the doctor's Anthropic API key, encrypted for this Windows user
         public int OnlineModel { get; set; }              // 0 Sonnet, 1 Opus, 2 Haiku

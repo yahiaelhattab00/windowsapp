@@ -170,6 +170,12 @@ namespace ElhattabXRay
                     return "How do I look? " + HatabaArt.SkinNames[i] + " it is!";
                 }
             if (Has(t, " style", " skin", " look")) return "I can be: " + string.Join(", ", HatabaArt.SkinNames) + ". Say e.g. \"style game boy\".";
+            if (Has(t, " mute", " be quiet", " no sound", " sound off", " sounds off", " silent", " اسكت"))
+            { var st = Settings.Current; st.HatabaSoundLevel = 2; st.Save(); return "Okay, I'll be quiet. Say \"sounds on\" when you miss me."; }
+            if (Has(t, " sound on", " sounds on", " unmute", " make sounds", " make a sound", " talk out loud"))
+            { var st = Settings.Current; st.HatabaSoundLevel = 0; st.Save(); mood = HatabaMood.Party; return "Beep boop! I'm back to making sounds."; }
+            if (Has(t, " softer", " speak softly", " quieter", " lower your voice", " too loud"))
+            { var st = Settings.Current; st.HatabaSoundLevel = 1; st.Save(); return "Shh… I'll chirp softly."; }
             if (Has(t, " dance", " party", " celebrate", " ارقص")) { mood = HatabaMood.Party; if (Buddy != null) Buddy.DoMove("Dance"); return "♪ ♫ Root canal rock! ♫ ♪"; }
             foreach (var sc in HatabaBuddy.Scenes)
                 if (t.Contains(" " + sc) && Buddy != null && !t.Contains(" teach")) { Buddy.StartScene(sc); return Hataba.Pick("Sure!", "Watch me!", "On it!"); }

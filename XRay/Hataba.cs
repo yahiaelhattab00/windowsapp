@@ -729,7 +729,7 @@ namespace ElhattabXRay
             {
                 int ix = i;
                 var it = new ToolStripMenuItem(HatabaArt.SkinNames[i]);
-                it.Click += (s, e) => { var st = Settings.Current; st.HatabaSkin = ix; st.Save(); Hataba.Restyle(); React(HatabaMood.Party); };
+                it.Click += (s, e) => { var st = Settings.Current; st.HatabaSkin = ix; st.Save(); Hataba.Restyle(); React(HatabaMood.Party, true); };
                 style.DropDownItems.Add(it);
             }
             menu.Items.Add(style);
@@ -738,7 +738,7 @@ namespace ElhattabXRay
             {
                 string on = o;
                 var it = new ToolStripMenuItem(on == "auto" ? "Automatic (weather, time, mood)" : on == "none" ? "Nothing" : char.ToUpper(on[0]) + on.Substring(1));
-                it.Click += (s, e) => { var st = Settings.Current; st.HatabaOutfit = on; st.Save(); Hataba.Restyle(); React(HatabaMood.Happy); };
+                it.Click += (s, e) => { var st = Settings.Current; st.HatabaOutfit = on; st.Save(); Hataba.Restyle(); React(HatabaMood.Happy, true); };
                 outfit.DropDownItems.Add(it);
             }
             menu.Items.Add(outfit);
@@ -756,6 +756,14 @@ namespace ElhattabXRay
                 string cur = Settings.Current != null ? (Settings.Current.HatabaOutfit ?? "auto") : "auto";
                 foreach (ToolStripMenuItem it in outfit.DropDownItems) it.Checked = it.Text.StartsWith(cur == "auto" ? "Automatic" : cur == "none" ? "Nothing" : char.ToUpper(cur[0]) + cur.Substring(1));
             };
+            var sounds = new ToolStripMenuItem("Sounds");
+            for (int i = 0; i < HatabaSound.Levels.Length; i++)
+            {
+                int ix = i;
+                sounds.DropDownItems.Add(new ToolStripMenuItem(HatabaSound.Levels[i], null, (s, e) => { var st = Settings.Current; st.HatabaSoundLevel = ix; st.Save(); if (ix < 2) HatabaSound.Mood(HatabaMood.Happy); }));
+            }
+            menu.Items.Add(sounds);
+            menu.Opening += (s, e) => { int cur = Settings.Current != null ? Settings.Current.HatabaSoundLevel : 0; for (int i = 0; i < sounds.DropDownItems.Count; i++) ((ToolStripMenuItem)sounds.DropDownItems[i]).Checked = i == cur; };
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Hide Hataba and turn the assistant off   (Ctrl+J)", null, (s, e) => Hataba.Set(false));
@@ -843,10 +851,14 @@ namespace ElhattabXRay
         static readonly Random rnd = new Random();
 
         /// <summary>Starts a little move (also called from the menu and the chat).</summary>
-        public void DoMove(string name)
+        public void DoMove(string name) { DoMove(name, true); }
+
+        /// <summary>sound = false for the moves he does by himself, so he isn't noisy all day.</summary>
+        void DoMove(string name, bool sound)
         {
             Move m; if (!Enum.TryParse(name, true, out m)) m = (Move)rnd.Next(1, 9);
             move = m; moveT = 0;
+            if (sound) HatabaSound.Move(m.ToString());
             if (m == Move.Wave) React(HatabaMood.Wave);
             if (m == Move.Dance) React(HatabaMood.Party);
         }
@@ -873,7 +885,7 @@ namespace ElhattabXRay
                 {
                     var night = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
                     var choices = night ? new[] { Move.Yawn, Move.Look, Move.Yawn, Move.Peek } : new[] { Move.Look, Move.Jump, Move.Spin, Move.Walk, Move.Wave, Move.Look, Move.Peek };
-                    DoMove(choices[rnd.Next(choices.Length)].ToString());
+                    DoMove(choices[rnd.Next(choices.Length)].ToString(), false);
                     nextMove = DateTime.Now.AddSeconds(35 + rnd.Next(60));
                 }
                 return;
@@ -919,7 +931,7 @@ namespace ElhattabXRay
             return unchecked((uint)Environment.TickCount - li.dwTime) / 60000.0;
         }
 
-        public void Sad() { sadUntil = DateTime.Now.AddSeconds(8); vig = null; }
+        public void Sad() { sadUntil = DateTime.Now.AddSeconds(8); vig = null; HatabaSound.Sad(); }
 
         void Live(ref string face, ref string[] props, ref float bob, ref bool flip)
         {
@@ -933,7 +945,7 @@ namespace ElhattabXRay
                 life = sensorBad ? "sick" : idle > 60 || ((h >= 0 && h < 6) && idle > 5) ? "asleep" : idle > 25 || (h >= 22 && idle > 3) ? "sleepy" : idle > 8 ? "bored" : "awake";
                 if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
                 else if (life == "sick" && was != "sick") { vig = null; if (!bubble.Visible) bubble.Say("I don't feel well… the sensor isn't connected. 🤒", 6); }
-                else if (was == "sick" && life != "sick") { React(HatabaMood.Party); if (!bubble.Visible) bubble.Say("All better — the sensor is back! 💪", 4); }
+                else if (was == "sick" && life != "sick") { React(HatabaMood.Party, true); if (!bubble.Visible) bubble.Say("All better — the sensor is back! 💪", 4); }
                 else if (life == "asleep" && was != "asleep") vig = null;
             }
             if (now < moodUntil) return;                                     // a reaction is showing: keep his face
@@ -951,7 +963,7 @@ namespace ElhattabXRay
             if (life == "bored") face = "bored";
         }
 
-        void DoSneeze() { React(HatabaMood.Shock); if (!bubble.Visible) bubble.Say("Achoo! 🤧", 2); }
+        void DoSneeze() { React(HatabaMood.Shock); HatabaSound.Sneeze(); if (!bubble.Visible) bubble.Say("Achoo! 🤧", 2); }
 
         public static readonly string[] Scenes = { "read", "coffee", "music", "ball", "brush", "lunch", "workout", "study", "nap", "love" };
 
@@ -996,7 +1008,7 @@ namespace ElhattabXRay
         int peek;      // sinks down out of sight and pops back up (in canvas pixels)
 
         /// <summary>A short reaction (hop, sweat, party…) without saying anything.</summary>
-        public void React(HatabaMood m) { mood = m; moodUntil = DateTime.Now.AddSeconds(3.5); }
+        public void React(HatabaMood m, bool sound = false) { mood = m; moodUntil = DateTime.Now.AddSeconds(3.5); if (sound) HatabaSound.Mood(m); }
 
         public void OpenChat()
         {
@@ -1013,6 +1025,7 @@ namespace ElhattabXRay
             lastText = text; lastMood = m;
             mood = m; moodUntil = DateTime.Now.AddSeconds(Math.Min(seconds, 4));
             if (!Visible) { pending = text; pendingMood = m; return; }
+            HatabaSound.Talk(text, m);
             bubble.Say(text, seconds);
         }
 

@@ -241,6 +241,10 @@ namespace ElhattabXRay
             skin.SetQuiet(HatabaArt.Skin); skin.Width = skin.NeededWidth();
             skin.Changed += () => { S.HatabaSkin = skin.Index; S.Save(); Hataba.Restyle(); };
             ai.Row("His style", "Retro looks for Hataba.", skin);
+            var snd = new Segmented(HatabaSound.Levels);
+            snd.SetQuiet(Math.Max(0, Math.Min(2, S.HatabaSoundLevel))); snd.Width = snd.NeededWidth();
+            snd.Changed += () => { S.HatabaSoundLevel = snd.Index; S.Save(); HatabaSound.Mood(HatabaMood.Happy); };
+            ai.Row("His sounds", "Little 8-bit chirps when he talks, reacts or does a move you ask for. Soft is quieter for when a patient is in the chair. This PC only.", snd);
             ai.Row("Dark areas at root tips", "Circles a dark area just past a root filling's tip that may be a lesion or cyst.", Tg(S.AssistantLesion, v => S.AssistantLesion = v));
             var mem = Assistant.Mem;
             ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,
