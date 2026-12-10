@@ -175,8 +175,9 @@ namespace ElhattabXRay
                 var imgs = Store.ImagesOf(current.Id);
                 string first = (current.Name ?? "").Trim().Split(' ')[0];
                 if (imgs.Count == 0) return first + " has no X-rays yet. The sensor is ready — take one and I'll read it.";
-                var last = imgs.Max(i => i.Taken);
-                return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + ", the last on " + last.ToString("d MMM yyyy") + ". Open one and I'll read it with you.";
+                string lastS = imgs.Select(i => i.Taken ?? "").Max(); DateTime last;
+                string when = DateTime.TryParse(lastS, out last) ? ", the last on " + last.ToString("d MMM yyyy") : "";
+                return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + when + ". Open one and I'll read it with you.";
             };
             Hataba.Switched += OnHatabaSwitched;
             if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
