@@ -26,7 +26,8 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
-        RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme;
+        RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme, rbHataba;
+        HatabaBuddy hataba;
         StatsPage statsPage;
         RailButton rbScreen;
         bool onStats;
@@ -127,6 +128,11 @@ namespace ElhattabXRay
         }
 
         /// <summary>While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second).</summary>
+        void OnHatabaSwitched()
+        {
+            OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Invalidate(); } });
+        }
+
         void StudyLater()
         {
             var t = new System.Threading.Thread(() =>
@@ -162,6 +168,25 @@ namespace ElhattabXRay
             ShowState(kp.State);
             Log.Write("App started");
             StudyLater();
+            try
+            {
+                hataba = Hataba.Attach(this, "main", () => ClientRectangle);
+                hataba.WhatNow = () =>
+                {
+                    if (current == null || inboxSelected) return null;
+                    var imgs = Store.ImagesOf(current.Id);
+                    string first = (current.Name ?? "").Trim().Split(' ')[0];
+                    if (imgs.Count == 0) return first + " has no X-rays yet. The sensor is ready — take one and I'll read it.";
+                    string lastS = imgs.Select(i => i.Taken ?? "").Max(); DateTime last;
+                    string when = DateTime.TryParse(lastS, out last) ? ", the last on " + last.ToString("d MMM yyyy") : "";
+                    return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + when + ". Open one and I'll read it with you.";
+                };
+                Hataba.Switched += OnHatabaSwitched;
+                if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
+                    Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14);
+                else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9);
+            }
+            catch (Exception ex) { Log.Write("Hataba could not start", ex); }
 
             if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } }   // older versions restarted hidden after an update
 
@@ -263,20 +288,22 @@ namespace ElhattabXRay
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
             rbSettings = new RailButton("", "Settings", tips);
+            rbHataba = new RailButton("", "Hataba (حطبة), your AI assistant — click to turn him on or off (Ctrl+J)", tips) { Pic = HatabaArt.Still(HatabaArt.SW, HatabaArt.SH, HatabaMood.Happy, false), Active = Hataba.On };
+            rbHataba.Click += (s, e) => Hataba.Toggle();
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();
             rbInbox.Click += (s, e) => OpenInbox();
             rbSettings.Click += (s, e) => OpenSettings();
             rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
             };
             rail.Controls.Add(railCard);
@@ -1032,6 +1059,7 @@ namespace ElhattabXRay
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             QueueRefresh();
             Chairside.NewXray(x, p);
+            Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! Let me have a look…", HatabaMood.Think, 4);
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -1807,6 +1835,7 @@ namespace ElhattabXRay
             {
                 case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
                 case Keys.F9: OpenScreen(); return true;
+                case Keys.Control | Keys.J: Hataba.Toggle(); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
                 case Keys.Control | Keys.D1: ShowHome(); return true;
                 case Keys.Control | Keys.D2: OpenInbox(); return true;

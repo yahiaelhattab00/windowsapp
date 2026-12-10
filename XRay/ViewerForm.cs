@@ -551,7 +551,7 @@ namespace ElhattabXRay
             put(legend, 48);
 
             // offline AI assistant
-            var aiHead = caps("AI ASSISTANT"); aiHead.Location = new Point(0, y + 4); stack.Controls.Add(aiHead);
+            var aiHead = caps("HATABA · AI"); aiHead.Location = new Point(0, y + 4); stack.Controls.Add(aiHead);
             aiToggle.Location = new Point(176, y); aiToggle.BackColor = Theme.VPanel; aiToggle.Checked = S.AssistantOn; stack.Controls.Add(aiToggle);
             aiEye = new ToolBtn("👁", "Show the assistant's marks on the X-ray (J toggles the assistant)", tips, (a, b) => { S.AssistantOverlay = !S.AssistantOverlay; S.SaveSoon(); canvas.ShowAi = S.AssistantOverlay; aiEye.Checked = !S.AssistantOverlay; aiEye.Invalidate(); canvas.Invalidate(); }, 40);
             aiEye.Location = new Point(228, y - 4); aiEye.Checked = !S.AssistantOverlay; stack.Controls.Add(aiEye);
@@ -560,7 +560,7 @@ namespace ElhattabXRay
             aiPanel.SetBounds(0, y, 268, 40); aiPanel.BackColor = Theme.VPanel; aiPanel.Off = !S.AssistantOn; stack.Controls.Add(aiPanel);
             aiTop = y; y += 40 + 8; aiBelow = new List<Control>();
             int firstBelow = stack.Controls.Count;
-            aiToggle.Changed += () => { S.AssistantOn = aiToggle.Checked; S.Save(); aiPanel.Off = !S.AssistantOn; if (S.AssistantOn) Analyze(); else { canvas.Ai = null; canvas.Invalidate(); } LayoutAi(); };
+            aiToggle.Changed += () => { Hataba.Set(aiToggle.Checked); aiPanel.Off = !S.AssistantOn; if (S.AssistantOn) Analyze(); else { canvas.Ai = null; canvas.Invalidate(); } LayoutAi(); };
             aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
             aiPanel.ApplyTurn += () => AiTurn();
             aiPanel.LabelTeeth += () => LabelTooth();
@@ -575,6 +575,12 @@ namespace ElhattabXRay
             Action onSensor = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { sensorPill.Set(SensorStatus.Dot, SensorStatus.Text); })); } catch { } };
             SensorStatus.Changed += onSensor;
             FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
+            // Hataba stands in the corner of the X-ray
+            try { var buddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle))); buddy.WhatNow = HatabaSummary; }
+            catch (Exception hx) { Log.Write("Hataba could not join the viewer", hx); }
+            Action onSwitch = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { aiToggle.Checked = Hataba.On; })); } catch { } };
+            Hataba.Switched += onSwitch;
+            FormClosed += (a, b) => Hataba.Switched -= onSwitch;
             sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true); };
@@ -762,6 +768,7 @@ namespace ElhattabXRay
                 aiPanel.Off = true; LayoutAi(); return;
             }
             aiPanel.Busy = true; aiPanel.Off = false; LayoutAi();
+            Hataba.Mood(HatabaMood.Think, this);
             System.Threading.Tasks.Task.Run(() =>
             {
                 AiReport rep = null;
@@ -779,10 +786,42 @@ namespace ElhattabXRay
                         if (run != aiRun || img != x) return;
                         aiReport = rep; aiPanel.Busy = false; aiPanel.Report = rep;
                         canvas.Ai = rep; canvas.Invalidate(); LayoutAi();
+                        HatabaMood mood; string said = HatabaSays(rep, out mood);
+                        Hataba.Mood(mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
+                        if (said != null) Hataba.Say(said, mood, 10, this);
                     }));
                 }
                 catch { }
             });
+        }
+
+        /// <summary>What Hataba says about this X-ray (null: nothing worth saying out loud).</summary>
+        static string HatabaSays(AiReport r, out HatabaMood mood)
+        {
+            mood = HatabaMood.Happy;
+            if (r == null) { mood = HatabaMood.Idle; return null; }
+            var parts = new List<string>();
+            if (r.Jaw != "") parts.Add("This looks like the " + (r.Jaw + " " + r.Side).Trim().ToLower() + ".");
+            var endo = r.Findings.Where(f => f.Kind == "endo").ToList();
+            int good = endo.Count(f => f.HasApex && f.Gap >= 0.3 && f.Gap <= Assistant.Mem.ShortMm);
+            var shortOnes = endo.Where(f => f.HasApex && f.Gap > Assistant.Mem.ShortMm).ToList();
+            int atApex = endo.Count(f => f.HasApex && f.Gap < 0.3);
+            if (good > 0) parts.Add(good == 1 ? "The root filling has a good length." : good + " root fillings have a good length.");
+            foreach (var f in shortOnes) parts.Add("One root filling looks short — about " + f.Gap.ToString("0.0") + " mm from the apex.");
+            if (atApex > 0) parts.Add(atApex == 1 ? "One filling reaches the apex — check it isn't over-filled." : atApex + " fillings reach the apex — check for over-filling.");
+            int les = r.Findings.Count(f => f.Kind == "lesion");
+            if (les > 0) parts.Add(les == 1 ? "I see a dark area at a root tip — could be a lesion or cyst. Have a look at the pink circle." : "I see " + les + " dark areas at root tips — have a look at the pink circles.");
+            if (shortOnes.Count > 0 || les > 0) mood = HatabaMood.Alert;
+            if (parts.Count == 0) return null;
+            parts.Add("(✓/✗ on the left teaches me.)");
+            return string.Join(" ", parts);
+        }
+
+        string HatabaSummary()
+        {
+            if (!Hataba.On) return null;
+            if (aiReport == null) return "Still reading this X-ray…";
+            HatabaMood m; return HatabaSays(aiReport, out m) ?? "Nothing worrying that I can see on this one. You're the doctor, though — have a look too!";
         }
 
         void LayoutAi()
@@ -1146,7 +1185,7 @@ namespace ElhattabXRay
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
-                case Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
+                case Keys.J: case Keys.Control | Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;

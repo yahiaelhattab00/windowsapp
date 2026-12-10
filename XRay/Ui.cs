@@ -348,6 +348,7 @@ namespace ElhattabXRay
     public class RailButton : Control
     {
         public string Glyph; public bool Active; bool hover;
+        public Image Pic;                 // a picture instead of a glyph (Hataba)
         public RailButton(string glyph, string tip, ToolTip tt)
         {
             Glyph = glyph;
@@ -362,6 +363,14 @@ namespace ElhattabXRay
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Rail);
             if (Active || hover) using (var b = new SolidBrush(Active ? Theme.Primary : Theme.Hover)) g.FillEllipse(b, 2, 2, Width - 5, Height - 5);
+            if (Pic != null)
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+                int s = Math.Max(1, (Height - 14) / Pic.Height), w = Pic.Width * s, h = Pic.Height * s;
+                var cm = new System.Drawing.Imaging.ColorMatrix(); cm.Matrix33 = Active ? 1f : 0.45f;
+                using (var ia = new System.Drawing.Imaging.ImageAttributes()) { ia.SetColorMatrix(cm); g.DrawImage(Pic, new Rectangle((Width - w) / 2, (Height - h) / 2, w, h), 0, 0, Pic.Width, Pic.Height, GraphicsUnit.Pixel, ia); }
+                return;
+            }
             TextRenderer.DrawText(g, Glyph, Theme.Icons, ClientRectangle, Active ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }

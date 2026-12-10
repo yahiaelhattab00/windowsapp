@@ -1,0 +1,603 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace ElhattabXRay
+{
+    public enum HatabaMood { Idle, Happy, Think, Alert, Wave }
+
+    /// <summary>Hataba (حطبة): the AI assistant as a little tooth with loupes. He stands in the corner of the main window
+    /// and of the viewer, reads every X-ray with the doctor and tells him what he sees. One switch turns him (and the
+    /// assistant) on or off: his right-click menu, Ctrl+J anywhere, J in the viewer, or Settings.</summary>
+    public static class Hataba
+    {
+        public const string Name = "Hataba", Arabic = "حطبة";
+        static readonly List<HatabaBuddy> buddies = new List<HatabaBuddy>();
+        static Form front;
+        public static event Action Switched;
+
+        public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
+
+        public static void Set(bool on)
+        {
+            var s = Settings.Current; if (s == null || s.AssistantOn == on) return;
+            s.AssistantOn = on; s.Save();
+            foreach (var b in buddies.ToList()) b.UpdateShown();
+            if (on) Say(Pick("I'm back! I'll read your X-rays with you.", "Hataba here — ready when you are.", "Back at work, doctor!"), HatabaMood.Wave, 6);
+            var c = Switched; if (c != null) c();
+        }
+        public static void Toggle() { Set(!On); }
+
+        /// <summary>Puts Hataba in the corner of a window. area: where he may stand, in the window's client pixels.</summary>
+        public static HatabaBuddy Attach(Form host, string place, Func<Rectangle> area)
+        {
+            var b = new HatabaBuddy(host, place, area);
+            buddies.Add(b);
+            host.Activated += (s, e) => { front = host; foreach (var x in buddies.ToList()) x.UpdateShown(); };
+            host.FormClosed += (s, e) => { buddies.Remove(b); if (front == host) front = null; b.Dispose(); foreach (var x in buddies.ToList()) x.UpdateShown(); };
+            if (front == null) front = host;
+            return b;
+        }
+
+        internal static bool IsFront(Form host)
+        {
+            if (front == null || front.IsDisposed || !front.Visible || front.WindowState == FormWindowState.Minimized) return true;
+            return front == host;
+        }
+
+        /// <summary>Hataba says something (in the window the doctor is using).</summary>
+        public static void Say(string text, HatabaMood mood = HatabaMood.Idle, int seconds = 8, Form only = null)
+        {
+            if (!On || string.IsNullOrEmpty(text)) return;
+            foreach (var b in buddies.ToList())
+            {
+                if (only != null && b.Host != only) continue;
+                if (only == null && !IsFront(b.Host)) { b.Remember(text, mood); continue; }
+                b.Speak(text, mood, seconds);
+            }
+        }
+
+        public static void Mood(HatabaMood mood, Form only = null)
+        {
+            foreach (var b in buddies.ToList()) if (only == null || b.Host == only) b.SetMood(mood);
+        }
+
+        static readonly Random rnd = new Random();
+        public static string Pick(params string[] s) { return s[rnd.Next(s.Length)]; }
+
+        public static string Greeting()
+        {
+            int h = DateTime.Now.Hour;
+            string who = "Dr. " + ((Settings.Current != null ? Settings.Current.DoctorName : "") ?? "").Replace("Dr.", "").Replace("Dr ", "").Trim().Split(' ').FirstOrDefault();
+            if (who == "Dr. ") who = "doctor";
+            string part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+            return part + ", " + who + "! I'm Hataba (حطبة) — I'll read every X-ray with you. Click me any time.";
+        }
+
+        public static readonly string[] Tips =
+        {
+            "Tip: press D and drag a box on the bone for a D1–D5 estimate.",
+            "Tip: K measures a curved canal — click along it, double-click to finish.",
+            "Tip: J in the viewer switches me on or off. Ctrl+J works everywhere.",
+            "Tip: F9 shows your welcome on the unit's screen; U sends the X-ray there.",
+            "Tip: label the teeth (T) — every label teaches me upper/lower and right/left.",
+            "Tip: ✓ or ✗ next to what I found teaches me what you think.",
+            "Tip: press 1, 2 or 3 in the viewer for Original, Natural or Crisp.",
+            "Tip: F1 shows every keyboard shortcut.",
+        };
+    }
+
+    /// <summary>Draws Hataba as a retro 8-bit sprite (24 × 28 pixels, drawn with big square pixels).</summary>
+    public static class HatabaArt
+    {
+        public const int SW = 24, SH = 28;
+        static readonly Dictionary<char, Color> pal = new Dictionary<char, Color>
+        {
+            { 'K', Color.FromArgb(38, 30, 28) }, { 'W', Color.FromArgb(255, 252, 240) }, { 'C', Color.FromArgb(236, 224, 192) },
+            { 'G', Color.FromArgb(214, 176, 72) }, { 'N', Color.FromArgb(51, 96, 66) }, { 'L', Color.FromArgb(120, 200, 220) },
+            { 'P', Color.FromArgb(244, 150, 150) }, { 'E', Color.FromArgb(38, 30, 28) }, { 'H', Color.White },
+            { 'M', Color.FromArgb(200, 60, 70) }, { 'S', Color.FromArgb(70, 0, 0, 0) },
+        };
+        static readonly Dictionary<string, string[]> frames = new Dictionary<string, string[]>
+        {
+            { "idle", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWKWWWWKWWWWWCK..",
+                "...KWWWWWWKKKKWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "blink", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWKWWWWKWWWWWCK..",
+                "...KWWWWWWKKKKWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "happy", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWEWWEWWWWWWEWWEWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWKKKKWWWWWWCK..",
+                "...KWWWWWWKMMKWWWWWCK...",
+                "...KWWWWWWWKKWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "think", new[] {
+                ".....................G..",
+                "......KKKK....KKKK....G.",
+                ".....KWWWWK..KWWWWK....G",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWEEWWWWWWWWEEWWK..",
+                "..KWHWWEEWWWWWWWWEEWWK..",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWWKKKWWWWWWCK..",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "alert", new[] {
+                "......................M.",
+                "......KKKK....KKKK....M.",
+                ".....KWWWWK..KWWWWK...M.",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK.M.",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWKKWWWWWWWWKKWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWWKKWWWWWWWCK..",
+                "...KWWWWWWWMMWWWWWWCK...",
+                "...KWWWWWWWKKWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "sleep", new[] {
+                "...................NNN..",
+                "......KKKK....KKKK..N...",
+                ".....KWWWWK..KWWWWKNNN..",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWKWWWWKWWWWWCK..",
+                "...KWWWWWWKKKKWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+        };
+        static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
+
+        static Bitmap Sprite(string name)
+        {
+            Bitmap b;
+            lock (cache)
+            {
+                if (cache.TryGetValue(name, out b)) return b;
+                var rows = frames[name];
+                b = new Bitmap(SW, SH, PixelFormat.Format32bppArgb);
+                for (int y = 0; y < SH; y++)
+                    for (int x = 0; x < SW; x++)
+                    {
+                        Color c; if (pal.TryGetValue(rows[y][x], out c)) b.SetPixel(x, y, c);
+                    }
+                cache[name] = b;
+                return b;
+            }
+        }
+
+        /// <summary>bob: hop height in sprite pixels (0 or 1). look/wave are kept for the animation code.</summary>
+        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false)
+        {
+            string f = asleep ? "sleep" : blink && mood != HatabaMood.Happy && mood != HatabaMood.Wave ? "blink"
+                : mood == HatabaMood.Happy || mood == HatabaMood.Wave ? "happy" : mood == HatabaMood.Think ? "think" : mood == HatabaMood.Alert ? "alert" : "idle";
+            int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / SW, r.Height / SH)));
+            int w = SW * px, h = SH * px;
+            float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
+            var st = g.Save();
+            g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half; g.SmoothingMode = SmoothingMode.None;
+            var spr = Sprite(f);
+            int hop = (int)Math.Round(bob) * px;
+            // the shadow stays on the floor, the body hops
+            g.DrawImage(spr, new RectangleF(x0, y0 + (SH - 2) * px, w, 2 * px), new RectangleF(0, SH - 2, SW, 2), GraphicsUnit.Pixel);
+            g.DrawImage(spr, new RectangleF(x0, y0 - hop, w, (SH - 2) * px), new RectangleF(0, 0, SW, SH - 2), GraphicsUnit.Pixel);
+            g.Restore(st);
+        }
+
+        /// <summary>A still picture of Hataba (for buttons and Settings).</summary>
+        public static Bitmap Still(int w, int h, HatabaMood mood = HatabaMood.Happy, bool asleep = false)
+        {
+            var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp)) Draw(g, new RectangleF(0, 0, w, h), mood, false, PointF.Empty, 0, 0, asleep);
+            return bmp;
+        }
+    }
+
+    /// <summary>Hataba standing in a window's corner: a see-through window that follows its owner. Drag him anywhere.</summary>
+    public class HatabaBuddy : Form
+    {
+        public readonly Form Host;
+        readonly string place;
+        readonly Func<Rectangle> area;
+        readonly Timer tick = new Timer { Interval = 50 };
+        readonly HatabaBubble bubble;
+        HatabaMood mood = HatabaMood.Wave, restMood = HatabaMood.Idle;
+        DateTime moodUntil = DateTime.Now.AddSeconds(3), nextBlink = DateTime.Now.AddSeconds(2), blinkEnd;
+        string lastText = ""; HatabaMood lastMood; string pending; HatabaMood pendingMood;
+        int t; bool dragging, moved; Point downAt, downLoc;
+        int tipIx;
+        public Func<string> WhatNow;          // what to say when clicked (host decides)
+        float K { get { return Host.DeviceDpi / 96f; } }
+
+        public HatabaBuddy(Form host, string place, Func<Rectangle> area)
+        {
+            Host = host; this.place = place; this.area = area;
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            int pz = Math.Max(3, (int)Math.Round(3.5 * K)); Size = new Size(HatabaArt.SW * pz, HatabaArt.SH * pz + pz);
+            bubble = new HatabaBubble(this);
+            Cursor = Cursors.Hand;
+            tick.Tick += (s, e) => Animate();
+            host.Move += (s, e) => Place(); host.Resize += (s, e) => { Place(); UpdateShown(); };
+            host.VisibleChanged += (s, e) => UpdateShown();
+            host.Shown += (s, e) => UpdateShown();
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("What do you see?", null, (s, e) => Clicked());
+            menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Hide Hataba and turn the assistant off   (Ctrl+J)", null, (s, e) => Hataba.Set(false));
+            ContextMenuStrip = menu;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ExStyle |= 0x80000 /*LAYERED*/ | 0x80 /*TOOLWINDOW*/ | 0x08000000 /*NOACTIVATE*/; return cp; }
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        public void UpdateShown()
+        {
+            if (IsDisposed) return;
+            bool show = Hataba.On && Host.Visible && !Host.IsDisposed && Host.WindowState != FormWindowState.Minimized && Hataba.IsFront(Host);
+            if (show)
+            {
+                if (!Visible) { Place(); Show(Host); tick.Start(); Render(); if (pending != null) { var p = pending; pending = null; Speak(p, pendingMood, 8); } }
+            }
+            else
+            {
+                if (Visible) { Hide(); tick.Stop(); }
+                bubble.Hide();
+            }
+        }
+
+        Point Offset
+        {
+            get
+            {
+                var s = Settings.Current; string v; int x, y;
+                if (s == null || s.HatabaSpots == null || !s.HatabaSpots.TryGetValue(place, out v)) return Point.Empty;
+                var p = (v ?? "").Split(','); return p.Length == 2 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) ? new Point(x, y) : Point.Empty;
+            }
+            set { var s = Settings.Current; if (s == null) return; if (s.HatabaSpots == null) s.HatabaSpots = new Dictionary<string, string>(); s.HatabaSpots[place] = value.X + "," + value.Y; s.SaveSoon(); }
+        }
+
+        Rectangle AreaOnScreen()
+        {
+            var a = area != null ? area() : Host.ClientRectangle;
+            return Host.RectangleToScreen(a);
+        }
+
+        void Place()
+        {
+            if (Host.IsDisposed || !Host.IsHandleCreated) return;
+            var a = AreaOnScreen(); var off = Offset;
+            int m = (int)(14 * K);
+            int x = a.Right - Width - m + off.X, y = a.Bottom - Height - m + off.Y;
+            x = Math.Max(a.Left, Math.Min(a.Right - Width, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - Height, y));
+            Location = new Point(x, y);
+            bubble.Place();
+        }
+
+        public void Remember(string text, HatabaMood m) { pending = text; pendingMood = m; }
+
+        public void SetMood(HatabaMood m) { restMood = m; if (DateTime.Now >= moodUntil) mood = m; }
+
+        public void Speak(string text, HatabaMood m, int seconds)
+        {
+            lastText = text; lastMood = m;
+            mood = m; moodUntil = DateTime.Now.AddSeconds(Math.Min(seconds, 4));
+            if (!Visible) { pending = text; pendingMood = m; return; }
+            bubble.Say(text, seconds);
+        }
+
+        void Clicked()
+        {
+            string say = WhatNow != null ? WhatNow() : null;
+            if (string.IsNullOrEmpty(say)) say = lastText;
+            if (string.IsNullOrEmpty(say) || (bubble.Visible && bubble.Text == say)) say = Hataba.Tips[tipIx++ % Hataba.Tips.Length];
+            Speak(say, say == lastText ? (lastMood == HatabaMood.Wave ? HatabaMood.Happy : lastMood) : HatabaMood.Happy, 10);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { dragging = true; moved = false; downAt = Cursor.Position; downLoc = Location; }
+            base.OnMouseDown(e);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (dragging)
+            {
+                var c = Cursor.Position; int dx = c.X - downAt.X, dy = c.Y - downAt.Y;
+                if (Math.Abs(dx) + Math.Abs(dy) > 4) moved = true;
+                if (moved) { Location = new Point(downLoc.X + dx, downLoc.Y + dy); bubble.Place(); }
+            }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (dragging && e.Button == MouseButtons.Left)
+            {
+                dragging = false;
+                if (moved)
+                {
+                    var a = AreaOnScreen(); int m = (int)(14 * K);
+                    Offset = new Point(Location.X - (a.Right - Width - m), Location.Y - (a.Bottom - Height - m));
+                    Place();
+                }
+                else Clicked();
+            }
+            base.OnMouseUp(e);
+        }
+
+        void Animate()
+        {
+            t++;
+            var now = DateTime.Now;
+            if (now >= moodUntil && mood != restMood) mood = restMood;
+            if (now >= nextBlink) { blinkEnd = now.AddMilliseconds(140); nextBlink = now.AddMilliseconds(2500 + (t * 7919 % 3000)); }
+            Render();
+        }
+
+        void Render()
+        {
+            if (!IsHandleCreated || Width < 4) return;
+            // retro stepping: a one-pixel hop now and then, quick hops when happy or waving
+            float bob = mood == HatabaMood.Wave || mood == HatabaMood.Happy ? ((t / 4) % 2) : ((t / 12) % 8 == 0 ? 1 : 0);
+            float wave = mood == HatabaMood.Wave ? (float)(0.5 + 0.5 * Math.Sin(t * 0.45)) : 0f;
+            var look = mood == HatabaMood.Think ? new PointF(1.8f, -1.6f) : new PointF((float)Math.Sin(t * 0.013) * 1.2f, 0);
+            using (var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bmp)) HatabaArt.Draw(g, new RectangleF(0, 0, Width, Height), mood, DateTime.Now < blinkEnd, look, bob, wave);
+                SetBits(bmp);
+            }
+        }
+
+        // ---- per-pixel see-through window
+        [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; public SIZE(int x, int y) { cx = x; cy = y; } }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; public POINT(int a, int b) { x = a; y = b; } }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte Op, Flags, Alpha, Format; }
+        [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLEND pblend, int dwFlags);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+
+        void SetBits(Bitmap bmp)
+        {
+            IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hb = IntPtr.Zero, old = IntPtr.Zero;
+            try
+            {
+                hb = bmp.GetHbitmap(Color.FromArgb(0)); old = SelectObject(mem, hb);
+                var size = new SIZE(bmp.Width, bmp.Height); var src = new POINT(0, 0); var top = new POINT(Left, Top);
+                var bl = new BLEND { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
+                UpdateLayeredWindow(Handle, screen, ref top, ref size, mem, ref src, 0, ref bl, 2 /*ULW_ALPHA*/);
+            }
+            finally
+            {
+                ReleaseDC(IntPtr.Zero, screen);
+                if (hb != IntPtr.Zero) { SelectObject(mem, old); DeleteObject(hb); }
+                DeleteDC(mem);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { tick.Dispose(); if (!bubble.IsDisposed) bubble.Dispose(); }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Hataba's speech bubble, retro style: square box, thick border, hard shadow, words typed out.</summary>
+    public class HatabaBubble : Form
+    {
+        readonly HatabaBuddy buddy;
+        readonly Timer hide = new Timer(), type = new Timer { Interval = 18 };
+        string text = ""; int shown;
+        static readonly Font mono = new Font("Consolas", 10.5f, FontStyle.Bold);
+        static readonly Font head = new Font("Consolas", 8.5f, FontStyle.Bold);
+        public HatabaBubble(HatabaBuddy b)
+        {
+            buddy = b;
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            BackColor = Color.FromArgb(38, 30, 28); DoubleBuffered = true; Cursor = Cursors.Hand;
+            hide.Tick += (s, e) => { hide.Stop(); Hide(); };
+            type.Tick += (s, e) => { shown = Math.Min(text.Length, shown + 2); Invalidate(); if (shown >= text.Length) type.Stop(); };
+            Click += (s, e) => { if (shown < text.Length) { shown = text.Length; Invalidate(); } else Hide(); };
+        }
+        protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80 | 0x08000000; return cp; } }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        public new string Text { get { return text; } }
+        float K { get { return buddy.Host.DeviceDpi / 96f; } }
+        int P(float v) { return (int)Math.Round(v * K); }
+
+        public void Say(string s, int seconds)
+        {
+            text = s; shown = 0;
+            int w = P(300);
+            using (var g = CreateGraphics())
+            {
+                var sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32), 1000), TextFormatFlags.WordBreak);
+                Size = new Size(w, sz.Height + P(58));
+            }
+            Region = Shape();
+            Place();
+            if (!Visible) Show(buddy.Host);
+            Invalidate();
+            type.Start();
+            hide.Stop(); hide.Interval = Math.Max(3, seconds) * 1000 + text.Length * 9; hide.Start();
+        }
+
+        // square box with a stepped (pixel) tail, plus room for the hard shadow
+        Region Shape()
+        {
+            int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail;
+            var r = new Region(new Rectangle(0, 0, bw, bh));
+            r.Union(new Rectangle(sh, sh, bw, bh));                                   // shadow
+            int tx = bw - P(46), step = P(4);
+            for (int i = 0; i < 3; i++) r.Union(new Rectangle(tx + i * step, bh + i * step - step, P(16) - i * step + sh, step + sh));
+            return r;
+        }
+
+        public void Place()
+        {
+            if (buddy.IsDisposed) return;
+            var scr = Screen.FromControl(buddy).WorkingArea;
+            int x = buddy.Left + buddy.Width / 2 - Width + P(46), y = buddy.Top - Height + P(10);
+            x = Math.Max(scr.Left + 4, Math.Min(scr.Right - Width - 4, x)); y = Math.Max(scr.Top + 4, y);
+            Location = new Point(x, y);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.None;
+            int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail, bd = P(3);
+            Color ink = Color.FromArgb(38, 30, 28), paper = Color.FromArgb(255, 250, 232), green = Color.FromArgb(51, 96, 66), gold = Color.FromArgb(214, 176, 72);
+            g.Clear(ink);                                                                // border + shadow colour
+            using (var b = new SolidBrush(paper)) g.FillRectangle(b, bd, bd, bw - 2 * bd, bh - 2 * bd);
+            using (var b = new SolidBrush(green)) g.FillRectangle(b, bd, bd, bw - 2 * bd, P(20));
+            // tail inside
+            int tx = bw - P(46), step = P(4);
+            using (var b = new SolidBrush(paper)) for (int i = 0; i < 2; i++) g.FillRectangle(b, tx + bd + i * step, bh - bd + i * step - step, P(16) - i * step - 2 * bd, step + (i == 0 ? bd : 0));
+            TextRenderer.DrawText(g, "▶ HATABA · حطبة", head, new Rectangle(P(12), bd, bw - P(24), P(20)), gold, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, text.Substring(0, Math.Min(shown, text.Length)) + (shown < text.Length ? "█" : ""), mono,
+                new Rectangle(P(14), P(30), bw - P(28), bh - P(36)), ink, TextFormatFlags.WordBreak | TextFormatFlags.Left);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) { hide.Dispose(); type.Dispose(); } base.Dispose(disposing); }
+    }
+}
