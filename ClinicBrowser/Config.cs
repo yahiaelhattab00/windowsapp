@@ -50,7 +50,8 @@ namespace ElhattabPortals
         public bool IdleOff1 { get; set; }               // idle sign-out was switched off once for every existing PC (v1.2.2)
         public bool StartFull { get; set; } = true;      // open in full screen
         public bool AutoStartSet { get; set; }           // Windows start-up was switched on once automatically
-        public bool TrayOn { get; set; } = true;         // closing the window keeps the app running in the tray
+        public bool TrayOn { get; set; } = false;        // closing the window quits the app (admin can switch tray mode on)
+        public bool TrayDefaultSet { get; set; }         // closing the window keeps the app running in the tray
         public double Zoom { get; set; } = 1.0;          // page zoom (Ctrl + mouse wheel), remembered
         public List<int> BoardFired { get; set; } = new List<int>();     // reminders already shown on this PC
         public int WinX { get; set; }

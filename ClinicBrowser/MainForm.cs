@@ -181,6 +181,7 @@ namespace ElhattabPortals
             Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
             foreach (var t in tabs) PushTab(t);
             if (!cfg.AutoStartSet) { cfg.AutoStartSet = true; cfg.Save(); SetStartup(true); }       // start with Windows by default (can be switched off in Admin)
+            if (!cfg.TrayDefaultSet) { cfg.TrayDefaultSet = true; cfg.TrayOn = false; cfg.Save(); try { if (tray != null) tray.Visible = false; } catch { } }     // closing = quit by default
             if (cfg.StartFull && !full) ToggleFull();
             ShowWhatsNew();
             var _ = PullShared();
@@ -433,6 +434,7 @@ namespace ElhattabPortals
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
                 cfg.StartFull = !(m.ContainsKey("startFull") && m["startFull"] is bool && !(bool)m["startFull"]);
                 cfg.TrayOn = !(m.ContainsKey("trayOn") && m["trayOn"] is bool && !(bool)m["trayOn"]);
+                if (tray != null) tray.Visible = cfg.TrayOn;
                 int im; if (int.TryParse(Str(m, "idleMin"), out im) && im >= 0 && im <= 600) cfg.IdleMinutes = im;
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
                 cfg.Normalize();
@@ -855,7 +857,7 @@ namespace ElhattabPortals
                 menu.Items.Add("Open", null, (s, e) => OpenFromTray());
                 menu.Items.Add("Sign out", null, async (s, e) => await SignOutAll());
                 menu.Items.Add("Quit", null, (s, e) => { trayQuit = true; Close(); });
-                tray = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "Elhattab One App", ContextMenuStrip = menu, Visible = true };
+                tray = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "Elhattab One App", ContextMenuStrip = menu, Visible = cfg.TrayOn };
                 tray.DoubleClick += (s, e) => OpenFromTray();
             }
             catch (Exception ex) { Log.Write("Tray", ex); }
