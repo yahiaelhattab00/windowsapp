@@ -87,7 +87,15 @@ namespace ElhattabXRay
             if (t.Count == 0) return false;
             bool up = t.All_(n => n / 10 % 5 == 1 || n / 10 % 5 == 2), low = t.All_(n => n / 10 % 5 == 3 || n / 10 % 5 == 4);
             if (up == low) return false;
-            rotation = up ? (crowns == 'R' ? 90 : 0) : (crowns == 'R' ? 270 : 180);
+            return Rotation(up, crowns, out rotation);
+        }
+
+        /// <summary>The same, when only the jaw is known (upper: crowns down, lower: crowns up).</summary>
+        public static bool Rotation(bool upper, char crowns, out int rotation)
+        {
+            rotation = 0;
+            if (crowns != 'R' && crowns != 'B') return false;
+            rotation = upper ? (crowns == 'R' ? 90 : 0) : (crowns == 'R' ? 270 : 180);
             return true;
         }
 

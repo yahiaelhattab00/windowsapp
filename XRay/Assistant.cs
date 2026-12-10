@@ -386,6 +386,18 @@ namespace ElhattabXRay
             return true;
         }
 
+        /// <summary>Upper or lower jaw for an X-ray with no tooth chosen, from the X-rays the doctor labelled ("" when not sure).</summary>
+        public static string GuessJaw(GrayImage g, out double sure)
+        {
+            sure = 0;
+            if (g == null) return "";
+            var m = ModelFor("jaw");
+            if (m.F.Count < 12 || m.Acc < 0.65) return "";
+            var f = Features(g); if (f == null) return "";
+            string j = Vote(m, f, -1, out sure);
+            return (j == "Upper" || j == "Lower") && sure >= 0.7 ? j : "";
+        }
+
         /// <summary>His report card: how many X-rays he learned from and how often he's right on them.</summary>
         public static string ReportCard()
         {

@@ -747,8 +747,13 @@ namespace ElhattabXRay
             {
                 Speak(OrientFix.UndoLast() ? "Put back the way it came in. Turn it how you like and I'll learn." : "There's nothing of mine to undo.", HatabaMood.Sweat, 5);
             });
-            menu.Items.Add(fixing); menu.Items.Add(undoFix);
-            menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
+            var asks = new ToolStripMenuItem("Ask me before turning", null, (s, e) =>
+            {
+                var st = Settings.Current; if (st == null) return; st.HatabaAsksFirst = !st.HatabaAsksFirst; st.Save();
+                Speak(st.HatabaAsksFirst ? "Okay, I'll show you my turn first and wait for right or wrong." : "Okay, I'll turn X-rays myself. Ctrl+Z puts one back.", HatabaMood.Happy, 6);
+            });
+            menu.Items.Add(fixing); menu.Items.Add(asks); menu.Items.Add(undoFix);
+            menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; asks.Checked = OrientFix.AsksFirst; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
             menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");
             for (int i = 0; i < HatabaArt.SkinNames.Length; i++)

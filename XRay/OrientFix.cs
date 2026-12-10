@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace ElhattabXRay
@@ -60,6 +61,7 @@ namespace ElhattabXRay
             f.What = Words(f.OldRot, f.OldFlip, f.NewRot, f.NewFlip);
             lock (gate) { fixes[x.Id] = f; last = f; if (fixes.Count > 300) foreach (var k in fixes.Values.OrderBy(v => v.At).Take(100).Select(v => v.Id).ToList()) fixes.Remove(k); }
             Log.Write("Hataba " + f.What + " (" + why + ")");
+            MarkChecked(x.Id);
         }
 
         /// <summary>The fix Hataba made to this X-ray, if it's still showing that way.</summary>
@@ -89,6 +91,7 @@ namespace ElhattabXRay
             var f = Pending(x); if (f == null) return false;
             x.Rotation = f.OldRot; x.FlipH = f.OldFlip;
             lock (gate) { fixes.Remove(x.Id); if (last == f) last = null; }
+            MarkChecked(x.Id);   // he won't fix it again when it's opened
             var s = Settings.Current; if (s != null) { s.HatabaFixUndos++; s.Save(); }
             if (save) Store.Update(x);
             Log.Write("Hataba's fix was undone for " + x.Id);
@@ -100,6 +103,119 @@ namespace ElhattabXRay
             var f = Last; if (f == null) return false;
             var x = Store.GetImage(f.Id);
             return x != null && Undo(x, true);
+        }
+
+        /// <summary>
+        /// Which way an X-ray should go, as a dental X-ray technician would put it up. raw: the picture as the sensor gave it.
+        /// rot/flip start as the turn from Settings. why: what Hataba found himself ("" = nothing, only the Settings turn).
+        /// unsure: why he couldn't decide ("" when he could).
+        /// No tooth chosen: his trained brain, then the turns the doctor taught him, then upper/lower from the doctor's
+        /// labels plus which way the crowns point. Tooth chosen: which way the crowns point, then his brain for mirrors.
+        /// </summary>
+        public static void Decide(GrayImage raw, string teeth, bool bitewing, Settings s, out int rot, out bool flip, out string why, out string unsure)
+        {
+            teeth = teeth ?? "";
+            Teeth.Orientation(teeth, bitewing, s, out rot, out flip);
+            why = ""; unsure = "";
+            if (raw == null || bitewing) return;
+            double ratio; char c = CrownFinder.Find(raw, out ratio);
+            int r;
+            if (teeth == "")
+            {
+                int bt = Brain.TurnFor(raw);
+                if (bt >= 0) { rot = bt; flip = false; why = "brain turned it " + bt + "°"; return; }
+                bool f; double sure;
+                if (Assistant.PredictTurn(raw, out r, out f, out sure)) { rot = r; flip = f; why = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)"; return; }
+                double js; string jaw = Assistant.GuessJaw(raw, out js);
+                if (jaw != "" && CrownFinder.Rotation(jaw == "Upper", c, out r))
+                {
+                    rot = r; flip = false;
+                    why = "crowns turned to face the bite (looks like the " + jaw.ToLower() + " jaw, " + Math.Round(js * 100) + "% sure)";
+                    return;
+                }
+                unsure = c == '?' ? "I can't see which way the teeth point on this one" : "I can't tell upper from lower on this one yet";
+                Log.Write("Hataba left an X-ray as it is: crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + "), jaw not known");
+                return;
+            }
+            bool found = CrownFinder.Rotation(teeth, c, out r);
+            if (found) { rot = r; why = "crowns turned to face the bite"; }
+            Log.Write("Crowns " + (c == 'R' ? "on the right" : c == 'B' ? "at the bottom" : "not clear") + " (" + ratio.ToString("0.00") + ") for teeth " + teeth + ": turned " + rot + "°");
+            CheckWithBrain(raw, teeth, found, ref rot, ref flip, ref why);
+            if (why == "") unsure = "I can't see which way the crowns point on this one";
+        }
+
+        // ------------------------------------------------------------------ suggestions: he shows the turn, the doctor says right or wrong
+        public class Suggestion { public string Id, Why = "", What = ""; public int FromRot, Rot; public bool FromFlip, Flip; }
+        static readonly Dictionary<string, Suggestion> suggestions = new Dictionary<string, Suggestion>();
+
+        /// <summary>Hataba suggests the turn and waits for the doctor's right / wrong (shared, on by default).</summary>
+        public static bool AsksFirst { get { var s = Settings.Current; return s == null || s.HatabaAsksFirst; } }
+
+        /// <summary>Remembers Hataba's suggested turn for an X-ray that is still as it came in.</summary>
+        public static Suggestion Suggest(XImage x, int rot, bool flip, string why)
+        {
+            if (x == null) return null;
+            rot = Settings.Norm(rot);
+            if (rot == Settings.Norm(x.Rotation) && flip == x.FlipH) return null;
+            var g = new Suggestion { Id = x.Id, FromRot = Settings.Norm(x.Rotation), FromFlip = x.FlipH, Rot = rot, Flip = flip, Why = why ?? "" };
+            g.What = Words(g.FromRot, g.FromFlip, g.Rot, g.Flip);
+            lock (gate) { suggestions[x.Id] = g; if (suggestions.Count > 300) suggestions.Remove(suggestions.Keys.First()); }
+            Log.Write("Hataba suggests: " + g.What + " (" + g.Why + ")");
+            return g;
+        }
+
+        /// <summary>His suggestion for this X-ray, while it is still the way it was when he made it.</summary>
+        public static Suggestion SuggestionFor(XImage x)
+        {
+            if (x == null) return null;
+            Suggestion g; lock (gate) if (!suggestions.TryGetValue(x.Id, out g)) return null;
+            if (Settings.Norm(x.Rotation) != g.FromRot || x.FlipH != g.FromFlip) { lock (gate) suggestions.Remove(x.Id); return null; }
+            return g;
+        }
+
+        /// <summary>The doctor's answer. Right: the X-ray is turned that way and he learns it was the right way.
+        /// Wrong: it stays as it is. Either way he won't ask about this X-ray again. The caller saves the X-ray.</summary>
+        public static bool Answer(XImage x, bool right)
+        {
+            var g = SuggestionFor(x); if (g == null) return false;
+            lock (gate) suggestions.Remove(x.Id);
+            if (right) { x.Rotation = g.Rot; x.FlipH = g.Flip; Brain.NoteHandTurn(x); }
+            MarkChecked(x.Id);
+            try { Assistant.Feedback(null, right); } catch { }
+            var s = Settings.Current;
+            if (s != null) { if (right) s.HatabaTurnsRight++; else s.HatabaTurnsWrong++; s.Save(); }
+            Log.Write("Hataba's suggestion (" + g.What + ") was " + (right ? "right" : "wrong") + " for " + x.Id);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ X-rays already in the library, checked once
+        static string CheckedFile { get { return Path.Combine(Brain.Dir, "checked-by-hataba.txt"); } }
+        static HashSet<string> checkedIds; static DateTime checkedAt;
+
+        /// <summary>Hataba already looked at this X-ray (or the doctor undid his fix), so he leaves it alone.</summary>
+        public static bool WasChecked(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return true;
+            lock (gate)
+            {
+                if (checkedIds == null || (DateTime.Now - checkedAt).TotalSeconds > 60)
+                {
+                    checkedIds = new HashSet<string>();
+                    try { if (File.Exists(CheckedFile)) foreach (var l in File.ReadAllLines(CheckedFile)) if (l.Trim() != "") checkedIds.Add(l.Trim()); } catch { }
+                    checkedAt = DateTime.Now;
+                }
+                return checkedIds.Contains(id);
+            }
+        }
+
+        public static void MarkChecked(string id)
+        {
+            if (string.IsNullOrEmpty(id) || WasChecked(id)) return;
+            lock (gate)
+            {
+                checkedIds.Add(id);
+                try { File.AppendAllText(CheckedFile, id + "\n"); } catch (Exception ex) { Log.Write("Could not note a checked X-ray", ex); }
+            }
         }
 
         /// <summary>

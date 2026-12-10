@@ -235,6 +235,8 @@ namespace ElhattabXRay
             ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
             ai.Row("Fix turned and mirrored X-rays", "Hataba turns new X-rays so the crowns face the bite, and mirrors them back when the tooth you chose is on the other side from what the picture shows. Ctrl+Z in the viewer undoes a fix. Off: X-rays keep only the turn from \"Turning new X-rays\"."
                 + (S.HatabaFixUndos > 0 ? " You've undone " + S.HatabaFixUndos + " of his fixes on this PC." : ""), Tg(S.HatabaFixesXrays, v => OrientFix.Set(v)));
+            ai.Row("Ask me before turning", "On: Hataba shows the turn he suggests above the X-ray, with a small picture, and turns it only when you press Right. Wrong leaves it as it is. Off: he turns it himself and Ctrl+Z undoes it."
+                + (S.HatabaTurnsRight + S.HatabaTurnsWrong > 0 ? " On this PC you've called " + S.HatabaTurnsRight + " of his turns right and " + S.HatabaTurnsWrong + " wrong." : ""), Tg(S.HatabaAsksFirst, v => { S.HatabaAsksFirst = v; S.Save(); }));
             ai.Row("Tune each picture", "Cleans grainy X-rays harder and keeps more detail on clean ones; learns which style you pick for which kind of picture.", Tg(S.AssistantTune, v => S.AssistantTune = v));
             ai.Row("Upper / lower, right / left", "Learns from X-rays you label with teeth. It starts suggesting after 12 labelled X-rays, and only when it's sure.", Tg(S.AssistantOrient, v => S.AssistantOrient = v));
             ai.Row("Root filling length", "Finds root fillings and estimates how far each ends from the radiographic apex (good 0–2 mm, short, or reaching the apex).", Tg(S.AssistantEndo, v => S.AssistantEndo = v));
