@@ -670,7 +670,7 @@ namespace ElhattabXRay
             strip.BackColor = Theme.VBack;
             right.Controls.Add(strip);
             var centre = new Panel { Dock = DockStyle.Fill, BackColor = Theme.VBack, Padding = new Padding(12, 0, 0, 0) };
-            centre.Controls.Add(canvas); centre.Controls.Add(info);
+            centre.Controls.Add(canvas); centre.Controls.Add(info); BuildAskBar(); centre.Controls.Add(askBar);
 
             if (S.ThumbsAlwaysShown) { Controls.Add(centre); Controls.Add(right); Controls.Add(panel); }
             else
@@ -846,12 +846,15 @@ namespace ElhattabXRay
             }
             LoadSliders();
             if (turnImg != null && turnImg != img) TurnLearnNow();
+            checkNote = ""; CheckTurn();
             canvas.Ai = null; aiReport = null;
             Render(false);
             MarkStrip();
             UseWaitCursor = false;
             var fix = OrientFix.Pending(img);
-            if (fix != null) info.Text = "Hataba " + fix.What + ". Press Ctrl+Z to put it back. You can stop him fixing X-rays in Settings → Hataba.";
+            if (fix != null) info.Text = "Hataba " + fix.What + ". Press Ctrl+Z to put it back. Ctrl+Shift+F stops him fixing X-rays.";
+            else if (checkNote != "") info.Text = checkNote;
+            ShowAsk();
             Analyze();
         }
 
@@ -1162,6 +1165,7 @@ namespace ElhattabXRay
         void Changed(bool now)
         {
             if (img == null) return;
+            if (askBar.Visible) ShowAsk();   // turned by hand: his suggestion no longer applies
             if (now) Render(true); else { renderTimer.Stop(); renderTimer.Start(); }
             saveTimer.Stop(); saveTimer.Start();
         }
@@ -1179,6 +1183,88 @@ namespace ElhattabXRay
             if (string.IsNullOrEmpty(img.PatientId)) { info.Text = "File this X-ray to a patient first to compare it."; return; }
             var f = new CompareForm(img, src); f.Show(this);
         }
+
+        // ---------------------------------------------------------- Hataba's suggested turn: the doctor says right or wrong
+        readonly Panel askBar = new Panel { Dock = DockStyle.Top, Height = 92, Visible = false, Padding = new Padding(8) };
+        readonly PictureBox askPic = new PictureBox { Dock = DockStyle.Left, Width = 120, SizeMode = PictureBoxSizeMode.Zoom };
+        readonly Label askText = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 6, 0), Font = new Font("Segoe UI", 10.5f) };
+
+        void BuildAskBar()
+        {
+            askBar.BackColor = Theme.VPanel; askText.ForeColor = Theme.VText;
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 18, 0, 0), BackColor = Theme.VPanel };
+            Func<string, Color, Button> mk = (t, c) =>
+            {
+                var b = new Button { Text = t, Width = 115, Height = 40, FlatStyle = FlatStyle.Flat, BackColor = c, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Cursor = Cursors.Hand, TabStop = false };
+                b.FlatAppearance.BorderSize = 0; return b;
+            };
+            var yes = mk("✓  Right", Theme.Green); yes.Click += (a, b) => AnswerTurn(true);
+            var no = mk("✗  Wrong", Theme.Red); no.Click += (a, b) => AnswerTurn(false);
+            buttons.Controls.Add(yes); buttons.Controls.Add(no);
+            askBar.Controls.Add(askText); askBar.Controls.Add(askPic); askBar.Controls.Add(buttons);
+        }
+
+        /// <summary>Shows Hataba's suggestion for this X-ray (a small picture of it turned his way), or hides the bar.</summary>
+        void ShowAsk()
+        {
+            var g = img != null && src != null ? OrientFix.SuggestionFor(img) : null;
+            if (g == null) { if (askBar.Visible) askBar.Visible = false; return; }
+            try
+            {
+                var old = askPic.Image;
+                var o = ImageOps.Orient(src, g.Rot, g.Flip);
+                int k = Math.Max(1, Math.Max(o.W, o.H) / 240);
+                var small = new GrayImage(o.W / k, o.H / k);
+                for (int y = 0; y < small.H; y++) for (int x = 0; x < small.W; x++) small.Px[y * small.W + x] = o.Px[(y * k) * o.W + x * k];
+                askPic.Image = ImageOps.ToBitmap(small);
+                if (old != null) old.Dispose();
+            }
+            catch (Exception ex) { Log.Write("Could not draw Hataba's suggested turn", ex); }
+            string what = g.What.Replace("turned it", "turned").Replace("mirrored it", "mirrored");
+            askText.Text = "Hataba: I think this X-ray should be " + what + ", like the small picture. Am I right?";
+            askBar.Visible = true;
+        }
+
+        void AnswerTurn(bool right)
+        {
+            if (img == null || !OrientFix.Answer(img, right)) { askBar.Visible = false; return; }
+            askBar.Visible = false;
+            if (right) { SaveNow(); Render(true); }
+            info.Text = right ? "Thanks! Turned it. Hataba learns from every X-ray you call right."
+                              : "Okay, left as it is. Turn it the right way and Hataba will learn from you.";
+            if (vbuddy != null && Hataba.On)
+            {
+                if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); Hataba.Say(Hataba.Pick("Yes! Got it.", "Knew it!", "Thanks, doc!"), HatabaMood.Happy, 3, this); }
+                else { vbuddy.Sad(); Hataba.Say(Hataba.Pick("Oops. Show me how it goes?", "Sorry! I'll learn."), HatabaMood.Sweat, 4, this); }
+            }
+            canvas.Focus();
+        }
+
+        /// <summary>An X-ray still as it came in, opened for the first time since this version: Hataba looks which way it goes,
+        /// then asks (or, when he may turn without asking, turns it with Ctrl+Z to undo). He looks at each X-ray once.</summary>
+        void CheckTurn()
+        {
+            var x = img; if (x == null || src == null) return;
+            if (!S.AutoRotate || !OrientFix.On || OrientFix.Pending(x) != null || OrientFix.SuggestionFor(x) != null || OrientFix.WasChecked(x.Id)) return;
+            int br; bool bf; Teeth.Orientation(x.Teeth, false, S, out br, out bf);
+            bool asCameIn = (x.Rotation == 0 && !x.FlipH) || (Settings.Norm(x.Rotation) == Settings.Norm(br) && x.FlipH == bf);
+            if (!asCameIn) return;
+            try
+            {
+                int rot; bool flip; string why, unsure;
+                OrientFix.Decide(src, x.Teeth, false, S, out rot, out flip, out why, out unsure);
+                if (why == "" || (Settings.Norm(rot) == Settings.Norm(x.Rotation) && flip == x.FlipH))
+                {
+                    if (unsure == "") OrientFix.MarkChecked(x.Id);   // he thinks it's already the right way
+                    else checkNote = "Hataba: " + unsure + ". Choose the tooth and he'll suggest a turn.";
+                    return;
+                }
+                if (OrientFix.AsksFirst) OrientFix.Suggest(x, rot, flip, why);
+                else { int r0 = x.Rotation; bool f0 = x.FlipH; x.Rotation = Settings.Norm(rot); x.FlipH = flip; OrientFix.Note(x, r0, f0, why); SaveNow(); }
+            }
+            catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); }
+        }
+        string checkNote = "";
 
         ToolBtn fixBtn;
         /// <summary>The viewer's button for Hataba fixing turned and mirrored X-rays: crossed out while he's stopped.</summary>
@@ -1247,9 +1333,22 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 bool untouched = img.Rotation == 0 && !img.FlipH;
                 img.Teeth = f.Teeth;
-                if (untouched && S.AutoRotate) { int r; bool fl; Teeth.Orientation(img.Teeth, false, S, out r, out fl); img.Rotation = r; img.FlipH = fl; }
+                if (untouched && S.AutoRotate)
+                {
+                    int br, r; bool bf, fl; string why = "", unsure = "";
+                    Teeth.Orientation(img.Teeth, false, S, out br, out bf);
+                    r = br; fl = bf;
+                    if (OrientFix.On && src != null) try { OrientFix.Decide(src, img.Teeth, false, S, out r, out fl, out why, out unsure); } catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); r = br; fl = bf; why = ""; }
+                    img.Rotation = br; img.FlipH = bf;
+                    if (why != "" && (Settings.Norm(r) != Settings.Norm(br) || fl != bf))
+                    {
+                        if (OrientFix.AsksFirst) OrientFix.Suggest(img, r, fl, why);
+                        else { img.Rotation = Settings.Norm(r); img.FlipH = fl; OrientFix.Note(img, br, bf, why); }
+                    }
+                }
                 SaveNow();
                 Render(true);
+                ShowAsk();
                 Analyze();      // the assistant learns from the label
             }
         }

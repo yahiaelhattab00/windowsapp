@@ -91,7 +91,10 @@ namespace ElhattabXRay
         public bool SettingsUnlocked { get; set; }        // true = Settings open without a passcode
         public string ColabDir { get; set; }              // the Hataba folder in Google Drive (dataset out, trained brain back)
         public bool HatabaFixesXrays { get; set; }        // Hataba fixes turned, upside-down and mirrored X-rays (shared)
-        public int HatabaFixUndos { get; set; }           // how many of his fixes the doctor undid (this PC)
+        public bool HatabaAsksFirst { get; set; }         // Hataba suggests the turn and waits for right / wrong (shared)
+        public int HatabaFixUndos { get; set; }
+        public int HatabaTurnsRight { get; set; }          // his suggested turns the doctor called right (this PC)
+        public int HatabaTurnsWrong { get; set; }           // how many of his fixes the doctor undid (this PC)
         public bool TrainAtNight { get; set; }            // this PC trains Hataba's brain between 1 and 6 AM
         public string LastTrain { get; set; }
         public int LastTrainLabels { get; set; }
@@ -197,7 +200,7 @@ namespace ElhattabXRay
             StartKpIfClosed = true;
             SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
             SensorOpenName = "Open"; SensorClosedName = "Close";
-            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true;
+            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = 1; ImageTuning = 0; DarkTheme = false;
@@ -233,7 +236,7 @@ namespace ElhattabXRay
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
         static readonly string[] SharedNames = { "AssistantOn", "AssistantTune", "AssistantOrient", "AssistantEndo", "AssistantLesion", "AssistantVoids", "AssistantOverhang", "AssistantOverlay",
-            "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "HatabaFixesXrays", "SettingsLock", "SettingsUnlocked" };
+            "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "HatabaFixesXrays", "HatabaAsksFirst", "SettingsLock", "SettingsUnlocked" };
         string sharedSig;
         Dictionary<string, object> SharedValues()
         {
