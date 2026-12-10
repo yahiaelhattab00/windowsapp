@@ -522,14 +522,16 @@ namespace ElhattabXRay
     {
         readonly Timer t = new Timer { Interval = 1000 };
         public Func<string> CurrentPatientId;
+        public bool OnDark;              // in the X-ray viewer
         bool hover;
         public CasePill()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Size = new Size(190, 36); Cursor = Cursors.Hand; Font = Theme.Bold;
-            t.Tick += (s, e) => { if (Cases.Active != null) Invalidate(); };
+            t.Tick += (s, e) => { if (Cases.Active != null || shownActive) Invalidate(); };
             t.Start();
         }
+        bool shownActive;
         protected override void Dispose(bool disposing) { if (disposing) t.Dispose(); base.Dispose(disposing); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
@@ -546,10 +548,20 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
-            var a = Cases.Active;
+            var a = Cases.Active; shownActive = a != null;
             string me = CurrentPatientId != null ? CurrentPatientId() : null;
             bool mine = a != null && a.PatientId == me;
             string s = TextNow();
+            if (OnDark)
+            {
+                g.Clear(Parent != null ? Parent.BackColor : Theme.VPanel);
+                var rr = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+                Color f2 = mine ? Theme.Mix(Theme.VAccent, Theme.VField, 0.35) : a != null ? Theme.Mix(Theme.VField, Theme.Orange, 0.25) : hover ? Theme.Mix(Theme.VField, Color.White, 0.08) : Theme.VField;
+                using (var p = Theme.Round(rr, Height / 2f)) using (var b = new SolidBrush(f2)) g.FillPath(b, p);
+                string s2 = a == null ? "\u25B6  Start case timer" : mine ? "\u23F1  " + Cases.Clock(a.Length) + "    \u25A0 Stop" : "\u23F1  " + (a.PatientName ?? "") + "  " + Cases.Clock(a.Length);
+                TextRenderer.DrawText(g, s2, Font, Rectangle.Round(rr), mine ? Color.White : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                return;
+            }
             int w = Math.Min(Width, TextRenderer.MeasureText(s, Font).Width + 30);
             var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
             Color fill = mine ? Theme.Brand : a != null ? Theme.Mix(Theme.Panel, Theme.Orange, 0.15) : hover ? Theme.Hover : Theme.Panel;
