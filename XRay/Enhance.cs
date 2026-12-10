@@ -34,7 +34,7 @@ namespace ElhattabXRay
         // Chosen side by side with Victor Ray on the clinic's own X-rays.
         // 2.21: fitted pixel-for-pixel to KP Dental's own processed previews of the same X-rays (exactly aligned,
         // so the fit isn't watered down like the screenshot fits were): brighter, natural, KP-like contrast.
-        static readonly double[] BandW = { 0.8, 3.134, 2.80, 2.80, 2.291, -0.391, 1.637 };
+        static readonly double[] BandW = { 1.4, 3.4, 2.80, 2.80, 2.291, -0.391, 1.637 };   // checked on 13 KP pairs; finest band a bit higher for KP-like crispness
         const double BaseW = 0.641, ConstW = 0.108;
         const double ToneK = 3.315, ToneX0 = -0.035, ToneA = 2.243, ToneC = -1.216, ToneLo = -0.3, ToneHi = 1.4;
         static readonly double[][] StyleGain =
