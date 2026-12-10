@@ -673,11 +673,12 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ feedback
+        static int streak;
         public static void Feedback(AiFinding f, bool right)
         {
             lock (gate)
             {
-                if (right) Mem.Right++; else Mem.Wrong++;
+                if (right) { Mem.Right++; streak++; if (streak >= 3) { HatabaWardrobe.Crown(); streak = 0; } } else { Mem.Wrong++; streak = 0; }
                 if (f != null && f.Kind == "void") Mem.VoidK = Math.Max(0.2, Math.Min(0.7, Mem.VoidK + (right ? 0.02 : -0.05)));
                 if (f != null && f.Kind == "overhang") Mem.OverhangMm = Math.Max(0.2, Math.Min(1.0, Mem.OverhangMm + (right ? -0.02 : 0.1)));
                 if (f != null && f.Kind == "lesion") Mem.LesionZ = Math.Max(1.2, Math.Min(3.0, Mem.LesionZ + (right ? -0.05 : 0.15)));

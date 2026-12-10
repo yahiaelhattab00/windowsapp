@@ -130,7 +130,7 @@ namespace ElhattabXRay
         /// <summary>While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second).</summary>
         void OnHatabaSwitched()
         {
-            OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.SW, HatabaArt.SH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
+            OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
         }
 
         void StudyLater()
@@ -289,7 +289,7 @@ namespace ElhattabXRay
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
             rbSettings = new RailButton("", "Settings", tips);
-            rbHataba = new RailButton("", "Hataba (حطبة), your AI assistant — click to turn him on or off (Ctrl+J)", tips) { Pic = HatabaArt.Still(HatabaArt.SW, HatabaArt.SH, HatabaMood.Happy, false), Active = Hataba.On };
+            rbHataba = new RailButton("", "Hataba (حطبة), your AI assistant — click to turn him on or off (Ctrl+J)", tips) { Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false), Active = Hataba.On };
             rbHataba.Click += (s, e) => Hataba.Toggle();
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();

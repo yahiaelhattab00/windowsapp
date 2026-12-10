@@ -23,6 +23,7 @@ namespace ElhattabXRay
     /// answers about the open X-ray and patient, and learns what the doctor teaches him.</summary>
     public static class HatabaBrain
     {
+        [ThreadStatic] public static HatabaBuddy Buddy;   // the Hataba being chatted with (for moves)
         static string Doc()
         {
             var m = Assistant.Mem;
@@ -141,7 +142,21 @@ namespace ElhattabXRay
                     return "How do I look? " + HatabaArt.SkinNames[i] + " it is!";
                 }
             if (Has(t, " style", " skin", " look")) return "I can be: " + string.Join(", ", HatabaArt.SkinNames) + ". Say e.g. \"style game boy\".";
-            if (Has(t, " dance", " party", " celebrate", " ارقص")) { mood = HatabaMood.Party; return "♪ ♫ Root canal rock! ♫ ♪"; }
+            if (Has(t, " dance", " party", " celebrate", " ارقص")) { mood = HatabaMood.Party; if (Buddy != null) Buddy.DoMove("Dance"); return "♪ ♫ Root canal rock! ♫ ♪"; }
+            foreach (var mv in new[] { "jump", "spin", "walk", "wave", "peek" })
+                if (t.Contains(" " + mv)) { if (Buddy != null) Buddy.DoMove(mv); return Hataba.Pick("Watch this!", "Ta-da!", "Like this?"); }
+            if (Has(t, " weather", " الجو", " temperature", " hot", " cold"))
+                return HatabaWardrobe.WeatherText == "" ? "I couldn't check the weather yet (no internet?)." : "It's " + HatabaWardrobe.WeatherText + " in Damietta — dressed for it!";
+            if (Has(t, " wear", " clothes", " outfit", " hat", " البس", " لبس"))
+            {
+                foreach (var c2 in HatabaArt.ClothesNames)
+                    if (t.Contains(" " + c2))
+                    { var st = Settings.Current; st.HatabaOutfit = c2; st.Save(); Hataba.Restyle(); mood = HatabaMood.Party; return "Looking sharp in my " + c2 + "!"; }
+                if (Has(t, " auto", " normal")) { var st = Settings.Current; st.HatabaOutfit = "auto"; st.Save(); Hataba.Restyle(); return "Back to dressing for the weather and the time."; }
+                if (Has(t, " nothing", " none", " off")) { var st = Settings.Current; st.HatabaOutfit = "none"; st.Save(); Hataba.Restyle(); return "Fine, no clothes. Brrr."; }
+                var now = HatabaWardrobe.Now();
+                return (now.Length == 0 ? "Nothing right now." : "Right now: " + string.Join(", ", now) + ".") + " I can wear: " + string.Join(", ", HatabaArt.ClothesNames) + ". Say \"wear sunglasses\" or \"wear auto\".";
+            }
             if (Has(t, " joke", " نكته", " funny"))
             {
                 mood = HatabaMood.Party;
@@ -211,7 +226,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · joke · dance\n• how do I measure?";
+            return "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke\n• how do I measure?";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }
@@ -273,8 +288,8 @@ namespace ElhattabXRay
         void SetFace(HatabaMood m)
         {
             var old = face.Image;
-            var bmp = new Bitmap(HatabaArt.SW * 4, HatabaArt.SH * 4);
-            using (var g = Graphics.FromImage(bmp)) HatabaArt.Draw(g, new RectangleF(0, 0, bmp.Width, bmp.Height), m, false, PointF.Empty, 0, 0);
+            var bmp = new Bitmap(HatabaArt.CW * 4, HatabaArt.CH * 4);
+            using (var g = Graphics.FromImage(bmp)) HatabaArt.Draw(g, new RectangleF(0, 0, bmp.Width, bmp.Height), m, false, PointF.Empty, 0, 0, false, HatabaWardrobe.Now(m));
             face.Image = bmp; if (old != null) old.Dispose();
         }
 
@@ -293,7 +308,7 @@ namespace ElhattabXRay
             string q = box.Text.Trim(); if (q == "") return;
             box.Clear(); Add("YOU", q);
             HatabaMood mood; string a;
-            try { a = HatabaBrain.Reply(q, ctx != null ? ctx() : null, out mood); }
+            try { HatabaBrain.Buddy = buddy; a = HatabaBrain.Reply(q, ctx != null ? ctx() : null, out mood); }
             catch (Exception ex) { Log.Write("Hataba chat", ex); a = "Oops, I got confused. Try again?"; mood = HatabaMood.Sweat; }
             Add("HATABA", a);
             SetFace(mood);
