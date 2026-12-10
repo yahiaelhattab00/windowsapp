@@ -1,1 +1,1 @@
-Sharper, cleaner X-rays: grain is smoothed while edges are kept, then the sensor's blur is undone — tuned on three of your X-rays against Victor Ray.
+Much less grain: stronger edge-preserving smoothing and a gentler deblur.

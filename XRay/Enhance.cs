@@ -139,15 +139,16 @@ namespace ElhattabXRay
             if (sc >= 0.4)
             {
                 double noise = Noise(f, g.Mask, w, h);
-                int gr = Math.Max(1, (int)Math.Round(3 * sc));
-                f = Guided(f, w, h, gr, (float)(9 * noise * noise));
-                f = Fft.Wiener(f, w, h, 5.5 * sc, 0.005);
+                int gr = Math.Max(1, (int)Math.Round(4 * sc));
+                f = Guided(f, w, h, gr, (float)(36 * noise * noise));          // strong grain smoothing, edges kept
+                f = Fft.Wiener(f, w, h, 5.5 * sc, 0.012);                       // gentler deblur: no blotchy texture
+                f = Guided(f, w, h, Math.Max(1, (int)Math.Round(2 * sc)), (float)(6.25 * noise * noise));   // clean up what the deblur brought back
             }
             for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
 
             var gain = StyleGain[style];
             var wts = new double[BandW.Length];
-            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b] * (b < 2 && sc >= 0.4 ? 0.3 : 1.0);   // the deconvolution already restored the finest detail
+            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b] * (b < 2 && sc >= 0.4 ? (style == 2 ? 0.25 : 0.0) : 1.0);   // the deconvolution already restored the finest detail
             int sh = Math.Max(0, Math.Min(3, sharpen));
             wts[0] += 0.9 * sh + 0.4 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra);
 
