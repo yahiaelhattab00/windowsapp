@@ -249,9 +249,9 @@ namespace ElhattabXRay
             ai.Row("Learning KP's picture", Enhance.KpInfo == "" ? "He studies the pictures KP Dental already processed (40 a day in the background) so the Natural look matches KP." : Enhance.KpInfo, null);
             // online brain
             ai.Row("Online brain ☁", "Off by default. When on, Hataba can send one X-ray picture (no name, no patient details) and your question to an online AI for a written second opinion. Gemini is free (Google may use what you send to improve its products); Claude is paid and doesn't. If the one you choose is busy, he asks the next one that has a key.",
-                Tg(S.OnlineOn, v => S.OnlineOn = v));
+                Tg(S.OnlineOn, v => { S.OnlineOn = v; OnlineBrain.Changed(); }));
             var prov = new Segmented(OnlineBrain.Providers); prov.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineProvider))); prov.Width = prov.NeededWidth();
-            prov.Changed += () => { S.OnlineProvider = prov.Index; S.Save(); };
+            prov.Changed += () => { S.OnlineProvider = prov.Index; OnlineBrain.Changed(); };
             ai.Row("Ask first", null, prov);
             Func<int, string, string, Field> keyField = (p, title, hint) =>
             {
@@ -266,9 +266,10 @@ namespace ElhattabXRay
             var kGroq = keyField(2, "Groq key (free backup)", "Free key from console.groq.com → API keys");
             var kCl = keyField(0, "Claude key (paid)", "Key from console.anthropic.com (sk-ant-…)");
             var model = new Segmented(OnlineBrain.ModelNames); model.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineModel))); model.Width = model.NeededWidth();
-            model.Changed += () => { S.OnlineModel = model.Index; S.Save(); };
+            model.Changed += () => { S.OnlineModel = model.Index; OnlineBrain.Changed(); };
             ai.Row("Which Claude", "Only used for Claude: Opus reads best, Sonnet is balanced, Haiku is fastest.", model);
-            ai.Row("Test it", "Keys are kept encrypted on this PC for your Windows user only.", null, Buttons(Btn("Test the online brain", () =>
+            ai.Row("Same keys on every PC", "Enter them once: they're shared, encrypted, with the clinic's other PCs through the KP folder (like Hataba's memory). Turn off to keep them on this PC only.", Tg(S.ShareKeys, v => { S.ShareKeys = v; if (v) OnlineBrain.Changed(); }));
+            ai.Row("Test it", "Keys are kept encrypted.", null, Buttons(Btn("Test the online brain", () =>
             {
                 foreach (var kv in new[] { Tuple.Create(1, kGem), Tuple.Create(2, kGroq), Tuple.Create(0, kCl) })
                 { var k = kv.Item2.Box.Text.Trim(); if (k != "" && !k.Contains("…")) { OnlineBrain.SetKey(kv.Item1, k); kv.Item2.Box.Text = OnlineBrain.KeyHint(kv.Item1); } }

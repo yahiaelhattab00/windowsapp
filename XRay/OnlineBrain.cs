@@ -33,7 +33,80 @@ namespace ElhattabXRay
             key = (key ?? "").Trim();
             string v = key == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser));
             if (p == 1) s.GeminiKey = v; else if (p == 2) s.GroqKey = v; else s.OnlineKey = v;
-            s.Save();
+            Changed();
+        }
+
+        /// <summary>The keys or choices changed on this PC: save and share with the others.</summary>
+        public static void Changed()
+        {
+            var s = Settings.Current; if (s == null) return;
+            s.KeysUpdated = DateTime.UtcNow.Ticks; s.Save();
+            System.Threading.Tasks.Task.Run(() => { try { var d = Assistant.SharedDir; if (d != null) SyncKeys(d); } catch (Exception ex) { Log.Write("Keys not shared", ex); } });
+        }
+
+        // ---- sharing between the clinic's PCs (through the KP data folder every PC already uses)
+        class Shared { public long Updated; public string Machine; public bool On; public int Provider; public int Model; public Dictionary<string, string> Keys = new Dictionary<string, string>(); }
+        static readonly object keyGate = new object();
+
+        static byte[] SharedKey(string dir)
+        {
+            // AES key from a clinic secret kept next to the shared memory (made once). Anyone who can open the clinic's
+            // KP folder AND has this app could read the keys — fine inside the clinic, never put that folder online.
+            string f = Path.Combine(dir, "clinic.secret");
+            if (!File.Exists(f)) { var r = new byte[32]; using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(r); File.WriteAllText(f, Convert.ToBase64String(r)); }
+            var sec = Convert.FromBase64String(File.ReadAllText(f).Trim());
+            using (var kdf = new Rfc2898DeriveBytes(sec, Encoding.UTF8.GetBytes("ElhattabXRay keys v1"), 20000)) return kdf.GetBytes(32);
+        }
+
+        static string Seal(byte[] key, string text)
+        {
+            using (var aes = Aes.Create())
+            {
+                aes.Key = key; aes.GenerateIV();
+                using (var enc = aes.CreateEncryptor()) { var plain = Encoding.UTF8.GetBytes(text); var c = enc.TransformFinalBlock(plain, 0, plain.Length); return Convert.ToBase64String(aes.IV) + ":" + Convert.ToBase64String(c); }
+            }
+        }
+        static string Open(byte[] key, string sealedText)
+        {
+            var p = sealedText.Split(':'); if (p.Length != 2) return "";
+            using (var aes = Aes.Create())
+            {
+                aes.Key = key; aes.IV = Convert.FromBase64String(p[0]);
+                using (var dec = aes.CreateDecryptor()) { var c = Convert.FromBase64String(p[1]); return Encoding.UTF8.GetString(dec.TransformFinalBlock(c, 0, c.Length)); }
+            }
+        }
+
+        /// <summary>Newest wins: this PC's keys go to the shared file, or the shared ones come to this PC.</summary>
+        public static void SyncKeys(string dir)
+        {
+            var s = Settings.Current; if (s == null || !s.ShareKeys) return;
+            lock (keyGate)
+            {
+                var js = new JavaScriptSerializer();
+                string file = Path.Combine(dir, "online-brain.json");
+                var key = SharedKey(dir);
+                Shared sh = null;
+                try { if (File.Exists(file)) sh = js.Deserialize<Shared>(File.ReadAllText(file)); } catch (Exception ex) { Log.Write("Shared keys unreadable", ex); }
+                if (sh != null && sh.Updated > s.KeysUpdated)
+                {
+                    // take the other PC's keys and choices
+                    for (int p = 0; p < 3; p++)
+                    {
+                        string v; string plain = sh.Keys != null && sh.Keys.TryGetValue(p.ToString(), out v) ? Open(key, v) : "";
+                        string enc = plain == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser));
+                        if (p == 1) s.GeminiKey = enc; else if (p == 2) s.GroqKey = enc; else s.OnlineKey = enc;
+                    }
+                    s.OnlineOn = sh.On; s.OnlineProvider = sh.Provider; s.OnlineModel = sh.Model; s.KeysUpdated = sh.Updated; s.Save();
+                    Log.Write("Online brain keys taken from " + sh.Machine);
+                }
+                else if (s.KeysUpdated > 0 && (sh == null || s.KeysUpdated > sh.Updated))
+                {
+                    var o = new Shared { Updated = s.KeysUpdated, Machine = Environment.MachineName, On = s.OnlineOn, Provider = s.OnlineProvider, Model = s.OnlineModel };
+                    for (int p = 0; p < 3; p++) { var k = Key(p); if (k != "") o.Keys[p.ToString()] = Seal(key, k); }
+                    File.WriteAllText(file, js.Serialize(o));
+                    Log.Write("Online brain keys shared with the other PCs");
+                }
+            }
         }
 
         public static string Key() { return Key(0); }

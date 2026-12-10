@@ -126,7 +126,7 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ one memory for every PC in the clinic
         /// <summary>The clinic's shared folder (next to KP Dental's data, which every PC can reach).</summary>
-        static string SharedDir
+        internal static string SharedDir
         {
             get
             {
@@ -177,6 +177,7 @@ namespace ElhattabXRay
                     File.WriteAllText(FilePath, js.Serialize(m));
                     dirty = false; lastSave = DateTime.Now;
                 }
+                try { OnlineBrain.SyncKeys(dir); } catch (Exception kex) { Log.Write("Online brain keys could not be shared", kex); }
                 SyncState = "Shared by " + pcs + (pcs == 1 ? " PC" : " PCs") + " through the clinic's KP folder · last sync " + DateTime.Now.ToString(Settings.TimeFormat);
             }
             catch (Exception ex) { Log.Write("Hataba memory could not be shared", ex); SyncState = "Couldn't reach the shared folder just now."; }
