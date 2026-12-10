@@ -738,6 +738,17 @@ namespace ElhattabXRay
                 teach.DropDownItems.Add(js, null, (s, e) => { if (TeachSide != null) { TeachSide(p[0], p.Length > 1 ? p[1] : ""); React(HatabaMood.Party); Speak("Got it — " + js.ToLower() + "! Thanks for teaching me.", HatabaMood.Party, 5); } });
             }
             menu.Items.Add(teach);
+            var fixing = new ToolStripMenuItem("Fix turned and mirrored X-rays", null, (s, e) =>
+            {
+                bool on = !OrientFix.On; OrientFix.Set(on);
+                Speak(on ? "I'll fix X-rays that come in turned, upside down or mirrored again." : "Okay, I'll stop fixing X-rays. They'll stay the way they come in.", on ? HatabaMood.Happy : HatabaMood.Idle, 6);
+            });
+            var undoFix = new ToolStripMenuItem("Undo my last fix", null, (s, e) =>
+            {
+                Speak(OrientFix.UndoLast() ? "Put back the way it came in. Turn it how you like and I'll learn." : "There's nothing of mine to undo.", HatabaMood.Sweat, 5);
+            });
+            menu.Items.Add(fixing); menu.Items.Add(undoFix);
+            menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
             menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");
             for (int i = 0; i < HatabaArt.SkinNames.Length; i++)

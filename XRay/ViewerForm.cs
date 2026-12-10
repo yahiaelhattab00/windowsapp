@@ -846,6 +846,8 @@ namespace ElhattabXRay
             Render(false);
             MarkStrip();
             UseWaitCursor = false;
+            var fix = OrientFix.Pending(img);
+            if (fix != null) info.Text = "Hataba " + fix.What + ". Press Ctrl+Z to put it back. You can stop him fixing X-rays in Settings → Hataba.";
             Analyze();
         }
 
@@ -1191,7 +1193,7 @@ namespace ElhattabXRay
             turnTimer.Stop();
             var x = turnImg; var g = turnSrc; turnImg = null; turnSrc = null;
             if (x == null || g == null) return;
-            System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g, true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
+            System.Threading.Tasks.Task.Run(() => { try { Brain.NoteHandTurn(x); Assistant.Learn(x, g, true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
             turnsTaught++;
             if (vbuddy != null && Hataba.On && (turnsTaught <= 3 || turnsTaught % 10 == 0))
                 Hataba.Say(Hataba.Pick("Got it — I'll turn X-rays like this one the same way.", "Noted! Turning lesson learned.", "Thanks, now I know how this one goes."), HatabaMood.Happy, 4, this);
@@ -1389,7 +1391,10 @@ namespace ElhattabXRay
                 case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
                 case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Raw: the sensor's picture with no processing."; return true;
                 case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray." : "KP hasn't made its own copy of this X-ray, so this is the plain picture."; return true;
-                case Keys.Control | Keys.Z: canvas.UndoMark(); return true;
+                case Keys.Control | Keys.Z:
+                    if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this); }
+                    else canvas.UndoMark();
+                    return true;
                 case Keys.Control | Keys.C: CopyPic(); return true;
                 case Keys.Control | Keys.S: SaveAs(); return true;
                 case Keys.Control | Keys.P: PrintIt(); return true;

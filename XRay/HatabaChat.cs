@@ -170,6 +170,12 @@ namespace ElhattabXRay
                     return "How do I look? " + HatabaArt.SkinNames[i] + " it is!";
                 }
             if (Has(t, " style", " skin", " look")) return "I can be: " + string.Join(", ", HatabaArt.SkinNames) + ". Say e.g. \"style game boy\".";
+            if (Has(t, " stop fixing", " stop turning", " stop rotating", " don't turn", " dont turn", " don't rotate", " dont rotate", " don't fix", " dont fix", " stop flipping"))
+            { OrientFix.Set(false); return "Okay, I'll stop fixing X-rays. They'll stay the way they come in. Say \"fix x-rays\" to have me back on it."; }
+            if (Has(t, " fix x-rays", " fix xrays", " start fixing", " start turning", " turn them again", " fix them again", " fix turned"))
+            { OrientFix.Set(true); mood = HatabaMood.Happy; return "On it! I'll fix X-rays that come in turned, upside down or mirrored. Ctrl+Z undoes any fix."; }
+            if (Has(t, " undo", " put it back", " wrong turn", " you turned it wrong"))
+            { if (OrientFix.UndoLast()) { mood = HatabaMood.Sweat; return "Sorry! It's back the way it came in. Turn it how you like and I'll learn."; } }
             if (Has(t, " mute", " be quiet", " no sound", " sound off", " sounds off", " silent", " اسكت"))
             { var st = Settings.Current; st.HatabaSoundLevel = 2; st.Save(); return "Okay, I'll be quiet. Say \"sounds on\" when you miss me."; }
             if (Has(t, " sound on", " sounds on", " unmute", " make sounds", " make a sound", " talk out loud"))

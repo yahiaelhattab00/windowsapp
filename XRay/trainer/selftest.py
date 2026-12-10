@@ -14,4 +14,9 @@ with open(os.path.join(out, "labels.csv"), "w", newline="") as f:
         d.rectangle([100, 120, 130, 200], fill=60 + pos * 20)
         name = "x%03d.jpg" % i; im.save(os.path.join(out, "images", name), quality=92)
         w.writerow([name, "p%d" % (i // 3), jaw, side, pos])
+    for i in range(15):  # X-rays only turned by hand: no jaw, side or tooth, they teach turning only
+        im = Image.new("L", (230, 320), 40); d = ImageDraw.Draw(im)
+        d.rectangle([20, 240, 100, 300], fill=230)
+        name = "t%03d.jpg" % i; im.save(os.path.join(out, "images", name), quality=92)
+        w.writerow([name, "q%d" % i, "", "", 0])
 print("fake dataset ready")
