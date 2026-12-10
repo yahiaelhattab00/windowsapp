@@ -135,6 +135,23 @@ namespace ElhattabXRay
 
         static System.Threading.Timer keepSync, keepStudy;
 
+        /// <summary>"Update ready" sits left of the pills (never under the case timer), measured after its text changes.</summary>
+        void PlaceUpdateLinks()
+        {
+            if (updateLink != null && chairPill != null)
+            {
+                updateLink.Location = new Point(Math.Max(0, chairPill.Left - updateLink.PreferredWidth - 14), chairPill.Top + (chairPill.Height - updateLink.PreferredHeight) / 2);
+                updateLink.BringToFront();
+            }
+            if (updateLink2 != null && chairPill2 != null)
+            {
+                int right = chairPill2.Left - 14;
+                // keep clear of the name and buttons on the left
+                updateLink2.Location = new Point(Math.Max(pinBtn != null ? pinBtn.Right + 12 : 0, right - updateLink2.PreferredWidth), chairPill2.Top + (chairPill2.Height - updateLink2.PreferredHeight) / 2);
+                updateLink2.BringToFront();
+            }
+        }
+
         void StudyLater()
         {
             var t = new System.Threading.Thread(() =>
@@ -375,13 +392,14 @@ namespace ElhattabXRay
             top.Controls.Add(clock);
             homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink = MakeUpdateLink();
-            top.Controls.Add(homeStatus);     // patient and X-ray totals are on the Statistics page top.Controls.Add(updateLink);
+            top.Controls.Add(homeStatus);     // patient and X-ray totals are on the Statistics page
+            top.Controls.Add(updateLink);
             chairPill = MakeChairPill(); top.Controls.Add(chairPill);
             top.Resize += (s, e) =>
             {
                 homeStatus.Location = new Point(top.Width - homeStatus.Width, 6);
                 chairPill.Location = new Point(top.Width - chairPill.Width, 50);
-                updateLink.Location = new Point(chairPill.Left - updateLink.Width - 12, 58);
+                PlaceUpdateLinks();
             };
 
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
@@ -416,7 +434,7 @@ namespace ElhattabXRay
 
         LinkLabel MakeUpdateLink()
         {
-            var l = new LinkLabel { AutoSize = true, Visible = updateReady, LinkColor = Theme.Orange, ActiveLinkColor = Theme.Orange, BackColor = Color.Transparent, Font = Theme.Small, Text = updateText, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            var l = new LinkLabel { AutoSize = true, Visible = updateReady, LinkColor = Theme.Orange, ActiveLinkColor = Theme.Orange, BackColor = Color.Transparent, Font = Theme.Bold, Text = updateText, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             l.LinkClicked += (s, e) => InstallUpdate(false);
             return l;
         }
@@ -453,7 +471,7 @@ namespace ElhattabXRay
                 clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
                 casePill.Location = new Point(clockSmall.Left - casePill.Width - 4, 12);
                 chairPill2.Location = new Point(casePill.Left - chairPill2.Width - 8, 12);
-                updateLink2.Location = new Point(header.Width - updateLink2.Width - 600, 22);
+                PlaceUpdateLinks();
             };
 
             // left column: Details + Take an X-ray (or the Inbox card)
@@ -1708,7 +1726,8 @@ namespace ElhattabXRay
             {
                 if (!updateReady) Log.Write("Update " + r.Version + " downloaded; installing as soon as nobody is using the app");
                 updateReady = true; updateText = "Update " + r.Version + " ready – installing in a moment (click to install now)";
-                foreach (var l in new[] { updateLink, updateLink2 }) if (l != null) { l.Text = updateText; l.Visible = true; }
+                foreach (var l in new[] { updateLink, updateLink2 }) if (l != null) { l.Text = updateText; l.Visible = true; l.BringToFront(); }
+                PlaceUpdateLinks();
             }
             else if (fromUser) MessageBox.Show(this, r.Msg, "Updates");
         }

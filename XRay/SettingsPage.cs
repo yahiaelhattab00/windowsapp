@@ -268,6 +268,7 @@ namespace ElhattabXRay
             var model = new Segmented(OnlineBrain.ModelNames); model.SetQuiet(Math.Max(0, Math.Min(2, S.OnlineModel))); model.Width = model.NeededWidth();
             model.Changed += () => { S.OnlineModel = model.Index; OnlineBrain.Changed(); };
             ai.Row("Which Claude", "Only used for Claude: Opus reads best, Sonnet is balanced, Haiku is fastest.", model);
+            ai.Row("Check X-ray location online", "For every X-ray without a teeth label, Hataba asks the online brain where it is (jaw, side, main tooth, and whether it needs turning). One question per X-ray; ✓ labels it and teaches him.", Tg(S.OnlineLocate, v => S.OnlineLocate = v));
             ai.Row("Same keys on every PC", "Enter them once: they're shared, encrypted, with the clinic's other PCs through the KP folder (like Hataba's memory). Turn off to keep them on this PC only.", Tg(S.ShareKeys, v => { S.ShareKeys = v; if (v) OnlineBrain.Changed(); }));
             ai.Row("Test it", "Keys are kept encrypted.", null, Buttons(Btn("Test the online brain", () =>
             {

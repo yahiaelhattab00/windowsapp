@@ -30,6 +30,8 @@ namespace ElhattabXRay
         public double Noise;
         public double Difficulty;                    // 0 easy … 10 very tricky
         public string Tooth = "", ToothType = "";     // e.g. "46 / 47", "Molar"
+        public OnlineBrain.Place Online;              // what the online brain said about where it is
+        public int MainTooth;                         // the main tooth to label with one click (online or offline)
         public List<string> Reasons = new List<string>();   // how he worked out where it is
         public List<string> Why = new List<string>();  // what made it tricky
         public string Level { get { return Difficulty < 3 ? "Easy" : Difficulty < 6 ? "Moderate" : "Tricky"; } }
@@ -512,6 +514,8 @@ namespace ElhattabXRay
 
         public static string JawSideText(AiReport r)
         {
+            if (r.Online != null && r.Online.Error == null && (r.Online.Jaw != "" || r.Online.Main > 0))
+                return "☁ " + ((r.Online.Jaw + " " + r.Online.Side).Trim().ToLower()) + (r.Online.Main > 0 ? " · tooth " + r.Online.Main : "") + (r.Online.Turn != 0 ? " · turn " + r.Online.Turn + "°" : "") + (r.Online.Mirrored ? " · mirrored?" : "") + "  (" + Math.Round(r.Online.Sure * 100) + "% sure)";
             if (r.Tooth != "") return "Looks like " + (r.Jaw + " " + r.Side).Trim().ToLower() + " · tooth " + r.Tooth + "  (" + (int)Math.Round(100 * Math.Min(r.JawSure, r.SideSure)) + "% sure)";
             if (r.Jaw == "" && r.Side == "")
                 return r.Learned < 12 ? "Upper/lower: still learning (" + r.Learned + " of 12 labelled X-rays)" : "Upper/lower: not sure on this one";
@@ -942,14 +946,14 @@ namespace ElhattabXRay
     {
         public AiReport Report; public bool Busy, Off;
         public event Action<AiFinding, bool> Judged;
-        public event Action ApplyTurn, LabelTeeth;
+        public event Action ApplyTurn, LabelTeeth, LabelMain;
         readonly List<Tuple<Rectangle, Action>> hits = new List<Tuple<Rectangle, Action>>();
         public AiPanel() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Cursor = Cursors.Default; }
 
         public int Needed()
         {
             if (Off || Busy || Report == null) return 34;
-            return 46 + 44 * Report.Findings.Count + (Report.Jaw != "" ? 30 : 0) + 4;
+            return 46 + 44 * Report.Findings.Count + (Report.Jaw != "" || Report.MainTooth > 0 ? 30 : 0) + 4;
         }
 
         protected override void OnMouseMove(MouseEventArgs e) { Cursor = hits.Any(h => h.Item1.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; base.OnMouseMove(e); }
@@ -964,11 +968,12 @@ namespace ElhattabXRay
             int y = 0;
             TextRenderer.DrawText(g, Assistant.JawSideText(Report), Theme.Small, new Rectangle(0, y, Width, K(38)), Report.Jaw != "" ? txt : dim, TextFormatFlags.WordBreak);
             y += K(40);
-            if (Report.Jaw != "")
+            if (Report.Jaw != "" || Report.MainTooth > 0)
             {
                 var b1 = new Rectangle(0, y, K(128), K(24)); var b2 = new Rectangle(K(136), y, K(128), K(24));
-                Btn(g, b1, "Turn it that way", () => { var a = ApplyTurn; if (a != null) a(); });
-                Btn(g, b2, "Wrong: label teeth", () => { var a = LabelTeeth; if (a != null) a(); });
+                if (Report.MainTooth > 0) Btn(g, b1, "✓ Right: label " + Report.MainTooth, () => { var a = LabelMain; if (a != null) a(); });
+                else Btn(g, b1, "Turn it that way", () => { var a = ApplyTurn; if (a != null) a(); });
+                Btn(g, b2, "✗ Wrong: label teeth", () => { var a = LabelTeeth; if (a != null) a(); });
                 y += K(30);
             }
             if (Report.Findings.Count == 0) { TextRenderer.DrawText(g, "No root fillings or dark root-tip areas found.", Theme.Small, new Rectangle(0, y, Width, K(20)), dim, TextFormatFlags.Left); return; }
