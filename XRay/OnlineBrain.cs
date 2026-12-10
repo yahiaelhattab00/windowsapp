@@ -128,6 +128,45 @@ namespace ElhattabXRay
             "and point out what to check clinically. You give a second opinion, not a diagnosis. If the picture is unclear, say so. " +
             "Answer other questions (dentistry, the app) briefly and practically. Reply in the language the doctor writes in.";
 
+        /// <summary>Where an X-ray is in the mouth, from the online brain.</summary>
+        public class Place { public string Jaw = "", Side = "", Teeth = "", Why = "", By = ""; public int Main, Turn; public bool Mirrored; public double Sure; public string Error; }
+
+        const string LocatePrompt =
+            "Locate this dental X-ray. It is shown exactly as on the dentist's screen; the convention is the standard labial view " +
+            "(the patient's RIGHT is on the viewer's LEFT; upper teeth crowns point DOWN, lower teeth crowns point UP when correctly turned). " +
+            "Reason like a dentist: the main tooth of interest is usually in the middle and treated (root filling, restoration, crown); molars are distal, " +
+            "premolars mesial; upper molars have 3 roots and the sinus/zygoma above; lower molars have 2 separate roots and the mandibular canal below. " +
+            "If the picture is turned wrongly, say how many degrees CLOCKWISE it must be turned so the crowns point the right way (0, 90, 180 or 270), " +
+            "and whether it looks mirrored. Answer with ONLY this JSON, no other text: " +
+            "{\"jaw\":\"upper|lower|unsure\",\"side\":\"right|left|unsure\",\"teeth\":[FDI numbers visible],\"main\":FDI number of the main tooth or 0," +
+            "\"turn\":0,\"mirrored\":false,\"confidence\":0.0-1.0,\"why\":\"one short sentence\"}";
+
+        public static Place Locate(Bitmap picture)
+        {
+            var r = new Place();
+            if (!Ready || picture == null) { r.Error = "off"; return r; }
+            string a = Ask(LocatePrompt, picture, null);
+            r.By = a.Contains("answered —") ? "backup" : Providers[Math.Max(0, Math.Min(2, Settings.Current.OnlineProvider))];
+            var m = System.Text.RegularExpressions.Regex.Match(a, @"\{[\s\S]*\}");
+            if (!m.Success) { r.Error = a; return r; }
+            try
+            {
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(m.Value);
+                Func<string, string> str = k => d.ContainsKey(k) && d[k] != null ? d[k].ToString().Trim().ToLowerInvariant() : "";
+                string jaw = str("jaw"), side = str("side");
+                r.Jaw = jaw == "upper" ? "Upper" : jaw == "lower" ? "Lower" : "";
+                r.Side = side == "right" ? "Right" : side == "left" ? "Left" : "";
+                if (d.ContainsKey("teeth") && d["teeth"] is ArrayList) r.Teeth = string.Join(" ", ((ArrayList)d["teeth"]).Cast<object>().Select(o => o.ToString()).Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, "^[1-4][1-8]$")));
+                int v; if (int.TryParse(str("main"), out v) && v >= 11 && v <= 48) r.Main = v;
+                if (int.TryParse(str("turn"), out v)) r.Turn = ((v % 360) + 360) % 360 / 90 * 90;
+                r.Mirrored = str("mirrored") == "true";
+                double c; if (double.TryParse(str("confidence"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out c)) r.Sure = Math.Max(0, Math.Min(1, c));
+                r.Why = d.ContainsKey("why") && d["why"] != null ? d["why"].ToString() : "";
+            }
+            catch (Exception ex) { r.Error = "Couldn't read the answer: " + ex.Message; }
+            return r;
+        }
+
         class Fail : Exception { public bool TryNext; public Fail(string m, bool next) : base(m) { TryNext = next; } }
 
         /// <summary>Ask the chosen online brain; if it's busy or down, the next one that has a key. Returns the answer or why it failed.</summary>

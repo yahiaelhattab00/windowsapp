@@ -589,6 +589,7 @@ namespace ElhattabXRay
             aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); if (vbuddy != null) { if (right) vbuddy.StartScene("love"); else vbuddy.Sad(); } info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
             aiPanel.ApplyTurn += () => AiTurn();
             aiPanel.LabelTeeth += () => LabelTooth();
+            aiPanel.LabelMain += () => LabelAs(aiReport != null ? aiReport.MainTooth : 0);
 
             put(caps("X-RAY INFO"), 22);
             foreach (var l in new[] { lSize, lMm, lPix }) { l.BackColor = Theme.VPanel; l.ForeColor = l == lSize ? Theme.VText : Theme.VDim; }
@@ -840,12 +841,61 @@ namespace ElhattabXRay
                         mood = HatabaBrain.Reaction(rep);
                         Hataba.Mood(mood == HatabaMood.Sweat || mood == HatabaMood.Shock || mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
                         if (said != null) Hataba.Say(said, mood, 10, this);
+                        if (rep != null && rep.MainTooth == 0 && rep.Tooth != "") { int mt; if (int.TryParse(rep.Tooth.Split(' ')[0], out mt)) rep.MainTooth = mt; }
+                        if (string.IsNullOrEmpty(x.Teeth)) LocateOnline(x, g, run);      // not labelled yet: check with the online brain
                         else if (vbuddy != null) vbuddy.React(mood);
                     }));
                 }
                 catch { }
             });
         }
+
+        /// <summary>Labels this X-ray with one tooth (from Hataba's ✓) and teaches him.</summary>
+        void LabelAs(int fdi)
+        {
+            if (img == null || fdi <= 0) return;
+            var t = fdi.ToString(); if (aiReport != null && aiReport.Online != null && aiReport.Online.Teeth.Contains(t)) t = aiReport.Online.Teeth;
+            img.Teeth = t; SaveNow(); Render(true);
+            var x = img; var g = src;
+            System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g, true); } catch { } });
+            info.Text = "Labelled " + t + " — Hataba learned from it.";
+            if (vbuddy != null) vbuddy.StartScene("love");
+        }
+
+        /// <summary>Asks the online brain where this X-ray is (once per X-ray; remembered).</summary>
+        void LocateOnline(XImage x, GrayImage g, int run)
+        {
+            if (!OnlineBrain.Ready || !S.OnlineLocate || x == null || g == null) return;
+            OnlineBrain.Place cached; lock (placeCache) placeCache.TryGetValue(x.Id + "|" + x.Rotation + x.FlipH, out cached);
+            Bitmap pic = null;
+            if (cached == null) try { pic = ImageOps.ToBitmap(ImageOps.Render(g, x)); } catch { return; }
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var p = cached ?? OnlineBrain.Locate(pic);
+                if (pic != null) pic.Dispose();
+                if (p.Error == null) lock (placeCache) placeCache[x.Id + "|" + x.Rotation + x.FlipH] = p;
+                try
+                {
+                    if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() =>
+                    {
+                        if (run != aiRun || img != x || aiReport == null) return;
+                        aiReport.Online = p;
+                        if (p.Error != null) { Log.Write("Online locate: " + p.Error); return; }
+                        if (p.Jaw != "" && p.Sure >= 0.4) { aiReport.Jaw = p.Jaw; aiReport.JawSure = p.Sure; }
+                        if (p.Side != "" && p.Sure >= 0.4) { aiReport.Side = p.Side; aiReport.SideSure = p.Sure; }
+                        if (p.Main > 0) aiReport.MainTooth = p.Main;
+                        aiPanel.Report = aiReport; aiPanel.Invalidate(); LayoutAi();
+                        string say = "My online brain says: " + (p.Jaw + " " + p.Side).Trim().ToLower() + (p.Main > 0 ? ", tooth " + p.Main : "") + (p.Why != "" ? " — " + p.Why.TrimEnd('.') : "") + ".";
+                        if (p.Turn != 0) say += " It also thinks the X-ray should be turned " + p.Turn + "° clockwise.";
+                        if (p.Mirrored) say += " It may be mirrored (H).";
+                        say += " Press ✓ if right, ✗ if wrong — either way I learn.";
+                        if (Hataba.On) Hataba.Say(say, HatabaMood.Think, 12, this);
+                    }));
+                }
+                catch { }
+            });
+        }
+        static readonly Dictionary<string, OnlineBrain.Place> placeCache = new Dictionary<string, OnlineBrain.Place>();
 
         /// <summary>What Hataba says about this X-ray (null: nothing worth saying out loud).</summary>
         static string HatabaSays(AiReport r, out HatabaMood mood)
