@@ -126,6 +126,33 @@ namespace ElhattabXRay
             FormClosing += Closing_;
         }
 
+        /// <summary>While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second).</summary>
+        void StudyLater()
+        {
+            var t = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(90000);
+                    var todo = Store.AllImages().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth)).OrderByDescending(x => x.Taken).Take(400).ToList();
+                    int n = 0;
+                    foreach (var x in todo)
+                    {
+                        if (Assistant.Knows(x.Id)) continue;
+                        string jaw, side; Assistant.JawSide(x.Teeth, out jaw, out side);
+                        if (jaw == "" && side == "") continue;
+                        if (!File.Exists(x.FullPath)) continue;
+                        try { var g = ImageLoader.Load(x.FullPath); Assistant.Learn(x, g); n++; } catch { }
+                        System.Threading.Thread.Sleep(300);
+                    }
+                    Assistant.Flush();
+                    if (n > 0) Log.Write("Assistant studied " + n + " labelled X-rays");
+                }
+                catch (Exception ex) { Log.Write("Assistant study stopped", ex); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
+            t.Start();
+        }
+
         void Started()
         {
             kp.Start();
@@ -134,6 +161,7 @@ namespace ElhattabXRay
             ShowHome();
             ShowState(kp.State);
             Log.Write("App started");
+            StudyLater();
 
             if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } }   // older versions restarted hidden after an update
 
@@ -1628,6 +1656,7 @@ namespace ElhattabXRay
             kp.Stop();
             if (sensor != null) sensor.Stop();
             tray.Visible = false;
+            try { Assistant.Flush(); } catch { }
             Log.Write("App closed");
         }
 

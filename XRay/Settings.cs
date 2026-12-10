@@ -65,6 +65,14 @@ namespace ElhattabXRay
         public string Dentist { get; set; }
         public string ClinicAddress { get; set; }
         public string Logo { get; set; }
+        // offline AI assistant
+        public bool AssistantOn { get; set; }
+        public bool AssistantTune { get; set; }          // picks the clean-up strength (and the style the doctor likes) per X-ray
+        public bool AssistantOrient { get; set; }        // suggests upper/lower, right/left
+        public bool AssistantEndo { get; set; }          // root filling length
+        public bool AssistantLesion { get; set; }        // dark areas at root tips
+        public bool AssistantOverlay { get; set; }       // draw its findings on the X-ray
+        public int ImageTuning { get; set; }             // version of the image look the default style was last set for
         public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
         public bool Clock24 { get; set; }
@@ -164,7 +172,8 @@ namespace ElhattabXRay
             AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
-            DefaultStyle = 2; DarkTheme = false;
+            DefaultStyle = 1; ImageTuning = 0; DarkTheme = false;
+            AssistantOn = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
@@ -184,11 +193,13 @@ namespace ElhattabXRay
                 if (File.Exists(FilePath))
                 {
                     var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
-                    if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0; return s; }
+                    if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0;
+                        if (s.ImageTuning < 214) { s.DefaultStyle = 1; s.ImageTuning = 214; }   // 2.14: the new Natural is the tuned look
+                        return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }
-            return new Settings { ThemeMode = 0 };
+            return new Settings { ThemeMode = 0, ImageTuning = 214 };
         }
 
         public void Save()
