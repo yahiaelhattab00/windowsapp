@@ -227,9 +227,9 @@ namespace ElhattabXRay
             ps.Row("", null, null, Buttons(Btn("Show the Chairside screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
 
             // ---------- AI assistant
-            var ai = Add("AI assistant");
-            ai.Intro = "Works offline on this PC — nothing is sent anywhere. It gives hints; you decide. Press J in the viewer to switch it on or off.";
-            ai.Row("Assistant", "Reads every X-ray you open.", Tg(S.AssistantOn, v => S.AssistantOn = v));
+            var ai = Add("Hataba · حطبة — your AI assistant");
+            ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. Click him to hear what he sees, drag him anywhere, Ctrl+J (or J in the viewer) hides him.";
+            ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
             ai.Row("Tune each picture", "Cleans grainy X-rays harder and keeps more detail on clean ones; learns which style you pick for which kind of picture.", Tg(S.AssistantTune, v => S.AssistantTune = v));
             ai.Row("Upper / lower, right / left", "Learns from X-rays you label with teeth. It starts suggesting after 12 labelled X-rays, and only when it's sure.", Tg(S.AssistantOrient, v => S.AssistantOrient = v));
             ai.Row("Root filling length", "Finds root fillings and estimates how far each ends from the radiographic apex (good 0–2 mm, short, or reaching the apex).", Tg(S.AssistantEndo, v => S.AssistantEndo = v));

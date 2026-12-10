@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
 
@@ -66,7 +67,8 @@ namespace ElhattabXRay
         public string ClinicAddress { get; set; }
         public string Logo { get; set; }
         // offline AI assistant
-        public bool AssistantOn { get; set; }
+        public bool AssistantOn { get; set; }             // Hataba (حطبة), the AI assistant
+        public Dictionary<string, string> HatabaSpots { get; set; }   // where Hataba stands in each window ("x,y" from the corner)
         public bool AssistantTune { get; set; }          // picks the clean-up strength (and the style the doctor likes) per X-ray
         public bool AssistantOrient { get; set; }        // suggests upper/lower, right/left
         public bool AssistantEndo { get; set; }          // root filling length
