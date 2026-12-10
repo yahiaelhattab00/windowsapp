@@ -82,6 +82,8 @@ namespace ElhattabXRay
         public int OnlineProvider { get; set; }           // 0 Claude, 1 Gemini, 2 Groq (the others are backups)
         public string GeminiKey { get; set; }
         public string GroqKey { get; set; }
+        public long KeysUpdated { get; set; }             // when the online-brain keys/choices last changed (for sharing with the other PCs)
+        public bool ShareKeys { get; set; }               // share them with the clinic's other PCs
         public string HatabaOutfit { get; set; }          // auto, none, or one piece of clothing
         public double WeatherLat { get; set; }
         public double WeatherLon { get; set; }           // for Hataba's weather clothes (0 = Damietta)               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips
@@ -187,7 +189,7 @@ namespace ElhattabXRay
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = 1; ImageTuning = 0; DarkTheme = false;
-            HatabaOutfit = "auto"; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
+            HatabaOutfit = "auto"; ShareKeys = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
