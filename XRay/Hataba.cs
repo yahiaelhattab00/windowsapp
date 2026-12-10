@@ -627,16 +627,28 @@ namespace ElhattabXRay
             }
         }
 
-        Point Offset
+        /// <summary>Which corner he stands in: TL, TR, BL or BR (never in the middle of the screen).</summary>
+        string Corner
         {
             get
             {
-                var s = Settings.Current; string v; int x, y;
-                if (s == null || s.HatabaSpots == null || !s.HatabaSpots.TryGetValue(place, out v)) return Point.Empty;
-                var p = (v ?? "").Split(','); return p.Length == 2 && int.TryParse(p[0], out x) && int.TryParse(p[1], out y) ? new Point(x, y) : Point.Empty;
+                var s = Settings.Current; string v;
+                if (s == null || s.HatabaSpots == null || !s.HatabaSpots.TryGetValue(place, out v)) return "BR";
+                return v == "TL" || v == "TR" || v == "BL" || v == "BR" ? v : "BR";
             }
-            set { var s = Settings.Current; if (s == null) return; if (s.HatabaSpots == null) s.HatabaSpots = new Dictionary<string, string>(); s.HatabaSpots[place] = value.X + "," + value.Y; s.SaveSoon(); }
+            set { var s = Settings.Current; if (s == null) return; if (s.HatabaSpots == null) s.HatabaSpots = new Dictionary<string, string>(); s.HatabaSpots[place] = value; s.SaveSoon(); }
         }
+
+        Point CornerPos(string c)
+        {
+            var a = AreaOnScreen(); int m = (int)(14 * K);
+            int x = c[1] == 'L' ? a.Left + m : a.Right - Width - m;
+            int y = c[0] == 'T' ? a.Top + m : a.Bottom - Height - m;
+            return new Point(x, y);
+        }
+
+        // walking to a corner after he was dropped somewhere in the way
+        Point walkTo; bool walking;
 
         Rectangle AreaOnScreen()
         {
@@ -647,11 +659,8 @@ namespace ElhattabXRay
         void Place()
         {
             if (Host.IsDisposed || !Host.IsHandleCreated) return;
-            var a = AreaOnScreen(); var off = Offset;
-            int m = (int)(14 * K);
-            int x = a.Right - Width - m + off.X, y = a.Bottom - Height - m + off.Y;
-            x = Math.Max(a.Left, Math.Min(a.Right - Width, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - Height, y));
-            Location = new Point(x, y); basePos = Location;
+            walking = false;
+            Location = CornerPos(Corner); basePos = Location;
             bubble.Place();
         }
 
@@ -672,6 +681,17 @@ namespace ElhattabXRay
         void StepMove(out int hop, out bool flip)
         {
             hop = 0; flip = false;
+            if (walking)
+            {
+                int step = Math.Max(3, (int)(6 * K));
+                int dx = walkTo.X - basePos.X, dy = walkTo.Y - basePos.Y;
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                if (dist <= step) { basePos = walkTo; Location = walkTo; walking = false; bubble.Place(); return; }
+                basePos = new Point(basePos.X + (int)Math.Round(dx * step / dist), basePos.Y + (int)Math.Round(dy * step / dist));
+                flip = dx < 0; hop = (t / 2) % 2;
+                bubble.Place();
+                return;
+            }
             if (move == Move.None)
             {
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
@@ -694,9 +714,10 @@ namespace ElhattabXRay
                     {
                         int steps = 18;                                  // walk away and come back
                         int dir = moveT <= steps ? -1 : 1;
-                        flip = dir < 0;                                  // he faces where he walks
+                        int away = Corner[1] == 'L' ? 1 : -1;            // walk out from his corner and back
+                        flip = dir * -away < 0;                          // he faces where he walks
                         hop = (moveT / 2) % 2;
-                        walkDx = (moveT <= steps ? -moveT : -(2 * steps - moveT)) * pz;
+                        walkDx = away * (moveT <= steps ? moveT : (2 * steps - moveT)) * pz;
                         if (moveT >= 2 * steps) { walkDx = 0; move = Move.None; }
                         break;
                     }
@@ -760,9 +781,15 @@ namespace ElhattabXRay
                 dragging = false;
                 if (moved)
                 {
-                    var a = AreaOnScreen(); int m = (int)(14 * K);
-                    Offset = new Point(Location.X - (a.Right - Width - m), Location.Y - (a.Bottom - Height - m));
-                    Place();
+                    // he never stays in the way: walk to the nearest corner
+                    var a = AreaOnScreen();
+                    var mid = new Point(Location.X + Width / 2, Location.Y + Height / 2);
+                    string c = (mid.Y < a.Top + a.Height / 2 ? "T" : "B") + (mid.X < a.Left + a.Width / 2 ? "L" : "R");
+                    Corner = c;
+                    walkTo = CornerPos(c);
+                    var d = Math.Abs(walkTo.X - Location.X) + Math.Abs(walkTo.Y - Location.Y);
+                    if (d > 4 * K) { walking = true; basePos = Location; if (!bubble.Visible) bubble.Say(Hataba.Pick("I'll stand over here, out of your way.", "Moving to the corner so you can see!", "Corner it is!"), 3); }
+                    else Place();
                 }
                 else Clicked();
             }
@@ -904,7 +931,8 @@ namespace ElhattabXRay
             if (buddy.IsDisposed) return;
             var scr = Screen.FromControl(buddy).WorkingArea;
             int x = buddy.Left + buddy.Width / 2 - Width + P(46), y = buddy.Top - Height + P(10);
-            x = Math.Max(scr.Left + 4, Math.Min(scr.Right - Width - 4, x)); y = Math.Max(scr.Top + 4, y);
+            if (y < scr.Top + 4) y = buddy.Bottom + P(4);          // he's in a top corner: speak below him
+            x = Math.Max(scr.Left + 4, Math.Min(scr.Right - Width - 4, x)); y = Math.Max(scr.Top + 4, Math.Min(scr.Bottom - Height - 4, y));
             Location = new Point(x, y);
         }
 
