@@ -1,3 +1,3 @@
-Five new party games in Arabic for 2 to 4 people on one PC: right-click Hataba, then "Play a game with me…".
-Each player has one key: player 1 A, player 2 L, player 3 Z, player 4 M. Pick 2, 3 or 4 players at the top of the party games.
-مسابقة حطبة (quiz), مين الأسرع؟ (reaction race), ارسم وخمّن (draw and guess), أربعة في صف (connect four, 2 players) and حطبة بيقول (Hataba says).
+The five party games are now in English: Hataba's quiz, Reaction race, Draw and guess, Connect four and Hataba says.
+They're for 2 to 4 people on one PC: right-click Hataba, then "Play a game with me…", and pick the number of players.
+Each player has one key: player 1 A, player 2 L, player 3 Z, player 4 M.
