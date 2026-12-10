@@ -21,6 +21,7 @@ namespace ElhattabXRay
         static Form front;
         public static event Action Switched;
 
+        public static Action OpenTeaching;
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         public static void Set(bool on)
@@ -722,6 +723,7 @@ namespace ElhattabXRay
                 teach.DropDownItems.Add(js, null, (s, e) => { if (TeachSide != null) { TeachSide(p[0], p.Length > 1 ? p[1] : ""); React(HatabaMood.Party); Speak("Got it — " + js.ToLower() + "! Thanks for teaching me.", HatabaMood.Party, 5); } });
             }
             menu.Items.Add(teach);
+            menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");
             for (int i = 0; i < HatabaArt.SkinNames.Length; i++)
             {

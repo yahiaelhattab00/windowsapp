@@ -84,6 +84,12 @@ namespace ElhattabXRay
         public string GroqKey { get; set; }
         public long KeysUpdated { get; set; }             // when the online-brain keys/choices last changed (for sharing with the other PCs)
         public bool ShareKeys { get; set; }
+        public string SettingsLock { get; set; }          // hash of the Settings passcode ("" = the doctor's first one)
+        public bool SettingsUnlocked { get; set; }        // true = Settings open without a passcode
+        public string ColabDir { get; set; }              // the Hataba folder in Google Drive (dataset out, trained brain back)
+        public bool TrainAtNight { get; set; }            // this PC trains Hataba's brain between 1 and 6 AM
+        public string LastTrain { get; set; }
+        public int LastTrainLabels { get; set; }
         public bool OnlineLocate { get; set; }            // ask the online brain where each unlabelled X-ray is               // share them with the clinic's other PCs
         public string HatabaOutfit { get; set; }          // auto, none, or one piece of clothing
         public double WeatherLat { get; set; }

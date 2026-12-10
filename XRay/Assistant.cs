@@ -30,7 +30,8 @@ namespace ElhattabXRay
         public double Noise;
         public double Difficulty;                    // 0 easy … 10 very tricky
         public string Tooth = "", ToothType = "";     // e.g. "46 / 47", "Molar"
-        public OnlineBrain.Place Online;              // what the online brain said about where it is
+        public OnlineBrain.Place Online;
+        public Brain.Read Trained;                    // what his own trained brain said (when it's sure)              // what the online brain said about where it is
         public int MainTooth;                         // the main tooth to label with one click (online or offline)
         public List<string> Reasons = new List<string>();   // how he worked out where it is
         public List<string> Why = new List<string>();  // what made it tricky
@@ -503,6 +504,20 @@ namespace ElhattabXRay
                         if (an.Side != "") { rep.Side = an.Side; rep.SideSure = an.SideSure; }
                         rep.Tooth = an.Teeth(); rep.ToothType = an.Type; rep.Reasons = an.Why;
                     }
+                    // his own trained brain beats the rules above when it's sure
+                    if (x != null && Brain.Ready)
+                    {
+                        var b = Brain.Look(g, x.Rotation, x.FlipH);
+                        if (b.Any || b.Turn > 0)
+                        {
+                            rep.Trained = b;
+                            if (b.Jaw != "") { rep.Jaw = b.Jaw; rep.JawSure = b.JawSure; }
+                            if (b.Side != "") { rep.Side = b.Side; rep.SideSure = b.SideSure; }
+                            if (b.Fdi > 0) { rep.MainTooth = b.Fdi; rep.Tooth = b.Fdi.ToString(); }
+                            rep.Reasons = new List<string> { "my trained brain (" + Brain.Summary.Split('.')[0].ToLower() + ")" };
+                            if (b.Turn > 0) rep.Reasons.Add("it looks like it needs turning " + b.Turn + "° clockwise");
+                        }
+                    }
                 }
                 Roots(g, mmPerPx > 0 ? mmPerPx : 0.02, rep, S.AssistantEndo, S.AssistantLesion, S.AssistantVoids, S.AssistantOverhang);
             }
@@ -514,6 +529,8 @@ namespace ElhattabXRay
 
         public static string JawSideText(AiReport r)
         {
+            if (r.Trained != null && r.Trained.Any)
+                return "🧠 " + ((r.Jaw + " " + r.Side).Trim().ToLower()) + (r.Trained.Fdi > 0 ? " · tooth " + r.Trained.Fdi : r.Trained.Pos > 0 ? " · position " + r.Trained.Pos : "") + (r.Trained.Turn > 0 ? " · turn " + r.Trained.Turn + "°" : "");
             if (r.Online != null && r.Online.Error == null && (r.Online.Jaw != "" || r.Online.Main > 0))
                 return "☁ " + ((r.Online.Jaw + " " + r.Online.Side).Trim().ToLower()) + (r.Online.Main > 0 ? " · tooth " + r.Online.Main : "") + (r.Online.Turn != 0 ? " · turn " + r.Online.Turn + "°" : "") + (r.Online.Mirrored ? " · mirrored?" : "") + "  (" + Math.Round(r.Online.Sure * 100) + "% sure)";
             if (r.Tooth != "") return "Looks like " + (r.Jaw + " " + r.Side).Trim().ToLower() + " · tooth " + r.Tooth + "  (" + (int)Math.Round(100 * Math.Min(r.JawSure, r.SideSure)) + "% sure)";

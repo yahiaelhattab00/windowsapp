@@ -20,7 +20,7 @@ namespace ElhattabXRay
 
         // what the main window does when something here changes
         public Action ScreenChanged, ScreenOpen;
-        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow;
+        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow, TeachNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
         Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
@@ -190,6 +190,8 @@ namespace ElhattabXRay
             var ab = Add("About");
             ab.Row("Version", "Elhattab X-Ray v" + Updater.CurrentText + " · updates install by themselves");
             ab.Row("Settings and logs", Settings.Dir);
+            ab.Row("Passcode for Settings", "Settings open only with your passcode (they stay open 10 minutes after). Each PC keeps its own passcode.", Tg(!S.SettingsUnlocked, v => S.SettingsUnlocked = !v));
+            ab.Row("", null, null, Buttons(Btn("Change passcode", () => Passcode.Change(FindForm()), "\uE72E")));
             ab.Row("", null, null, Buttons(Btn("Check for updates", () => { var c = CheckUpdates; if (c != null) c(); }, ""),
                                           Btn("Open logs", () => { try { Process.Start("notepad.exe", "\"" + Log.FilePath + "\""); } catch { } }, ""),
                                           Btn("Open data folder", () => OpenFolder(Store.Lib != null && Store.Lib.IsKp ? S.KpDataDir : S.DataDir), "")));
@@ -278,6 +280,18 @@ namespace ElhattabXRay
                 System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
             }, "")));
+            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.Labelled().Count + " (he needs 60 to start; 500+ makes him good).", null,
+                Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE")));
+            ai.Row("Train on Google Colab", "Free and fast (Google's GPU). Puts the labelled X-rays (pictures only, no names) and the trainer in a \"Hataba\" folder in your Google Drive; you press Run all in Colab; the new brain comes back through Drive by itself."
+                + (string.IsNullOrEmpty(S.ColabDir) ? "" : " Folder: " + S.ColabDir), null,
+                Buttons(Btn("Prepare for Colab", () => PrepareColab(), "\uE753")));
+            ai.Row("Train on this PC", Brain.TrainerReady
+                    ? "Ready. Trains on the processor (10–30 minutes, low priority). Only replaces his brain when the new one tests better." + (Brain.Training ? " Training now…" : string.IsNullOrEmpty(S.LastTrain) ? "" : " Last: " + S.LastTrain.Replace("T", " "))
+                    : "One-time setup downloads a private Python + PyTorch (about 400 MB). Nothing leaves the clinic.", null,
+                Buttons(Brain.TrainerReady
+                    ? Btn("Train now", () => { if (Brain.TrainHere((m, ok) => { try { BeginInvoke((Action)(() => { Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12); Refresh_(); })); } catch { } })) MessageBox.Show(this, "Hataba is training in the background (10–30 minutes). Keep working — he'll tell you when he's done.", "Hataba"); }, "\uE768")
+                    : Btn("Set up training", () => { Brain.SetUpTrainer(); MessageBox.Show(this, "A setup window opened. When it says Done, come back here and press Train now.", "Hataba"); }, "\uE896")));
+            ai.Row("Train at night", "This PC trains him between 1 and 6 AM when there are 25+ new labelled X-rays (leave the PC and the app on). Turn it on for one PC only.", Tg(S.TrainAtNight, v => S.TrainAtNight = v));
             ai.Row("Shared memory", (Assistant.SyncState == "" ? "Everything he learns on any PC is shared through the clinic's KP folder, so every PC gets just as smart." : Assistant.SyncState), null,
                 Buttons(Btn("Sync now", () => { System.Threading.Tasks.Task.Run(() => Assistant.Sync()); MessageBox.Show(this, "Hataba is sharing what he learned with the other PCs.", "Hataba"); }, "")));
 
@@ -285,6 +299,31 @@ namespace ElhattabXRay
             threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8, 11 } };
             foreach (var c in cards) body.Controls.Add(c);
             foreach (var c in cards) c.Relayout += Arrange;
+        }
+
+        void PrepareColab()
+        {
+            string dir = Brain.MyDrive();
+            string target = !string.IsNullOrEmpty(S.ColabDir) && Directory.Exists(Path.GetDirectoryName(S.ColabDir)) ? S.ColabDir : dir != null ? Path.Combine(dir, "Hataba") : null;
+            if (target == null)
+            {
+                using (var f = new FolderBrowserDialog { Description = "Google Drive for desktop isn't on this PC. Choose a folder: I'll make a \"Hataba\" folder in it; upload that folder to My Drive yourself, then open the notebook in Colab." })
+                {
+                    if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    target = Path.Combine(f.SelectedPath, "Hataba");
+                }
+            }
+            Cursor = Cursors.WaitCursor;
+            var t = target;
+            System.Threading.Tasks.Task.Run(() => { try { Brain.PrepareColab(t, null); return (string)null; } catch (Exception ex) { return ex.Message; } })
+                .ContinueWith(r => BeginInvoke((Action)(() =>
+                {
+                    Cursor = Cursors.Default;
+                    if (r.Result != null) { MessageBox.Show(this, "Couldn't prepare: " + r.Result, "Hataba"); return; }
+                    MessageBox.Show(this, "Ready in " + t + " (" + Brain.Labelled().Count + " labelled X-rays).\n\nNow in Colab (it opens next):\n1. File → Open notebook → Google Drive → Hataba → Hataba_Colab.ipynb\n2. Runtime → Change runtime type → T4 GPU\n3. Runtime → Run all, allow Google Drive\n\nWhen it says NEW BRAIN SAVED, Hataba takes it by himself within 10 minutes (on every PC).", "Train Hataba on Google Colab");
+                    try { Process.Start("https://colab.research.google.com/"); } catch { }
+                    Refresh_();
+                })));
         }
 
         SetCard Add(string title) { var c = new SetCard(title); cards.Add(c); return c; }
