@@ -796,11 +796,27 @@ namespace ElhattabXRay
             set { var s = Settings.Current; if (s == null) return; if (s.HatabaSpots == null) s.HatabaSpots = new Dictionary<string, string>(); s.HatabaSpots[place] = value; s.SaveSoon(); }
         }
 
+        /// <summary>The X-ray on screen (host client coordinates): he never stands on it when there's room beside it.</summary>
+        public Func<Rectangle> Avoid;
+
         Point CornerPos(string c)
         {
             var a = AreaOnScreen(); int m = (int)(14 * K);
             int x = c[1] == 'L' ? a.Left + m : a.Right - Width - m;
             int y = c[0] == 'T' ? a.Top + m : a.Bottom - Height - m;
+            if (Avoid != null)
+                try
+                {
+                    var pic = Rectangle.Intersect(Host.RectangleToScreen(Avoid()), a);
+                    if (!pic.IsEmpty && pic.IntersectsWith(new Rectangle(x, y, Width, Height)))
+                    {
+                        int need = Width + 2 * m;
+                        if (a.Right - pic.Right >= need) x = pic.Right + (a.Right - pic.Right - Width) / 2;          // in the black space beside the X-ray
+                        else if (pic.Left - a.Left >= need) x = a.Left + (pic.Left - a.Left - Width) / 2;
+                        else if (pic.Top - a.Top >= Height + 2 * m) y = a.Top + m;
+                    }
+                }
+                catch { }
             return new Point(x, y);
         }
 
@@ -1049,6 +1065,11 @@ namespace ElhattabXRay
         void Animate()
         {
             t++;
+            if (t % 10 == 0 && !walking && !dragging && Visible)   // the window, panels or zoom changed: walk to his spot
+            {
+                var p = CornerPos(Corner);
+                if (Math.Abs(p.X - basePos.X) + Math.Abs(p.Y - basePos.Y) > 6 * K) { walkTo = p; walking = true; }
+            }
             var now = DateTime.Now;
             if (now >= moodUntil && mood != restMood) mood = restMood;
             if (now >= nextBlink) { blinkEnd = now.AddMilliseconds(140); nextBlink = now.AddMilliseconds(2500 + (t * 7919 % 3000)); }
