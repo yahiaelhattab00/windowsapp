@@ -1,1 +1,1 @@
-Viewer tool panel: slim dark scrollbar (no white bars), nothing cut off, Copy/Print/Export/To phone two per row.
+Sharper, cleaner X-rays: grain is smoothed while edges are kept, then the sensor's blur is undone — tuned on three of your X-rays against Victor Ray.

@@ -132,12 +132,22 @@ namespace ElhattabXRay
                 float mid = vals.Count > 0 ? vals[vals.Count / 2] : 0.5f;
                 for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
             }
+            double sc = Math.Max(0.05, scale);
+
+            // 1. smooth the sensor's grain but keep edges (guided filter, strength from the grain measured in this picture)
+            // 2. undo the sensor's blur (Wiener deconvolution)  — together these give Victor Ray's crisp edges without blotchy grain
+            if (sc >= 0.4)
+            {
+                double noise = Noise(f, g.Mask, w, h);
+                int gr = Math.Max(1, (int)Math.Round(3 * sc));
+                f = Guided(f, w, h, gr, (float)(9 * noise * noise));
+                f = Fft.Wiener(f, w, h, 5.5 * sc, 0.005);
+            }
             for (int i = 0; i < n; i++) { float v = f[i]; if (v < 0) v = 0; else if (v > 1.2f) v = 1.2f; f[i] = v * v; }
 
-            double sc = Math.Max(0.05, scale);
             var gain = StyleGain[style];
             var wts = new double[BandW.Length];
-            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b];
+            for (int b = 0; b < wts.Length; b++) wts[b] = BandW[b] * gain[b] * (b < 2 && sc >= 0.4 ? 0.3 : 1.0);   // the deconvolution already restored the finest detail
             int sh = Math.Max(0, Math.Min(3, sharpen));
             wts[0] += 0.9 * sh + 0.4 * Math.Min(5, Extra); wts[1] += 0.6 * sh + 0.25 * Math.Min(5, Extra);
 
@@ -185,6 +195,37 @@ namespace ElhattabXRay
             int r = (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) / 2);
             if (r < 1) r = 1;
             return Blur(src, w, h, r);
+        }
+
+        /// <summary>Grain level: median absolute difference from a light blur (robust to edges).</summary>
+        static double Noise(float[] f, bool[] mask, int w, int h)
+        {
+            var b = Gauss(f, w, h, 1.0);
+            var d = new List<float>(f.Length / 7 + 1);
+            for (int i = 0; i < f.Length; i += 7) if (mask == null || !mask[i]) d.Add(Math.Abs(f[i] - b[i]));
+            if (d.Count == 0) return 0.005;
+            d.Sort();
+            return Math.Max(0.001, 1.4826 * d[d.Count / 2]);
+        }
+
+        /// <summary>Edge-preserving smoothing (He's guided filter, the picture guiding itself).</summary>
+        static float[] Guided(float[] I, int w, int h, int r, float eps)
+        {
+            int n = I.Length;
+            var ii = new float[n]; for (int i = 0; i < n; i++) ii[i] = I[i] * I[i];
+            var mI = Mean(I, w, h, r); var mII = Mean(ii, w, h, r);
+            var a = new float[n]; var b = new float[n];
+            for (int i = 0; i < n; i++) { float v = mII[i] - mI[i] * mI[i]; if (v < 0) v = 0; a[i] = v / (v + eps); b[i] = mI[i] - a[i] * mI[i]; }
+            var ma = Mean(a, w, h, r); var mb = Mean(b, w, h, r);
+            var o = new float[n]; for (int i = 0; i < n; i++) o[i] = ma[i] * I[i] + mb[i];
+            return o;
+        }
+
+        static float[] Mean(float[] s, int w, int h, int r)
+        {
+            var t = new float[s.Length]; var o = new float[s.Length];
+            BoxH(s, t, w, h, r); BoxV(t, o, w, h, r);
+            return o;
         }
 
         /// <summary>True Gaussian (separable kernel) for small blurs, where box blurs are too coarse.</summary>
