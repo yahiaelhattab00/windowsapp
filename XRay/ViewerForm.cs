@@ -414,6 +414,21 @@ namespace ElhattabXRay
         readonly Toggle aiToggle = new Toggle();
         readonly AiPanel aiPanel = new AiPanel();
         HatabaBuddy vbuddy;
+        CasePill caseTimer;
+
+        void CaseClick()
+        {
+            var a = Cases.Active;
+            var p = img != null && img.PatientId != "" ? Store.GetPatient(img.PatientId) : null;
+            if (a != null && (p == null || a.PatientId == p.Id))
+            {
+                Cases.Stop();
+                info.Text = "Case for " + a.PatientName + ": " + Cases.Words(a.Length) + (a.Xrays > 0 ? ", " + a.Xrays + " X-ray(s)" : "") + ".";
+            }
+            else if (p != null) { Cases.Start(p, false); info.Text = "Case timer started for " + p.Name + "."; }
+            else info.Text = "This X-ray isn't filed to a patient yet.";
+            caseTimer.Invalidate();
+        }
         ToolBtn aiEye; int aiTop, aiStackEnd; List<Control> aiBelow; AiReport aiReport; int aiRun;
         public Action<string> TakeXray;           // patient id: get the next X-ray for this patient
         readonly StatusPill sensorPill = new StatusPill { OnDark = true, Full = true };
@@ -449,6 +464,9 @@ namespace ElhattabXRay
             var scroller = new DarkScroller { Dock = DockStyle.Fill, BackColor = Theme.VPanel };
             var stack = scroller.Content; stack.BackColor = Theme.VPanel; stack.Width = 268;
             panel.Controls.Add(scroller);
+            // the header stays at the top while the tools scroll
+            var headBox = new Panel { Dock = DockStyle.Top, Height = 98, BackColor = Theme.VPanel };
+            panel.Controls.Add(headBox);
             int y = 0;
             Action<Control, int> put = (c, h) => { c.Location = new Point(0, y); stack.Controls.Add(c); y += h; };
             Func<string, Label> caps = t => new Label { Text = t, Font = Theme.Caps, ForeColor = Theme.VDim, AutoSize = true, BackColor = Theme.VPanel };
@@ -456,13 +474,19 @@ namespace ElhattabXRay
 
             // header: ← name / date
             var back = new ToolBtn("←", "Back (Esc)", tips, (a, b) => Close(), 36);
-            back.Location = new Point(0, 2); stack.Controls.Add(back);
+            back.Location = new Point(0, 2); headBox.Controls.Add(back);
             lWho.SetBounds(44, 0, 186, 24); lWhen.SetBounds(44, 24, 186, 20);
             lWho.BackColor = lWhen.BackColor = Theme.VPanel;
-            stack.Controls.Add(lWho); stack.Controls.Add(lWhen);
+            headBox.Controls.Add(lWho); headBox.Controls.Add(lWhen);
             var del = new ToolBtn("🗑", "Remove this X-ray from the list (Delete)… the file is kept", tips, (a, b) => RemoveThis(), 36);
-            del.Location = new Point(232, 2); stack.Controls.Add(del);
-            y = 52;
+            del.Location = new Point(232, 2); headBox.Controls.Add(del);
+            // case timer (same timer as the patients page)
+            caseTimer = new CasePill { OnDark = true, Width = 268, Height = 34, Location = new Point(0, 54), CurrentPatientId = () => img != null && img.PatientId != "" ? img.PatientId : null };
+            caseTimer.BackColor = Theme.VPanel;
+            tips.SetToolTip(caseTimer, "Case timer: click to start or stop it for this patient");
+            caseTimer.Click += (a, b) => CaseClick();
+            headBox.Controls.Add(caseTimer);
+            y = 0;
             // sensor state and Take X-ray (like Victor Ray)
             sensorPill.SetBounds(0, y, 268, 36); sensorPill.BackColor = Theme.VPanel; stack.Controls.Add(sensorPill); y += 42;
             var take = new Pill { Text = "Take X-ray", OnDark = true, Primary = true, Glyph = "\uE722", Height = 40, Width = 268 };
