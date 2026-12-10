@@ -584,6 +584,10 @@ namespace ElhattabXRay
             aiToggle.Location = new Point(176, y); aiToggle.BackColor = Theme.VPanel; aiToggle.Checked = S.AssistantOn; stack.Controls.Add(aiToggle);
             aiEye = new ToolBtn("👁", "Show the assistant's marks on the X-ray (J toggles the assistant)", tips, (a, b) => { S.AssistantOverlay = !S.AssistantOverlay; S.SaveSoon(); canvas.ShowAi = S.AssistantOverlay; aiEye.Checked = !S.AssistantOverlay; aiEye.Invalidate(); canvas.Invalidate(); }, 40);
             aiEye.Location = new Point(228, y - 4); aiEye.Checked = !S.AssistantOverlay; stack.Controls.Add(aiEye);
+            fixBtn = new ToolBtn("↻", "", tips, (a, b) => { OrientFix.Toggle(this); ShowFixState(); }, 40);
+            fixBtn.Location = new Point(132, y - 4); stack.Controls.Add(fixBtn); ShowFixState(false);
+            Action fixSwitched = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => ShowFixState(false))); } catch { } };
+            OrientFix.Switched += fixSwitched; FormClosed += (a, b) => OrientFix.Switched -= fixSwitched;
             canvas.ShowAi = S.AssistantOverlay;
             y += 30;
             aiPanel.SetBounds(0, y, 268, 40); aiPanel.BackColor = Theme.VPanel; aiPanel.Off = !S.AssistantOn; stack.Controls.Add(aiPanel);
@@ -1176,6 +1180,17 @@ namespace ElhattabXRay
             var f = new CompareForm(img, src); f.Show(this);
         }
 
+        ToolBtn fixBtn;
+        /// <summary>The viewer's button for Hataba fixing turned and mirrored X-rays: crossed out while he's stopped.</summary>
+        void ShowFixState(bool say = true)
+        {
+            if (fixBtn == null) return;
+            bool on = OrientFix.On;
+            fixBtn.Checked = on; fixBtn.Text = on ? "↻" : "⊘"; fixBtn.Invalidate();
+            tips.SetToolTip(fixBtn, on ? "Hataba fixes turned and mirrored X-rays. Click to stop him (Ctrl+Shift+F)" : "Hataba is NOT fixing X-rays. Click to start him again (Ctrl+Shift+F)");
+            if (say) info.Text = on ? "Hataba fixes turned and mirrored X-rays again." : "Hataba stopped fixing X-rays. New X-rays stay the way they come in.";
+        }
+
         void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); TurnTaught(); }
 
         // Hataba learns how the doctor turns X-rays: a few seconds after the last turn (or when moving on)
@@ -1384,6 +1399,7 @@ namespace ElhattabXRay
                 case Keys.B: CompareIt(); return true;
                 case Keys.J: case Keys.Control | Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
                 case Keys.Control | Keys.Shift | Keys.J: if (vbuddy != null && Hataba.On) vbuddy.OpenChat(); return true;
+                case Keys.Control | Keys.Shift | Keys.F: OrientFix.Toggle(this); ShowFixState(); return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
