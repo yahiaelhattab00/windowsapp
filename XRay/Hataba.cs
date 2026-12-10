@@ -529,6 +529,64 @@ namespace ElhattabXRay
                 ".......K........K.......",
                 "........................",
                 ".......SSSSSSSSSS......." } },
+            { "angry", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWKWWWWWWWWWWWWKWWK..",
+                "..KWHWKKWWWWWWWWKKWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWMMWWWWWWWWWWMMWWK..",
+                "..KWWWWWWWKKKKWWWWWWCK..",
+                "...KWWWWWKWWWWKWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "shy", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWPPPPWWWWWWWWPPPPWK..",
+                "..KWWWWWWWWKKWWWWWWWCK..",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
         };
         static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
 
@@ -754,6 +812,7 @@ namespace ElhattabXRay
             });
             menu.Items.Add(fixing); menu.Items.Add(asks); menu.Items.Add(undoFix);
             menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; asks.Checked = OrientFix.AsksFirst; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
+            menu.Items.Add("Play a game with me…", null, (s, e) => { HatabaGames.Open(); React(HatabaMood.Party); });
             menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");
             for (int i = 0; i < HatabaArt.SkinNames.Length; i++)
@@ -1060,8 +1119,90 @@ namespace ElhattabXRay
             bubble.Say(text, seconds);
         }
 
+        // ================================================================ poking him: he decides how he takes it
+        readonly List<DateTime> pokes = new List<DateTime>();
+        string temper = "";                    // angry, shy, ticklish, dramatic: he picks one for each round of poking
+        DateTime sulkUntil = DateTime.MinValue;
+        static string todays; static DateTime todaysDay;
+
+        /// <summary>His mood of the day (changes by itself every day), which he leans to when poked.</summary>
+        static string Todays
+        {
+            get
+            {
+                if (todays == null || todaysDay != DateTime.Today)
+                {
+                    var all = new[] { "angry", "shy", "ticklish", "dramatic" };
+                    todays = all[new Random(DateTime.Today.DayOfYear * 7 + DateTime.Today.Year).Next(all.Length)]; todaysDay = DateTime.Today;
+                }
+                return todays;
+            }
+        }
+
+        /// <summary>Shows one of his faces (angry, shy…) for a few seconds, with props and a hop.</summary>
+        void Act(string face, int frames, int hop = 0, bool flip = false, params string[] props)
+        {
+            moodUntil = DateTime.Now; vigName = "poke"; vigT = 0; move = Move.None;
+            vig = i => i > frames ? new Beat(null) : new Beat(face, hop > 0 ? (i / 3) % 2 * hop : 0, flip, props);
+        }
+
+        /// <summary>True when the click was a poke he reacted to (so he doesn't also talk about the X-ray).</summary>
+        bool Poked()
+        {
+            var now = DateTime.Now;
+            if (now < sulkUntil)
+            {
+                Act("angry", 30, 0, true);
+                if (!bubble.Visible) bubble.Say(Hataba.Pick("Hmph.", "I'm not talking to you.", "…", "Still upset. 😤"), 2);
+                return true;
+            }
+            pokes.RemoveAll(d => (now - d).TotalSeconds > 6);
+            if (pokes.Count == 0)
+            {
+                // a new round: he picks how he feels about it, mostly today's mood, sometimes another
+                var all = new[] { "angry", "shy", "ticklish", "dramatic" };
+                temper = rnd.Next(3) < 2 ? Todays : all[rnd.Next(all.Length)];
+                if (life == "sleepy" || life == "bored") temper = rnd.Next(2) == 0 ? "angry" : temper;
+            }
+            pokes.Add(now);
+            int n = pokes.Count;
+            if (n < 3) return false;
+            if (n > 3 && rnd.Next(8) == 0) temper = new[] { "angry", "shy", "ticklish", "dramatic" }[rnd.Next(4)];   // changes his mind
+            string say = null;
+            switch (temper)
+            {
+                case "angry":
+                    if (n == 3) { Act("angry", 50); HatabaSound.Mood(HatabaMood.Alert); say = Hataba.Pick("Hey! I'm working here.", "Do you mind?", "Watch the enamel!"); }
+                    else if (n == 5) { Act("angry", 60, 2); DoMove("Jump", false); HatabaSound.Mood(HatabaMood.Shock); say = Hataba.Pick("Stop poking me! 😠", "Okay, now I'm angry!", "I bite, you know."); }
+                    else if (n >= 7) { Act("angry", 80, 0, true); sulkUntil = now.AddSeconds(12); pokes.Clear(); HatabaSound.Sad(); say = Hataba.Pick("That's it. I'm not talking to you. 😤", "Hmph! Turning my back on you.", "Fine! Find another assistant!"); }
+                    else Act("angry", 30);
+                    break;
+                case "shy":
+                    if (n == 3) { Act("shy", 60); HatabaSound.Mood(HatabaMood.Love); say = Hataba.Pick("Oh… h-hi. 😳", "W-what is it?", "You're making me nervous…"); }
+                    else if (n == 5) { Act("shy", 70); DoMove("Peek", false); say = Hataba.Pick("Don't look at me!", "*hides*", "I'm blushing, stop it!"); }
+                    else if (n >= 7) { Act("shy", 80, 0, false, "heart"); pokes.Clear(); say = Hataba.Pick("Okay okay… I like you too. 💕", "You're so annoying… and nice. 😳", "*blushes in Arabic*"); }
+                    else Act("shy", 30);
+                    break;
+                case "ticklish":
+                    if (n == 3) { Act("happy", 50, 2); HatabaSound.Mood(HatabaMood.Happy); say = Hataba.Pick("Hehe, that tickles!", "Hihi! Not there!", "Stop, I'm ticklish!"); }
+                    else if (n == 5) { DoMove("Dance", false); HatabaSound.Mood(HatabaMood.Party); say = Hataba.Pick("Hahaha stop! 😂", "I can't — hahaha!", "Mercy! Mercy!"); }
+                    else if (n >= 7) { Act("sweat", 70, 1); pokes.Clear(); say = Hataba.Pick("I can't breathe… 😂", "You win, you win!", "Okay… I need water."); }
+                    else Act("happy", 30, 1);
+                    break;
+                default:   // dramatic
+                    if (n == 3) { Act("shock", 40, 3); HatabaSound.Mood(HatabaMood.Shock); say = Hataba.Pick("Ow!", "Ouch! That's my crown!", "Aah! Careful!"); }
+                    else if (n == 5) { Act("sweat", 60); say = Hataba.Pick("Doctor… I think you cracked my enamel.", "I need an X-ray. Now.", "Call an endodontist!"); }
+                    else if (n >= 7) { Act("sleep", 70); pokes.Clear(); HatabaSound.Sad(); say = Hataba.Pick("*faints* …", "Tell my roots… I loved them…", "Goodbye, cruel world… 💀"); }
+                    else Act("sweat", 30);
+                    break;
+            }
+            if (say != null) bubble.Say(say, 3);
+            return true;
+        }
+
         void Clicked()
         {
+            if (life != "asleep" && Poked()) return;
             if (life == "asleep") { life = "awake"; lifeCheck = DateTime.Now.AddSeconds(30); React(HatabaMood.Shock); DoMove("Jump"); Speak("Wha—?! I wasn't sleeping! …okay, maybe a little.", HatabaMood.Shock, 4); return; }
             string say = WhatNow != null ? WhatNow() : null;
             if (string.IsNullOrEmpty(say)) say = lastText;

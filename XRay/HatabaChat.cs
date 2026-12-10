@@ -200,6 +200,11 @@ namespace ElhattabXRay
                 var now = HatabaWardrobe.Now();
                 return (now.Length == 0 ? "Nothing right now." : "Right now: " + string.Join(", ", now) + ".") + " I can wear: " + string.Join(", ", HatabaArt.ClothesNames) + ". Say \"wear sunglasses\" or \"wear auto\".";
             }
+            if (Has(t, " play", " game", " العب", " لعبه"))
+            {
+                HatabaGames.Open(); mood = HatabaMood.Party;
+                return Hataba.Pick("Yes! Let's play! 🎮", "Game time! Pick one.", "Finally, some fun! 🎮");
+            }
             if (Has(t, " joke", " نكته", " funny"))
             {
                 mood = HatabaMood.Party;
@@ -269,7 +274,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke\n• how do I measure?";
+            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke · let's play\n• how do I measure?";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }

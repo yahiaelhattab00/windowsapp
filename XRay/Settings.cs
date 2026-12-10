@@ -94,6 +94,9 @@ namespace ElhattabXRay
         public bool HatabaAsksFirst { get; set; }         // Hataba suggests the turn and waits for right / wrong (shared)
         public int HatabaFixUndos { get; set; }
         public int HatabaTurnsRight { get; set; }          // his suggested turns the doctor called right (this PC)
+        public int HatabaBestZap { get; set; }              // best score in the Cavity bugs game (this PC)
+        public int HatabaRpsYou { get; set; }               // Brush · Floss · Bug matches won by the doctor
+        public int HatabaRpsHim { get; set; }               // … and by Hataba
         public int HatabaTurnsWrong { get; set; }           // how many of his fixes the doctor undid (this PC)
         public bool TrainAtNight { get; set; }            // this PC trains Hataba's brain between 1 and 6 AM
         public string LastTrain { get; set; }
