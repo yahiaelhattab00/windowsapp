@@ -1920,6 +1920,7 @@ namespace ElhattabXRay
             switch (k)
             {
                 case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
+                case Keys.Shift | Keys.OemQuestion: if (Shortcuts.Typing(this)) break; Shortcuts.Show(this); return true;
                 case Keys.F9: OpenScreen(); return true;
                 case Keys.Control | Keys.J: Hataba.Toggle(); return true;
                 case Keys.Control | Keys.Shift | Keys.J: if (hataba != null && Hataba.On) hataba.OpenChat(); return true;

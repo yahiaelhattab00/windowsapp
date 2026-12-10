@@ -114,6 +114,7 @@ namespace ElhattabXRay
             im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
             im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
             im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));
+            im.Row("Always show the thumbnails", "Off: the viewer's thumbnails stay hidden so the X-ray is bigger, and slide in when you move the mouse to the right edge.", Tg(S.ThumbsAlwaysShown, v => { S.ThumbsAlwaysShown = v; S.Save(); }));
 
             // ---------- file names
             var fn = Add("Exported file names");

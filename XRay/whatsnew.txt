@@ -1,1 +1,1 @@
-Hataba makes sounds now: little 8-bit chirps when he talks, reacts or does a move you ask for. Settings → Hataba → His sounds (Normal, Soft, Off), or right-click him → Sounds, or tell him "be quiet".
+Cleaner X-ray side panel (full-width Style and Sharpen, one row of icon buttons at the bottom, no empty gap). Thumbnails slide in when you move the mouse to the right edge. Press ? for the shortcut list. Teaching mode has a tooth chart and a progress bar. Hataba moves his mouth when he talks and dresses up for Ramadan and Eid.
