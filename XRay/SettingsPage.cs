@@ -233,6 +233,12 @@ namespace ElhattabXRay
             ai.Row("Tune each picture", "Cleans grainy X-rays harder and keeps more detail on clean ones; learns which style you pick for which kind of picture.", Tg(S.AssistantTune, v => S.AssistantTune = v));
             ai.Row("Upper / lower, right / left", "Learns from X-rays you label with teeth. It starts suggesting after 12 labelled X-rays, and only when it's sure.", Tg(S.AssistantOrient, v => S.AssistantOrient = v));
             ai.Row("Root filling length", "Finds root fillings and estimates how far each ends from the radiographic apex (good 0–2 mm, short, or reaching the apex).", Tg(S.AssistantEndo, v => S.AssistantEndo = v));
+            ai.Row("Voids in root fillings", "Looks for a dark gap inside a root filling.", Tg(S.AssistantVoids, v => S.AssistantVoids = v));
+            ai.Row("Overhangs", "Looks for a thin spur of restoration sticking out at a margin (still learning — ✓/✗ teaches him).", Tg(S.AssistantOverhang, v => S.AssistantOverhang = v));
+            var skin = new Segmented(HatabaArt.SkinNames) { };
+            skin.SetQuiet(HatabaArt.Skin); skin.Width = skin.NeededWidth();
+            skin.Changed += () => { S.HatabaSkin = skin.Index; S.Save(); Hataba.Restyle(); };
+            ai.Row("His style", "Retro looks for Hataba.", skin);
             ai.Row("Dark areas at root tips", "Circles a dark area just past a root filling's tip that may be a lesion or cyst.", Tg(S.AssistantLesion, v => S.AssistantLesion = v));
             var mem = Assistant.Mem;
             ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,

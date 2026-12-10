@@ -28,6 +28,9 @@ namespace ElhattabXRay
         public int Learned;                          // labelled X-rays it learned from
         public double Accuracy;                      // how often it was right on those (leave-one-out)
         public double Noise;
+        public double Difficulty;                    // 0 easy … 10 very tricky
+        public List<string> Why = new List<string>();  // what made it tricky
+        public string Level { get { return Difficulty < 3 ? "Easy" : Difficulty < 6 ? "Moderate" : "Tricky"; } }
         public string Summary()
         {
             var l = new List<string>();
@@ -48,7 +51,7 @@ namespace ElhattabXRay
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         // ------------------------------------------------------------------ memory (what it learned)
-        public class Example { public string Id; public string Jaw; public string Side; public string Feat; }
+        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; }
         public class Memory
         {
             public List<Example> Examples = new List<Example>();
@@ -57,6 +60,11 @@ namespace ElhattabXRay
             public double LesionZ = 1.6;                 // how dark (in local spread) an area must be to be flagged
             public double ShortMm = 2.0;                 // gap counted as "short"
             public int Right, Wrong;                     // feedback count
+            public double VoidK = 0.45;                  // how much darker a gap in a filling must be
+            public double OverhangMm = 0.3;              // how far a spur must stick out
+            public List<string> Notes = new List<string>();              // things the doctor asked Hataba to remember
+            public Dictionary<string, string> Answers = new Dictionary<string, string>();   // taught question -> answer
+            public string CallMe;                        // how Hataba addresses the doctor
         }
         static Memory mem;
         static readonly object gate = new object();
@@ -74,6 +82,9 @@ namespace ElhattabXRay
                     if (mem.Examples == null) mem.Examples = new List<Example>();
                     if (mem.Noise == null) mem.Noise = new Dictionary<string, double>();
                     if (mem.StyleVotes == null) mem.StyleVotes = new Dictionary<string, int>();
+                    if (mem.Notes == null) mem.Notes = new List<string>();
+                    if (mem.Answers == null) mem.Answers = new Dictionary<string, string>();
+                    if (mem.VoidK <= 0) mem.VoidK = 0.45; if (mem.OverhangMm <= 0) mem.OverhangMm = 0.3;
                     return mem;
                 }
             }
@@ -225,7 +236,7 @@ namespace ElhattabXRay
             lock (gate)
             {
                 var old = Mem.Examples.FirstOrDefault(e => e.Id == x.Id);
-                if (jaw == "" && side == "") { if (old != null) { Mem.Examples.Remove(old); models = null; } return; }
+                if (jaw == "" && side == "") { if (old != null && !old.Taught) { Mem.Examples.Remove(old); models = null; } return; }
                 if (old != null && old.Jaw == jaw && old.Side == side) return;
                 var f = old != null ? Dec(old.Feat) : Features(g);
                 if (f == null) return;
@@ -234,6 +245,22 @@ namespace ElhattabXRay
                 models = null;
             }
             Save();
+        }
+
+        /// <summary>The doctor told Hataba which jaw/side this X-ray is (in chat or from his menu).</summary>
+        public static void Teach(XImage x, GrayImage g, string jaw, string side)
+        {
+            if (x == null || g == null) return;
+            lock (gate)
+            {
+                var old = Mem.Examples.FirstOrDefault(e => e.Id == x.Id);
+                var f = old != null ? Dec(old.Feat) : Features(g);
+                if (f == null) return;
+                if (old != null) Mem.Examples.Remove(old);
+                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw ?? "", Side = side ?? "", Feat = Enc(f), Taught = true });
+                models = null;
+            }
+            Save(true);
         }
 
         public static bool Knows(string imageId) { lock (gate) return Mem.Examples.Any(e => e.Id == imageId); }
@@ -311,7 +338,7 @@ namespace ElhattabXRay
                     if (f != null && ms.F.Count >= 12 && ms.Acc >= 0.65) { string s = Vote(ms, f, -1, out ss); if (ss >= 0.7) { rep.Side = s; rep.SideSure = ss; } }
                     rep.Accuracy = mj.F.Count >= 12 ? mj.Acc : 0;
                 }
-                if (S.AssistantEndo || S.AssistantLesion) Roots(g, mmPerPx > 0 ? mmPerPx : 0.02, rep, S.AssistantEndo, S.AssistantLesion);
+                Roots(g, mmPerPx > 0 ? mmPerPx : 0.02, rep, S.AssistantEndo, S.AssistantLesion, S.AssistantVoids, S.AssistantOverhang);
             }
             catch (Exception ex) { Log.Write("Assistant could not read this X-ray", ex); }
             return rep;
@@ -326,7 +353,7 @@ namespace ElhattabXRay
             return t + "  (" + sure + "% · learned from " + r.Learned + ")";
         }
 
-        static void Roots(GrayImage g, double mm, AiReport rep, bool endo, bool lesion)
+        static void Roots(GrayImage g, double mm, AiReport rep, bool endo, bool lesion, bool voids, bool overhang)
         {
             int k = 2, W = g.W / k, H = g.H / k, n = W * H;
             if (W < 64 || H < 64) return;
@@ -368,6 +395,13 @@ namespace ElhattabXRay
 
             var fs = Enhance.Gauss(f, W, H, 1.5);
             var tips = new List<PointF>();
+            double diff = 0; int nFill = 0;
+            // picture quality
+            float p5 = Pct(f, mk, 5), p95 = Pct(f, mk, 95);
+            double tn = TypicalNoise(), nz = 0;
+            if (g.F != null) { nz = Enhance.Noise(g.F, g.Mask, g.W, g.H); rep.Noise = nz; }
+            if (tn > 0 && nz > 1.3 * tn) { diff += 2; rep.Why.Add("grainy picture"); }
+            if (p95 - p5 < 0.45) { diff += 1.5; rep.Why.Add("low contrast"); }
             foreach (var comp in Components(cand, W, H))
             {
                 if (comp.Count < 40) continue;
@@ -386,8 +420,13 @@ namespace ElhattabXRay
                 if ((axp - bxp) * cvx + (ayp - byp) * cvy < 0) { var t1 = axp; axp = bxp; bxp = t1; t1 = ayp; ayp = byp; byp = t1; }   // a = crown end, b = towards the apex
                 double dxn = bxp - axp, dyn = byp - ayp, dl = Math.Sqrt(dxn * dxn + dyn * dyn); dxn /= dl; dyn /= dl;
                 // follow the filling to its real end (canals curve)
-                double tx = bxp, ty = byp; double ext = Follow(th, W, H, px, ref tx, ref ty, ref dxn, ref dyn);
+                double tx = bxp, ty = byp, d0x = dxn, d0y = dyn;
+                var path = new List<PointF>();
+                double ext = Follow(th, W, H, px, ref tx, ref ty, ref dxn, ref dyn, path);
                 if (L + ext > 32) continue;
+                nFill++;
+                double bend = Math.Acos(Math.Max(-1, Math.Min(1, d0x * dxn + d0y * dyn))) * 180 / Math.PI;
+                if (bend > 25) { diff += 1; if (!rep.Why.Contains("curved canal")) rep.Why.Add("curved canal"); }
                 if (tips.Any(p => Math.Sqrt((p.X - tx) * (p.X - tx) + (p.Y - ty) * (p.Y - ty)) * px < 0.6)) continue;
                 tips.Add(new PointF((float)tx, (float)ty));
                 double ex, ey; double gap = Apex(fs, W, H, px, tx, ty, dxn, dyn, out ex, out ey);
@@ -403,21 +442,144 @@ namespace ElhattabXRay
                 else if (gap <= shortMm) { fd.Text = "Root filling: good length · ≈" + gap.ToString("0.0") + " mm short of the apex"; fd.Color = Color.FromArgb(46, 204, 113); }
                 else { fd.Text = "Root filling looks short · ≈" + gap.ToString("0.0") + " mm from the apex"; fd.Color = Color.FromArgb(235, 77, 75); }
                 if (endo) rep.Findings.Add(fd);
+                if (!apexOk) diff += 0.5; else if (gap > shortMm) { diff += 1.5; rep.Why.Add("short filling"); }
+
+                // a void: a dark gap inside the filling
+                if (voids)
+                {
+                    var pts = new List<PointF>();
+                    double len0 = Math.Sqrt((bxp - axp) * (bxp - axp) + (byp - ayp) * (byp - ayp));
+                    for (double q = 0; q < len0; q += 0.1 / px) pts.Add(new PointF((float)(axp + (bxp - axp) * q / len0), (float)(ayp + (byp - ayp) * q / len0)));
+                    pts.AddRange(path);
+                    PointF vp; double vlen;
+                    if (FindVoid(th, W, H, px, pts, out vp, out vlen))
+                    {
+                        rep.Findings.Add(new AiFinding
+                        {
+                            Kind = "void", Center = new PointF(vp.X * k + 1, vp.Y * k + 1), Radius = (float)(0.9 / px * k),
+                            Text = "Possible void in a root filling (≈" + vlen.ToString("0.0") + " mm gap) · check the condensation", Color = Color.FromArgb(255, 200, 40)
+                        });
+                        diff += 1; rep.Why.Add("void");
+                    }
+                }
 
                 // a dark area just past the root tip
                 if (lesion)
                 {
                     double cx = apexOk ? ex : tx, cy = apexOk ? ey : ty;
                     cx += dxn * 1.0 / px; cy += dyn * 1.0 / px;
-                    double z, diff;
-                    if (Ring(f, mk, W, H, px, cx, cy, out z, out diff) && z > Mem.LesionZ && diff > 0.06)
+                    double z, dk;
+                    if (Ring(f, mk, W, H, px, cx, cy, out z, out dk) && z > Mem.LesionZ && dk > 0.06)
+                    {
                         rep.Findings.Add(new AiFinding
                         {
                             Kind = "lesion", Center = new PointF((float)(cx * k + 1), (float)(cy * k + 1)), Radius = (float)(1.8 / px * k),
                             Text = "Dark area at the root tip · possible lesion or cyst — please check", Color = Color.FromArgb(255, 90, 160)
                         });
+                        diff += 2; rep.Why.Add("dark area at a root tip");
+                    }
                 }
             }
+            if (nFill > 1) { diff += Math.Min(3, nFill - 1); rep.Why.Add(nFill + " root fillings"); }
+
+            // overhangs: a thin spur of restoration sticking out past the side of the restoration, towards the roots, next to a dark gap
+            if (overhang)
+            {
+                foreach (var o in Overhangs(f, mk, th, hi, W, H, px, cvx, cvy))
+                {
+                    rep.Findings.Add(new AiFinding
+                    {
+                        Kind = "overhang", Center = new PointF(o.X * k + 1, o.Y * k + 1), Radius = (float)(0.8 / px * k),
+                        Text = "Possible overhang at a restoration margin · check the contact and margin", Color = Color.FromArgb(255, 120, 40)
+                    });
+                    diff += 1; if (!rep.Why.Contains("overhang")) rep.Why.Add("overhang");
+                }
+            }
+            rep.Difficulty = Math.Max(0, Math.Min(10, diff));
+        }
+
+        static bool FindVoid(float[] th, int W, int H, double px, List<PointF> pts, out PointF at, out double len)
+        {
+            at = PointF.Empty; len = 0;
+            if (pts.Count < 30) return false;
+            var v = new double[pts.Count];
+            for (int i = 0; i < pts.Count; i++)
+            {
+                double best = double.MinValue;
+                // strongest point across the canal (±0.2 mm), so a slightly bent canal isn't a "gap"
+                for (int a = -2; a <= 2; a++)
+                {
+                    int j = Math.Max(0, Math.Min(pts.Count - 1, i + 1)), h = Math.Max(0, i - 1);
+                    double dx = pts[j].X - pts[h].X, dy = pts[j].Y - pts[h].Y, dn = Math.Sqrt(dx * dx + dy * dy) + 1e-9;
+                    double sx = pts[i].X - dy / dn * a * 0.1 / px, sy = pts[i].Y + dx / dn * a * 0.1 / px;
+                    best = Math.Max(best, Sample(th, W, H, sx, sy));
+                }
+                v[i] = best;
+            }
+            var sorted = v.OrderBy(x => x).ToArray(); double med = sorted[sorted.Length / 2];
+            if (med <= 0.02) return false;
+            int skipA = (int)(1.0 / 0.1), skipB = (int)(0.8 / 0.1);
+            int run = 0, bestRun = 0, bestEnd = -1;
+            for (int i = skipA; i < v.Length - skipB; i++)
+            {
+                if (v[i] < Mem.VoidK * med) { run++; if (run > bestRun) { bestRun = run; bestEnd = i; } } else run = 0;
+            }
+            len = bestRun * 0.1;
+            if (len < 0.2 || len > 1.5) return false;
+            at = pts[bestEnd - bestRun / 2];
+            return true;
+        }
+
+        static List<PointF> Overhangs(float[] f, bool[] mk, float[] th, float canalHi, int W, int H, double px, double cvx, double cvy)
+        {
+            var res = new List<PointF>();
+            int n = W * H;
+            double cn = Math.Sqrt(cvx * cvx + cvy * cvy) + 1e-9; double ux = cvx / cn, uy = cvy / cn, qx = -uy, qy = ux;
+            float hi = Pct(f, mk, 97), dark = Pct(f, mk, 35);
+            var R = new bool[n]; for (int i = 0; i < n; i++) R[i] = !mk[i] && f[i] > hi;
+            R = BinOpen(R, W, H, 2);
+            int r = Math.Max(2, (int)Math.Round(0.45 / px));
+            var Ro = BinOpen(R, W, H, r);
+            var near = Dilate(Ro, W, H, (int)Math.Round(0.6 / px));
+            var canal = new bool[n]; for (int i = 0; i < n; i++) canal[i] = th[i] > 0.06f && f[i] > canalHi;
+            canal = Dilate(canal, W, H, (int)Math.Round(0.5 / px));
+            var spur = new bool[n]; for (int i = 0; i < n; i++) spur[i] = R[i] && !Ro[i] && near[i];
+            var blobs = Components(Ro, W, H).Where(c => c.Count > 50).Select(c =>
+            {
+                double mx = c.Average(i => (double)(i % W)), my = c.Average(i => (double)(i / W));
+                double pmin = c.Min(i => (i % W - mx) * qx + (i / W - my) * qy), pmax = c.Max(i => (i % W - mx) * qx + (i / W - my) * qy);
+                return new { mx, my, pmin, pmax };
+            }).ToList();
+            int bm = (int)(1.5 / px);
+            foreach (var c in Components(spur, W, H))
+            {
+                double a = c.Count * px * px; if (a < 0.1 || a > 1.0) continue;
+                double mx = c.Average(i => (double)(i % W)), my = c.Average(i => (double)(i / W));
+                if (mx < bm || my < bm || mx > W - bm || my > H - bm) continue;
+                if (canal[(int)my * W + (int)mx]) continue;
+                var b = blobs.OrderBy(o => (o.mx - mx) * (o.mx - mx) + (o.my - my) * (o.my - my)).FirstOrDefault(); if (b == null) continue;
+                if ((mx - b.mx) * ux + (my - b.my) * uy > 0) continue;                      // must be on the root side
+                double smin = c.Min(i => (i % W - b.mx) * qx + (i / W - b.my) * qy), smax = c.Max(i => (i % W - b.mx) * qx + (i / W - b.my) * qy);
+                double outMm = Math.Max(smax - b.pmax, b.pmin - smin) * px;
+                // thickness across the spur
+                double sxx = 0, syy = 0, sxy = 0; foreach (int i in c) { double dx = i % W - mx, dy = i / W - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+                sxx /= c.Count; syy /= c.Count; sxy /= c.Count;
+                double tr = sxx + syy, det = sxx * syy - sxy * sxy, l2 = Math.Max(0, tr / 2 - Math.Sqrt(Math.Max(0, tr * tr / 4 - det)));
+                double thick = 4 * Math.Sqrt(l2) * px;
+                double side = ((mx - b.mx) * qx + (my - b.my) * qy) > 0 ? 1 : -1;
+                double gx = mx + side * qx * 0.4 / px, gy = my + side * qy * 0.4 / px;
+                if (gx < 0 || gy < 0 || gx >= W || gy >= H || f[(int)gy * W + (int)gx] > dark) continue;
+                if (outMm > Mem.OverhangMm && thick < 0.45) res.Add(new PointF((float)mx, (float)my));
+                if (res.Count >= 3) break;
+            }
+            return res;
+        }
+
+        static bool[] Dilate(bool[] b, int W, int H, int r)
+        {
+            var f = new float[b.Length]; for (int i = 0; i < b.Length; i++) f[i] = b[i] ? 1 : 0;
+            f = MinMax(f, W, H, Math.Max(1, r), true);
+            var o = new bool[b.Length]; for (int i = 0; i < b.Length; i++) o[i] = f[i] > 0.5f; return o;
         }
 
         static bool Ring(float[] f, bool[] mk, int W, int H, double px, double cx, double cy, out double z, out double diff)
@@ -440,7 +602,7 @@ namespace ElhattabXRay
             return true;
         }
 
-        static double Follow(float[] th, int W, int H, double px, ref double x, ref double y, ref double dx, ref double dy)
+        static double Follow(float[] th, int W, int H, double px, ref double x, ref double y, ref double dx, ref double dy, List<PointF> path = null)
         {
             double ext = 0;
             for (int s = 0; s < 150; s++)
@@ -457,6 +619,7 @@ namespace ElhattabXRay
                 double ddx = bx - x, ddy = by - y, dn = Math.Sqrt(ddx * ddx + ddy * ddy); if (dn < 1e-6) break;
                 dx = 0.7 * dx + 0.3 * ddx / dn; dy = 0.7 * dy + 0.3 * ddy / dn; dn = Math.Sqrt(dx * dx + dy * dy); dx /= dn; dy /= dn;
                 x = bx; y = by; ext += 0.1;
+                if (path != null) path.Add(new PointF((float)x, (float)y));
                 if (x < 1 || y < 1 || x > W - 2 || y > H - 2) break;
             }
             return ext;
@@ -515,6 +678,8 @@ namespace ElhattabXRay
             lock (gate)
             {
                 if (right) Mem.Right++; else Mem.Wrong++;
+                if (f != null && f.Kind == "void") Mem.VoidK = Math.Max(0.2, Math.Min(0.7, Mem.VoidK + (right ? 0.02 : -0.05)));
+                if (f != null && f.Kind == "overhang") Mem.OverhangMm = Math.Max(0.2, Math.Min(1.0, Mem.OverhangMm + (right ? -0.02 : 0.1)));
                 if (f != null && f.Kind == "lesion") Mem.LesionZ = Math.Max(1.2, Math.Min(3.0, Mem.LesionZ + (right ? -0.05 : 0.15)));
                 if (f != null && f.Kind == "endo" && f.Gap >= 0 && !right)
                 {
