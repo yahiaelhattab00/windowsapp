@@ -165,8 +165,13 @@ namespace ElhattabXRay
             ap.Row("Theme", null, theme);
             var clock = new Segmented("12-hour (AM/PM)", "24-hour");
             clock.SetQuiet(S.Clock24 ? 1 : 0);
-            clock.Changed += () => { S.Clock24 = clock.Index == 1; Settings.Clock24Now = S.Clock24; S.Save(); var l = LookChanged; if (l != null) l(); };
-            ap.Row("Time", DateTime.Now.ToString(Settings.TimeFormat) + " now", clock);
+            var lNow = ap.Row("Time", "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now", clock).Desc;
+            clock.Changed += () => { S.Clock24 = clock.Index == 1; Settings.Clock24Now = S.Clock24; S.Save(); lNow.Text = "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now"; var l = LookChanged; if (l != null) l(); };
+            // keep the time live (it used to show the time the page was opened)
+            var tNow = new Timer { Interval = 5000 };
+            tNow.Tick += (a, b) => { string t = "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now"; if (lNow.Text != t) lNow.Text = t; };
+            tNow.Start();
+            Disposed += (a, b) => tNow.Dispose();
 
             // ---------- About
             var ab = Add("About");
