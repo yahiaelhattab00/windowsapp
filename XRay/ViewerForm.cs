@@ -672,44 +672,8 @@ namespace ElhattabXRay
             var centre = new Panel { Dock = DockStyle.Fill, BackColor = Theme.VBack, Padding = new Padding(12, 0, 0, 0) };
             centre.Controls.Add(canvas); centre.Controls.Add(info); BuildAskBar(); centre.Controls.Add(askBar);
 
-            if (S.ThumbsAlwaysShown) { Controls.Add(centre); Controls.Add(right); Controls.Add(panel); }
-            else
-            {
-                // more room for the X-ray: the thumbnails slide in over the right edge when the mouse comes near
-                Controls.Add(centre); Controls.Add(panel);
-                right.Dock = DockStyle.None;
-                centre.Controls.Add(right); right.BringToFront();
-                int fullW = right.Width, handleW = 14;
-                bool open = true; DateTime leftAt = DateTime.Now;
-                Action place = () => { right.Height = Math.Max(0, centre.ClientSize.Height - info.Height); right.Location = new Point(centre.ClientSize.Width - right.Width, 0); };
-                Action<bool> setOpen = o =>
-                {
-                    if (o == open) return; open = o;
-                    right.SuspendLayout();
-                    strip.Visible = o; right.Width = o ? fullW : handleW; right.Padding = o ? new Padding(10, 0, 0, 0) : Padding.Empty;
-                    right.ResumeLayout(); place(); right.BringToFront(); right.Invalidate();
-                    if (o) MarkStrip();
-                };
-                right.Paint += (a, b) =>
-                {
-                    if (open) return;
-                    using (var br = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) b.Graphics.FillRectangle(br, 4, right.Height / 2 - 30, 4, 60);   // a small handle
-                };
-                right.Click += (a, b) => setOpen(true);
-                centre.Resize += (a, b) => place();
-                var thumbsTimer = new Timer { Interval = 120 };
-                thumbsTimer.Tick += (a, b) =>
-                {
-                    if (!Visible || WindowState == FormWindowState.Minimized) return;
-                    var c = centre.PointToClient(Cursor.Position);
-                    bool inside = c.Y >= 0 && c.Y <= centre.ClientSize.Height && c.X <= centre.ClientSize.Width + 4;
-                    bool near = inside && c.X >= centre.ClientSize.Width - (open ? fullW + 10 : 40);
-                    if (near) { leftAt = DateTime.Now; setOpen(true); }
-                    else if (open && (DateTime.Now - leftAt).TotalMilliseconds > 900 && MouseButtons == MouseButtons.None) setOpen(false);
-                };
-                Shown += (a, b) => { place(); thumbsTimer.Start(); };
-                FormClosed += (a, b) => { thumbsTimer.Stop(); thumbsTimer.Dispose(); };
-            }
+            // the thumbnails always stay in view on the right (the doctor asked for them not to hide)
+            Controls.Add(centre); Controls.Add(right); Controls.Add(panel);
 
             foreach (var sl in new[] { sBright, sContrast, sGamma })
                 sl.ValueChanged += () => { if (loading || img == null) return; img.Brightness = sBright.Value; img.Contrast = sContrast.Value; img.Gamma = sGamma.Value; Changed(false); };

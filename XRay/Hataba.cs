@@ -833,7 +833,7 @@ namespace ElhattabXRay
             }
             menu.Items.Add(outfit);
             var moves = new ToolStripMenuItem("Do a move");
-            foreach (var mv in new[] { "Jump", "Spin", "Walk", "Dance", "Wave", "Look", "Peek" }) { string n = mv; moves.DropDownItems.Add(n, null, (s, e) => DoMove(n)); }
+            foreach (var mv in new[] { "Jump", "Spin", "Walk", "Dance", "Wave", "Look", "Peek", "Hide" }) { string n = mv; moves.DropDownItems.Add(n, null, (s, e) => DoMove(n)); }
             menu.Items.Add(moves);
             var scenes = new ToolStripMenuItem("Play a scene");
             foreach (var sc in Scenes) { string n = sc; scenes.DropDownItems.Add(char.ToUpper(n[0]) + n.Substring(1), null, (s, e) => StartScene(n)); }
@@ -936,7 +936,7 @@ namespace ElhattabXRay
         }
 
         // ---------------- moves
-        enum Move { None, Look, Jump, Spin, Walk, Wave, Yawn, Dance, Peek }
+        enum Move { None, Look, Jump, Spin, Walk, Wave, Yawn, Dance, Peek, Hide }
         Move move; int moveT; Point basePos; int walkDx; DateTime nextMove = DateTime.Now.AddSeconds(25);
         static readonly Random rnd = new Random();
 
@@ -947,6 +947,7 @@ namespace ElhattabXRay
         void DoMove(string name, bool sound)
         {
             Move m; if (!Enum.TryParse(name, true, out m)) m = (Move)rnd.Next(1, 9);
+            if (m == Move.Hide) { StartHide(null); return; }
             move = m; moveT = 0;
             if (sound) HatabaSound.Move(m.ToString());
             if (m == Move.Wave) React(HatabaMood.Wave);
@@ -970,6 +971,14 @@ namespace ElhattabXRay
             if (move == Move.None)
             {
                 if (vig != null || life == "asleep" || life == "sick") return;      // busy with a little scene, asleep or ill
+                // now and then he hides by himself for a while: shy, sleepy, cold or bored (more often when sleepy, bored, cold or late)
+                if (DateTime.Now >= nextHide && !dragging && !bubble.Visible && DateTime.Now >= moodUntil)
+                {
+                    nextHide = DateTime.Now.AddSeconds(150 + rnd.Next(300));
+                    bool cold = HatabaWardrobe.TempC.HasValue && HatabaWardrobe.TempC.Value < 17, late = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
+                    int chance = life == "sleepy" || life == "bored" || cold || late ? 2 : 4;
+                    if (rnd.Next(chance) == 0) { StartHide(null); return; }
+                }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible && rnd.Next(2) == 0) { nextMove = DateTime.Now.AddSeconds(40 + rnd.Next(60)); StartScene(null); return; }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
                 {
@@ -1001,6 +1010,7 @@ namespace ElhattabXRay
                 case Move.Wave: if (moveT > 40) move = Move.None; break;
                 case Move.Yawn: if (moveT == 2) React(HatabaMood.Shock); if (moveT == 18) React(HatabaMood.Idle); if (moveT > 24) move = Move.None; break;
                 case Move.Dance: flip = (moveT / 4) % 2 == 1; hop = (moveT / 2) % 3; if (moveT > 48) move = Move.None; break;
+                case Move.Hide: StepHide(out hop, out flip); break;
                 case Move.Peek: hop = 0; peek = moveT < 10 ? moveT * 3 : moveT < 26 ? 30 : Math.Max(0, 30 - (moveT - 26) * 3); if (moveT > 36) { peek = 0; move = Move.None; } break;
             }
         }
@@ -1097,6 +1107,61 @@ namespace ElhattabXRay
         }
         int peek;      // sinks down out of sight and pops back up (in canvas pixels)
 
+        // ---- hiding by himself: sinks below the edge and stays there a while, peeking out now and then
+        DateTime nextHide = DateTime.Now.AddSeconds(120);
+        string hideWhy; int hideFor;
+        static readonly string[] hideReasons = { "shy", "sleepy", "cold", "bored" };
+
+        /// <summary>He hides for 20 to 60 seconds. why: shy, sleepy, cold or bored (null: he picks).</summary>
+        public void StartHide(string why)
+        {
+            if (why == null)
+            {
+                bool cold = HatabaWardrobe.TempC.HasValue && HatabaWardrobe.TempC.Value < 17, late = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
+                why = cold && rnd.Next(2) == 0 ? "cold" : (late || life == "sleepy") && rnd.Next(2) == 0 ? "sleepy" : life == "bored" && rnd.Next(2) == 0 ? "bored" : hideReasons[rnd.Next(hideReasons.Length)];
+            }
+            hideWhy = why; hideFor = (20 + rnd.Next(40)) * 20; move = Move.Hide; moveT = 0; vig = null;
+            if (!bubble.Visible)
+                bubble.Say(why == "shy" ? Hataba.Pick("Don't look at me… *hides*", "Too shy today 🙈", "I'll just be down here…")
+                    : why == "sleepy" ? Hataba.Pick("So sleepy… just a little nap down here. 😴", "*yawn* Wake me if you need me.", "Five minutes… 💤")
+                    : why == "cold" ? Hataba.Pick("Brrr, it's cold! Hiding from the draft. 🥶", "Too cold… I'm staying under here.", "*shivers* Brrr.")
+                    : Hataba.Pick("Nothing to do… I'll hide for a bit.", "Hide and seek! Find me. 🙈", "Back soon, doctor."), 3);
+        }
+
+        /// <summary>Back up (he was found, or something needs him).</summary>
+        public void StopHide() { if (move == Move.Hide) { move = Move.None; peek = 0; } }
+
+        void StepHide(out int hop, out bool flip)
+        {
+            hop = 0; flip = false;
+            int deep = 24, eyes = 14;                        // 24: only the top of his head shows; 14: his eyes peek over the edge
+            int up = hideFor - 12;                           // last 12 ticks: back up
+            if (moveT < 12) peek = moveT * deep / 12;
+            else if (moveT >= up) peek = Math.Max(0, deep - (moveT - up) * deep / 12);
+            else
+            {
+                // peeks out now and then to see if the doctor is looking
+                int c = (moveT - 12) % 260;
+                bool peeking = hideWhy != "sleepy" && c > 200 && c < 240;
+                int target = peeking ? eyes : deep;
+                peek = peek < target ? Math.Min(target, peek + 2) : Math.Max(target, peek - 2);
+                if (hideWhy == "cold") hop = (moveT / 2) % 2;    // shivering
+            }
+            if (moveT > hideFor) { peek = 0; move = Move.None; nextHide = DateTime.Now.AddSeconds(150 + rnd.Next(300)); }
+        }
+
+        void HideFace(ref string face, ref string[] props, ref bool flip)
+        {
+            if (move != Move.Hide) return;
+            switch (hideWhy)
+            {
+                case "shy": face = "shy"; break;
+                case "sleepy": face = peek > 20 ? "sleep" : "sleepy"; props = new[] { (t / 14) % 2 == 0 ? "z1" : "z2" }; break;
+                case "cold": face = "sad"; props = new[] { "scarf" }; break;
+                default: face = "bored"; flip = (t / 40) % 2 == 0; break;
+            }
+        }
+
         /// <summary>A short reaction (hop, sweat, party…) without saying anything.</summary>
         public void React(HatabaMood m, bool sound = false) { mood = m; moodUntil = DateTime.Now.AddSeconds(3.5); if (sound) HatabaSound.Mood(m); }
 
@@ -1113,6 +1178,7 @@ namespace ElhattabXRay
         public void Speak(string text, HatabaMood m, int seconds)
         {
             lastText = text; lastMood = m;
+            StopHide();                                       // something to say: he comes back up
             mood = m; moodUntil = DateTime.Now.AddSeconds(Math.Min(seconds, 4));
             if (!Visible) { pending = text; pendingMood = m; return; }
             HatabaSound.Talk(text, m);
@@ -1202,6 +1268,12 @@ namespace ElhattabXRay
 
         void Clicked()
         {
+            if (move == Move.Hide)
+            {
+                string why = hideWhy; StopHide(); React(HatabaMood.Shock); DoMove("Jump", false);
+                Speak(why == "shy" ? "Eek! You found me! 🙈" : why == "sleepy" ? "Huh? I'm up, I'm up!" : why == "cold" ? "Okay, okay, I'm out. Still cold though! 🥶" : "You found me! My turn to seek?", HatabaMood.Shock, 4);
+                return;
+            }
             if (life != "asleep" && Poked()) return;
             if (life == "asleep") { life = "awake"; lifeCheck = DateTime.Now.AddSeconds(30); React(HatabaMood.Shock); DoMove("Jump"); Speak("Wha—?! I wasn't sleeping! …okay, maybe a little.", HatabaMood.Shock, 4); return; }
             string say = WhatNow != null ? WhatNow() : null;
@@ -1273,6 +1345,7 @@ namespace ElhattabXRay
             // his life: asleep, sleepy, bored, sick, sad… and little scenes (reading, coffee, music…)
             string face = null; string[] props = null;
             Live(ref face, ref props, ref bob, ref flip);
+            HideFace(ref face, ref props, ref flip);
             if (mood != HatabaMood.Party)
             {
                 string sig = string.Join(",", wear);
