@@ -95,7 +95,7 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ 1. picture tuning
         static double TypicalNoise()
         {
-            var v = Mem.Noise.Values.ToList();
+            List<double> v; lock (gate) v = Mem.Noise.Values.ToList();
             if (v.Count < 5) return 0;
             v.Sort(); return v[v.Count / 2];
         }
@@ -126,7 +126,8 @@ namespace ElhattabXRay
         /// <summary>The doctor chose a style for this X-ray: remember it for pictures with similar grain.</summary>
         public static void NoteStyle(string imageId, int style)
         {
-            double n; if (string.IsNullOrEmpty(imageId) || !Mem.Noise.TryGetValue(imageId, out n) || style < 0) return;
+            double n; bool has; lock (gate) has = Mem.Noise.TryGetValue(imageId ?? "", out n);
+            if (string.IsNullOrEmpty(imageId) || !has || style < 0) return;
             string k = Bucket(n) + ":" + style;
             lock (gate) { int c; Mem.StyleVotes.TryGetValue(k, out c); Mem.StyleVotes[k] = c + 1; }
             Save();
@@ -136,11 +137,14 @@ namespace ElhattabXRay
         public static int StyleFor(XImage x)
         {
             if (!On || !Settings.Current.AssistantTune || x == null) return -1;
-            double n; if (!Mem.Noise.TryGetValue(x.Id ?? "", out n)) return -1;
-            string b = Bucket(n);
-            int best = -1, bestC = 0, total = 0;
-            for (int s = 0; s < 3; s++) { int c; Mem.StyleVotes.TryGetValue(b + ":" + s, out c); total += c; if (c > bestC) { best = s; bestC = c; } }
-            return total >= 3 && bestC * 10 >= total * 6 ? best : -1;
+            lock (gate)
+            {
+                double n; if (!Mem.Noise.TryGetValue(x.Id ?? "", out n)) return -1;
+                string b = Bucket(n);
+                int best = -1, bestC = 0, total = 0;
+                for (int s = 0; s < 3; s++) { int c; Mem.StyleVotes.TryGetValue(b + ":" + s, out c); total += c; if (c > bestC) { best = s; bestC = c; } }
+                return total >= 3 && bestC * 10 >= total * 6 ? best : -1;
+            }
         }
 
         // ------------------------------------------------------------------ 2. upper/lower, right/left (learned)

@@ -121,7 +121,7 @@ namespace ElhattabXRay
                 f.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SaveClose(); } };
             GuessSex(); UpdateFace(); FillMatches();
             Theme.Apply(this);
-            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; }
+            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
             BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
             face.BackColor = Theme.Mix(Theme.Brand, Color.White, 0.05); title.ForeColor = Color.White;
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };

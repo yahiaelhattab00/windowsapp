@@ -85,10 +85,12 @@ namespace ElhattabXRay
             Bounds = sc.Bounds;
         }
 
-        public void ShowWelcome() { guest = ""; ClearXray(); }
+        Patient guestP;
+        public void ShowWelcome() { guest = ""; guestP = null; ClearXray(); }
         public void Greet(Patient p)
         {
             guest = p != null && S.ScreenShowName ? First(p.Name) : "";
+            guestP = guest != "" ? p : null;
             if (xray == null) Invalidate();
         }
         static string First(string name) { var n = (name ?? "").Trim(); int i = n.IndexOf(' '); return i > 0 ? n.Substring(0, i) : n; }
@@ -183,7 +185,9 @@ namespace ElhattabXRay
 
             float x0 = leftW + W * 0.06f, tw = W - x0 - W * 0.05f, y = H * 0.17f;
             string welcome = guest != "" ? "Welcome, " + guest : (string.IsNullOrWhiteSpace(S.ScreenWelcome) ? "Welcome" : S.ScreenWelcome.Trim());
-            using (var f = new Font("Segoe UI Semibold", 26 * u)) using (var br = new SolidBrush(gold)) { g.DrawString(welcome.ToUpperInvariant(), f, br, new RectangleF(x0, y, tw, 60 * u)); y += 70 * u; }
+            float wx = x0;
+            if (guestP != null) { Avatar.Draw(g, new RectangleF(x0, y - 8 * u, 60 * u, 60 * u), guestP, true); wx = x0 + 76 * u; }
+            using (var f = new Font("Segoe UI Semibold", 26 * u)) using (var br = new SolidBrush(gold)) { g.DrawString(welcome.ToUpperInvariant(), f, br, new RectangleF(wx, y, tw - (wx - x0), 60 * u)); y += 70 * u; }
             float nameSize = 72 * u;
             using (var f0 = new Font("Segoe UI Semibold", nameSize)) { var sz = g.MeasureString(S.DoctorName, f0); if (sz.Width > tw) nameSize *= tw / sz.Width; }
             using (var f = new Font("Segoe UI Semibold", nameSize)) using (var br = new SolidBrush(cream)) { g.DrawString(S.DoctorName, f, br, x0 - 6 * u, y); y += f.GetHeight(g) + 10 * u; }
