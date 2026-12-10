@@ -226,8 +226,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather
-• jump · spin · walk · dance · joke\n• how do I measure?";
+            return "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · joke\n• how do I measure?";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }
