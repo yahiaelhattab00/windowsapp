@@ -168,21 +168,25 @@ namespace ElhattabXRay
             ShowState(kp.State);
             Log.Write("App started");
             StudyLater();
-            hataba = Hataba.Attach(this, "main", () => ClientRectangle);
-            hataba.WhatNow = () =>
+            try
             {
-                if (current == null || inboxSelected) return null;
-                var imgs = Store.ImagesOf(current.Id);
-                string first = (current.Name ?? "").Trim().Split(' ')[0];
-                if (imgs.Count == 0) return first + " has no X-rays yet. The sensor is ready — take one and I'll read it.";
-                string lastS = imgs.Select(i => i.Taken ?? "").Max(); DateTime last;
-                string when = DateTime.TryParse(lastS, out last) ? ", the last on " + last.ToString("d MMM yyyy") : "";
-                return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + when + ". Open one and I'll read it with you.";
-            };
-            Hataba.Switched += OnHatabaSwitched;
-            if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
-                Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14);
-            else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9);
+                hataba = Hataba.Attach(this, "main", () => ClientRectangle);
+                hataba.WhatNow = () =>
+                {
+                    if (current == null || inboxSelected) return null;
+                    var imgs = Store.ImagesOf(current.Id);
+                    string first = (current.Name ?? "").Trim().Split(' ')[0];
+                    if (imgs.Count == 0) return first + " has no X-rays yet. The sensor is ready — take one and I'll read it.";
+                    string lastS = imgs.Select(i => i.Taken ?? "").Max(); DateTime last;
+                    string when = DateTime.TryParse(lastS, out last) ? ", the last on " + last.ToString("d MMM yyyy") : "";
+                    return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + when + ". Open one and I'll read it with you.";
+                };
+                Hataba.Switched += OnHatabaSwitched;
+                if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
+                    Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14);
+                else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9);
+            }
+            catch (Exception ex) { Log.Write("Hataba could not start", ex); }
 
             if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } }   // older versions restarted hidden after an update
 
