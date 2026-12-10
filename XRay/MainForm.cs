@@ -1488,14 +1488,14 @@ namespace ElhattabXRay
         }
 
         /// <summary>Hataba found a turn and asks before turning (Settings → Hataba): the X-ray keeps the turn from Settings for now.</summary>
-        bool OrientAsking { get { return orientWhy != "" && OrientFix.AsksFirst; } }
+        bool OrientAsking { get { return orientWhy != "" && OrientFix.AsksAbout(orientWhy); } }
 
         /// <summary>After SmartOrient, once the X-ray exists: remembers Hataba's turn as a suggestion, or as a fix that can be undone.</summary>
         void OrientDone(XImage x, int rot, bool flip)
         {
             if (orientWhy == "") return;
-            if (OrientFix.AsksFirst) OrientFix.Suggest(x, rot, flip, orientWhy);
-            else OrientFix.Note(x, orientBaseRot, orientBaseFlip, orientWhy);
+            if (OrientFix.AsksAbout(orientWhy)) OrientFix.Suggest(x, rot, flip, orientWhy);
+            else OrientFix.Did(x, orientBaseRot, orientBaseFlip, orientWhy);
         }
 
         /// <summary>Applies SmartOrient's answer to an X-ray and remembers Hataba's part of it for Undo.</summary>

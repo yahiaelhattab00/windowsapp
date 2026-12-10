@@ -130,10 +130,44 @@ namespace ElhattabXRay
             char air = sides[0].Value >= 1.8 * sides[1].Value ? sides[0].Key : '?';
             char airAxis = air == '?' ? '?' : (air == 'L' || air == 'R') ? 'H' : 'V';
             how = "edges " + ratio.ToString("0.00") + ", air T" + Math.Round(t) + " B" + Math.Round(b) + " L" + Math.Round(l) + " R" + Math.Round(r);
+            // the crowns hold the brightest things on the picture (enamel, fillings, crowns), the roots end in grey bone
+            double bt, bb, bl, br;
+            if (Bright(g, out bt, out bb, out bl, out br))
+            {
+                double hA = bl + br > 0 ? Math.Abs(bl - br) / (bl + br) : 0, vA = bt + bb > 0 ? Math.Abs(bt - bb) / (bt + bb) : 0;
+                char bright = hA >= 0.5 && hA >= 1.6 * vA ? (bl > br ? 'L' : 'R') : vA >= 0.5 && vA >= 1.6 * hA ? (bt > bb ? 'T' : 'B') : '?';
+                how += ", bright T" + Math.Round(bt) + " B" + Math.Round(bb) + " L" + Math.Round(bl) + " R" + Math.Round(br);
+                bool brightH = bright == 'L' || bright == 'R';
+                bool edgesAgainst = bright != '?' && ((brightH && ratio < 0.5) || (!brightH && ratio > 2.0));   // the edges clearly say the teeth lie the other way
+                if (bright != '?' && !edgesAgainst) { how += " → by brightness"; return bright; }
+            }
             if (axis != '?' && airAxis != '?' && axis != airAxis) { how += " (disagree)"; return '?'; }
             if (axis == 'H') return (l + r) > 0 && Math.Abs(l - r) / (l + r) >= 0.5 && l > r ? 'L' : 'R';
             if (axis == 'V') return (t + b) > 0 && Math.Abs(t - b) / (t + b) >= 0.5 && t > b ? 'T' : 'B';
             return air;
+        }
+
+        /// <summary>How much of the brightest 5% of the picture (enamel, fillings, crowns) lies in the top, bottom, left and right thirds.</summary>
+        static bool Bright(GrayImage g, out double top, out double bottom, out double left, out double right)
+        {
+            top = bottom = left = right = 0;
+            if (g == null || g.W < 64 || g.H < 64) return false;
+            const int k = 4;
+            var hist = new int[256]; int cnt = 0;
+            for (int y = 0; y < g.H; y += k) for (int x = 0; x < g.W; x += k) { int i = y * g.W + x; if (g.Mask != null && g.Mask[i]) continue; hist[g.Px[i]]++; cnt++; }
+            if (cnt < 100) return false;
+            int lit = 255; for (int a = 255, acc = 0; a >= 0; a--) { acc += hist[a]; if (acc * 20 >= cnt) { lit = a; break; } }
+            int n = 0;
+            for (int y = 0; y < g.H; y += k)
+                for (int x = 0; x < g.W; x += k)
+                {
+                    int i = y * g.W + x; if (g.Mask != null && g.Mask[i]) continue;
+                    if (g.Px[i] < lit) continue;
+                    n++;
+                    if (y < g.H / 3) top++; else if (y >= 2 * g.H / 3) bottom++;
+                    if (x < g.W / 3) left++; else if (x >= 2 * g.W / 3) right++;
+                }
+            return n >= 30;
         }
 
         /// <summary>How much air (the darkest 4% of the picture) lies in the top, bottom, left and right thirds.</summary>

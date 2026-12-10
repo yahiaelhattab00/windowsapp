@@ -128,6 +128,9 @@ namespace ElhattabXRay
                 rot = baseRot; flip = baseFlip; why = "";
                 unsure = "I can't see which way the teeth point on this one";
             }
+            char was = side == '?' ? '?' : CrownFinder.After(side, baseRot, false);
+            if (why != "" && (was == 'L' || was == 'R')) why = Stood + why;   // teeth lying sideways: he stands them up without asking
+            Log.Write("Hataba's check: crowns " + side + " (" + how + "), turn " + rot + (why != "" ? " — " + why : unsure != "" ? " — " + unsure : ""));
         }
 
         /// <summary>After this turn the crowns are at the top or the bottom. When he can't see where the crowns are,
@@ -150,7 +153,7 @@ namespace ElhattabXRay
                 if (Assistant.TaughtJawSide(id, out tj, out ts) && tj != "" && CrownFinder.Rotation(tj == "Upper", side, out r))
                 { rot = r; flip = false; why = "crowns turned to face the bite (you told me it's the " + tj.ToLower() + " jaw)"; return; }
                 int bt = Brain.TurnFor(raw);
-                if (bt >= 0) { rot = bt; flip = false; why = "brain turned it " + bt + "°"; return; }
+                if (bt >= 0) { rot = bt; flip = false; why = "brain turned it " + bt + "°" + Guess; return; }
                 // With no tooth chosen he only guesses upper or lower, and a wrong guess turns a good X-ray upside down.
                 // So when the crowns already point up or down he leaves it alone: he only fixes X-rays lying sideways.
                 char now = side == '?' ? '?' : CrownFinder.After(side, baseRot, false);
@@ -161,15 +164,18 @@ namespace ElhattabXRay
                 }
                 if (now == '?') { unsure = "I can't see which way the teeth point on this one"; Log.Write("Hataba left an X-ray as it is: crowns not clear (" + how + "), no tooth chosen"); return; }
                 bool f; double sure;
-                if (Assistant.PredictTurn(raw, out r, out f, out sure)) { rot = r; flip = f; why = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)"; return; }
+                if (Assistant.PredictTurn(raw, out r, out f, out sure) && Upright(side, baseRot, r)) { rot = r; flip = f; why = "turned like X-rays the doctor turned (" + Math.Round(sure * 100) + "% sure)" + Guess; return; }
                 double js; string jaw = Assistant.GuessJaw(raw, out js);
                 if (jaw != "" && CrownFinder.Rotation(jaw == "Upper", side, out r))
                 {
                     rot = r; flip = false;
-                    why = "crowns turned to face the bite (looks like the " + jaw.ToLower() + " jaw, " + Math.Round(js * 100) + "% sure)";
+                    why = "crowns turned to face the bite (looks like the " + jaw.ToLower() + " jaw, " + Math.Round(js * 100) + "% sure)" + Guess;
                     return;
                 }
-                unsure = side == '?' ? "I can't see which way the teeth point on this one" : "I can't tell upper from lower on this one yet";
+                // lying sideways and he can't tell upper from lower: stand it up anyway (lower jaw, crowns up);
+                // the doctor gets a Flip button in case it's the upper jaw, and Hataba learns from it
+                if (CrownFinder.Rotation(false, side, out r)) { rot = r; flip = false; why = "crowns up, like a lower X-ray" + Guess; return; }
+                unsure = "I can't see which way the teeth point on this one";
                 Log.Write("Hataba left an X-ray as it is: crowns " + word + " (" + how + "), jaw not known");
                 return;
             }
@@ -181,7 +187,25 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ suggestions: he shows the turn, the doctor says right or wrong
-        public class Suggestion { public string Id, Why = "", What = ""; public int FromRot, Rot; public bool FromFlip, Flip; }
+        public class Suggestion { public string Id, Why = "", What = ""; public int FromRot, Rot; public bool FromFlip, Flip; public bool Applied; }
+
+        /// <summary>Marks in why: he stood up teeth that were lying sideways (no asking), and the jaw was his guess.</summary>
+        public const string Stood = "stood the teeth up: ", Guess = " (my guess)";
+        public static bool StoodUp(string why) { return why != null && why.StartsWith(Stood); }
+
+        /// <summary>Whether this turn waits for the doctor's right / wrong. Teeth lying sideways are always stood up right away.</summary>
+        public static bool AsksAbout(string why) { return AsksFirst && !StoodUp(why); }
+
+        /// <summary>After he turned an X-ray himself: remembers it for Undo, and when he stood sideways teeth up with a guessed jaw,
+        /// asks the doctor whether it's the right way up (Flip turns it over and he learns).</summary>
+        public static void Did(XImage x, int oldRot, bool oldFlip, string why)
+        {
+            if (x == null) return;
+            Note(x, oldRot, oldFlip, why);
+            if (!StoodUp(why) || why.IndexOf(Guess, StringComparison.Ordinal) < 0) return;
+            var g = new Suggestion { Id = x.Id, FromRot = Settings.Norm(x.Rotation), FromFlip = x.FlipH, Rot = Settings.Norm(x.Rotation + 180), Flip = x.FlipH, Why = why, Applied = true, What = "stood it up" };
+            lock (gate) { suggestions[x.Id] = g; if (suggestions.Count > 300) suggestions.Remove(suggestions.Keys.First()); }
+        }
         static readonly Dictionary<string, Suggestion> suggestions = new Dictionary<string, Suggestion>();
 
         /// <summary>Hataba suggests the turn and waits for the doctor's right / wrong (shared, on by default).</summary>
@@ -215,7 +239,8 @@ namespace ElhattabXRay
         {
             var g = SuggestionFor(x); if (g == null) return false;
             lock (gate) suggestions.Remove(x.Id);
-            if (right) { x.Rotation = g.Rot; x.FlipH = g.Flip; Brain.NoteHandTurn(x); }
+            if (g.Applied) { if (!right) { x.Rotation = g.Rot; x.FlipH = g.Flip; } Brain.NoteHandTurn(x); }   // he already stood it up: Flip turns it over
+            else if (right) { x.Rotation = g.Rot; x.FlipH = g.Flip; Brain.NoteHandTurn(x); }
             MarkChecked(x.Id);
             try { Assistant.Feedback(null, right); } catch { }
             var s = Settings.Current;

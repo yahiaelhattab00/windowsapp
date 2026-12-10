@@ -1,3 +1,3 @@
-The thumbnails on the right of the viewer always stay in view now, and Hataba's Wrong button is no longer covered by them.
-With no tooth chosen, Hataba no longer suggests turning an X-ray upside down when its crowns already point up or down. He only suggests a turn for X-rays lying sideways, unless you chose the tooth or taught him that X-ray.
-Hataba hides by himself now and then, for half a minute or so: when he's shy, sleepy, cold or bored. He peeks out now and then, and clicking him finds him. You can also tell him "hide".
+X-rays with the teeth lying sideways (crowns to the left or right) are now stood up straight away, without asking, even when no tooth is chosen.
+Hataba finds the crowns better: they hold the brightest parts of the picture (enamel, fillings, crowns), while the roots end in grey bone.
+When no tooth is chosen he has to guess upper or lower, so a bar asks whether it's the right way up. Flip turns it over, and he learns from your answer.

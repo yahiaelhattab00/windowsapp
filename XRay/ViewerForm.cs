@@ -1153,6 +1153,7 @@ namespace ElhattabXRay
         readonly PictureBox askPic = new PictureBox { Dock = DockStyle.Left, Width = 120, SizeMode = PictureBoxSizeMode.Zoom };
         readonly Label askText = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 6, 0), Font = new Font("Segoe UI", 10.5f) };
 
+        Button askNo;
         void BuildAskBar()
         {
             askBar.BackColor = Theme.VPanel; askText.ForeColor = Theme.VText;
@@ -1163,7 +1164,7 @@ namespace ElhattabXRay
                 b.FlatAppearance.BorderSize = 0; return b;
             };
             var yes = mk("✓  Right", Theme.Green); yes.Click += (a, b) => AnswerTurn(true);
-            var no = mk("✗  Wrong", Theme.Red); no.Click += (a, b) => AnswerTurn(false);
+            var no = askNo = mk("✗  Wrong", Theme.Red); no.Click += (a, b) => AnswerTurn(false);
             buttons.Controls.Add(yes); buttons.Controls.Add(no);
             askBar.Controls.Add(askText); askBar.Controls.Add(askPic); askBar.Controls.Add(buttons);
         }
@@ -1185,16 +1186,20 @@ namespace ElhattabXRay
             }
             catch (Exception ex) { Log.Write("Could not draw Hataba's suggested turn", ex); }
             string what = g.What.Replace("turned it", "turned").Replace("mirrored it", "mirrored");
-            askText.Text = "Hataba: I think this X-ray should be " + what + ", like the small picture. Am I right?";
+            askText.Text = g.Applied ? "Hataba: the teeth were lying sideways, so I stood them up. I guessed upper or lower. Is it the right way up? If not, Flip turns it over (the small picture shows how)."
+                                     : "Hataba: I think this X-ray should be " + what + ", like the small picture. Am I right?";
+            askNo.Text = g.Applied ? "⇅  Flip it" : "✗  Wrong";
             askBar.Visible = true;
         }
 
         void AnswerTurn(bool right)
         {
+            var sg = OrientFix.SuggestionFor(img); bool applied = sg != null && sg.Applied;
             if (img == null || !OrientFix.Answer(img, right)) { askBar.Visible = false; return; }
             askBar.Visible = false;
-            if (right) { SaveNow(); Render(true); }
-            info.Text = right ? "Thanks! Turned it. Hataba learns from every X-ray you call right."
+            if (right || applied) { SaveNow(); Render(true); }
+            info.Text = applied ? (right ? "Thanks! Hataba learns which jaw it was." : "Flipped it over. Hataba learns which jaw it was.")
+                      : right ? "Thanks! Turned it. Hataba learns from every X-ray you call right."
                               : "Okay, left as it is. Turn it the right way and Hataba will learn from you.";
             if (vbuddy != null && Hataba.On)
             {
@@ -1223,8 +1228,8 @@ namespace ElhattabXRay
                     else checkNote = "Hataba: " + unsure + ". Choose the tooth and he'll suggest a turn.";
                     return;
                 }
-                if (OrientFix.AsksFirst) OrientFix.Suggest(x, rot, flip, why);
-                else { int r0 = x.Rotation; bool f0 = x.FlipH; x.Rotation = Settings.Norm(rot); x.FlipH = flip; OrientFix.Note(x, r0, f0, why); SaveNow(); }
+                if (OrientFix.AsksAbout(why)) OrientFix.Suggest(x, rot, flip, why);
+                else { int r0 = x.Rotation; bool f0 = x.FlipH; x.Rotation = Settings.Norm(rot); x.FlipH = flip; OrientFix.Did(x, r0, f0, why); SaveNow(); }
             }
             catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); }
         }
@@ -1306,8 +1311,8 @@ namespace ElhattabXRay
                     img.Rotation = br; img.FlipH = bf;
                     if (why != "" && (Settings.Norm(r) != Settings.Norm(br) || fl != bf))
                     {
-                        if (OrientFix.AsksFirst) OrientFix.Suggest(img, r, fl, why);
-                        else { img.Rotation = Settings.Norm(r); img.FlipH = fl; OrientFix.Note(img, br, bf, why); }
+                        if (OrientFix.AsksAbout(why)) OrientFix.Suggest(img, r, fl, why);
+                        else { img.Rotation = Settings.Norm(r); img.FlipH = fl; OrientFix.Did(img, br, bf, why); }
                     }
                 }
                 SaveNow();
