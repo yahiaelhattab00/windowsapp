@@ -586,7 +586,7 @@ namespace ElhattabXRay
             aiTop = y; y += 40 + 8; aiBelow = new List<Control>();
             int firstBelow = stack.Controls.Count;
             aiToggle.Changed += () => { Hataba.Set(aiToggle.Checked); aiPanel.Off = !S.AssistantOn; if (S.AssistantOn) Analyze(); else { canvas.Ai = null; canvas.Invalidate(); } LayoutAi(); };
-            aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
+            aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); if (vbuddy != null) { if (right) vbuddy.StartScene("love"); else vbuddy.Sad(); } info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
             aiPanel.ApplyTurn += () => AiTurn();
             aiPanel.LabelTeeth += () => LabelTooth();
 
@@ -609,7 +609,7 @@ namespace ElhattabXRay
                 {
                     Patient = img != null ? Store.GetPatient(img.PatientId) : null, Image = img, Gray = src, Report = aiReport,
                     PatientXrays = img != null && img.PatientId != "" ? Store.ImagesOf(img.PatientId).Count : 0,
-                    Judge = (f, right) => { Assistant.Feedback(f, right); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
+                    Judge = (f, right) => { Assistant.Feedback(f, right); if (right) vbuddy.StartScene("love"); else vbuddy.Sad(); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
                     Reread = () => BeginInvoke((Action)Analyze),
                 };
                 vbuddy.TeachSide = (j, sd) => { if (img != null && src != null) { Assistant.Teach(img, src, j, sd); Analyze(); } };

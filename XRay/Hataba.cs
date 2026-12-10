@@ -118,7 +118,7 @@ namespace ElhattabXRay
             { 'K', Color.FromArgb(38, 30, 28) }, { 'W', Color.FromArgb(255, 252, 240) }, { 'C', Color.FromArgb(236, 224, 192) },
             { 'G', Color.FromArgb(214, 176, 72) }, { 'N', Color.FromArgb(51, 96, 66) }, { 'L', Color.FromArgb(120, 200, 220) },
             { 'P', Color.FromArgb(244, 150, 150) }, { 'E', Color.FromArgb(38, 30, 28) }, { 'H', Color.White },
-            { 'M', Color.FromArgb(200, 60, 70) }, { 'S', Color.FromArgb(70, 0, 0, 0) },
+            { 'M', Color.FromArgb(200, 60, 70) }, { 'S', Color.FromArgb(70, 0, 0, 0) }, { 'g', Color.FromArgb(150, 200, 110) },
         };
         static readonly Dictionary<string, string[]> frames = new Dictionary<string, string[]>
         {
@@ -296,6 +296,122 @@ namespace ElhattabXRay
                 ".......K........K.......",
                 "........................",
                 ".......SSSSSSSSSS......." } },
+            { "sleepy", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHKKKKWWWWWWKKKKWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWKWWWWKWWWWWCK..",
+                "...KWWWWWWKKKKWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "sad", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWKWWWWWWWWWWWWKWWK..",
+                "..KWKWWWWWWWWWWWWWWKWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWLPWWK..",
+                "..KWWWWWWWKKKKWWWLWWCK..",
+                "...KWWWWWKWWWWKWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "sick", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHEWEWWWWWWWEWEWWWK..",
+                "..KWWWEWEWWWWWWWEWEWWK..",
+                "..KWWggWWWWWWWWWWggWWK..",
+                "..KWWWWWWWKWKWKWWWWWCK..",
+                "...KWWWWWKWKWKWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "bored", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWKKWWWWWWWWKKWWWK..",
+                "..KWWWWEWWWWWWWWWEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWKKKKWWWWWWCK..",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
             { "sweat", new[] {
                 "........................",
                 "......KKKK....KKKK......",
@@ -444,7 +560,8 @@ namespace ElhattabXRay
             { 'K', Color.FromArgb(38, 30, 28) }, { 'W', Color.FromArgb(255, 252, 240) }, { 'H', Color.White }, { 'G', Color.FromArgb(214, 176, 72) },
             { 'R', Color.FromArgb(214, 52, 60) }, { 'r', Color.FromArgb(150, 30, 40) }, { 'B', Color.FromArgb(50, 90, 190) }, { 'b', Color.FromArgb(30, 55, 130) },
             { 'Y', Color.FromArgb(255, 214, 60) }, { 'O', Color.FromArgb(240, 130, 40) }, { 'D', Color.FromArgb(70, 70, 80) }, { 'V', Color.FromArgb(130, 70, 190) },
-            { 'T', Color.FromArgb(60, 170, 150) }, { 'w', Color.FromArgb(235, 235, 235) }, { 'g', Color.FromArgb(120, 200, 120) }, { 'L', Color.FromArgb(120, 200, 220) },
+            { 'T', Color.FromArgb(60, 170, 150) }, { 'n', Color.FromArgb(140, 90, 50) }, { 'c', Color.FromArgb(200, 140, 80) }, { 'p', Color.FromArgb(250, 240, 220) },
+            { 's', Color.FromArgb(200, 200, 210) }, { 'x', Color.FromArgb(90, 90, 100) }, { 'M', Color.FromArgb(200, 60, 70) }, { 'w', Color.FromArgb(235, 235, 235) }, { 'g', Color.FromArgb(120, 200, 120) }, { 'L', Color.FromArgb(120, 200, 220) },
         };
         static readonly Dictionary<string, Part[]> clothes = new Dictionary<string, Part[]>
         {
@@ -464,7 +581,38 @@ namespace ElhattabXRay
             { "fanoos", new[] { new Part(24, 14, "..KK..", ".KYYK.", "KOYYOK", "KYOOYK", "KOYYOK", ".KYYK.", "..KK..", "...K..") } },
             { "crown", new[] { new Part(10, 0, "K...K...K...K", "KK.KYK.KYK.KK", "KYKYYYKYYYKYK", "KYYYRYYYBYYYK", "KYYYYYYYYYYYK", "KKKKKKKKKKKKK") } },
         };
-        public static IEnumerable<string> ClothesNames { get { return clothes.Keys; } }
+        static readonly Dictionary<string, Part[]> propsArt = new Dictionary<string, Part[]>
+        {
+            { "book1", new[] { new Part(7, 23, "KKKKKKKKKKKKKKKKKK", "KBBBBBBBKKBBBBBBBK", "KBppppppBBppppppBK", "KBpssspBKKBpssspBK", "KBppppppBBppppppBK", "KBpsspBBKKBBpsspBK", "KKKKKKKKKKKKKKKKKK") } },
+            { "book2", new[] { new Part(7, 23, "KKKKKKKKKKKKKKKKKK", "KBBBBBBBKKBBBBBBBK", "KBpsspBBBBppppppBK", "KBppppppKKBpsspBBK", "KBpssspBBBppppppBK", "KBppppppKKBpssspBK", "KKKKKKKKKKKKKKKKKK") } },
+            { "cup", new[] { new Part(24, 22, ".KKKKK..", "KwwwwwKK", "KwnnnwK.K", "KwwwwwKK.", "KwwwwwK..", ".KKKKK...") } },
+            { "steam1", new[] { new Part(25, 17, ".s..", "s.s.", "..s.", "..s.") } },
+            { "steam2", new[] { new Part(25, 17, "..s.", ".s..", ".s.s", "s...") } },
+            { "sip", new[] { new Part(17, 21, ".KKKKK..", "KwwwwwKK", "KwnnnwK.K", "KwwwwwKK.", ".KKKKK...") } },
+            { "thermo", new[] { new Part(14, 22, "KKKKKKKKKKKKK", "KRwwwwwwwwwwK", "KKKKKKKKKKKKK") } },
+            { "z1", new[] { new Part(25, 4, "KKKK", "..K.", ".K..", "KKKK") } },
+            { "z2", new[] { new Part(27, 0, "KKK", ".K.", "KKK"),
+                new Part(24, 7, "KKKK", "..K.", ".K..", "KKKK") } },
+            { "notes1", new[] { new Part(0, 10, ".KK", "K.K", "K.K", "KK.", "K.."),
+                new Part(27, 4, "..KK", ".K.K", "KK..", "KK..") } },
+            { "notes2", new[] { new Part(1, 7, ".KK", "K.K", "K.K", "KK.", "K.."),
+                new Part(26, 8, "..KK", ".K.K", "KK..", "KK..") } },
+            { "phones", new[] { new Part(4, 3, "...KKKKKKKKKKKKKKKKKK...", "..K..................K..", ".K....................K.", "K......................K"),
+                new Part(2, 7, "KKK", "KRR", "KRR", "KRR", "KKK"),
+                new Part(27, 7, "KKK", "RRK", "RRK", "RRK", "KKK") } },
+            { "ball1", new[] { new Part(13, 0, ".KKK.", "KRwRK", "KwRwK", ".KKK.") } },
+            { "ball2", new[] { new Part(13, 3, ".KKK.", "KRwRK", "KwRwK", ".KKK.") } },
+            { "brush1", new[] { new Part(16, 19, "wLwLw.......", "KKKKKKKKKKKK", "......KBBBBK", "......KKKKKK") } },
+            { "brush2", new[] { new Part(16, 21, "wLwLw.......", "KKKKKKKKKKKK", "......KBBBBK", "......KKKKKK") } },
+            { "foam", new[] { new Part(14, 21, "w.w.w", ".w.w.") } },
+            { "sandwich", new[] { new Part(14, 21, ".YYYYYY.", "nccccccn", "gggggggg", "nccccccn") } },
+            { "dumb1", new[] { new Part(4, 0, "KK....................KK", "KK.KKKKKKKKKKKKKKKKKK.KK", "KK....................KK") } },
+            { "dumb2", new[] { new Part(4, 3, "KK....................KK", "KK.KKKKKKKKKKKKKKKKKK.KK", "KK....................KK") } },
+            { "film", new[] { new Part(18, 15, "KKKKKKKKK", "KxxxxxxxK", "KxxwwwxxK", "KxxwwwxxK", "KxxwxwxxK", "KxxwxwxxK", "KxxxxxxxK", "KKKKKKKKK") } },
+            { "heart", new[] { new Part(24, 2, ".MM.MM.", "MMMMMMM", "MMMMMMM", ".MMMMM.", "..MMM..", "...M...") } },
+        };
+        static readonly string[] clothesOnly = clothes.Keys.ToArray();
+        public static IEnumerable<string> ClothesNames { get { return clothesOnly; } }
 
         static string FrameFor(HatabaMood mood, bool blink, bool asleep)
         {
@@ -495,7 +643,7 @@ namespace ElhattabXRay
                 if (wear != null)
                     foreach (var w in wear)
                     {
-                        Part[] parts; if (!clothes.TryGetValue(w, out parts)) continue;
+                        Part[] parts; if (!clothes.TryGetValue(w, out parts) && !propsArt.TryGetValue(w, out parts)) continue;
                         foreach (var p in parts)
                             for (int y = 0; y < p.Rows.Length; y++)
                                 for (int x = 0; x < p.Rows[y].Length; x++)
@@ -511,9 +659,9 @@ namespace ElhattabXRay
             }
         }
 
-        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false, string[] wear = null, bool flip = false)
+        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false, string[] wear = null, bool flip = false, string face = null)
         {
-            var spr = Scene(FrameFor(mood, blink, asleep), wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
+            var spr = Scene(face ?? FrameFor(mood, blink, asleep), wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
             int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / CW, r.Height / CH)));
             int w = CW * px, h = CH * px;
             float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
@@ -593,6 +741,9 @@ namespace ElhattabXRay
             var moves = new ToolStripMenuItem("Do a move");
             foreach (var mv in new[] { "Jump", "Spin", "Walk", "Dance", "Wave", "Look", "Peek" }) { string n = mv; moves.DropDownItems.Add(n, null, (s, e) => DoMove(n)); }
             menu.Items.Add(moves);
+            var scenes = new ToolStripMenuItem("Play a scene");
+            foreach (var sc in Scenes) { string n = sc; scenes.DropDownItems.Add(char.ToUpper(n[0]) + n.Substring(1), null, (s, e) => StartScene(n)); }
+            menu.Items.Add(scenes);
             menu.Opening += (s, e) =>
             {
                 teach.Visible = TeachSide != null;
@@ -694,6 +845,8 @@ namespace ElhattabXRay
             }
             if (move == Move.None)
             {
+                if (vig != null || life == "asleep" || life == "sick") return;      // busy with a little scene, asleep or ill
+                if (DateTime.Now >= nextMove && !dragging && !bubble.Visible && rnd.Next(2) == 0) { nextMove = DateTime.Now.AddSeconds(40 + rnd.Next(60)); StartScene(null); return; }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
                 {
                     var night = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
@@ -728,6 +881,96 @@ namespace ElhattabXRay
             }
         }
         string lastWear;
+
+        // ================================================================ his life
+        string life = "awake";                 // awake, bored, sleepy, asleep, sick
+        DateTime sadUntil = DateTime.MinValue, lifeCheck = DateTime.MinValue;
+        Func<int, Beat> vig; int vigT; string vigName;
+        struct Beat { public string Face; public string[] Props; public int Hop; public bool Flip; public Beat(string f, int hop = 0, bool flip = false, params string[] p) { Face = f; Props = p; Hop = hop; Flip = flip; } }
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        static double IdleMinutes()
+        {
+            var li = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+            if (!GetLastInputInfo(ref li)) return 0;
+            return unchecked((uint)Environment.TickCount - li.dwTime) / 60000.0;
+        }
+
+        public void Sad() { sadUntil = DateTime.Now.AddSeconds(8); vig = null; }
+
+        void Live(ref string face, ref string[] props, ref float bob, ref bool flip)
+        {
+            var now = DateTime.Now;
+            if (now >= lifeCheck)
+            {
+                lifeCheck = now.AddSeconds(2);
+                double idle = IdleMinutes(); int h = now.Hour;
+                bool sensorBad = SensorStatus.Dot == Theme.Red;
+                string was = life;
+                life = sensorBad ? "sick" : idle > 60 || ((h >= 0 && h < 6) && idle > 5) ? "asleep" : idle > 25 || (h >= 22 && idle > 3) ? "sleepy" : idle > 8 ? "bored" : "awake";
+                if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
+                else if (life == "sick" && was != "sick") { vig = null; if (!bubble.Visible) bubble.Say("I don't feel well… the sensor isn't connected. 🤒", 6); }
+                else if (was == "sick" && life != "sick") { React(HatabaMood.Party); if (!bubble.Visible) bubble.Say("All better — the sensor is back! 💪", 4); }
+                else if (life == "asleep" && was != "asleep") vig = null;
+            }
+            if (now < moodUntil) return;                                     // a reaction is showing: keep his face
+            if (now < sadUntil) { face = "sad"; return; }
+            if (life == "asleep") { face = "sleep"; props = new[] { (t / 14) % 2 == 0 ? "z1" : "z2" }; bob = 0; flip = false; return; }
+            if (life == "sick") { face = "sick"; props = (t / 60) % 3 == 0 ? new[] { "thermo" } : null; bob = (t / 30) % 7 == 0 ? 1 : 0; if ((t / 40) % 12 == 0 && t % 40 == 0) DoSneeze(); return; }
+            if (vig != null)
+            {
+                var b = vig(vigT++);
+                if (b.Face == null) { vig = null; return; }
+                face = b.Face; props = b.Props; bob = b.Hop; flip = b.Flip; return;
+            }
+            if (life == "sleepy") { face = "sleepy"; if ((t / 100) % 6 == 0 && move == Move.None) { face = "shock"; } return; }
+            if (life == "bored" && move == Move.None && rnd.Next(400) == 0) StartScene(rnd.Next(2) == 0 ? "read" : "ball");
+            if (life == "bored") face = "bored";
+        }
+
+        void DoSneeze() { React(HatabaMood.Shock); if (!bubble.Visible) bubble.Say("Achoo! 🤧", 2); }
+
+        public static readonly string[] Scenes = { "read", "coffee", "music", "ball", "brush", "lunch", "workout", "study", "nap", "love" };
+
+        /// <summary>Plays one of his little scenes (null: one that suits the time of day).</summary>
+        public void StartScene(string name)
+        {
+            int h = DateTime.Now.Hour;
+            if (name == null)
+            {
+                var pool = new List<string> { "music", "ball", "brush", "study", "read" };
+                if (h >= 6 && h < 12) { pool.Add("coffee"); pool.Add("coffee"); pool.Add("workout"); }
+                if (h >= 13 && h < 16) { pool.Add("lunch"); pool.Add("lunch"); }
+                if (h >= 21) { pool.Add("nap"); pool.Add("read"); }
+                name = pool[rnd.Next(pool.Count)];
+            }
+            vigName = name; vigT = 0; move = Move.None;
+            switch (name)
+            {
+                case "read":    // reads a book, turns pages, looks up
+                    vig = i => i > 220 ? new Beat(null) : new Beat(i % 60 > 50 ? "happy" : "bored", 0, false, (i / 30) % 2 == 0 ? "book1" : "book2"); break;
+                case "coffee":  // steaming cup, a sip, aah
+                    vig = i => i > 160 ? new Beat(null) : i % 60 < 14 && i > 20 ? new Beat("happy", 0, false, "sip") : new Beat(i % 60 < 20 && i > 20 ? "love" : "happy", 0, false, "cup", (i / 6) % 2 == 0 ? "steam1" : "steam2"); break;
+                case "music":   // headphones, bobbing to the beat
+                    vig = i => i > 180 ? new Beat(null) : new Beat("happy", (i / 4) % 2, (i / 24) % 2 == 1, "phones", (i / 8) % 2 == 0 ? "notes1" : "notes2"); break;
+                case "ball":    // keeps a ball up with his head
+                    vig = i => i > 120 ? new Beat(null) : new Beat((i / 6) % 2 == 0 ? "think" : "happy", (i / 6) % 2 == 0 ? 0 : 2, false, (i / 6) % 2 == 0 ? "ball1" : "ball2"); break;
+                case "brush":   // brushes himself, of course
+                    vig = i => i > 120 ? new Beat(null) : new Beat("happy", 0, false, (i / 3) % 2 == 0 ? "brush1" : "brush2", "foam"); break;
+                case "lunch":   // sandwich, chewing
+                    vig = i => i > 140 ? new Beat(null) : new Beat((i / 5) % 2 == 0 ? "happy" : "idle", 0, false, i < 110 ? "sandwich" : null); break;
+                case "workout": // lifts a dumbbell, sweats
+                    vig = i => i > 140 ? new Beat(null) : new Beat(i > 80 ? "sweat" : "alert", (i / 10) % 2 == 0 ? 0 : 1, false, (i / 10) % 2 == 0 ? "dumb1" : "dumb2"); break;
+                case "study":   // looks at an X-ray film against the light
+                    vig = i => i > 150 ? new Beat(null) : new Beat(i < 120 ? "think" : "happy", 0, i > 60 && i < 100, "film"); break;
+                case "nap":     // dozes off, wakes with a start
+                    vig = i => i > 200 ? new Beat(null) : i < 40 ? new Beat("sleepy") : i < 170 ? new Beat("sleep", 0, false, (i / 14) % 2 == 0 ? "z1" : "z2") : new Beat("shock", i < 180 ? 3 : 0); break;
+                case "love":    // a little heart for the doctor
+                    vig = i => i > 60 ? new Beat(null) : new Beat("love", (i / 4) % 2, false, "heart"); break;
+                default: vig = null; break;
+            }
+        }
         int peek;      // sinks down out of sight and pops back up (in canvas pixels)
 
         /// <summary>A short reaction (hop, sweat, party…) without saying anything.</summary>
@@ -753,6 +996,7 @@ namespace ElhattabXRay
 
         void Clicked()
         {
+            if (life == "asleep") { life = "awake"; lifeCheck = DateTime.Now.AddSeconds(30); React(HatabaMood.Shock); DoMove("Jump"); Speak("Wha—?! I wasn't sleeping! …okay, maybe a little.", HatabaMood.Shock, 4); return; }
             string say = WhatNow != null ? WhatNow() : null;
             if (string.IsNullOrEmpty(say)) say = lastText;
             if (string.IsNullOrEmpty(say) || (bubble.Visible && bubble.Text == say)) say = Hataba.Tips[tipIx++ % Hataba.Tips.Length];
@@ -814,6 +1058,9 @@ namespace ElhattabXRay
             int mh; bool flip; StepMove(out mh, out flip);
             if (mh > 0) bob = mh;
             var wear = HatabaWardrobe.Now(mood);
+            // his life: asleep, sleepy, bored, sick, sad… and little scenes (reading, coffee, music…)
+            string face = null; string[] props = null;
+            Live(ref face, ref props, ref bob, ref flip);
             if (mood != HatabaMood.Party)
             {
                 string sig = string.Join(",", wear);
@@ -832,7 +1079,8 @@ namespace ElhattabXRay
                 {
                     int pz = Math.Max(1, Width / HatabaArt.CW);
                     if (peek > 0) g.SetClip(new Rectangle(0, 0, Width, Height - 2 * pz));
-                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, wear, flip);
+                    var all = props == null ? wear : wear.Concat(props.Where(p => p != null)).ToArray();
+                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, all, flip, face);
                 }
                 SetBits(bmp);
             }
