@@ -11,7 +11,7 @@ namespace ElhattabXRay
         static readonly string[][] Groups =
         {
             new[] { "Anywhere",
-                "F1|This list", "Ctrl+K or just type|Search patients", "Ctrl+N|New patient", "Ctrl+1 / 2 / 3 / 4|Patients · Inbox · Statistics · Settings",
+                "F1 or ?|This list", "Ctrl+K or just type|Search patients", "Ctrl+N|New patient", "Ctrl+1 / 2 / 3 / 4|Patients · Inbox · Statistics · Settings",
                 "F9|Chairside screen: welcome", "Shift+F9|Chairside screen: close", "Ctrl+D|Light / dark", "Esc|Back" },
             new[] { "Patients",
                 "Arrow keys|Move between patients", "Enter|Open", "F2|Edit details", "P|Pin / unpin", "Delete|Remove patient", "Menu key|Options" },
@@ -27,6 +27,14 @@ namespace ElhattabXRay
                 "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
                 "Right-click / Menu key|All options", "Right-drag|Brightness and contrast" },
         };
+
+        /// <summary>True while a text box has the focus, so typing "?" there stays a question mark.</summary>
+        public static bool Typing(ContainerControl f)
+        {
+            Control c = f.ActiveControl;
+            while (c is ContainerControl && ((ContainerControl)c).ActiveControl != null) c = ((ContainerControl)c).ActiveControl;
+            return c is TextBoxBase || c is ComboBox;
+        }
 
         public static void Show(IWin32Window owner)
         {

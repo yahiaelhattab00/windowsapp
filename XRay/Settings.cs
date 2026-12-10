@@ -59,6 +59,7 @@ namespace ElhattabXRay
         public int Sharpen { get; set; }                 // 0–5 extra sharpening on top of the style
         public bool SeveralByDefault { get; set; }
         public bool Sounds { get; set; }
+        public bool ThumbsAlwaysShown { get; set; }      // false: the viewer's thumbnails slide in when the mouse is near the right edge
         public int SensorLife { get; set; }
         public int SensorShots { get; set; }
         public string NameParts { get; set; }            // exported file names: code,name,date,time,teeth

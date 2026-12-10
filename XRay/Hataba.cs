@@ -539,7 +539,15 @@ namespace ElhattabXRay
             {
                 int sk = Skin; string key = name + "#" + sk;
                 if (cache.TryGetValue(key, out b)) return b;
-                var rows = frames[name];
+                bool talk = name.EndsWith("~talk");
+                var rows = frames[talk ? name.Substring(0, name.Length - 5) : name];
+                if (talk)
+                {
+                    // open mouth while he speaks
+                    rows = (string[])rows.Clone();
+                    string[] mouth = { "WKKKKW", "WKMMKW", "WWKKWW" };
+                    for (int i = 0; i < 3; i++) rows[15 + i] = rows[15 + i].Substring(0, 9) + mouth[i] + rows[15 + i].Substring(15);
+                }
                 b = new Bitmap(SW, SH, PixelFormat.Format32bppArgb);
                 for (int y = 0; y < SH; y++)
                     for (int x = 0; x < SW; x++)
@@ -580,6 +588,8 @@ namespace ElhattabXRay
                 new Part(3, 12, "L.", "..", ".L"),
                 new Part(27, 10, ".L", "..", "L.") } },
             { "fanoos", new[] { new Part(24, 14, "..KK..", ".KYYK.", "KOYYOK", "KYOOYK", "KOYYOK", ".KYYK.", "..KK..", "...K..") } },
+            { "taqiya", new[] { new Part(7, 3, "....KKKKKKKKKK....", "..KKwwwwwwwwwwKK..", ".KwwswwswwswwswwK.", "KwwwwwwwwwwwwwwwwK", "KswwswwswwswwswwsK", "KKKKKKKKKKKKKKKKKK") } },
+            { "crescent", new[] { new Part(24, 0, "..KKK...", ".KYYYK..", "KYYK..K.", "KYK..KYK", "KYK...K.", "KYYK....", ".KYYYK..", "..KKK...") } },
             { "crown", new[] { new Part(10, 0, "K...K...K...K", "KK.KYK.KYK.KK", "KYKYYYKYYYKYK", "KYYYRYYYBYYYK", "KYYYYYYYYYYYK", "KKKKKKKKKKKKK") } },
         };
         static readonly Dictionary<string, Part[]> propsArt = new Dictionary<string, Part[]>
@@ -610,6 +620,9 @@ namespace ElhattabXRay
             { "dumb1", new[] { new Part(4, 0, "KK....................KK", "KK.KKKKKKKKKKKKKKKKKK.KK", "KK....................KK") } },
             { "dumb2", new[] { new Part(4, 3, "KK....................KK", "KK.KKKKKKKKKKKKKKKKKK.KK", "KK....................KK") } },
             { "film", new[] { new Part(18, 15, "KKKKKKKKK", "KxxxxxxxK", "KxxwwwxxK", "KxxwwwxxK", "KxxwxwxxK", "KxxwxwxxK", "KxxxxxxxK", "KKKKKKKKK") } },
+            { "balloons", new[] { new Part(0, 0, ".KKK......", "KRwRK.....", "KRRRK.KKK.", ".KRK.KBwBK", "..K..KBBBK", "..K...KBK.", "..K....K..", "...K...K..", "...K..K...", "....KK....", "....K.....") } },
+            { "kahk", new[] { new Part(14, 22, ".KKKKK.", "KwpwpwK", "KpwpwpK", "KwpwpwK", ".KKKKK.") } },
+            { "sheep", new[] { new Part(22, 27, "..KKKKK...", ".KwwwwwKKK", "KwwwwwwKxK", "KwwwwwwKKK", ".KwwwwwK..", "..KK.KK...", "..KK.KK...") } },
             { "heart", new[] { new Part(24, 2, ".MM.MM.", "MMMMMMM", "MMMMMMM", ".MMMMM.", "..MMM..", "...M...") } },
         };
         static readonly string[] clothesOnly = clothes.Keys.ToArray();
@@ -660,9 +673,11 @@ namespace ElhattabXRay
             }
         }
 
-        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false, string[] wear = null, bool flip = false, string face = null)
+        public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false, string[] wear = null, bool flip = false, string face = null, bool talk = false)
         {
-            var spr = Scene(face ?? FrameFor(mood, blink, asleep), wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
+            string fr = face ?? FrameFor(mood, blink, asleep);
+            if (talk && face == null && !asleep) fr += "~talk";
+            var spr = Scene(fr, wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
             int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / CW, r.Height / CH)));
             int w = CW * px, h = CH * px;
             float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
@@ -1106,7 +1121,7 @@ namespace ElhattabXRay
                 string sig = string.Join(",", wear);
                 if (lastWear != null && sig != lastWear && Hataba.IsFront(Host))
                 {
-                    string news = wear.Contains("umbrella") ? "It's raining in Damietta — got my umbrella! ☂" : wear.Contains("beanie") ? "Brrr, it's cold today. Beanie on!"
+                    string news = wear.Contains("sheep") ? "Eid al-Adha Mubarak, doctor! 🐑" : wear.Contains("balloons") ? "Eid Mubarak, doctor! Kahk for everyone! 🎈" : wear.Contains("taqiya") ? "Ramadan Kareem, doctor! 🌙" : wear.Contains("crescent") && !(lastWear ?? "").Contains("crescent") ? "Ramadan nights, doctor! 🌙" : wear.Contains("umbrella") ? "It's raining in Damietta — got my umbrella! ☂" : wear.Contains("beanie") ? "Brrr, it's cold today. Beanie on!"
                         : wear.Contains("nightcap") ? "Getting late, doctor… nightcap time. 🌙" : wear.Contains("sunglasses") ? "Hot and sunny out there — shades on! 😎"
                         : wear.Contains("santa") ? "Happy New Year season! 🎅" : wear.Contains("fanoos") ? "Ramadan Kareem! 🏮" : wear.Contains("scrubs") ? "Clinic time — scrubs on!" : wear.Contains("crown") ? "Three right answers in a row — I earned a crown! 👑" : null;
                     if (news != null && !bubble.Visible) bubble.Say(news, 6);
@@ -1120,7 +1135,8 @@ namespace ElhattabXRay
                     int pz = Math.Max(1, Width / HatabaArt.CW);
                     if (peek > 0) g.SetClip(new Rectangle(0, 0, Width, Height - 2 * pz));
                     var all = props == null ? wear : wear.Concat(props.Where(p => p != null)).ToArray();
-                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, all, flip, face);
+                    bool talk = bubble.Visible && DateTime.Now < bubble.TalkUntil && (t / 3) % 2 == 0;   // mouth moves with his chirps
+                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, all, flip, face, talk);
                 }
                 SetBits(bmp);
             }
@@ -1169,6 +1185,8 @@ namespace ElhattabXRay
         readonly HatabaBuddy buddy;
         readonly Timer hide = new Timer(), type = new Timer { Interval = 18 };
         string text = ""; int shown;
+        /// <summary>Until when his mouth moves (about as long as his chirps last).</summary>
+        public DateTime TalkUntil;
         static readonly Font mono = new Font("Consolas", 10.5f, FontStyle.Bold);
         static readonly Font head = new Font("Consolas", 8.5f, FontStyle.Bold);
         public HatabaBubble(HatabaBuddy b)
@@ -1189,6 +1207,7 @@ namespace ElhattabXRay
         public void Say(string s, int seconds)
         {
             text = s; shown = 0;
+            TalkUntil = DateTime.Now.AddMilliseconds(Math.Max(700, Math.Min(2500, (s ?? "").Length * 30)));
             int w = P(300);
             using (var g = CreateGraphics())
             {

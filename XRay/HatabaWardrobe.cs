@@ -64,7 +64,7 @@ namespace ElhattabXRay
         {
             d = d.Date;
             foreach (var r in ramadan) { if (d >= r && d < r.AddDays(29)) return "Ramadan"; if (d >= r.AddDays(29) && d < r.AddDays(33)) return "Eid"; }
-            foreach (var a in adha) if (d >= a.AddDays(-1) && d < a.AddDays(4)) return "Eid";
+            foreach (var a in adha) if (d >= a.AddDays(-1) && d < a.AddDays(4)) return "Adha";
             if ((d.Month == 12 && d.Day >= 24) || (d.Month == 1 && d.Day <= 7)) return "New Year";
             return "";
         }
@@ -87,7 +87,9 @@ namespace ElhattabXRay
             if (mood == HatabaMood.Party) hat = "party";
             else if (now < crownTill) hat = "crown";
             else if (occ == "Eid") hat = "party";
+            else if (occ == "Adha") hat = "taqiya";
             else if (occ == "New Year") hat = "santa";
+            else if (occ == "Ramadan" && h >= 6 && h < 16) hat = "taqiya";
             else if (Raining) hat = "umbrella";
             else if (h >= 23 || h < 6) hat = "nightcap";
             else if (TempC.HasValue && TempC.Value <= 14) hat = "beanie";
@@ -96,7 +98,10 @@ namespace ElhattabXRay
             if (hat != null) wear.Add(hat);
             if (TempC.HasValue && TempC.Value <= 18 && hat != "nightcap") wear.Add("scarf");
             if (TempC.HasValue && TempC.Value >= 30 && IsDay && !Raining && mood != HatabaMood.Sweat && hat != "nightcap") wear.Add("sunglasses");
-            if (occ == "Ramadan" && (h >= 16 || h < 4)) wear.Add("fanoos");
+            // Ramadan: the lantern all day, the crescent once it's dark. Eid al-Fitr: balloons and kahk. Eid al-Adha: the sheep.
+            if (occ == "Ramadan") { wear.Add("fanoos"); if (h >= 18 || h < 4) wear.Add("crescent"); }
+            if (occ == "Eid") { wear.Add("balloons"); wear.Add("kahk"); }
+            if (occ == "Adha") { wear.Add("balloons"); wear.Add("sheep"); }
             return wear.ToArray();
         }
     }

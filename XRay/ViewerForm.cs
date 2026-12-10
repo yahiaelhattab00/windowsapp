@@ -557,16 +557,17 @@ namespace ElhattabXRay
             y += 48;
 
             put(caps("FILTERS"), 24);
-            var ls = new Label { Text = "Style", AutoSize = false, Size = new Size(70, 32), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
-            ls.Location = new Point(0, y); stack.Controls.Add(ls);
-            styleSeg.SetBounds(70, y, 198, 32); styleSeg.BackColor = Theme.VPanel; stack.Controls.Add(styleSeg); y += 40;
-            var lsh = new Label { Text = "Sharpen", AutoSize = false, Size = new Size(70, 32), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
-            lsh.Location = new Point(0, y); stack.Controls.Add(lsh);
-            sharpSeg.SetBounds(70, y, 198, 32); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 44;
+            // each control gets the full width, so the style names have room to breathe
+            var ls = new Label { Text = "Style", AutoSize = false, Size = new Size(268, 22), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
+            ls.Location = new Point(0, y); stack.Controls.Add(ls); y += 24;
+            styleSeg.SetBounds(0, y, 268, 34); styleSeg.BackColor = Theme.VPanel; stack.Controls.Add(styleSeg); y += 44;
+            var lsh = new Label { Text = "Sharpen", AutoSize = false, Size = new Size(268, 22), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
+            lsh.Location = new Point(0, y); stack.Controls.Add(lsh); y += 24;
+            sharpSeg.SetBounds(0, y, 268, 34); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 46;
             var rf = row(); rf.Height = 44;
-            bEndo = new Pill { Text = "Endo", OnDark = true, Height = 36, Width = 82, Margin = new Padding(0, 0, 6, 0) };
-            bColour = new Pill { Text = "Colour", OnDark = true, Height = 36, Width = 88, Margin = new Padding(0, 0, 6, 0) };
-            bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 86, Margin = new Padding(0) };
+            bEndo = new Pill { Text = "Endo", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0, 0, 6, 0) };
+            bColour = new Pill { Text = "Colour", OnDark = true, Height = 36, Width = 86, Margin = new Padding(0, 0, 6, 0) };
+            bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0) };
             tips.SetToolTip(bDmap, "Bone density map: D1 red · D2 orange · D3 yellow · D4 green · D5 blue (estimate) (Shift+D)");
             bDmap.Click += (a, b) => SetFilter(3);
             tips.SetToolTip(bEndo, "Endo: canals, files and apices stand out (E)");
@@ -575,7 +576,8 @@ namespace ElhattabXRay
             rf.Controls.Add(bEndo); rf.Controls.Add(bColour); rf.Controls.Add(bDmap);
             put(rf, 46);
             legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
-            put(legend, 48);
+            put(legend, 0);          // takes room only while D1–D5 is on (see ShowLegend), so there's no empty gap above Hataba
+            y += 10;
 
             // offline AI assistant
             var aiHead = caps("HATABA · AI"); aiHead.Location = new Point(0, y + 4); stack.Controls.Add(aiHead);
@@ -639,14 +641,16 @@ namespace ElhattabXRay
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
-            Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = t, Glyph = gl, OnDark = true, Height = 38, Width = 126, Margin = new Padding(0, 0, 10, 8) }; p.Click += h; return p; };
-            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 150, BackColor = Theme.VPanel, Padding = new Padding(0, 10, 0, 0), WrapContents = true };
-            r5.Controls.Add(ex("Copy", "", (a, b) => CopyPic()));
-            r5.Controls.Add(ex("Print", "", (a, b) => PrintIt()));
-            r5.Controls.Add(ex("Export", "", (a, b) => SaveAs()));
-            r5.Controls.Add(ex("To phone", "\uE8EA", (a, b) => ToPhone()));
-            r5.Controls.Add(ex("Before/after", "\uE8A9", (a, b) => CompareIt()));
-            var more = ex("More", "", null); more.Width = 0; more.Visible = false;
+            // one tidy row of icon buttons (the name and shortcut show when you point at one)
+            int exN = 0;
+            Func<string, string, EventHandler, Pill> ex = (t, gl, h) => { var p = new Pill { Text = "", Glyph = gl, OnDark = true, Height = 40, Width = 48, Margin = new Padding(0, 0, exN++ < 4 ? 7 : 0, 0) }; tips.SetToolTip(p, t); if (h != null) p.Click += h; return p; };
+            var r5 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 58, BackColor = Theme.VPanel, Padding = new Padding(0, 12, 0, 0), WrapContents = false };
+            r5.Controls.Add(ex("Copy (Ctrl+C)", "", (a, b) => CopyPic()));
+            r5.Controls.Add(ex("Print (Ctrl+P)", "", (a, b) => PrintIt()));
+            r5.Controls.Add(ex("Export (Ctrl+S)", "", (a, b) => SaveAs()));
+            r5.Controls.Add(ex("Send to phone (P)", "\uE8EA", (a, b) => ToPhone()));
+            r5.Controls.Add(ex("Before / after (B)", "\uE8A9", (a, b) => CompareIt()));
+            var more = new Pill { Text = "More", OnDark = true, Width = 0, Visible = false };
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
             moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
@@ -664,7 +668,44 @@ namespace ElhattabXRay
             var centre = new Panel { Dock = DockStyle.Fill, BackColor = Theme.VBack, Padding = new Padding(12, 0, 0, 0) };
             centre.Controls.Add(canvas); centre.Controls.Add(info);
 
-            Controls.Add(centre); Controls.Add(right); Controls.Add(panel);
+            if (S.ThumbsAlwaysShown) { Controls.Add(centre); Controls.Add(right); Controls.Add(panel); }
+            else
+            {
+                // more room for the X-ray: the thumbnails slide in over the right edge when the mouse comes near
+                Controls.Add(centre); Controls.Add(panel);
+                right.Dock = DockStyle.None;
+                centre.Controls.Add(right); right.BringToFront();
+                int fullW = right.Width, handleW = 14;
+                bool open = true; DateTime leftAt = DateTime.Now;
+                Action place = () => { right.Height = Math.Max(0, centre.ClientSize.Height - info.Height); right.Location = new Point(centre.ClientSize.Width - right.Width, 0); };
+                Action<bool> setOpen = o =>
+                {
+                    if (o == open) return; open = o;
+                    right.SuspendLayout();
+                    strip.Visible = o; right.Width = o ? fullW : handleW; right.Padding = o ? new Padding(10, 0, 0, 0) : Padding.Empty;
+                    right.ResumeLayout(); place(); right.BringToFront(); right.Invalidate();
+                    if (o) MarkStrip();
+                };
+                right.Paint += (a, b) =>
+                {
+                    if (open) return;
+                    using (var br = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) b.Graphics.FillRectangle(br, 4, right.Height / 2 - 30, 4, 60);   // a small handle
+                };
+                right.Click += (a, b) => setOpen(true);
+                centre.Resize += (a, b) => place();
+                var thumbsTimer = new Timer { Interval = 120 };
+                thumbsTimer.Tick += (a, b) =>
+                {
+                    if (!Visible || WindowState == FormWindowState.Minimized) return;
+                    var c = centre.PointToClient(Cursor.Position);
+                    bool inside = c.Y >= 0 && c.Y <= centre.ClientSize.Height && c.X <= centre.ClientSize.Width + 4;
+                    bool near = inside && c.X >= centre.ClientSize.Width - (open ? fullW + 10 : 40);
+                    if (near) { leftAt = DateTime.Now; setOpen(true); }
+                    else if (open && (DateTime.Now - leftAt).TotalMilliseconds > 900 && MouseButtons == MouseButtons.None) setOpen(false);
+                };
+                Shown += (a, b) => { place(); thumbsTimer.Start(); };
+                FormClosed += (a, b) => { thumbsTimer.Stop(); thumbsTimer.Dispose(); };
+            }
 
             foreach (var sl in new[] { sBright, sContrast, sGamma })
                 sl.ValueChanged += () => { if (loading || img == null) return; img.Brightness = sBright.Value; img.Contrast = sContrast.Value; img.Gamma = sGamma.Value; Changed(false); };
@@ -937,6 +978,17 @@ namespace ElhattabXRay
             HatabaMood m; return HatabaSays(aiReport, out m) ?? "Nothing worrying that I can see on this one. You're the doctor, though — have a look too!";
         }
 
+        /// <summary>Shows or hides the D1–D5 colour key, moving everything under it so no empty gap is left.</summary>
+        void ShowLegend(bool on)
+        {
+            if (legend == null || legend.Visible == on || legend.Parent == null) return;
+            int dy = (on ? 1 : -1) * (legend.Height + (int)Math.Round(legend.Height * 0.2));
+            foreach (Control c in legend.Parent.Controls) if (c != legend && c.Top >= legend.Top) c.Top += dy;
+            legend.Parent.Height += dy;
+            legend.Visible = on;
+            var sc = legend.Parent.Parent as DarkScroller; if (sc != null) sc.PerformLayout();
+        }
+
         void LayoutAi()
         {
             if (aiBelow == null) return;
@@ -974,7 +1026,7 @@ namespace ElhattabXRay
             styleSeg.SetQuiet(ImageOps.StyleOf(img));
             sharpSeg.SetQuiet(Math.Max(0, Math.Min(3, img.Sharpen)));
             bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
-            legend.Visible = img.Filter == 3;
+            ShowLegend(img.Filter == 3);
             loading = false;
         }
 
@@ -1044,7 +1096,7 @@ namespace ElhattabXRay
             if (img == null) return;
             img.Filter = img.Filter == f ? 0 : f;
             bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
-            legend.Visible = img.Filter == 3;
+            ShowLegend(img.Filter == 3);
             Changed(true);
         }
 
@@ -1371,6 +1423,7 @@ namespace ElhattabXRay
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
                 case Keys.P: ToPhone(); return true;
                 case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
+                case Keys.Shift | Keys.OemQuestion: if (Shortcuts.Typing(this)) break; Shortcuts.Show(this); return true;
                 case Keys.Apps: case Keys.Shift | Keys.F10: ViewerMenu(canvas, new Point(canvas.Width / 2, canvas.Height / 2)); return true;
             }
             return base.ProcessCmdKey(ref msg, k);
