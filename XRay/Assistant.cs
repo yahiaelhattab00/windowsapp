@@ -66,6 +66,10 @@ namespace ElhattabXRay
             public Dictionary<string, string> Answers = new Dictionary<string, string>();   // taught question -> answer
             public string CallMe;                        // how Hataba addresses the doctor
             public long Updated;                         // last time the doctor taught him something on this PC
+            public double[] KpXtX = new double[64];      // running sums for learning KP's picture processing
+            public double[] KpXty = new double[8];
+            public double KpYY; public long KpPx;
+            public List<string> KpUsed = new List<string>();
             public long Born;                            // when this memory started (after "forget")
             public string Machine;
         }
@@ -86,6 +90,9 @@ namespace ElhattabXRay
                     if (mem.Noise == null) mem.Noise = new Dictionary<string, double>();
                     if (mem.StyleVotes == null) mem.StyleVotes = new Dictionary<string, int>();
                     if (mem.Notes == null) mem.Notes = new List<string>();
+                    if (mem.KpXtX == null || mem.KpXtX.Length != 64) mem.KpXtX = new double[64];
+                    if (mem.KpXty == null || mem.KpXty.Length != 8) mem.KpXty = new double[8];
+                    if (mem.KpUsed == null) mem.KpUsed = new List<string>();
                     if (mem.Answers == null) mem.Answers = new Dictionary<string, string>();
                     if (mem.VoidK <= 0) mem.VoidK = 0.45; if (mem.OverhangMm <= 0) mem.OverhangMm = 0.3;
                     return mem;
@@ -186,6 +193,8 @@ namespace ElhattabXRay
             if (o.Noise != null) foreach (var kv in o.Noise) if (!m.Noise.ContainsKey(kv.Key)) m.Noise[kv.Key] = kv.Value;
             if (o.StyleVotes != null) foreach (var kv in o.StyleVotes) { int c; m.StyleVotes.TryGetValue(kv.Key, out c); m.StyleVotes[kv.Key] = Math.Max(c, kv.Value); }
             m.Right = Math.Max(m.Right, o.Right); m.Wrong = Math.Max(m.Wrong, o.Wrong);
+            if (o.KpPx > m.KpPx && o.KpXtX != null && o.KpXtX.Length == 64 && o.KpXty != null && o.KpXty.Length == 8)
+            { m.KpXtX = o.KpXtX; m.KpXty = o.KpXty; m.KpYY = o.KpYY; m.KpPx = o.KpPx; m.KpUsed = o.KpUsed ?? new List<string>(); }
             bool newer = o.Updated > m.Updated;
             if (o.Answers != null) foreach (var kv in o.Answers) if (newer || !m.Answers.ContainsKey(kv.Key)) m.Answers[kv.Key] = kv.Value;
             if (newer)

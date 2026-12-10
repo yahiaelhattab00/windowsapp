@@ -133,7 +133,7 @@ namespace ElhattabXRay
             OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
         }
 
-        static System.Threading.Timer keepSync;
+        static System.Threading.Timer keepSync, keepStudy;
 
         void StudyLater()
         {
@@ -144,6 +144,7 @@ namespace ElhattabXRay
                     System.Threading.Thread.Sleep(20000);
                     Assistant.Sync();                                   // what Hataba learned on the other PCs
                     var syncTimer = new System.Threading.Timer(_ => Assistant.Sync(), null, 600000, 600000);
+                    keepStudy = new System.Threading.Timer(_ => Study(), null, 3 * 3600000, 3 * 3600000);   // a little more study every 3 hours
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
                     System.Threading.Thread.Sleep(70000);
                     Study();
@@ -170,6 +171,14 @@ namespace ElhattabXRay
                     System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : 300);
                 }
                 Assistant.Flush();
+                // KP's picture processing: learn from KP's own processed copies (40 per run, newest first)
+                try
+                {
+                    KpTeacher.Apply();
+                    int k = KpTeacher.Study(Store.AllImages().Where(x => !x.Hidden).OrderByDescending(x => x.Taken), Assistant.StudyFast ? 120 : 40);
+                    if (k > 0) Log.Write("Hataba learned KP's picture from " + k + " more X-rays");
+                }
+                catch (Exception ex) { Log.Write("KP learning stopped", ex); }
                 if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8); }
             }
             finally { studying = 0; Assistant.StudyFast = false; }

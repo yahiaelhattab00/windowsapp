@@ -10,15 +10,16 @@ namespace ElhattabXRay
     {
         static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1, lastFilter = -1, lastSharp = -1; static double lastScale;
         static readonly object cacheLock = new object();
+        static int lastVer = -1;
 
         /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
         public static GrayImage Styled(GrayImage src, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
             if (scale != 1.0) return Enhance.Apply(src, style, scale, filter, sharpen);     // previews: not cached here
             lock (cacheLock)
-                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter && lastSharp == sharpen) return lastOut;
+                if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter && lastSharp == sharpen && lastVer == Enhance.ModelVersion) return lastOut;
             var o = Enhance.Apply(src, style, scale, filter, sharpen);
-            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastSharp = sharpen; lastScale = scale; lastOut = o; }
+            lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastSharp = sharpen; lastScale = scale; lastOut = o; lastVer = Enhance.ModelVersion; }
             return o;
         }
 
