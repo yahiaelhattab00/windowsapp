@@ -43,7 +43,7 @@ namespace ElhattabXRay
         static GrayImage KpCopy(XImage a, GrayImage src, double scale)
         {
             string z = KpTeacher.ZoomOf(a); if (z == null) return null;
-            int w = Math.Max(1, (int)Math.Round(src.W * (scale == 1.0 ? 1 : 1))), h = src.H;
+            int w, h = src.H;
             w = src.W;
             lock (cacheLock) if (kpPath == z + "|" + w + "x" + h && kpFull != null) return kpFull;
             try
