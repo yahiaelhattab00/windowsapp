@@ -1940,6 +1940,7 @@ namespace ElhattabXRay
                 case Keys.F9: OpenScreen(); return true;
                 case Keys.Control | Keys.J: Hataba.Toggle(); return true;
                 case Keys.Control | Keys.Shift | Keys.J: if (hataba != null && Hataba.On) hataba.OpenChat(); return true;
+                case Keys.Control | Keys.Shift | Keys.F: OrientFix.Toggle(this); Balloon(OrientFix.On ? "Hataba fixes turned and mirrored X-rays again." : "Hataba stopped fixing X-rays. Ctrl+Shift+F starts him again."); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
                 case Keys.Control | Keys.D1: ShowHome(); return true;
                 case Keys.Control | Keys.D2: OpenInbox(); return true;

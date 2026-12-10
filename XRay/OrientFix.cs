@@ -20,11 +20,22 @@ namespace ElhattabXRay
         /// <summary>Hataba may fix turned and mirrored X-rays (shared by every PC). Off: X-rays keep the turn from Settings only.</summary>
         public static bool On { get { var s = Settings.Current; return s == null || s.HatabaFixesXrays; } }
 
+        /// <summary>The switch changed (from any window): buttons follow it.</summary>
+        public static event Action Switched;
+
         public static void Set(bool on)
         {
             var s = Settings.Current; if (s == null || s.HatabaFixesXrays == on) return;
             s.HatabaFixesXrays = on; s.Save();
             Log.Write(on ? "Hataba may fix turned and mirrored X-rays again" : "Hataba stopped fixing turned and mirrored X-rays");
+            var c = Switched; if (c != null) c();
+        }
+
+        /// <summary>One press (Ctrl+Shift+F, or the viewer's button): stop or restart his fixing, and he says which.</summary>
+        public static void Toggle(System.Windows.Forms.Form where)
+        {
+            bool on = !On; Set(on);
+            Hataba.Say(on ? "Back on it! I'll fix X-rays that come in turned or mirrored." : "Okay, I've stopped fixing X-rays. Press Ctrl+Shift+F to start me again.", on ? HatabaMood.Happy : HatabaMood.Idle, 6, where);
         }
 
         /// <summary>Words for a change: "turned it 90° clockwise and mirrored it".</summary>
