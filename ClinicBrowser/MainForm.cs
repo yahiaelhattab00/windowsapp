@@ -985,7 +985,7 @@ namespace ElhattabPortals
         {
             try
             {
-                Uri u; if (!Uri.TryCreate(src, UriKind.Absolute, out u) || !u.Host.EndsWith("script.google.com", StringComparison.OrdinalIgnoreCase)) return;
+                Uri u; if (!Uri.TryCreate(src, UriKind.Absolute, out u) || !(u.Host.EndsWith("script.google.com", StringComparison.OrdinalIgnoreCase) || string.Equals(u.Host, AppConfig.OneAppHost, StringComparison.OrdinalIgnoreCase))) return;
                 object o = ser.DeserializeObject(json);
                 var d = o as Dictionary<string, object>;
                 var bt = BoardTab();

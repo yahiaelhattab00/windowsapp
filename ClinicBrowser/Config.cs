@@ -21,7 +21,8 @@ namespace ElhattabPortals
 
     public class AppConfig
     {
-        public const string OneAppUrl = "https://script.google.com/macros/s/AKfycbzl6Rw5tQ__9smmU-s_eIWTbZXGFqfYO43mii-fcK315TH2PgH19bf_iwG9T_Vn-tuy/exec";
+        public const string OneAppUrl = "https://elhattab-one-app.yahyaelhatab586.workers.dev/exec";   // moved from Google Apps Script to Cloudflare (v1.3.0)
+        public const string OneAppHost = "elhattab-one-app.yahyaelhatab586.workers.dev";
         public const string OneAppTitle = "Elhattab One App";
 
         // the app now shows ONE page: the Elhattab One App. Old tab lists are replaced by it.

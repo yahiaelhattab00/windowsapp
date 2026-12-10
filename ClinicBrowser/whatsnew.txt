@@ -1,1 +1,1 @@
-You now stay signed in until you close the app (the 30-minute idle sign-out is switched off; you can turn it back on in Admin).
+The clinic app now runs on its new, faster server. Sign in once again with your usual name and password.
