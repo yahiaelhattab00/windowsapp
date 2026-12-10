@@ -124,6 +124,8 @@ namespace ElhattabXRay
                 if (e.Count == 0) return "I don't see a root filling on this one.";
                 return string.Join("\n", e.Select(f => "• " + f.Text));
             }
+            if (Has(t, " report card", " how good", " accuracy", " how smart", " what did you learn", " score"))
+            { mood = HatabaMood.Happy; return "My report card:\n" + Assistant.ReportCard(); }
             if (Has(t, " density", " d1", " d2", " d3", " bone quality", " كثافه"))
                 return "Press D in the viewer, then drag a box over the bone — I'll show the D1–D5 estimate for that box.";
 

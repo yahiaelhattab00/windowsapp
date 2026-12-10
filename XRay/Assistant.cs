@@ -51,7 +51,7 @@ namespace ElhattabXRay
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         // ------------------------------------------------------------------ memory (what it learned)
-        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; }
+        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; public string Rot; }
         public class Memory
         {
             public List<Example> Examples = new List<Example>();
@@ -134,6 +134,7 @@ namespace ElhattabXRay
         }
 
         public static string SyncState = "";
+        public static volatile bool StudyFast;
         static readonly object syncGate = new object();
 
         /// <summary>Shares what Hataba learned on this PC and takes in what he learned on the others.
@@ -324,22 +325,53 @@ namespace ElhattabXRay
         }
 
         /// <summary>A labelled X-ray: learn from it (called when one is opened, and while the app is idle).</summary>
-        public static void Learn(XImage x, GrayImage g)
+        static string RotLabel(XImage x) { return Settings.Norm(x.Rotation) + (x.FlipH ? "f" : ""); }
+
+        /// <summary>Learns from an X-ray: its jaw/side (from the teeth label) and, when the doctor has turned it
+        /// or labelled it, how it should be turned. rotationSure: the doctor just turned it himself.</summary>
+        public static void Learn(XImage x, GrayImage g, bool rotationSure = false)
         {
             if (x == null || g == null) return;
             string jaw, side; JawSide(x.Teeth, out jaw, out side);
+            bool rotKnown = rotationSure || jaw != "" || x.Rotation != 0 || x.FlipH;
+            string rot = rotKnown ? RotLabel(x) : "";
             lock (gate)
             {
                 var old = Mem.Examples.FirstOrDefault(e => e.Id == x.Id);
-                if (jaw == "" && side == "") { if (old != null && !old.Taught) { Mem.Examples.Remove(old); models = null; } return; }
-                if (old != null && old.Jaw == jaw && old.Side == side) return;
+                if (old != null && old.Taught) { jaw = jaw != "" ? jaw : old.Jaw; side = side != "" ? side : old.Side; }
+                if (jaw == "" && side == "" && rot == "") { if (old != null && !old.Taught) { Mem.Examples.Remove(old); models = null; } return; }
+                if (old != null && old.Jaw == jaw && old.Side == side && (old.Rot ?? "") == rot) return;
                 var f = old != null ? Dec(old.Feat) : Features(g);
                 if (f == null) return;
                 if (old != null) Mem.Examples.Remove(old);
-                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f) });
+                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f), Taught = old != null && old.Taught, Rot = rot });
                 models = null;
             }
-            Save();
+            Save(rotationSure);
+        }
+
+        /// <summary>How Hataba would turn this X-ray, when he's sure: rotation (clockwise) and mirror.</summary>
+        public static bool PredictTurn(GrayImage g, out int rot, out bool flip, out double sure)
+        {
+            rot = 0; flip = false; sure = 0;
+            if (!On || g == null) return false;
+            var m = ModelFor("rot");
+            if (m.F.Count < 10 || m.Acc < 0.7) return false;
+            var f = Features(g); if (f == null) return false;
+            string y = Vote(m, f, -1, out sure);
+            if (y == "" || sure < 0.7) return false;
+            flip = y.EndsWith("f"); int.TryParse(y.TrimEnd('f'), out rot);
+            return true;
+        }
+
+        /// <summary>His report card: how many X-rays he learned from and how often he's right on them.</summary>
+        public static string ReportCard()
+        {
+            var r = ModelFor("rot"); var j = ModelFor("jaw"); var s = ModelFor("side");
+            Func<Model, int, string> line = (m, need) => m.F.Count < need ? m.F.Count + " learned (needs " + need + " to start)" : m.F.Count + " learned · right " + Math.Round(100 * m.Acc) + "% of the time";
+            var mm = Mem;
+            return "Turning X-rays: " + line(r, 10) + "\nUpper / lower: " + line(j, 12) + "\nRight / left: " + line(s, 12)
+                + "\nYour ✓/✗: " + mm.Right + " right, " + mm.Wrong + " wrong";
         }
 
         /// <summary>The doctor told Hataba which jaw/side this X-ray is (in chat or from his menu).</summary>
@@ -356,6 +388,17 @@ namespace ElhattabXRay
                 models = null;
             }
             Save(true);
+        }
+
+        /// <summary>Already learned this X-ray as it is now (same labels and turn)?</summary>
+        public static bool UpToDate(XImage x)
+        {
+            string jaw, side; JawSide(x.Teeth, out jaw, out side);
+            lock (gate)
+            {
+                var e = Mem.Examples.FirstOrDefault(o => o.Id == x.Id); if (e == null) return false;
+                return (e.Rot ?? "") == RotLabel(x) && (jaw == "" || e.Jaw == jaw) && (side == "" || e.Side == side);
+            }
         }
 
         public static bool Knows(string imageId) { lock (gate) return Mem.Examples.Any(e => e.Id == imageId); }
@@ -407,7 +450,7 @@ namespace ElhattabXRay
             {
                 if (models == null) models = new Dictionary<string, Model>();
                 Model m;
-                if (!models.TryGetValue(what, out m)) models[what] = m = Build(e => what == "jaw" ? e.Jaw : e.Side);
+                if (!models.TryGetValue(what, out m)) models[what] = m = Build(e => (what == "jaw" ? e.Jaw : what == "rot" ? e.Rot : e.Side) ?? "");
                 return m;
             }
         }

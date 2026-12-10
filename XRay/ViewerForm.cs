@@ -504,7 +504,7 @@ namespace ElhattabXRay
             var r1 = row();
             r1.Controls.Add(new ToolBtn("↺", "Turn left", tips, (a, b) => Turn(-90)));
             r1.Controls.Add(new ToolBtn("↻", "Turn right (R)", tips, (a, b) => Turn(90)));
-            r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); }));
+            r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
             r1.Controls.Add(bInvert = new ToolBtn("◐", "Invert black and white (I)", tips, (a, b) => { if (img == null) return; img.Invert = !img.Invert; Changed(true); }));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
             put(r1, 48);
@@ -600,6 +600,8 @@ namespace ElhattabXRay
             Action onSensor = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { sensorPill.Set(SensorStatus.Dot, SensorStatus.Text); })); } catch { } };
             SensorStatus.Changed += onSensor;
             FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
+            turnTimer.Tick += (a, b) => TurnLearnNow();
+            FormClosing += (a, b) => { if (turnImg != null) TurnLearnNow(); };
             // Hataba stands in the corner of the X-ray
             try
             {
@@ -784,6 +786,7 @@ namespace ElhattabXRay
                 return;
             }
             LoadSliders();
+            if (turnImg != null && turnImg != img) TurnLearnNow();
             canvas.Ai = null; aiReport = null;
             Render(false);
             MarkStrip();
@@ -891,7 +894,7 @@ namespace ElhattabXRay
             double r; char c = CrownFinder.Find(src, out r);
             int rot;
             if (!CrownFinder.Rotation(pseudo, c, out rot)) { info.Text = "The assistant can't tell which way the crowns point on this X-ray."; return; }
-            img.Rotation = rot; img.FlipH = false; SaveNow(); Render(false);
+            img.Rotation = rot; img.FlipH = false; SaveNow(); Render(false); TurnTaught();
             info.Text = "Turned as " + (aiReport.Jaw + " " + aiReport.Side).Trim().ToLower() + ". Label the teeth to teach the assistant.";
         }
 
@@ -932,7 +935,7 @@ namespace ElhattabXRay
             m.Items.Add(new ToolStripSeparator());
             add("Turn right   (R)", () => Turn(90));
             add("Turn left   (Shift+R)", () => Turn(-90));
-            add("Mirror   (H)", () => { img.FlipH = !img.FlipH; Changed(true); });
+            add("Mirror   (H)", () => { img.FlipH = !img.FlipH; Changed(true); TurnTaught(); });
             add((img.Invert ? "Undo invert" : "Invert") + "   (I)", () => { img.Invert = !img.Invert; Changed(true); });
             var st = new ToolStripMenuItem("Style");
             for (int i = 0; i < 3; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
@@ -1044,7 +1047,28 @@ namespace ElhattabXRay
             LoadSliders(); Changed(true);
         }
 
-        void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); }
+        void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); TurnTaught(); }
+
+        // Hataba learns how the doctor turns X-rays: a few seconds after the last turn (or when moving on)
+        readonly Timer turnTimer = new Timer { Interval = 4000 };
+        XImage turnImg; GrayImage turnSrc; int turnsTaught;
+        void TurnTaught()
+        {
+            if (img == null || src == null) return;
+            if (turnImg != null && turnImg != img) TurnLearnNow();
+            turnImg = img; turnSrc = src;
+            turnTimer.Stop(); turnTimer.Start();
+        }
+        void TurnLearnNow()
+        {
+            turnTimer.Stop();
+            var x = turnImg; var g = turnSrc; turnImg = null; turnSrc = null;
+            if (x == null || g == null) return;
+            System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g, true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
+            turnsTaught++;
+            if (vbuddy != null && Hataba.On && (turnsTaught <= 3 || turnsTaught % 10 == 0))
+                Hataba.Say(Hataba.Pick("Got it — I'll turn X-rays like this one the same way.", "Noted! Turning lesson learned.", "Thanks, now I know how this one goes."), HatabaMood.Happy, 4, this);
+        }
 
         void ToggleLoupe() { canvas.Loupe = !canvas.Loupe; bLoupe.Checked = canvas.Loupe; bLoupe.Invalidate(); canvas.Invalidate(); }
 
@@ -1241,7 +1265,7 @@ namespace ElhattabXRay
                 case Keys.Control | Keys.P: PrintIt(); return true;
                 case Keys.Shift | Keys.R: case Keys.OemOpenBrackets: Turn(-90); return true;
                 case Keys.OemCloseBrackets: Turn(90); return true;
-                case Keys.H: img.FlipH = !img.FlipH; Changed(true); return true;
+                case Keys.H: img.FlipH = !img.FlipH; Changed(true); TurnTaught(); return true;
                 case Keys.C: SetFilter(2); return true;
                 case Keys.D: SetTool(canvas.Mode == Tool.Density ? Tool.Pan : Tool.Density); return true;
                 case Keys.Shift | Keys.D: SetFilter(3); return true;

@@ -146,23 +146,33 @@ namespace ElhattabXRay
                     var syncTimer = new System.Threading.Timer(_ => Assistant.Sync(), null, 600000, 600000);
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
                     System.Threading.Thread.Sleep(70000);
-                    var todo = Store.AllImages().Where(x => !x.Hidden && !string.IsNullOrEmpty(x.Teeth)).OrderByDescending(x => x.Taken).Take(400).ToList();
-                    int n = 0;
-                    foreach (var x in todo)
-                    {
-                        if (Assistant.Knows(x.Id)) continue;
-                        string jaw, side; Assistant.JawSide(x.Teeth, out jaw, out side);
-                        if (jaw == "" && side == "") continue;
-                        if (!File.Exists(x.FullPath)) continue;
-                        try { var g = ImageLoader.Load(x.FullPath); Assistant.Learn(x, g); n++; } catch { }
-                        System.Threading.Thread.Sleep(300);
-                    }
-                    Assistant.Flush();
-                    if (n > 0) Log.Write("Assistant studied " + n + " labelled X-rays");
+                    Study();
                 }
                 catch (Exception ex) { Log.Write("Assistant study stopped", ex); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
             t.Start();
+        }
+
+        static int studying;
+        /// <summary>Hataba studies every X-ray the doctor labelled or turned (skips ones he already knows).</summary>
+        static void Study()
+        {
+            if (System.Threading.Interlocked.Exchange(ref studying, 1) == 1) return;
+            try
+            {
+                var todo = Store.AllImages().Where(x => !x.Hidden && (!string.IsNullOrEmpty(x.Teeth) || x.Rotation != 0 || x.FlipH)).OrderByDescending(x => x.Taken).Take(1500).ToList();
+                int n = 0;
+                foreach (var x in todo)
+                {
+                    if (Assistant.UpToDate(x)) continue;
+                    if (!File.Exists(x.FullPath)) continue;
+                    try { var g = ImageLoader.Load(x.FullPath); Assistant.Learn(x, g); n++; } catch { }
+                    System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : 300);
+                }
+                Assistant.Flush();
+                if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8); }
+            }
+            finally { studying = 0; Assistant.StudyFast = false; }
         }
 
         void Started()
@@ -1066,7 +1076,8 @@ namespace ElhattabXRay
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
             QueueRefresh();
             Chairside.NewXray(x, p);
-            Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! Let me have a look…", HatabaMood.Think, 4);
+            bool iTurned = (DateTime.Now - lastHatabaTurn).TotalSeconds < 20;
+            Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! " + (iTurned ? "I turned it the way you taught me — press R if I got it wrong." : "Let me have a look…"), HatabaMood.Think, 5);
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -1216,8 +1227,8 @@ namespace ElhattabXRay
             thumbMenu.Items.Add("Open", null, (s, a) => OpenViewer(x.Id));
             thumbMenu.Items.Add("Which teeth…", null, (s, a) => LabelImage(x));
             thumbMenu.Items.Add("Note…", null, (s, a) => { string t = Ask.Text(this, "Note", "Note for this X-ray:", x.Note); if (t != null) { x.Note = t.Trim(); Store.Update(x); } });
-            thumbMenu.Items.Add("Turn right", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation + 90); Store.Update(x); });
-            thumbMenu.Items.Add("Turn left", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation - 90); Store.Update(x); });
+            thumbMenu.Items.Add("Turn right", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation + 90); Store.Update(x); LearnTurn(x); });
+            thumbMenu.Items.Add("Turn left", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation - 90); Store.Update(x); LearnTurn(x); });
             thumbMenu.Items.Add(new ToolStripSeparator());
             thumbMenu.Items.Add(x.PatientId == "" ? "File to a patient…" : "Move to another patient…", null, (s, a) => MoveImage(x));
             if (x.Hidden) thumbMenu.Items.Add("Put back in the list", null, (s, a) => { x.Hidden = false; Store.Update(x); });
@@ -1297,7 +1308,13 @@ namespace ElhattabXRay
             }
         }
 
-        void BulkTurn(int deg) { foreach (var x in SelectedImages()) { x.Rotation = Settings.Norm(x.Rotation + deg); Store.Update(x); } }
+        void BulkTurn(int deg) { foreach (var x in SelectedImages()) { x.Rotation = Settings.Norm(x.Rotation + deg); Store.Update(x); LearnTurn(x); } }
+
+        /// <summary>Hataba learns how this X-ray was turned (in the background).</summary>
+        static void LearnTurn(XImage x)
+        {
+            System.Threading.Tasks.Task.Run(() => { try { System.Threading.Thread.Sleep(1500); Assistant.Learn(x, ImageLoader.Load(x.FullPath), true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
+        }
 
         void BulkMove()
         {
@@ -1406,10 +1423,26 @@ namespace ElhattabXRay
 
         /// <summary>How to turn a new X-ray: upper crowns down, lower crowns up, found from the picture when the tooth
         /// is known (like Victor Ray). Not sure, or no tooth chosen: the turn from Settings (as taken by default).</summary>
+        DateTime lastHatabaTurn = DateTime.MinValue;
         void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip)
         {
             Teeth.Orientation(teeth, bitewing, S, out rot, out flip);
-            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(teeth) || string.IsNullOrEmpty(file)) return;
+            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file)) return;
+            if (string.IsNullOrEmpty(teeth))
+            {
+                // no teeth chosen: Hataba turns it the way he learned from the doctor, if he's sure
+                try
+                {
+                    int r; bool f; double sure;
+                    if (Assistant.PredictTurn(ImageLoader.Load(file), out r, out f, out sure))
+                    {
+                        rot = r; flip = f; lastHatabaTurn = DateTime.Now;
+                        Log.Write("Hataba turned the X-ray " + r + "°" + (f ? " mirrored" : "") + " (" + Math.Round(sure * 100) + "% sure)");
+                    }
+                }
+                catch (Exception ex) { Log.Write("Hataba could not turn the X-ray", ex); }
+                return;
+            }
             try
             {
                 double ratio;
@@ -1539,6 +1572,7 @@ namespace ElhattabXRay
             setPage = new SettingsPage(S);
             setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
             setPage.LookChanged = () => QueueRefresh();
+            setPage.StudyNow = () => new System.Threading.Thread(Study) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
             setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
             setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
             setPage.Reconnect = () =>
