@@ -20,25 +20,32 @@ namespace ElhattabXRay
         public static readonly string[] Models = { "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5" };
         public static readonly string[] ModelNames = { "Sonnet (balanced)", "Opus (smartest)", "Haiku (fastest)" };
 
-        public static bool Ready { get { var s = Settings.Current; return s != null && s.OnlineOn && Key() != ""; } }
+        // providers: 0 Claude (Anthropic, paid), 1 Gemini (Google, free tier), 2 Groq (free, backup)
+        public static readonly string[] Providers = { "Claude", "Gemini (free)", "Groq (free)" };
+        public static bool Ready { get { var s = Settings.Current; return s != null && s.OnlineOn && Enumerable.Range(0, 3).Any(p => Key(p) != ""); } }
 
-        public static void SetKey(string key)
+        static string Raw(int p) { var s = Settings.Current; return s == null ? null : p == 1 ? s.GeminiKey : p == 2 ? s.GroqKey : s.OnlineKey; }
+
+        public static void SetKey(string key) { SetKey(0, key); }
+        public static void SetKey(int p, string key)
         {
             var s = Settings.Current; if (s == null) return;
             key = (key ?? "").Trim();
-            if (key == "") { s.OnlineKey = ""; s.Save(); return; }
-            var enc = ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser);
-            s.OnlineKey = Convert.ToBase64String(enc); s.Save();
+            string v = key == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser));
+            if (p == 1) s.GeminiKey = v; else if (p == 2) s.GroqKey = v; else s.OnlineKey = v;
+            s.Save();
         }
 
-        public static string Key()
+        public static string Key() { return Key(0); }
+        public static string Key(int p)
         {
-            var s = Settings.Current; if (s == null || string.IsNullOrEmpty(s.OnlineKey)) return "";
-            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s.OnlineKey), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser)); }
+            var r = Raw(p); if (string.IsNullOrEmpty(r)) return "";
+            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(r), Encoding.UTF8.GetBytes("ElhattabXRay"), DataProtectionScope.CurrentUser)); }
             catch { return ""; }
         }
 
-        public static string KeyHint() { var k = Key(); return k.Length < 10 ? "" : k.Substring(0, 7) + "…" + k.Substring(k.Length - 4); }
+        public static string KeyHint() { return KeyHint(0); }
+        public static string KeyHint(int p) { var k = Key(p); return k.Length < 10 ? "" : k.Substring(0, 6) + "…" + k.Substring(k.Length - 4); }
 
         const string System_ =
             "You are Hataba, a friendly dental radiograph assistant inside Dr. Yahia Elhattab's X-ray app (restorative dentistry, endodontics, " +
@@ -48,55 +55,132 @@ namespace ElhattabXRay
             "and point out what to check clinically. You give a second opinion, not a diagnosis. If the picture is unclear, say so. " +
             "Answer other questions (dentistry, the app) briefly and practically. Reply in the language the doctor writes in.";
 
-        /// <summary>Ask Claude. picture may be null. Returns the answer, or a short reason it failed.</summary>
+        class Fail : Exception { public bool TryNext; public Fail(string m, bool next) : base(m) { TryNext = next; } }
+
+        /// <summary>Ask the chosen online brain; if it's busy or down, the next one that has a key. Returns the answer or why it failed.</summary>
         public static string Ask(string question, Bitmap picture, string offlineNotes = null)
         {
-            if (!Ready) return "My online brain is off. Turn it on in Settings → Hataba and paste your Anthropic API key.";
+            if (!Ready) return "My online brain is off. Turn it on in Settings → Hataba and paste a key (Gemini's is free).";
+            var s = Settings.Current;
+            string text = (question ?? "").Trim(); if (text == "") text = "Please read this X-ray.";
+            if (!string.IsNullOrEmpty(offlineNotes)) text += "\n\n(My offline checks said: " + offlineNotes + ")";
+            string img = picture != null ? Jpeg(picture) : null;
+            int first = Math.Max(0, Math.Min(2, s.OnlineProvider));
+            var order = new[] { first, 1, 2, 0 }.Distinct().Where(p => Key(p) != "").ToList();
+            string lastErr = "";
+            foreach (var p in order)
+            {
+                try
+                {
+                    string a = p == 1 ? AskGemini(text, img) : p == 2 ? AskGroq(text, img) : AskClaude(text, img);
+                    if (p != first) a += "\n\n(" + Providers[p] + " answered — " + Providers[first] + " was busy.)";
+                    return a;
+                }
+                catch (Fail f) { lastErr = f.Message; Log.Write("Online brain " + Providers[p] + ": " + f.Message); if (!f.TryNext) break; }
+                catch (Exception ex) { lastErr = ex.Message; Log.Write("Online brain " + Providers[p] + " failed", ex); }
+            }
+            return lastErr == "" ? "The online brain couldn't answer." : lastErr;
+        }
+
+        static string Post(string url, Dictionary<string, string> headers, object body, string who)
+        {
+            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = 120000; req.ReadWriteTimeout = 120000;
+            foreach (var h in headers) req.Headers[h.Key] = h.Value;
+            var bytes = Encoding.UTF8.GetBytes(js.Serialize(body));
+            try
+            {
+                using (var st = req.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
+                using (var r = (HttpWebResponse)req.GetResponse()) using (var rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return rd.ReadToEnd();
+            }
+            catch (WebException ex)
+            {
+                string detail = ""; try { if (ex.Response != null) using (var rd = new StreamReader(ex.Response.GetResponseStream())) detail = rd.ReadToEnd(); } catch { }
+                int code = ex.Response is HttpWebResponse ? (int)((HttpWebResponse)ex.Response).StatusCode : 0;
+                if (code == 401 || code == 403) throw new Fail("The " + who + " key wasn't accepted. Check it in Settings → Hataba.", true);
+                if (code == 429) throw new Fail(who + " is busy (free limit reached) — try again in a minute.", true);
+                if (code >= 500) throw new Fail(who + " is down right now.", true);
+                if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) throw new Fail("No internet right now — my offline brain still works.", false);
+                throw new Fail(who + " couldn't answer (" + (code > 0 ? "error " + code + " " + Short(detail) : ex.Status.ToString()) + ").", true);
+            }
+        }
+        static string Short(string s) { s = (s ?? "").Replace("\n", " "); return s.Length > 160 ? s.Substring(0, 160) + "…" : s; }
+
+        static string AskGemini(string text, string img)
+        {
+            var parts = new List<object>();
+            if (img != null) parts.Add(new Dictionary<string, object> { { "inline_data", new Dictionary<string, object> { { "mime_type", "image/jpeg" }, { "data", img } } } });
+            parts.Add(new Dictionary<string, object> { { "text", text } });
+            var body = new Dictionary<string, object>
+            {
+                { "system_instruction", new Dictionary<string, object> { { "parts", new object[] { new Dictionary<string, object> { { "text", System_ } } } } } },
+                { "contents", new object[] { new Dictionary<string, object> { { "role", "user" }, { "parts", parts } } } },
+                { "generationConfig", new Dictionary<string, object> { { "maxOutputTokens", 1200 } } },
+            };
+            string resp = null; Fail last = null;
+            foreach (var model in new[] { "gemini-flash-latest", "gemini-2.5-flash" })
+            {
+                try { resp = Post("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", new Dictionary<string, string> { { "x-goog-api-key", Key(1) } }, body, "Gemini"); break; }
+                catch (Fail f) { last = f; if (!f.Message.Contains("error 404")) throw; }
+            }
+            if (resp == null) throw last ?? new Fail("Gemini couldn't answer.", true);
+            var d = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(resp);
+            var sb = new StringBuilder();
+            var cands = d.ContainsKey("candidates") ? d["candidates"] as ArrayList : null;
+            if (cands != null && cands.Count > 0)
+            {
+                var c0 = cands[0] as Dictionary<string, object>;
+                var content = c0 != null && c0.ContainsKey("content") ? c0["content"] as Dictionary<string, object> : null;
+                var ps = content != null && content.ContainsKey("parts") ? content["parts"] as ArrayList : null;
+                if (ps != null) foreach (var p in ps) { var pd = p as Dictionary<string, object>; if (pd != null && pd.ContainsKey("text")) sb.Append(pd["text"]); }
+            }
+            if (sb.Length == 0) throw new Fail("Gemini sent an empty answer (it may have refused the picture).", true);
+            Log.Write("Online brain answered (Gemini)");
+            return sb.ToString().Trim();
+        }
+
+        static string AskGroq(string text, string img)
+        {
+            var content = new List<object> { new Dictionary<string, object> { { "type", "text" }, { "text", text } } };
+            if (img != null) content.Add(new Dictionary<string, object> { { "type", "image_url" }, { "image_url", new Dictionary<string, object> { { "url", "data:image/jpeg;base64," + img } } } });
+            var body = new Dictionary<string, object>
+            {
+                { "model", "qwen/qwen3.6-27b" }, { "max_tokens", 1200 },
+                { "messages", new object[] { new Dictionary<string, object> { { "role", "system" }, { "content", System_ } }, new Dictionary<string, object> { { "role", "user" }, { "content", content } } } },
+            };
+            var resp = Post("https://api.groq.com/openai/v1/chat/completions", new Dictionary<string, string> { { "Authorization", "Bearer " + Key(2) } }, body, "Groq");
+            var d = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(resp);
+            var ch = d.ContainsKey("choices") ? d["choices"] as ArrayList : null;
+            string a = "";
+            if (ch != null && ch.Count > 0) { var m = (ch[0] as Dictionary<string, object>)["message"] as Dictionary<string, object>; if (m != null && m.ContainsKey("content")) a = m["content"] as string ?? ""; }
+            a = System.Text.RegularExpressions.Regex.Replace(a, "(?s)<think>.*?</think>", "").Trim();      // it may show its thinking first
+            if (a == "") throw new Fail("Groq sent an empty answer.", true);
+            Log.Write("Online brain answered (Groq)");
+            return a;
+        }
+
+        static string AskClaude(string text, string img)
+        {
             var s = Settings.Current;
             string model = Models[Math.Max(0, Math.Min(Models.Length - 1, s.OnlineModel))];
             var content = new List<object>();
-            if (picture != null)
-                content.Add(new Dictionary<string, object> { { "type", "image" }, { "source", new Dictionary<string, object> { { "type", "base64" }, { "media_type", "image/jpeg" }, { "data", Jpeg(picture) } } } });
-            string text = (question ?? "").Trim();
-            if (text == "") text = "Please read this X-ray.";
-            if (!string.IsNullOrEmpty(offlineNotes)) text += "\n\n(My offline checks said: " + offlineNotes + ")";
+            if (img != null) content.Add(new Dictionary<string, object> { { "type", "image" }, { "source", new Dictionary<string, object> { { "type", "base64" }, { "media_type", "image/jpeg" }, { "data", img } } } });
             content.Add(new Dictionary<string, object> { { "type", "text" }, { "text", text } });
             var body = new Dictionary<string, object>
             {
                 { "model", model }, { "max_tokens", 900 }, { "system", System_ },
                 { "messages", new object[] { new Dictionary<string, object> { { "role", "user" }, { "content", content } } } },
             };
-            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            try
-            {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create("https://api.anthropic.com/v1/messages");
-                req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = 120000; req.ReadWriteTimeout = 120000;
-                req.Headers["x-api-key"] = Key(); req.Headers["anthropic-version"] = "2023-06-01";
-                var bytes = Encoding.UTF8.GetBytes(js.Serialize(body));
-                using (var st = req.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
-                string resp;
-                using (var r = (HttpWebResponse)req.GetResponse()) using (var rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) resp = rd.ReadToEnd();
-                var d = js.Deserialize<Dictionary<string, object>>(resp);
-                var parts = d.ContainsKey("content") ? d["content"] as ArrayList : null;
-                var sb = new StringBuilder();
-                if (parts != null) foreach (var p in parts) { var pd = p as Dictionary<string, object>; if (pd != null && pd.ContainsKey("text")) sb.Append(pd["text"]); }
-                Log.Write("Online brain answered (" + model + ")");
-                return sb.Length > 0 ? sb.ToString().Trim() : "The online brain sent an empty answer.";
-            }
-            catch (WebException ex)
-            {
-                string detail = "";
-                try { if (ex.Response != null) using (var rd = new StreamReader(ex.Response.GetResponseStream())) detail = rd.ReadToEnd(); } catch { }
-                Log.Write("Online brain failed: " + ex.Message + " " + detail);
-                var code = ex.Response is HttpWebResponse ? (int)((HttpWebResponse)ex.Response).StatusCode : 0;
-                if (code == 401) return "The API key wasn't accepted. Check it in Settings → Hataba.";
-                if (code == 429) return "Too many questions at once — try again in a minute.";
-                if (code == 400 && detail.Contains("credit")) return "The Anthropic account has no credit left.";
-                if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) return "No internet right now — my offline brain still works.";
-                return "The online brain couldn't answer (" + (code > 0 ? "error " + code : ex.Status.ToString()) + ").";
-            }
-            catch (Exception ex) { Log.Write("Online brain failed", ex); return "The online brain couldn't answer: " + ex.Message; }
+            var resp = Post("https://api.anthropic.com/v1/messages", new Dictionary<string, string> { { "x-api-key", Key(0) }, { "anthropic-version", "2023-06-01" } }, body, "Claude");
+            var d = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(resp);
+            var parts = d.ContainsKey("content") ? d["content"] as ArrayList : null;
+            var sb = new StringBuilder();
+            if (parts != null) foreach (var p in parts) { var pd = p as Dictionary<string, object>; if (pd != null && pd.ContainsKey("text")) sb.Append(pd["text"]); }
+            if (sb.Length == 0) throw new Fail("Claude sent an empty answer.", true);
+            Log.Write("Online brain answered (" + model + ")");
+            return sb.ToString().Trim();
         }
 
         static string Jpeg(Bitmap b)
