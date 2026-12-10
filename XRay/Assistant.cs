@@ -56,7 +56,7 @@ namespace ElhattabXRay
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         // ------------------------------------------------------------------ memory (what it learned)
-        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; public string Rot; public string Thumb; public int Tooth; }
+        public class Example { public string Id; public string Jaw; public string Side; public string Feat; public bool Taught; public string Rot; public string Thumb; public int Tooth; public long At; }
         public class Memory
         {
             public List<Example> Examples = new List<Example>();
@@ -71,6 +71,7 @@ namespace ElhattabXRay
             public Dictionary<string, string> Answers = new Dictionary<string, string>();   // taught question -> answer
             public string CallMe;                        // how Hataba addresses the doctor
             public long Updated;                         // last time the doctor taught him something on this PC
+            public Dictionary<string, string> Places = new Dictionary<string, string>();   // image id|turn -> the online brain's answer (shared, so no PC asks twice)
             public double[] KpXtX = new double[64];      // running sums for learning KP's picture processing
             public double[] KpXty = new double[8];
             public double KpYY; public long KpPx;
@@ -180,6 +181,8 @@ namespace ElhattabXRay
                     File.WriteAllText(FilePath, js.Serialize(m));
                     dirty = false; lastSave = DateTime.Now;
                 }
+                try { var kl = Store.Lib as KpLibrary; if (kl != null) kl.SyncExtras(dir); } catch (Exception eex) { Log.Write("X-ray settings could not be shared", eex); }
+                try { Settings.SyncShared(dir); } catch (Exception sex) { Log.Write("Settings could not be shared", sex); }
                 try { OnlineBrain.SyncKeys(dir); } catch (Exception kex) { Log.Write("Online brain keys could not be shared", kex); }
                 SyncState = "Shared by " + pcs + (pcs == 1 ? " PC" : " PCs") + " through the clinic's KP folder · last sync " + DateTime.Now.ToString(Settings.TimeFormat);
             }
@@ -194,8 +197,9 @@ namespace ElhattabXRay
                 {
                     var mine = m.Examples.FirstOrDefault(x => x.Id == e.Id);
                     if (mine == null) m.Examples.Add(e);
-                    else if (e.Taught && !mine.Taught) { m.Examples.Remove(mine); m.Examples.Add(e); }
+                    else if ((e.Taught && !mine.Taught) || (e.Taught == mine.Taught && e.At > mine.At)) { m.Examples.Remove(mine); m.Examples.Add(e); }   // the latest lesson wins
                 }
+            if (o.Places != null) { if (m.Places == null) m.Places = new Dictionary<string, string>(); foreach (var kv in o.Places) if (!m.Places.ContainsKey(kv.Key)) m.Places[kv.Key] = kv.Value; }
             if (o.Noise != null) foreach (var kv in o.Noise) if (!m.Noise.ContainsKey(kv.Key)) m.Noise[kv.Key] = kv.Value;
             if (o.StyleVotes != null) foreach (var kv in o.StyleVotes) { int c; m.StyleVotes.TryGetValue(kv.Key, out c); m.StyleVotes[kv.Key] = Math.Max(c, kv.Value); }
             m.Right = Math.Max(m.Right, o.Right); m.Wrong = Math.Max(m.Wrong, o.Wrong);
@@ -362,7 +366,7 @@ namespace ElhattabXRay
                 string thumb = old != null ? old.Thumb : null;
                 if (rot != "" || jaw != "")
                     try { bool dn; double su; thumb = Convert.ToBase64String(Anatomy.Thumb(g, x.Rotation, x.FlipH, out dn, out su)); } catch { }
-                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f), Taught = old != null && old.Taught, Rot = rot, Thumb = thumb, Tooth = Anatomy.MainTooth(x.Teeth) });
+                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw, Side = side, Feat = Enc(f), Taught = old != null && old.Taught, Rot = rot, Thumb = thumb, Tooth = Anatomy.MainTooth(x.Teeth), At = DateTime.UtcNow.Ticks });
                 models = null;
             }
             Save(rotationSure);
@@ -402,7 +406,7 @@ namespace ElhattabXRay
                 var f = old != null ? Dec(old.Feat) : Features(g);
                 if (f == null) return;
                 if (old != null) Mem.Examples.Remove(old);
-                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw ?? "", Side = side ?? "", Feat = Enc(f), Taught = true });
+                Mem.Examples.Add(new Example { Id = x.Id, Jaw = jaw ?? "", Side = side ?? "", Feat = Enc(f), Taught = true, At = DateTime.UtcNow.Ticks });
                 models = null;
             }
             Save(true);
@@ -474,6 +478,18 @@ namespace ElhattabXRay
                 if (!models.TryGetValue(what, out m)) models[what] = m = Build(e => (what == "jaw" ? e.Jaw : what == "rot" ? e.Rot : e.Side) ?? "");
                 return m;
             }
+        }
+
+        /// <summary>The online brain's answer for this X-ray, if any PC asked already.</summary>
+        public static OnlineBrain.Place PlaceOf(string key)
+        {
+            string v; lock (gate) { if (Mem.Places == null || !Mem.Places.TryGetValue(key, out v)) return null; }
+            try { return new JavaScriptSerializer().Deserialize<OnlineBrain.Place>(v); } catch { return null; }
+        }
+        public static void RememberPlace(string key, OnlineBrain.Place p)
+        {
+            lock (gate) { if (Mem.Places == null) Mem.Places = new Dictionary<string, string>(); Mem.Places[key] = new JavaScriptSerializer().Serialize(p); }
+            Save();
         }
 
         public static int LearnedCount { get { lock (gate) return Mem.Examples.Count; } }

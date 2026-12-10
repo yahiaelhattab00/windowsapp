@@ -84,6 +84,7 @@ namespace ElhattabXRay
         public string GroqKey { get; set; }
         public long KeysUpdated { get; set; }             // when the online-brain keys/choices last changed (for sharing with the other PCs)
         public bool ShareKeys { get; set; }
+        public long SharedStamp { get; set; }              // when a shared choice (Hataba, passcode) last changed on any PC
         public string SettingsLock { get; set; }          // hash of the Settings passcode ("" = the doctor's first one)
         public bool SettingsUnlocked { get; set; }        // true = Settings open without a passcode
         public string ColabDir { get; set; }              // the Hataba folder in Google Drive (dataset out, trained brain back)
@@ -218,6 +219,7 @@ namespace ElhattabXRay
                     var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
                     if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0;
                         if (s.ImageTuning < 214) { s.DefaultStyle = 1; s.ImageTuning = 214; }   // 2.14: the new Natural is the tuned look
+                        s.sharedSig = s.SharedSig();
                         return s; }
                 }
             }
@@ -225,10 +227,50 @@ namespace ElhattabXRay
             return new Settings { ThemeMode = 0, ImageTuning = 214 };
         }
 
+        // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
+        static readonly string[] SharedNames = { "AssistantOn", "AssistantTune", "AssistantOrient", "AssistantEndo", "AssistantLesion", "AssistantVoids", "AssistantOverhang", "AssistantOverlay",
+            "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "SettingsLock", "SettingsUnlocked" };
+        string sharedSig;
+        Dictionary<string, object> SharedValues()
+        {
+            var d = new Dictionary<string, object>();
+            foreach (var n in SharedNames) { var p = GetType().GetProperty(n); if (p != null) d[n] = p.GetValue(this, null); }
+            return d;
+        }
+        string SharedSig() { return new JavaScriptSerializer().Serialize(SharedValues()); }
+        class SharedFile { public long Stamp; public Dictionary<string, object> Values; }
+        public static event Action SharedChanged;
+
+        /// <summary>Takes the other PCs' newer Hataba choices / passcode, or shares this PC's newer ones.</summary>
+        public static void SyncShared(string hatabaDir)
+        {
+            var s = Current; if (s == null) return;
+            var js = new JavaScriptSerializer();
+            var path = Path.Combine(hatabaDir, "settings-shared.json");
+            SharedFile f = null;
+            try { if (File.Exists(path)) f = js.Deserialize<SharedFile>(File.ReadAllText(path)); } catch { }
+            if (f != null && f.Values != null && f.Stamp > s.SharedStamp)
+            {
+                foreach (var kv in f.Values)
+                {
+                    var p = s.GetType().GetProperty(kv.Key);
+                    if (p == null || Array.IndexOf(SharedNames, kv.Key) < 0) continue;
+                    try { p.SetValue(s, kv.Value == null ? null : js.ConvertToType(kv.Value, p.PropertyType), null); } catch { }
+                }
+                s.SharedStamp = f.Stamp; s.sharedSig = s.SharedSig(); s.Save();
+                var h = SharedChanged; if (h != null) h();
+            }
+            else if (f == null || s.SharedStamp > f.Stamp)
+                Store.WriteAtomic(path, js.Serialize(new SharedFile { Stamp = s.SharedStamp, Values = s.SharedValues() }));
+        }
+
         public void Save()
         {
             try
             {
+                var sig = SharedSig();
+                if (sharedSig != null && sig != sharedSig) SharedStamp = DateTime.UtcNow.Ticks;
+                sharedSig = sig;
                 Directory.CreateDirectory(Dir);
                 Store.WriteAtomic(FilePath, new JavaScriptSerializer().Serialize(this));
             }

@@ -35,7 +35,7 @@ namespace ElhattabXRay
         public static void Toggle() { Set(!On); }
 
         /// <summary>His look changed: redraw him everywhere.</summary>
-        public static void Restyle() { var c = Switched; if (c != null) c(); }
+        public static void Restyle() { foreach (var b in buddies.ToList()) b.UpdateShown(); var c = Switched; if (c != null) c(); }
 
         /// <summary>Puts Hataba in the corner of a window. area: where he may stand, in the window's client pixels.</summary>
         public static HatabaBuddy Attach(Form host, string place, Func<Rectangle> area)

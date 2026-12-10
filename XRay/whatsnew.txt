@@ -1,1 +1,1 @@
-Hataba gets his own brain: Teaching mode to label X-rays fast, training on Google Colab (free GPU) or overnight on a clinic PC, and the trained brain reads every X-ray offline (turn, upper/lower, right/left, tooth). Settings are now locked with your passcode.
+Everything Hataba learns is shared by every PC: his lessons (newest wins), online location answers, X-ray turns/looks/marks/series, his settings and the Settings passcode.

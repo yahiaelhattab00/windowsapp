@@ -44,6 +44,8 @@ namespace ElhattabXRay
             public int Rotation { get; set; }
             public bool FlipH { get; set; }
             public List<Mark> Marks { get; set; }
+            public bool OwnTurn { get; set; }      // KP had no turn record: the turn lives here
+            public long At { get; set; }           // when it was changed (UTC ticks): the newest wins between PCs
             public Extra() { Style = -1; Gamma = 100; Slot = -1; SeriesId = ""; Teeth = ""; Note = ""; Marks = new List<Mark>(); }
         }
         class Extras
@@ -350,6 +352,7 @@ namespace ElhattabXRay
             x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen; x.Style = e.Style; x.Filter = e.Filter;
             x.Hidden = e.Hidden; x.SeriesId = e.SeriesId ?? ""; x.Slot = e.Slot; x.Marks = (e.Marks ?? new List<Mark>()).ToList();
             if (all) { x.Teeth = e.Teeth ?? ""; x.Note = e.Note ?? ""; x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
+            else if (e.OwnTurn) { x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
         }
 
         public XImage GetImage(string id)
@@ -503,7 +506,7 @@ namespace ElhattabXRay
                 return;
             }
             BeforeWrite();
-            string now = Store.Now();
+            string now = Store.Now(); bool ownTurn = false;
             using (var c = Conn())
             {
                 string oldPid = Str(Cmd(c, "select patientId from image where id=@p0", n).ExecuteScalar());
@@ -512,9 +515,10 @@ namespace ElhattabXRay
                     Teeth.ToKp(img.Teeth, S.KpMirrorTeeth), img.Note ?? "", now, Doctor(c), n).ExecuteNonQuery();
                 int rows = Cmd(c, "update processing set rotate=@p0, flip=@p1, updatetime=@p2, updateby=@p3 where id=(select max(id) from processing where imageId=@p4 and hd=1 and prehandle=1)",
                     Settings.Norm(img.Rotation).ToString(), img.FlipH ? "1" : "2", now, Doctor(c), n).ExecuteNonQuery();
-                if (rows == 0) Log.Write("No KP turn record for image " + n + "; turn kept in this app only");
+                if (rows == 0) Log.Write("No KP turn record for image " + n + "; turn kept by this app (shared with the other PCs)");
+                ownTurn = rows == 0;
             }
-            SaveExtra(img, false);
+            SaveExtra(img, false, ownTurn);
         }
 
         void MoveFiles(SqliteConnection c, long id, string fromPid, string toPid)
@@ -535,16 +539,63 @@ namespace ElhattabXRay
             Log.Write("Moved KP image " + id + " from patient " + fromPid + " to " + toPid);
         }
 
-        void SaveExtra(XImage x, bool all)
+        void SaveExtra(XImage x, bool all, bool ownTurn = false)
         {
+            bool turn = all || ownTurn;
             lock (L)
                 extras.Images[x.Id] = new Extra
                 {
                     Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Filter = x.Filter, Hidden = x.Hidden,
                     SeriesId = x.SeriesId ?? "", Slot = x.Slot, Marks = (x.Marks ?? new List<Mark>()).ToList(),
-                    Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = all ? x.Rotation : 0, FlipH = all && x.FlipH
+                    Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = turn ? x.Rotation : 0, FlipH = turn && x.FlipH, OwnTurn = ownTurn,
+                    At = DateTime.UtcNow.Ticks
                 };
             SaveExtras();
+            extrasDirty = true;
+            System.Threading.Tasks.Task.Run(() => { try { var d = Assistant.SharedDir; if (d != null) SyncExtras(d); } catch { } });
+        }
+
+        bool extrasDirty = true;
+        static readonly object extrasSync = new object();
+        /// <summary>Shares this PC's X-ray settings (turns the KP database can't hold, looks, marks, series, removed X-rays)
+        /// with the other PCs: each PC writes its own file; the newest change to each X-ray wins.</summary>
+        public void SyncExtras(string hatabaDir)
+        {
+            if (!System.Threading.Monitor.TryEnter(extrasSync)) return;
+            try
+            {
+                var dir = Path.Combine(Path.GetDirectoryName(hatabaDir), "extras");
+                Directory.CreateDirectory(dir);
+                string me = Environment.MachineName;
+                bool changed = false;
+                foreach (var file in Directory.GetFiles(dir, "*.json"))
+                {
+                    if (string.Equals(Path.GetFileNameWithoutExtension(file), me, StringComparison.OrdinalIgnoreCase)) continue;
+                    Extras o;
+                    try { o = Json().Deserialize<Extras>(File.ReadAllText(file, Encoding.UTF8)); } catch (Exception ex) { Log.Write("X-ray settings from " + Path.GetFileName(file) + " could not be read", ex); continue; }
+                    if (o == null) continue;
+                    lock (L)
+                    {
+                        if (o.Images != null)
+                            foreach (var kv in o.Images)
+                            {
+                                Extra mine;
+                                if (kv.Value == null) continue;
+                                if (!extras.Images.TryGetValue(kv.Key, out mine) || kv.Value.At > mine.At) { extras.Images[kv.Key] = kv.Value; changed = true; }
+                            }
+                        if (o.Series != null)
+                            foreach (var s in o.Series) if (s != null && !extras.Series.Any(x => x.Id == s.Id)) { extras.Series.Add(s); changed = true; }
+                    }
+                }
+                if (changed) { SaveExtras(); extrasDirty = true; }
+                if (extrasDirty)
+                {
+                    string t; lock (L) t = Json().Serialize(extras);
+                    Store.WriteAtomic(Path.Combine(dir, me + ".json"), t);
+                    extrasDirty = false;
+                }
+            }
+            finally { System.Threading.Monitor.Exit(extrasSync); }
         }
 
         // ------------------------------------------------------------------ series (kept by this app)

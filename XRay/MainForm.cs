@@ -141,7 +141,7 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Teaching mode failed", ex); MessageBox.Show(this, "Teaching mode couldn't open: " + ex.Message, "Hataba"); }
             RefreshAfterTeaching();
         }
-        void RefreshAfterTeaching() { try { Store.RaiseChanged(); } catch { } }
+        void RefreshAfterTeaching() { try { Store.RaiseChanged(); System.Threading.Tasks.Task.Run(() => Assistant.Sync()); } catch { } }
 
         /// <summary>"Update ready" sits left of the pills (never under the case timer), measured after its text changes.</summary>
         void PlaceUpdateLinks()
@@ -222,6 +222,7 @@ namespace ElhattabXRay
             try
             {
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
+                Settings.SharedChanged += () => { try { BeginInvoke((Action)(() => { try { Hataba.Restyle(); } catch { } })); } catch { } };
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
                 hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0 };
             hataba.WhatNow = () =>
