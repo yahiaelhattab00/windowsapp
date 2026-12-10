@@ -65,6 +65,7 @@ namespace ElhattabXRay
         public string Dentist { get; set; }
         public string ClinicAddress { get; set; }
         public string Logo { get; set; }
+        public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
         public bool Clock24 { get; set; }
         public bool CaseAutoStart { get; set; }          // the case timer starts with the first X-ray

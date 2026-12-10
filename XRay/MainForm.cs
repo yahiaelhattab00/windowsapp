@@ -49,6 +49,7 @@ namespace ElhattabXRay
         readonly HashSet<string> selected = new HashSet<string>();
         bool selectMode; string lastClicked;
         readonly ContextMenuStrip cardMenu = new ContextMenuStrip();
+        Avatar.Box headFace;
         Label lName, dInfo, dNotes, dCount, dFirst, dLast, sensorLine, xTitle, inboxNote;
         Card details, take, inboxCard, xrays;
         Segmented capSeg, seriesSeg, sizeSeg;
@@ -85,7 +86,7 @@ namespace ElhattabXRay
             Settings.Current = S;
             Chairside.S = S;
             Chairside.StateChanged += () => OnUi(ChairsideChanged);
-            Theme.Use(S.IsDark());
+            Theme.Palette = S.Palette; Theme.Use(S.IsDark());
             Settings.DefaultStyleNow = S.DefaultStyle;
             Settings.Clock24Now = S.Clock24;
             Enhance.Extra = S.Sharpen;
@@ -238,7 +239,7 @@ namespace ElhattabXRay
             rbPatients.Click += (s, e) => ShowHome();
             rbInbox.Click += (s, e) => OpenInbox();
             rbSettings.Click += (s, e) => OpenSettings();
-            rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); };
+            rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
             railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
@@ -361,6 +362,9 @@ namespace ElhattabXRay
             updateLink2 = MakeUpdateLink();
             lName.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right && current != null && !inboxSelected) PatientMenu(lName, e.Location); };
             lName.Cursor = Cursors.Hand; tips.SetToolTip(lName, "Right-click for options (or press the Menu key)");
+            headFace = new Avatar.Box { Size = new Size(46, 46), Location = new Point(56, 9), Visible = false, BackColor = Theme.Back };
+            headFace.Click += (s, e) => EditPatient(); headFace.Cursor = Cursors.Hand;
+            header.Controls.Add(headFace);
             header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
             {
@@ -593,7 +597,7 @@ namespace ElhattabXRay
             cardMenu.Items.Add("Open   (Enter)", null, (s, e) => OpenPatient(p));
             bool pinned = S.IsPinned(p.Id);
             cardMenu.Items.Add((pinned ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
-            cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientCardForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
             cardMenu.Items.Add("Start the case timer", null, (s, e) => { Cases.Start(p, false); OpenPatient(p); });
             if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));
             cardMenu.Items.Add(new ToolStripSeparator());
@@ -619,25 +623,19 @@ namespace ElhattabXRay
         void NewPatient()
         {
             // search first, so the same patient isn't added twice
-            using (var find = new FindPatientForm())
+            string typed = search != null ? search.Text.Trim() : "";
+            using (var f = new PatientCardForm(null, typed))
             {
-                if (find.ShowDialog(this) != DialogResult.OK) return;
-                if (find.Chosen != null) { search.Text = ""; OpenPatient(find.Chosen); return; }
-                using (var f = new PatientForm(null, find.NewName, find.NewPhone))
-                {
-                    var r = f.ShowDialog(this);
-                    if (r == DialogResult.Abort && f.Existing != null) { search.Text = ""; OpenPatient(f.Existing); return; }
-                    if (r != DialogResult.OK) return;
-                    search.Text = "";
-                    OpenPatient(f.P);
-                }
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                search.Text = "";
+                OpenPatient(f.Chosen ?? f.P);
             }
         }
 
         void EditPatient()
         {
             if (current == null) return;
-            using (var f = new PatientForm(Store.GetPatient(current.Id)))
+            using (var f = new PatientCardForm(Store.GetPatient(current.Id)))
                 if (f.ShowDialog(this) == DialogResult.OK) { current = f.P; ShowPatient(); }
         }
 
@@ -650,7 +648,7 @@ namespace ElhattabXRay
             editBtn.Visible = notesBtn.Visible = pinBtn.Visible = !inbox && current != null;
             if (inbox)
             {
-                codeChip.Text = "INBOX"; codeChip.AutoWidth(); codeChip.Visible = true;
+                codeChip.Text = "INBOX"; codeChip.AutoWidth(); codeChip.Visible = true; headFace.Visible = false;
                 lName.Text = "X-rays not filed to a patient";
                 xTitle.Text = "X-rays";
             }
@@ -658,10 +656,11 @@ namespace ElhattabXRay
             {
                 var p = current;
                 codeChip.Visible = false;          // the patient code isn't shown
+                headFace.Patient = p; headFace.Visible = true; headFace.Invalidate();
                 lName.Text = p.Name;
                 var bits = new List<string>();
                 if (p.AgeText != "") bits.Add(p.AgeText + " years");
-                if (p.Gender != "") bits.Add(p.Gender);
+                string sx = Genders.Of(p); if (sx != "") bits.Add(sx);
                 if (p.Phone1 != "") bits.Add(p.Phone1);
                 if (p.Phone2 != "") bits.Add(p.Phone2);
                 if (p.Email != "") bits.Add(p.Email);
@@ -673,7 +672,7 @@ namespace ElhattabXRay
                 dNotes.Text = (h != "" ? "⚕ " + h + "\n" : "") + (n != "" ? "✎ " + n : "");
                 capSeg.SetQuiet(modeIndex >= 2 ? 1 : 0);
             }
-            lName.Left = codeChip.Visible ? codeChip.Right + 16 : codeChip.Left;
+            lName.Left = codeChip.Visible ? codeChip.Right + 16 : headFace.Visible ? headFace.Right + 12 : codeChip.Left;
             editBtn.Location = new Point(lName.Right + 16, 10);
             notesBtn.Location = new Point(editBtn.Right + 8, 10);
             UpdatePinBtn();
@@ -1478,7 +1477,7 @@ namespace ElhattabXRay
             setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
             setPage.LookChanged = () => QueueRefresh();
             setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
-            setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Use(S.IsDark()); RebuildUi(); };
+            setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
             setPage.Reconnect = () =>
             {
                 if (sensor != null) { sensor.Stop(); sensor.Start(); Balloon("Reconnecting the sensor…"); }
@@ -1729,7 +1728,7 @@ namespace ElhattabXRay
             switch (k)
             {
                 case Keys.Apps: case Keys.Shift | Keys.F10: ShowCardMenu(cards[homeSel], new Point(30, 30)); return true;
-                case Keys.F2: using (var f = new PatientForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); return true;
+                case Keys.F2: using (var f = new PatientCardForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); return true;
                 case Keys.Delete: if (typing) return false; RemovePatient(p); return true;
                 case Keys.P: if (typing) return false; S.Pin(p.Id, !S.IsPinned(p.Id)); FillPatients(); return true;
             }
@@ -1784,7 +1783,7 @@ namespace ElhattabXRay
                 case Keys.Control | Keys.D2: OpenInbox(); return true;
                 case Keys.Control | Keys.D3: OpenStats(); return true;
                 case Keys.Control | Keys.D4: case Keys.Control | Keys.Oemcomma: OpenSettings(); return true;
-                case Keys.Control | Keys.D: S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Use(S.IsDark()); RebuildUi(); return true;
+                case Keys.Control | Keys.D: S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); return true;
             }
             if (k == (Keys.Control | Keys.F) || k == (Keys.Control | Keys.K)) { ShowHome(); search.Focus(); search.SelectAll(); return true; }
             if (k == Keys.Escape && (selected.Count > 0 || selectMode) && page != null && page.Visible) { selectMode = false; ClearSelection(); return true; }

@@ -10,12 +10,15 @@ namespace ElhattabXRay
     public static class Theme
     {
         public static bool Dark;
+        public static int Palette;          // 0 Elhattab (green/gold), 1 Indigo, 2 Clinic blue
+        public static readonly string[] PaletteNames = { "Elhattab", "Indigo", "Clinic blue" };
         public static Color Back, Panel, Field, Text, Dim, Accent, Primary, PrimaryText, Border, Rail, Hover;
         public static readonly Color Orange = Color.FromArgb(240, 150, 30), Green = Color.FromArgb(34, 180, 100), Red = Color.FromArgb(226, 72, 72), Grey = Color.FromArgb(140, 150, 156);
-        // viewer
-        public static readonly Color VBack = Color.FromArgb(10, 15, 12), VPanel = Color.FromArgb(22, 33, 27), VField = Color.FromArgb(34, 48, 40),
-                                     VText = Color.FromArgb(227, 234, 229), VDim = Color.FromArgb(142, 160, 149), VAccent = Color.FromArgb(194, 164, 77);
-        public static readonly Color Brand = Color.FromArgb(51, 78, 61), Gold = Color.FromArgb(194, 164, 77), Cream = Color.FromArgb(248, 243, 228);
+        public static readonly Color Male = Color.FromArgb(64, 128, 204), Female = Color.FromArgb(222, 96, 140);
+        // viewer (always dark, tinted by the palette)
+        public static Color VBack, VPanel, VField, VText, VDim, VAccent;
+        // brand colours of the palette: main, second (accent) and soft background
+        public static Color Brand, Gold, Cream;
 
         public static Font UiFont = new Font("Segoe UI", 10f);
         public static Font Bold = new Font("Segoe UI Semibold", 10f);
@@ -27,23 +30,71 @@ namespace ElhattabXRay
 
         static Theme() { Use(false); }
 
+        static Color C(int rgb) { return Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
+
+        /// <summary>The three swatch colours shown in Settings for a palette.</summary>
+        public static Color[] Swatch(int p)
+        {
+            if (p == 1) return new[] { C(0x5B57E8), C(0xFF8A65), C(0xF3F4FA) };
+            if (p == 2) return new[] { C(0x2F80ED), C(0x27C6A8), C(0xEEF3FB) };
+            return new[] { C(0x334E3D), C(0xC2A44D), C(0xF8F3E4) };
+        }
+
         public static void Use(bool dark)
         {
             Dark = dark;
-            if (!dark)
+            if (Palette == 1)
             {
-                // Elhattab One colours: clinic green, gold, cream
-                Back = Color.FromArgb(228, 234, 226); Panel = Color.FromArgb(252, 252, 249); Field = Color.FromArgb(241, 244, 239);
-                Text = Color.FromArgb(31, 45, 37); Dim = Color.FromArgb(105, 120, 110); Accent = Color.FromArgb(194, 164, 77);
-                Primary = Color.FromArgb(51, 78, 61); PrimaryText = Color.FromArgb(248, 243, 228); Border = Color.FromArgb(215, 222, 213);
-                Rail = Color.FromArgb(248, 243, 228); Hover = Color.FromArgb(225, 233, 222);
+                // Indigo — inspired by the "Finance Management Personal Dashboard" shot: airy lavender-grey, white cards, indigo + coral
+                Brand = C(0x5B57E8); Gold = C(0xFF8A65); Cream = C(0xF1F0FF);
+                if (!dark)
+                {
+                    Back = C(0xF3F4FA); Panel = C(0xFFFFFF); Field = C(0xF1F2F9); Text = C(0x1E1F36); Dim = C(0x8A8CA8); Accent = Gold;
+                    Primary = Brand; PrimaryText = Color.White; Border = C(0xE6E7F2); Rail = C(0xFFFFFF); Hover = C(0xECEBFD);
+                }
+                else
+                {
+                    Back = C(0x15162B); Panel = C(0x1F2140); Field = C(0x2A2D52); Text = C(0xECEDFA); Dim = C(0x9A9CC0); Accent = Gold;
+                    Primary = C(0x7C78FF); PrimaryText = Color.White; Border = C(0x2F3258); Rail = C(0x1A1B36); Hover = C(0x2B2E55);
+                }
+                VBack = C(0x0C0D1C); VPanel = C(0x181A33); VField = C(0x262948); VText = C(0xE8E9F8); VDim = C(0x9799BF); VAccent = C(0x8F8BFF);
+            }
+            else if (Palette == 2)
+            {
+                // Clinic blue — inspired by the "Patient Management Dashboard" shot: soft sky background, white cards, blue + mint
+                Brand = C(0x2F80ED); Gold = C(0x27C6A8); Cream = C(0xEAF3FF);
+                if (!dark)
+                {
+                    Back = C(0xEEF3FB); Panel = C(0xFFFFFF); Field = C(0xF2F6FC); Text = C(0x1B2A41); Dim = C(0x7D8BA3); Accent = Gold;
+                    Primary = Brand; PrimaryText = Color.White; Border = C(0xE1E8F3); Rail = C(0xFFFFFF); Hover = C(0xE5EEFB);
+                }
+                else
+                {
+                    Back = C(0x0F1726); Panel = C(0x18233A); Field = C(0x22304C); Text = C(0xE6EDF8); Dim = C(0x8FA0BC); Accent = Gold;
+                    Primary = C(0x4C95F5); PrimaryText = Color.White; Border = C(0x26344F); Rail = C(0x131D31); Hover = C(0x24324F);
+                }
+                VBack = C(0x0A111D); VPanel = C(0x142036); VField = C(0x1F2E4A); VText = C(0xE3EAF6); VDim = C(0x8C9DB8); VAccent = C(0x4CC9B0);
             }
             else
             {
-                Back = Color.FromArgb(18, 24, 20); Panel = Color.FromArgb(29, 38, 33); Field = Color.FromArgb(39, 51, 44);
-                Text = Color.FromArgb(232, 238, 233); Dim = Color.FromArgb(147, 163, 152); Accent = Color.FromArgb(194, 164, 77);
-                Primary = Color.FromArgb(194, 164, 77); PrimaryText = Color.FromArgb(31, 45, 37); Border = Color.FromArgb(46, 58, 51);
-                Rail = Color.FromArgb(24, 32, 27); Hover = Color.FromArgb(42, 54, 47);
+                // Elhattab One colours: clinic green, gold, cream
+                Brand = C(0x334E3D); Gold = C(0xC2A44D); Cream = C(0xF8F3E4);
+                if (!dark)
+                {
+                    Back = Color.FromArgb(228, 234, 226); Panel = Color.FromArgb(252, 252, 249); Field = Color.FromArgb(241, 244, 239);
+                    Text = Color.FromArgb(31, 45, 37); Dim = Color.FromArgb(105, 120, 110); Accent = Color.FromArgb(194, 164, 77);
+                    Primary = Color.FromArgb(51, 78, 61); PrimaryText = Color.FromArgb(248, 243, 228); Border = Color.FromArgb(215, 222, 213);
+                    Rail = Color.FromArgb(248, 243, 228); Hover = Color.FromArgb(225, 233, 222);
+                }
+                else
+                {
+                    Back = Color.FromArgb(18, 24, 20); Panel = Color.FromArgb(29, 38, 33); Field = Color.FromArgb(39, 51, 44);
+                    Text = Color.FromArgb(232, 238, 233); Dim = Color.FromArgb(147, 163, 152); Accent = Color.FromArgb(194, 164, 77);
+                    Primary = Color.FromArgb(194, 164, 77); PrimaryText = Color.FromArgb(31, 45, 37); Border = Color.FromArgb(46, 58, 51);
+                    Rail = Color.FromArgb(24, 32, 27); Hover = Color.FromArgb(42, 54, 47);
+                }
+                VBack = Color.FromArgb(10, 15, 12); VPanel = Color.FromArgb(22, 33, 27); VField = Color.FromArgb(34, 48, 40);
+                VText = Color.FromArgb(227, 234, 229); VDim = Color.FromArgb(142, 160, 149); VAccent = Color.FromArgb(194, 164, 77);
             }
         }
 
@@ -121,7 +172,7 @@ namespace ElhattabXRay
             Color fill, fore;
             if (OnDark)
             {
-                fill = Primary ? Color.FromArgb(120, 104, 52) : Selected ? Theme.VAccent : Theme.VField;
+                fill = Primary ? Theme.Mix(Theme.VAccent, Theme.VField, 0.45) : Selected ? Theme.VAccent : Theme.VField;
                 fore = Selected ? Theme.VBack : Theme.VText;
                 if (hover && !Selected) fill = Theme.Mix(fill, Color.White, 0.12);
             }
@@ -439,10 +490,8 @@ namespace ElhattabXRay
                 using (var b = new SolidBrush(hover || Kb ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
                 using (var pen = new Pen(Kb ? Theme.Accent : hover ? Theme.Accent : Theme.Border, Kb ? 3f : 1f)) g.DrawPath(pen, p);
             }
-            // avatar with the first letter
-            string initial = string.IsNullOrEmpty(P.Name) ? "?" : P.Name.Trim().Substring(0, 1);
-            using (var b = new SolidBrush(Theme.Mix(Theme.Accent, Theme.Panel, 0.8))) g.FillEllipse(b, 16, 14, 36, 36);
-            TextRenderer.DrawText(g, initial, Theme.Bold, new Rectangle(16, 14, 36, 36), Theme.Primary == Color.White ? Theme.Text : Theme.Mix(Theme.Primary, Theme.Text, 0.3), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // profile picture: man / woman / initials
+            Avatar.Draw(g, new RectangleF(16, 12, 40, 40), P);
             // pinned mark (the patient code isn't shown)
             if (Pinned)
                 TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -683,6 +732,48 @@ namespace ElhattabXRay
             var t = Thumb(); if (t.IsEmpty) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var p = Theme.Round(t, Bar / 2f)) using (var b = new SolidBrush(Color.FromArgb(90, 255, 255, 255))) g.FillPath(b, p);
+        }
+    }
+}
+
+namespace ElhattabXRay
+{
+    /// <summary>A colour-theme choice in Settings: three swatches and the name; the chosen one has a ring.</summary>
+    public class ThemeSwatch : Control
+    {
+        public int Palette; public bool Chosen; bool hover;
+        public ThemeSwatch(int palette)
+        {
+            Palette = palette;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Size = new Size(150, 92); Cursor = Cursors.Hand; Margin = new Padding(0, 0, 10, 0); TabStop = true;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { OnClick(EventArgs.Empty); e.Handled = true; } base.OnKeyDown(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            var sw = Theme.Swatch(Palette);
+            var r = new RectangleF(2, 2, Width - 4, Height - 4);
+            using (var p = Theme.Round(r, 14)) using (var b = new SolidBrush(sw[2])) g.FillPath(b, p);
+            // mini preview: a rail, a card and an accent dot
+            using (var p = Theme.Round(new RectangleF(12, 12, 22, Height - 46), 6)) using (var b = new SolidBrush(sw[0])) g.FillPath(b, p);
+            using (var p = Theme.Round(new RectangleF(42, 12, Width - 56, 20), 6)) using (var b = new SolidBrush(Color.White)) g.FillPath(b, p);
+            using (var p = Theme.Round(new RectangleF(42, 38, Width - 90, 8), 4)) using (var b = new SolidBrush(Theme.Mix(sw[0], Color.White, 0.55))) g.FillPath(b, p);
+            using (var b = new SolidBrush(sw[1])) g.FillEllipse(b, Width - 42, 34, 16, 16);
+            TextRenderer.DrawText(g, Theme.PaletteNames[Palette], Theme.Bold, new Rectangle(10, Height - 32, Width - 20, 24), Color.FromArgb(30, 34, 40), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            if (Chosen || hover || Focused)
+                using (var p = Theme.Round(new RectangleF(1.5f, 1.5f, Width - 3, Height - 3), 15))
+                using (var pen = new Pen(Chosen ? sw[0] : Theme.Mix(sw[0], Color.White, 0.5), Chosen ? 3f : 1.5f)) g.DrawPath(pen, p);
+            if (Chosen)
+            {
+                using (var b = new SolidBrush(sw[0])) g.FillEllipse(b, Width - 30, Height - 30, 20, 20);
+                TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 8f), new Rectangle(Width - 30, Height - 30, 20, 20), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         }
     }
 }

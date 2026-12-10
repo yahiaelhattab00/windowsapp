@@ -139,7 +139,7 @@ namespace ElhattabXRay
             int W = ClientSize.Width, H = ClientSize.Height;
             float u = Math.Max(0.5f, Math.Min(W / 1920f, H / 1080f));
             var gold = Theme.Gold; var cream = Theme.Cream;
-            using (var bg = new LinearGradientBrush(ClientRectangle, Color.FromArgb(46, 72, 56), Color.FromArgb(22, 34, 27), 70f)) g.FillRectangle(bg, ClientRectangle);
+            using (var bg = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Brand, Color.Black, 0.1), Theme.Mix(Theme.Brand, Color.Black, 0.55), 70f)) g.FillRectangle(bg, ClientRectangle);
             var now = DateTime.Now;
             string clock = now.ToString(Settings.Clock24Now ? "HH:mm" : "h:mm");
             string ampm = Settings.Clock24Now ? "" : now.ToString("tt");
@@ -171,7 +171,7 @@ namespace ElhattabXRay
             using (var b = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillRectangle(b, 0, 0, leftW, H);
             float ls = Math.Min(leftW * 0.62f, H * 0.42f);
             var lr = new RectangleF((leftW - ls) / 2, (H - ls) / 2 - 40 * u, ls, ls);
-            using (var b = new SolidBrush(Color.FromArgb(60, 194, 164, 77))) g.FillRectangle(b, lr.X + ls * 0.12f, lr.Y + ls * 0.12f, ls, ls);
+            using (var b = new SolidBrush(Color.FromArgb(60, Theme.Gold))) g.FillRectangle(b, lr.X + ls * 0.12f, lr.Y + ls * 0.12f, ls, ls);
             if (logo != null) g.DrawImage(logo, lr);
             Corners(g, new RectangleF(lr.X - 34 * u, lr.Y - 34 * u, ls + 68 * u + ls * 0.12f, ls + 68 * u + ls * 0.12f), 54 * u, 5 * u, gold);
             string clinic = string.IsNullOrWhiteSpace(S.ClinicName) ? "Elhattab Dental Clinic" : S.ClinicName.Trim();
@@ -196,7 +196,7 @@ namespace ElhattabXRay
                     // each detail as a soft pill
                     var sz = g.MeasureString(l, f);
                     var pr = new RectangleF(x0, y, Math.Min(tw, sz.Width + 44 * u), sz.Height + 16 * u);
-                    using (var p = Theme.Round(pr, pr.Height / 2)) using (var b = new SolidBrush(Color.FromArgb(34, 248, 243, 228))) g.FillPath(b, p);
+                    using (var p = Theme.Round(pr, pr.Height / 2)) using (var b = new SolidBrush(Color.FromArgb(34, Theme.Cream))) g.FillPath(b, p);
                     using (var br = new SolidBrush(cream)) g.DrawString(l, f, br, pr.X + 22 * u, pr.Y + 8 * u);
                     y += pr.Height + 16 * u;
                 }

@@ -163,6 +163,19 @@ namespace ElhattabXRay
             theme.SetQuiet(S.ThemeMode == 1 ? 0 : S.ThemeMode == 2 ? 2 : 1);
             theme.Changed += () => { S.ThemeMode = theme.Index == 0 ? 1 : theme.Index == 2 ? 2 : 0; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
             ap.Row("Theme", null, theme);
+            var sws = new ThemeSwatch[Theme.PaletteNames.Length];
+            for (int i = 0; i < sws.Length; i++)
+            {
+                var sw = sws[i] = new ThemeSwatch(i) { Chosen = S.Palette == i };
+                sw.Click += (a, b) =>
+                {
+                    if (S.Palette == sw.Palette) return;
+                    S.Palette = sw.Palette; S.Save();
+                    foreach (var o in sws) { o.Chosen = o == sw; o.Invalidate(); }
+                    var t = ThemeChanged; if (t != null) BeginInvoke(t);
+                };
+            }
+            ap.Row("Colours", "Elhattab is your clinic's green and gold. Indigo and Clinic blue are new looks; each works in light and dark.", null, Buttons(sws));
             var clock = new Segmented("12-hour (AM/PM)", "24-hour");
             clock.SetQuiet(S.Clock24 ? 1 : 0);
             var lNow = ap.Row("Time", "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now", clock).Desc;
