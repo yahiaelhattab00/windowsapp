@@ -42,6 +42,7 @@ namespace ElhattabXRay
                 if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
                 Install.EnsureStartup();
+                var ti = new Thread(Install.RefreshIcon) { IsBackground = true }; ti.SetApartmentState(ApartmentState.STA); ti.Start();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());

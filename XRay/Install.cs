@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace ElhattabXRay
@@ -42,7 +43,7 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Could not set start with Windows", ex); }
         }
 
-        public static void Shortcuts(string exe)
+        public static void Shortcuts(string exe, bool newDesktop = true)
         {
             try
             {
@@ -50,11 +51,77 @@ namespace ElhattabXRay
                 dynamic sh = Activator.CreateInstance(t);
                 foreach (var d in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) })
                 {
-                    dynamic s = sh.CreateShortcut(Path.Combine(d, "Elhattab X-Ray.lnk"));
-                    s.TargetPath = exe; s.WorkingDirectory = Path.GetDirectoryName(exe); s.Save();
+                    string file = Path.Combine(d, "Elhattab X-Ray.lnk");
+                    if (!newDesktop && d == Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) && !File.Exists(file)) continue;   // the doctor removed it: don't bring it back
+                    dynamic s = sh.CreateShortcut(file);
+                    s.TargetPath = exe; s.WorkingDirectory = Path.GetDirectoryName(exe);
+                    string ico = IconFile();
+                    if (ico != null) s.IconLocation = ico + ",0";
+                    s.Save();
                 }
             }
             catch (Exception ex) { Log.Write("Could not make shortcuts", ex); }
+        }
+
+        static string iconFile;
+        /// <summary>The logo saved next to the app under a name that changes with every version,
+        /// so Windows can't keep showing an old cached icon for the shortcuts.</summary>
+        static string IconFile()
+        {
+            if (iconFile != null) return iconFile;
+            try
+            {
+                string dir = Updater.AppDir, name = "logo-" + Updater.CurrentText + ".ico", path = Path.Combine(dir, name);
+                foreach (var old in Directory.GetFiles(dir, "logo-*.ico"))
+                    if (!string.Equals(Path.GetFileName(old), name, StringComparison.OrdinalIgnoreCase)) try { File.Delete(old); } catch { }
+                if (!File.Exists(path))
+                    using (var r = typeof(Install).Assembly.GetManifestResourceStream("app.ico"))
+                    using (var w = File.Create(path)) r.CopyTo(w);
+                return iconFile = path;
+            }
+            catch (Exception ex) { Log.Write("Could not save the logo", ex); return null; }
+        }
+
+        [DllImport("shell32.dll")] static extern void SHChangeNotify(int eventId, int flags, IntPtr a, IntPtr b);
+
+        /// <summary>Once per version: point the Start menu, desktop and taskbar shortcuts at the current logo
+        /// and tell Windows to redraw icons (no admin rights needed).</summary>
+        public static void RefreshIcon()
+        {
+            try
+            {
+                string mark = Path.Combine(Settings.Dir, "icon.ver");
+                string have = File.Exists(mark) ? File.ReadAllText(mark).Trim() : "";
+                if (have == Updater.CurrentText) return;
+                string exe = Path.Combine(Updater.AppDir, "ElhattabXRay.exe");
+                Shortcuts(exe, false);
+                // shortcuts pinned to the taskbar or Start
+                string pins = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned");
+                if (Directory.Exists(pins))
+                {
+                    var t = Type.GetTypeFromProgID("WScript.Shell");
+                    dynamic sh = Activator.CreateInstance(t);
+                    foreach (var lnk in Directory.GetFiles(pins, "*.lnk", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            dynamic s = sh.CreateShortcut(lnk);
+                            string target = s.TargetPath as string;
+                            if (target == null || !Path.GetFileName(target).Equals("ElhattabXRay.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                            s.TargetPath = exe; s.WorkingDirectory = Path.GetDirectoryName(exe);
+                            if (IconFile() != null) s.IconLocation = IconFile() + ",0";
+                            s.Save();
+                        }
+                        catch { }
+                    }
+                }
+                SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);          // SHCNE_ASSOCCHANGED: redraw icons
+                Run(Path.Combine(Environment.SystemDirectory, "ie4uinit.exe"), "-show");   // refresh this user's icon cache
+                Directory.CreateDirectory(Settings.Dir);
+                File.WriteAllText(mark, Updater.CurrentText);
+                Log.Write("Logo refreshed for " + Updater.CurrentText);
+            }
+            catch (Exception ex) { Log.Write("Could not refresh the logo", ex); }
         }
 
         /// <summary>One-time move from Program Files (admin) to the user's folder. Runs in the old, elevated copy.
