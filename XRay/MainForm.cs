@@ -130,7 +130,7 @@ namespace ElhattabXRay
         /// <summary>While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second).</summary>
         void OnHatabaSwitched()
         {
-            OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Invalidate(); } });
+            OnUi(() => { if (rbHataba != null) { rbHataba.Active = Hataba.On; rbHataba.Pic = HatabaArt.Still(HatabaArt.SW, HatabaArt.SH, HatabaMood.Happy, false); rbHataba.Invalidate(); } });
         }
 
         void StudyLater()
@@ -171,7 +171,8 @@ namespace ElhattabXRay
             try
             {
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
-                hataba.WhatNow = () =>
+                hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0 };
+            hataba.WhatNow = () =>
                 {
                     if (current == null || inboxSelected) return null;
                     var imgs = Store.ImagesOf(current.Id);
@@ -1836,6 +1837,7 @@ namespace ElhattabXRay
                 case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
                 case Keys.F9: OpenScreen(); return true;
                 case Keys.Control | Keys.J: Hataba.Toggle(); return true;
+                case Keys.Control | Keys.Shift | Keys.J: if (hataba != null && Hataba.On) hataba.OpenChat(); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
                 case Keys.Control | Keys.D1: ShowHome(); return true;
                 case Keys.Control | Keys.D2: OpenInbox(); return true;

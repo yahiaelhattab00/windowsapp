@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    public enum HatabaMood { Idle, Happy, Think, Alert, Wave }
+    public enum HatabaMood { Idle, Happy, Think, Alert, Wave, Sweat, Party, Shock, Love }
 
     /// <summary>Hataba (حطبة): the AI assistant as a little tooth with loupes. He stands in the corner of the main window
     /// and of the viewer, reads every X-ray with the doctor and tells him what he sees. One switch turns him (and the
@@ -32,6 +32,9 @@ namespace ElhattabXRay
             var c = Switched; if (c != null) c();
         }
         public static void Toggle() { Set(!On); }
+
+        /// <summary>His look changed: redraw him everywhere.</summary>
+        public static void Restyle() { var c = Switched; if (c != null) c(); }
 
         /// <summary>Puts Hataba in the corner of a window. area: where he may stand, in the window's client pixels.</summary>
         public static HatabaBuddy Attach(Form host, string place, Func<Rectangle> area)
@@ -96,6 +99,20 @@ namespace ElhattabXRay
     public static class HatabaArt
     {
         public const int SW = 24, SH = 28;
+        public static readonly string[] SkinNames = { "Classic", "Golden", "Game Boy", "Neon night", "Rosy", "Ice" };
+        /// <summary>Colour swaps per style (letters not listed keep the classic colour).</summary>
+        static readonly Dictionary<char, Color>[] skins =
+        {
+            new Dictionary<char, Color>(),
+            new Dictionary<char, Color> { { 'W', Color.FromArgb(255, 226, 120) }, { 'C', Color.FromArgb(214, 160, 50) }, { 'N', Color.FromArgb(120, 40, 40) }, { 'G', Color.FromArgb(255, 245, 200) }, { 'H', Color.FromArgb(255, 255, 230) } },
+            new Dictionary<char, Color> { { 'K', Color.FromArgb(15, 56, 15) }, { 'E', Color.FromArgb(15, 56, 15) }, { 'W', Color.FromArgb(155, 188, 15) }, { 'C', Color.FromArgb(139, 172, 15) }, { 'H', Color.FromArgb(155, 188, 15) },
+                                          { 'G', Color.FromArgb(48, 98, 48) }, { 'N', Color.FromArgb(48, 98, 48) }, { 'L', Color.FromArgb(139, 172, 15) }, { 'P', Color.FromArgb(139, 172, 15) }, { 'M', Color.FromArgb(48, 98, 48) } },
+            new Dictionary<char, Color> { { 'K', Color.FromArgb(255, 60, 200) }, { 'W', Color.FromArgb(30, 24, 60) }, { 'C', Color.FromArgb(50, 30, 90) }, { 'E', Color.FromArgb(0, 255, 230) }, { 'H', Color.FromArgb(255, 255, 255) },
+                                          { 'N', Color.FromArgb(120, 40, 220) }, { 'G', Color.FromArgb(0, 255, 230) }, { 'L', Color.FromArgb(255, 240, 80) }, { 'P', Color.FromArgb(255, 60, 200) }, { 'M', Color.FromArgb(0, 255, 230) } },
+            new Dictionary<char, Color> { { 'W', Color.FromArgb(255, 228, 236) }, { 'C', Color.FromArgb(240, 180, 200) }, { 'N', Color.FromArgb(200, 70, 130) }, { 'G', Color.FromArgb(255, 200, 90) }, { 'P', Color.FromArgb(240, 100, 140) } },
+            new Dictionary<char, Color> { { 'W', Color.FromArgb(230, 246, 255) }, { 'C', Color.FromArgb(160, 205, 235) }, { 'N', Color.FromArgb(40, 90, 160) }, { 'G', Color.FromArgb(200, 230, 255) }, { 'K', Color.FromArgb(20, 40, 80) }, { 'E', Color.FromArgb(20, 40, 80) } },
+        };
+        public static int Skin { get { var s = Settings.Current; return s == null ? 0 : Math.Max(0, Math.Min(skins.Length - 1, s.HatabaSkin)); } }
         static readonly Dictionary<char, Color> pal = new Dictionary<char, Color>
         {
             { 'K', Color.FromArgb(38, 30, 28) }, { 'W', Color.FromArgb(255, 252, 240) }, { 'C', Color.FromArgb(236, 224, 192) },
@@ -279,6 +296,122 @@ namespace ElhattabXRay
                 ".......K........K.......",
                 "........................",
                 ".......SSSSSSSSSS......." } },
+            { "sweat", new[] {
+                "........................",
+                "......KKKK....KKKK......",
+                ".....KWWWWK..KWWWWK.....",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWL...",
+                "..KWWWWWWWWWWWWWWWWLLL..",
+                "..KWHWWEEWWWWWWWWEEWLK..",
+                "..KWHWWEEWWWWWWWWEEWWK..",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWWKKKWWWWWWCK..",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KWWWWWWWWWWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "party", new[] {
+                "........................",
+                "......KKKK....KKKK....G.",
+                ".G...KWWWWK..KWWWWK..G.G",
+                "G.GKNNNNNNNNNNNNNNNNK.G.",
+                ".G.KNKKKKNNNNNNKKKKNK...",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                ".GKWHWEEWWWWWWWWEEWWWK..",
+                "..KWWEWWEWWWWWWEWWEWWK..",
+                "..KWWPPWWWWWWWWWWPPWWKG.",
+                "..KWWWWWWWKKKKWWWWWWCK..",
+                "...KWWWWWWKMMKWWWWWCK...",
+                "...KWWWWWWWKKWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "shock", new[] {
+                "......................M.",
+                "......KKKK....KKKK....M.",
+                ".....KWWWWK..KWWWWK...M.",
+                "...KNNNNNNNNNNNNNNNNK...",
+                "...KNKKKKNNNNNNKKKKNK.M.",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWKKWWWWWWWWKKWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWWEEWWWWWWWWEEWWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWWKKWWWWWWWCK..",
+                "...KWWWWWWKMMKWWWWWCK...",
+                "...KWWWWWWWKKWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
+            { "love", new[] {
+                "........................",
+                "......KKKK....KKKK..M.M.",
+                ".....KWWWWK..KWWWWKMMMMM",
+                "...KNNNNNNNNNNNNNNNNMMM.",
+                "...KNKKKKNNNNNNKKKKNKM..",
+                "...KKGLLGKWWWWKGLLGKK...",
+                "...KKGLHGKWWWWKGLHGKK...",
+                "...KWKGGKWWWWWWKGGKWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWWWWK..",
+                "..KWHWWWWWWWWWWWWWWWWK..",
+                "..KWHWEEWWWWWWWWEEWWWK..",
+                "..KWWEWWEWWWWWWEWWEWWK..",
+                "..KWWPPWWWWWWWWWWPPWWK..",
+                "..KWWWWWWWKKKKWWWWWWCK..",
+                "...KWWWWWWKMMKWWWWWCK...",
+                "...KWWWWWWWKKWWWWWWCK...",
+                "...KCWWWWWWWWWWWWWCCK...",
+                "....KCWWWWWKKWWWWWCK....",
+                "....KCWWWWK..KWWWCCK....",
+                "....KCWWWWK..KWWWCK.....",
+                ".....KCWWK....KWWCK.....",
+                ".....KCWWK....KWCK......",
+                "......KCK......KCK......",
+                ".......K........K.......",
+                "........................",
+                ".......SSSSSSSSSS......." } },
         };
         static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
 
@@ -287,15 +420,17 @@ namespace ElhattabXRay
             Bitmap b;
             lock (cache)
             {
-                if (cache.TryGetValue(name, out b)) return b;
+                int sk = Skin; string key = name + "#" + sk;
+                if (cache.TryGetValue(key, out b)) return b;
                 var rows = frames[name];
                 b = new Bitmap(SW, SH, PixelFormat.Format32bppArgb);
                 for (int y = 0; y < SH; y++)
                     for (int x = 0; x < SW; x++)
                     {
-                        Color c; if (pal.TryGetValue(rows[y][x], out c)) b.SetPixel(x, y, c);
+                        Color c; char ch = rows[y][x];
+                        if (skins[sk].TryGetValue(ch, out c) || pal.TryGetValue(ch, out c)) b.SetPixel(x, y, c);
                     }
-                cache[name] = b;
+                cache[key] = b;
                 return b;
             }
         }
@@ -303,8 +438,9 @@ namespace ElhattabXRay
         /// <summary>bob: hop height in sprite pixels (0 or 1). look/wave are kept for the animation code.</summary>
         public static void Draw(Graphics g, RectangleF r, HatabaMood mood, bool blink, PointF look, float bob, float wave, bool asleep = false)
         {
-            string f = asleep ? "sleep" : blink && mood != HatabaMood.Happy && mood != HatabaMood.Wave ? "blink"
-                : mood == HatabaMood.Happy || mood == HatabaMood.Wave ? "happy" : mood == HatabaMood.Think ? "think" : mood == HatabaMood.Alert ? "alert" : "idle";
+            string f = asleep ? "sleep" : blink && mood == HatabaMood.Idle ? "blink"
+                : mood == HatabaMood.Happy || mood == HatabaMood.Wave ? "happy" : mood == HatabaMood.Think ? "think" : mood == HatabaMood.Alert ? "alert"
+                : mood == HatabaMood.Sweat ? "sweat" : mood == HatabaMood.Party ? "party" : mood == HatabaMood.Shock ? "shock" : mood == HatabaMood.Love ? "love" : "idle";
             int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / SW, r.Height / SH)));
             int w = SW * px, h = SH * px;
             float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
@@ -341,6 +477,9 @@ namespace ElhattabXRay
         int t; bool dragging, moved; Point downAt, downLoc;
         int tipIx;
         public Func<string> WhatNow;          // what to say when clicked (host decides)
+        public Func<HatabaContext> Context;   // what he can see, for the chat
+        public Action<string, string> TeachSide;   // viewer: "this X-ray is upper right"
+        HatabaChat chat;
         float K { get { return Host.DeviceDpi / 96f; } }
 
         public HatabaBuddy(Form host, string place, Func<Rectangle> area)
@@ -355,7 +494,29 @@ namespace ElhattabXRay
             host.VisibleChanged += (s, e) => UpdateShown();
             host.Shown += (s, e) => UpdateShown();
             var menu = new ContextMenuStrip();
+            menu.Items.Add("Chat with Hataba…   (Ctrl+Shift+J)", null, (s, e) => OpenChat());
             menu.Items.Add("What do you see?", null, (s, e) => Clicked());
+            var teach = new ToolStripMenuItem("Teach me: this X-ray is…");
+            foreach (var js in new[] { "Upper Right", "Upper Left", "Lower Right", "Lower Left", "Upper", "Lower" })
+            {
+                var p = js.Split(' ');
+                teach.DropDownItems.Add(js, null, (s, e) => { if (TeachSide != null) { TeachSide(p[0], p.Length > 1 ? p[1] : ""); React(HatabaMood.Party); Speak("Got it — " + js.ToLower() + "! Thanks for teaching me.", HatabaMood.Party, 5); } });
+            }
+            menu.Items.Add(teach);
+            var style = new ToolStripMenuItem("His style");
+            for (int i = 0; i < HatabaArt.SkinNames.Length; i++)
+            {
+                int ix = i;
+                var it = new ToolStripMenuItem(HatabaArt.SkinNames[i]);
+                it.Click += (s, e) => { var st = Settings.Current; st.HatabaSkin = ix; st.Save(); Hataba.Restyle(); React(HatabaMood.Party); };
+                style.DropDownItems.Add(it);
+            }
+            menu.Items.Add(style);
+            menu.Opening += (s, e) =>
+            {
+                teach.Visible = TeachSide != null;
+                foreach (ToolStripMenuItem it in style.DropDownItems) it.Checked = it.Text == HatabaArt.SkinNames[HatabaArt.Skin];
+            };
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Hide Hataba and turn the assistant off   (Ctrl+J)", null, (s, e) => Hataba.Set(false));
@@ -409,6 +570,15 @@ namespace ElhattabXRay
             x = Math.Max(a.Left, Math.Min(a.Right - Width, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - Height, y));
             Location = new Point(x, y);
             bubble.Place();
+        }
+
+        /// <summary>A short reaction (hop, sweat, party…) without saying anything.</summary>
+        public void React(HatabaMood m) { mood = m; moodUntil = DateTime.Now.AddSeconds(3.5); }
+
+        public void OpenChat()
+        {
+            if (chat == null || chat.IsDisposed) { chat = new HatabaChat(this, Context); chat.PlaceNear(Host); chat.Show(Host); }
+            else { chat.Show(); chat.Activate(); }
         }
 
         public void Remember(string text, HatabaMood m) { pending = text; pendingMood = m; }
@@ -475,7 +645,7 @@ namespace ElhattabXRay
         {
             if (!IsHandleCreated || Width < 4) return;
             // retro stepping: a one-pixel hop now and then, quick hops when happy or waving
-            float bob = mood == HatabaMood.Wave || mood == HatabaMood.Happy ? ((t / 4) % 2) : ((t / 12) % 8 == 0 ? 1 : 0);
+            float bob = mood == HatabaMood.Party ? ((t / 2) % 3 == 0 ? 2 : (t / 2) % 3 == 1 ? 1 : 0) : mood == HatabaMood.Shock ? (t % 2) : mood == HatabaMood.Wave || mood == HatabaMood.Happy || mood == HatabaMood.Love ? ((t / 4) % 2) : ((t / 12) % 8 == 0 ? 1 : 0);
             float wave = mood == HatabaMood.Wave ? (float)(0.5 + 0.5 * Math.Sin(t * 0.45)) : 0f;
             var look = mood == HatabaMood.Think ? new PointF(1.8f, -1.6f) : new PointF((float)Math.Sin(t * 0.013) * 1.2f, 0);
             using (var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppArgb))

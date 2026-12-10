@@ -299,7 +299,7 @@ namespace ElhattabXRay
                             using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, x.X + 10, x.Y - sz.Height / 2);
                         }
                     }
-                    else if (f.Kind == "lesion")
+                    else if (f.Radius > 0)
                     {
                         var c = S(f.Center); float r = f.Radius * zoom;
                         using (var pen = new Pen(f.Color, 2.5f) { DashStyle = DashStyle.Dot }) g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
@@ -413,6 +413,7 @@ namespace ElhattabXRay
         Pill bEndo, bColour, bDmap;
         readonly Toggle aiToggle = new Toggle();
         readonly AiPanel aiPanel = new AiPanel();
+        HatabaBuddy vbuddy;
         ToolBtn aiEye; int aiTop, aiStackEnd; List<Control> aiBelow; AiReport aiReport; int aiRun;
         public Action<string> TakeXray;           // patient id: get the next X-ray for this patient
         readonly StatusPill sensorPill = new StatusPill { OnDark = true, Full = true };
@@ -576,7 +577,19 @@ namespace ElhattabXRay
             SensorStatus.Changed += onSensor;
             FormClosed += (a, b) => SensorStatus.Changed -= onSensor;
             // Hataba stands in the corner of the X-ray
-            try { var buddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle))); buddy.WhatNow = HatabaSummary; }
+            try
+            {
+                vbuddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle)));
+                vbuddy.WhatNow = HatabaSummary;
+                vbuddy.Context = () => new HatabaContext
+                {
+                    Patient = img != null ? Store.GetPatient(img.PatientId) : null, Image = img, Gray = src, Report = aiReport,
+                    PatientXrays = img != null && img.PatientId != "" ? Store.ImagesOf(img.PatientId).Count : 0,
+                    Judge = (f, right) => { Assistant.Feedback(f, right); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
+                    Reread = () => BeginInvoke((Action)Analyze),
+                };
+                vbuddy.TeachSide = (j, sd) => { if (img != null && src != null) { Assistant.Teach(img, src, j, sd); Analyze(); } };
+            }
             catch (Exception hx) { Log.Write("Hataba could not join the viewer", hx); }
             Action onSwitch = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { aiToggle.Checked = Hataba.On; })); } catch { } };
             Hataba.Switched += onSwitch;
@@ -787,8 +800,10 @@ namespace ElhattabXRay
                         aiReport = rep; aiPanel.Busy = false; aiPanel.Report = rep;
                         canvas.Ai = rep; canvas.Invalidate(); LayoutAi();
                         HatabaMood mood; string said = HatabaSays(rep, out mood);
-                        Hataba.Mood(mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
+                        mood = HatabaBrain.Reaction(rep);
+                        Hataba.Mood(mood == HatabaMood.Sweat || mood == HatabaMood.Shock || mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
                         if (said != null) Hataba.Say(said, mood, 10, this);
+                        else if (vbuddy != null) vbuddy.React(mood);
                     }));
                 }
                 catch { }
@@ -811,6 +826,10 @@ namespace ElhattabXRay
             if (atApex > 0) parts.Add(atApex == 1 ? "One filling reaches the apex — check it isn't over-filled." : atApex + " fillings reach the apex — check for over-filling.");
             int les = r.Findings.Count(f => f.Kind == "lesion");
             if (les > 0) parts.Add(les == 1 ? "I see a dark area at a root tip — could be a lesion or cyst. Have a look at the pink circle." : "I see " + les + " dark areas at root tips — have a look at the pink circles.");
+            int vo = r.Findings.Count(f => f.Kind == "void"), oh = r.Findings.Count(f => f.Kind == "overhang");
+            if (vo > 0) parts.Add(vo == 1 ? "There may be a void in a filling (yellow circle)." : vo + " possible voids (yellow circles).");
+            if (oh > 0) parts.Add(oh == 1 ? "Possible overhang at a margin (orange circle)." : oh + " possible overhangs (orange circles).");
+            if (r.Level == "Tricky") parts.Insert(0, Hataba.Pick("Phew, a tricky one!", "Ooh, this one's hard.", "Tough X-ray!") + " (" + string.Join(", ", r.Why.Distinct().Take(3)) + ")");
             if (shortOnes.Count > 0 || les > 0) mood = HatabaMood.Alert;
             if (parts.Count == 0) return null;
             parts.Add("(✓/✗ on the left teaches me.)");
@@ -1186,6 +1205,7 @@ namespace ElhattabXRay
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
                 case Keys.J: case Keys.Control | Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
+                case Keys.Control | Keys.Shift | Keys.J: if (vbuddy != null && Hataba.On) vbuddy.OpenChat(); return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
