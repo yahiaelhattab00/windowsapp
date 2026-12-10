@@ -107,7 +107,7 @@ namespace ElhattabXRay
             sharp.SetQuiet(Math.Max(0, Math.Min(5, S.Sharpen)));
             sharp.Changed += () => { S.Sharpen = sharp.Index; Enhance.Extra = S.Sharpen; S.Save(); var c = StyleChanged; if (c != null) c(); };
             im.Row("Sharpening", "Extra sharpening on every X-ray, on top of the style. Display only: the X-ray file is never changed.", null, sharp);
-            var style = new Segmented("Original", "Natural", "Crisp");
+            var style = new Segmented("Soft", "Natural", "Crisp", "Raw", "KP");
             style.SetQuiet(Math.Max(0, Math.Min(2, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
             im.Row("Default style for X-rays", "The untouched X-ray is always kept; the style only changes how it is shown.", null, style);

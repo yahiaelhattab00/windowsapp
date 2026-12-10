@@ -15,7 +15,7 @@ namespace ElhattabXRay
     {
         /// <summary>Extra sharpening 0–5 from Settings (on top of the style).</summary>
         public static int Extra;
-        public static readonly string[] StyleNames = { "Original", "Natural", "Crisp" };
+        public static readonly string[] StyleNames = { "Soft", "Natural", "Crisp", "Raw", "KP" };
 
         class P { public double Sig, K, Gam, Lc, Ls, S, Den, Lo, Hi; }
         static readonly P[] Styles =
@@ -48,11 +48,25 @@ namespace ElhattabXRay
         public static double CleanStrength = 2.0;
         [ThreadStatic] public static double LastNoise;
 
+        /// <summary>The sensor's picture with no processing: only stretched from its darkest to its brightest part.</summary>
+        public static GrayImage Raw(GrayImage g)
+        {
+            int n = g.W * g.H; var o = new GrayImage(g.W, g.H) { Mask = g.Mask };
+            for (int i = 0; i < n; i++)
+            {
+                float v = g.F != null ? g.F[i] : g.Px[i] / 255f;
+                o.Px[i] = (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255)));
+            }
+            if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
+            return o;
+        }
+
         static double Tone(double x) { return ToneC + ToneA / (1 + Math.Exp(-ToneK * (x - ToneX0))); }
 
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
         public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
+            if (style == 3 || style == 4) return Raw(g);       // KP's own copy is swapped in by ImageOps.Render; without one, the plain picture
             style = Math.Max(0, Math.Min(2, style));
             if (filter != 1) return Learned(g, style, scale, sharpen);
             var p = filter == 1 ? Endo : Styles[style];

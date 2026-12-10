@@ -22,7 +22,7 @@ namespace ElhattabXRay
             new[] { "Viewer",
                 "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Invert",
                 "1 2 3|Original · Natural · Crisp", "S|Sharpen Off/1/2/3", "E · C|Endo · Colour", "D · Shift+D|Bone density box · D1–D5 map", "+ − 0 Z|Zoom in · out · fit · 1:1",
-                "L|Magnifier", "B|Before / after", "J|Hataba on / off", "Ctrl+Shift+J|Chat with Hataba", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
+                "L|Magnifier", "1–5|Soft · Natural · Crisp · Raw · KP", "B|Before / after", "J|Hataba on / off", "Ctrl+Shift+J|Chat with Hataba", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
                 "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
                 "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
                 "Right-click / Menu key|All options", "Right-drag|Brightness and contrast" },

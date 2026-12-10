@@ -28,10 +28,44 @@ namespace ElhattabXRay
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {
             if (a.Filter == 3) return Orient(ElhattabXRay.Density.Map(src), a.Rotation, a.FlipH);      // D1–D5 map: true densities, no adjustments
-            var styled = Styled(src, StyleOf(a), scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
+            int st = StyleOf(a);
+            GrayImage styled = null;
+            if (st == 4 && a.Filter != 1) styled = KpCopy(a, src, scale);           // exactly the picture KP Dental shows
+            if (styled == null) styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
             return Orient(g, a.Rotation, a.FlipH);
+        }
+
+        static string kpPath; static GrayImage kpFull;
+        /// <summary>KP's own processed copy of this X-ray ("-zoom.png"), enlarged to the X-ray's size. null when KP has none.</summary>
+        public static bool HasKpCopy(XImage a) { return KpTeacher.ZoomOf(a) != null; }
+        static GrayImage KpCopy(XImage a, GrayImage src, double scale)
+        {
+            string z = KpTeacher.ZoomOf(a); if (z == null) return null;
+            int w, h = src.H;
+            w = src.W;
+            lock (cacheLock) if (kpPath == z + "|" + w + "x" + h && kpFull != null) return kpFull;
+            try
+            {
+                using (var b = new Bitmap(z))
+                using (var big = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+                {
+                    using (var g = Graphics.FromImage(big)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality; g.DrawImage(b, new Rectangle(0, 0, w, h)); }
+                    var o = new GrayImage(w, h) { Mask = src.Mask };
+                    var d = big.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                    try
+                    {
+                        var buf = new byte[d.Stride * h];
+                        System.Runtime.InteropServices.Marshal.Copy(d.Scan0, buf, 0, buf.Length);
+                        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) o.Px[y * w + x] = buf[y * d.Stride + x * 3 + 1];
+                    }
+                    finally { big.UnlockBits(d); }
+                    lock (cacheLock) { kpPath = z + "|" + w + "x" + h; kpFull = o; }
+                    return o;
+                }
+            }
+            catch (Exception ex) { Log.Write("KP copy could not be read", ex); return null; }
         }
 
         public static GrayImage Adjust(GrayImage src, int brightness, int contrast, int gamma, bool invert)

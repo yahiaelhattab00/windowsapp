@@ -408,7 +408,7 @@ namespace ElhattabXRay
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
         readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 8, 4, 8) };
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
-        readonly Segmented styleSeg = new Segmented("Original", "Natural", "Crisp") { OnDark = true, Height = 32 };
+        readonly Segmented styleSeg = new Segmented("Soft", "Natural", "Crisp", "Raw", "KP") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
         Pill bEndo, bColour, bDmap;
         readonly Toggle aiToggle = new Toggle();
@@ -622,7 +622,9 @@ namespace ElhattabXRay
             FormClosed += (a, b) => Hataba.Switched -= onSwitch;
             sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
-            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true); };
+            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true);
+                if (img.Style == 4) info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray (it's small, so it's a bit soft when zoomed in)." : "KP hasn't made its own copy of this X-ray, so this is the plain picture.";
+                else if (img.Style == 3) info.Text = "Raw: the sensor's picture with no processing."; };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
@@ -940,7 +942,7 @@ namespace ElhattabXRay
             add("Before / after   (B)", CompareIt);
             add((img.Invert ? "Undo invert" : "Invert") + "   (I)", () => { img.Invert = !img.Invert; Changed(true); });
             var st = new ToolStripMenuItem("Style");
-            for (int i = 0; i < 3; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
+            for (int i = 0; i < 5; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
             m.Items.Add(st);
             var sh = new ToolStripMenuItem("Sharpen   (S)");
             for (int i = 0; i < 4; i++) { int k = i; sh.DropDownItems.Add(new ToolStripMenuItem(i == 0 ? "Off" : i.ToString(), null, (s, e) => { img.Sharpen = k; LoadSliders(); Changed(true); }) { Checked = img.Sharpen == i }); }
@@ -1269,6 +1271,8 @@ namespace ElhattabXRay
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
                 case Keys.D2: img.Style = 1; LoadSliders(); Changed(true); return true;
                 case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
+                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Raw: the sensor's picture with no processing."; return true;
+                case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray." : "KP hasn't made its own copy of this X-ray, so this is the plain picture."; return true;
                 case Keys.Control | Keys.Z: canvas.UndoMark(); return true;
                 case Keys.Control | Keys.C: CopyPic(); return true;
                 case Keys.Control | Keys.S: SaveAs(); return true;
