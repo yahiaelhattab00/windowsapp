@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density }
+    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density, Teach }
 
     /// <summary>Zoom / pan / measure / mark surface for one X-ray. Marks are kept in the original file's pixels,
     /// so they stay on the right spot when the X-ray is turned or mirrored.</summary>
@@ -34,6 +34,8 @@ namespace ElhattabXRay
         public event Action ZoomChanged, MarksChanged;
         public event Action<int, int> Adjust;                 // right-drag: dx (contrast), dy (brightness)
         public event Func<string> AskText;
+        /// <summary>Teach pen: asks what was drawn (null = cancelled).</summary>
+        public event Func<string> TeachLabel;
         public event Action<double, double> PointerAt;
         public event Action<Point> MenuAt;                     // right-click without dragging
         public Func<double, double, double, double, string> DensityBox;   // original-file box -> label
@@ -188,6 +190,8 @@ namespace ElhattabXRay
                         if (drawing == null) drawing = new List<PointF> { p, p };
                         else if (drawing.Count == 2) drawing.Add(p);
                         Invalidate(); return;
+                    case Tool.Teach:
+                        drawing = new List<PointF> { p }; Invalidate(); return;
                     case Tool.Text:
                         var ask = AskText; string t = ask != null ? ask() : null;
                         if (!string.IsNullOrWhiteSpace(t)) { Marks.Add(ToMark("text", new List<PointF> { p }, t.Trim())); Changed(); }
@@ -209,6 +213,12 @@ namespace ElhattabXRay
             {
                 int dx = e.X - adjustFrom.X, dy = e.Y - adjustFrom.Y;
                 if (Math.Abs(dx) + Math.Abs(dy) >= 3) { adjustMoved = true; adjustFrom = e.Location; var a = Adjust; if (a != null) a(dx, dy); }
+                return;
+            }
+            if (drawing != null && Mode == Tool.Teach)
+            {
+                var q = ToShown(e.Location);                      // freehand: a point every few screen pixels
+                if (Dist(drawing[drawing.Count - 1], q) * zoom >= 3) { drawing.Add(q); Invalidate(); }
                 return;
             }
             if (drawing != null)
@@ -248,6 +258,16 @@ namespace ElhattabXRay
                 }
                 Invalidate(); return;
             }
+            if (drawing != null && Mode == Tool.Teach)
+            {
+                var tl = drawing; drawing = null; Invalidate();
+                if (tl.Count >= 3 && PathLen(tl) * zoom >= 15)
+                {
+                    var f = TeachLabel; string lab = f != null ? f() : null;
+                    if (!string.IsNullOrWhiteSpace(lab)) { Marks.Add(ToMark("teach", tl, lab.Trim())); Changed(); }
+                }
+                return;
+            }
             if (drawing != null && Mode == Tool.Angle && drawing.Count == 3)
             {
                 Marks.Add(ToMark("angle", drawing, "")); drawing = null; Changed(); return;
@@ -272,7 +292,7 @@ namespace ElhattabXRay
                 if (ShowMarks) foreach (var m in Marks) DrawMark(g, font, m.Type, Shown(m), m.Text);
                 if (drawing != null)
                 {
-                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : Mode == Tool.Density ? "density" : "line";
+                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : Mode == Tool.Density ? "density" : Mode == Tool.Teach ? "teach" : "line";
                     DrawMark(g, font, type, drawing, "");
                 }
             }
@@ -324,6 +344,7 @@ namespace ElhattabXRay
             if (shown.Count == 0) return;
             var pts = shown.Select(ToScreen).ToArray();
             Color col = type == "cal" ? Color.DeepSkyBlue : type == "arrow" || type == "text" ? Color.OrangeRed : Color.Gold;
+            if (type == "teach") col = Lessons.ColorOf(text);
             if (type == "density")
             {
                 int ci = Array.IndexOf(Density.Names, (text ?? "").Split(' ')[0]);
@@ -357,6 +378,14 @@ namespace ElhattabXRay
                     case "text":
                         label = text; at = pts[0];
                         break;
+                    case "teach":
+                        if (pts.Length < 2) return;
+                        using (var fill = new SolidBrush(Color.FromArgb(55, col))) if (pts.Length >= 3) g.FillPolygon(fill, pts);
+                        using (var tp = new Pen(col, 2.2f) { LineJoin = LineJoin.Round }) { if (pts.Length >= 3) g.DrawPolygon(tp, pts); else g.DrawLines(tp, pts); }
+                        label = text;
+                        var top = pts[0]; foreach (var q in pts) if (q.Y < top.Y) top = q;
+                        at = new PointF(top.X - 8, top.Y - 14);
+                        break;
                     case "density":
                         if (pts.Length < 2) return;
                         var rr = RectangleF.FromLTRB(Math.Min(pts[0].X, pts[1].X), Math.Min(pts[0].Y, pts[1].Y), Math.Max(pts[0].X, pts[1].X), Math.Max(pts[0].Y, pts[1].Y));
@@ -365,7 +394,7 @@ namespace ElhattabXRay
                         label = string.IsNullOrEmpty(text) ? "density" : text; at = new PointF(rr.X - 8, rr.Y - 14);
                         break;
                 }
-                if (type != "text" && type != "arrow" && type != "density") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
+                if (type != "text" && type != "arrow" && type != "density" && type != "teach") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
                 if (!string.IsNullOrEmpty(label))
                 {
                     var sz = g.MeasureString(label, font);
@@ -445,7 +474,8 @@ namespace ElhattabXRay
         readonly Dictionary<Tool, ToolBtn> toolButtons = new Dictionary<Tool, ToolBtn>();
         ToolBtn bInvert, bShowMarks, bLoupe;
         Pill bTooth;
-        readonly Timer renderTimer = new Timer { Interval = 60 }, saveTimer = new Timer { Interval = 800 };
+        readonly Timer renderTimer = new Timer { Interval = 60 }, saveTimer = new Timer { Interval = 800 }, hintTimer = new Timer { Interval = 2500 };
+        Label saveHint;
         bool loading;
         FormWindowState prevState; bool full;
 
@@ -536,6 +566,7 @@ namespace ElhattabXRay
             var r4 = row();
             r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw (Q)", 40));
             r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes (X)", 40));
+            r4.Controls.Add(Tb("✎", Tool.Teach, "Teach Hataba: draw around something on the X-ray, then say what it is (G)", 40));
             r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 40));
             r4.Controls.Add(new ToolBtn("✕", "Remove all measurements and marks", tips, (a, b) =>
             { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 40));
@@ -550,8 +581,9 @@ namespace ElhattabXRay
                 y += 32;
             }
             sGamma.Format = v => (v / 100.0).ToString("0.00");
-            var adjHint = new Label { Text = "Or right-drag on the X-ray", AutoSize = true, ForeColor = Theme.VDim, BackColor = Theme.VPanel, Font = Theme.Small };
+            var adjHint = saveHint = new Label { Text = "Or right-drag on the X-ray", AutoSize = true, ForeColor = Theme.VDim, BackColor = Theme.VPanel, Font = Theme.Small };
             adjHint.Location = new Point(0, y + 8); stack.Controls.Add(adjHint);
+            hintTimer.Tick += (a, b) => { hintTimer.Stop(); saveHint.Text = "Or right-drag on the X-ray"; saveHint.ForeColor = Theme.VDim; };
             var adjReset = new ToolBtn("Reset", "Brightness, contrast and gamma back to normal", tips, (a, b) => { if (img == null) return; img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); }, 60);
             adjReset.Location = new Point(208, y); stack.Controls.Add(adjReset);
             y += 48;
@@ -575,6 +607,12 @@ namespace ElhattabXRay
             bEndo.Click += (a, b) => SetFilter(1); bColour.Click += (a, b) => SetFilter(2);
             rf.Controls.Add(bEndo); rf.Controls.Add(bColour); rf.Controls.Add(bDmap);
             put(rf, 46);
+            // presets: save this X-ray's look under a name, use it on any X-ray in one click
+            var rp = row();
+            ToolBtn bPresets = null;
+            rp.Controls.Add(new ToolBtn("★  Save as preset", "Save this X-ray's look (brightness, contrast, gamma, style, sharpen, filter, invert) under a name", tips, (a, b) => SavePreset(), 150));
+            rp.Controls.Add(bPresets = new ToolBtn("Presets ▾", "Use one of your presets on this X-ray", tips, (a, b) => { var pm = new ContextMenuStrip(); FillPresets(pm.Items); pm.Show(bPresets, 0, bPresets.Height); }, 110));
+            put(rp, 48);
             legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
             put(legend, 0);          // takes room only while D1–D5 is on (see ShowLegend), so there's no empty gap above Hataba
             y += 10;
@@ -665,6 +703,7 @@ namespace ElhattabXRay
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
             moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
+            moreMenu.Items.Add("Save Hataba's lessons (your drawings) for training…", null, (a, b) => SaveLessons());
             moreMenu.Items.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
             r5.Controls.Add(more);
@@ -700,6 +739,13 @@ namespace ElhattabXRay
                 Changed(false);
             };
             canvas.AskText += () => Ask.Text(this, "Text", "Text to put on the X-ray:", "");
+            canvas.TeachLabel += () =>
+            {
+                string lab = Ask.Choice(this, "Teach Hataba", "What did you draw around?", Lessons.Names);
+                if (lab == "Other…") lab = Ask.Text(this, "Teach Hataba", "What is it? (one or two words)", "");
+                if (!string.IsNullOrWhiteSpace(lab)) info.Text = "Hataba learned \u201c" + lab.Trim() + "\u201d from your drawing. He studies it next time you train him (More → Save Hataba's lessons). Ctrl+Z removes it.";
+                return lab;
+            };
             FormClosing += (a, b) => { if (saveTimer.Enabled) { saveTimer.Stop(); SaveNow(); } };
         }
 
@@ -715,7 +761,11 @@ namespace ElhattabXRay
         void SaveNow()
         {
             if (img == null) return;
-            try { Store.Update(img); }
+            try
+            {
+                Store.Update(img);
+                if (saveHint != null) { saveHint.Text = "✓ Saved with this X-ray"; saveHint.ForeColor = Theme.VText; hintTimer.Stop(); hintTimer.Start(); }
+            }
             catch (Exception ex) { Log.Write("Could not save X-ray changes", ex); info.Text = "Could not save: " + ex.Message; }
         }
 
@@ -1047,6 +1097,10 @@ namespace ElhattabXRay
             m.Items.Add(new ToolStripMenuItem("Colour   (C)", null, (s, e) => SetFilter(2)) { Checked = img.Filter == 2 });
             m.Items.Add(new ToolStripMenuItem("Bone density map D1–D5   (Shift+D)", null, (s, e) => SetFilter(3)) { Checked = img.Filter == 3 });
             m.Items.Add("Measure bone density (draw a box)   (D)", null, (s, e) => SetTool(Tool.Density));
+            var pre = new ToolStripMenuItem("Presets");
+            FillPresets(pre.DropDownItems);
+            m.Items.Add(pre);
+            m.Items.Add("Teach Hataba: draw around something   (G)", null, (s, e) => SetTool(Tool.Teach));
             add("Reset adjustments   (Backspace)", () => { img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); });
             m.Items.Add(new ToolStripSeparator());
             add("Show on the Chairside screen   (U)", () => Chairside.ShowXray(img, Store.GetPatient(img.PatientId), true));
@@ -1069,6 +1123,78 @@ namespace ElhattabXRay
         void Nudge(ref int field, int by, int min, int max)
         {
             field = Math.Max(min, Math.Min(max, field + by));
+        }
+
+        // ------------------------------------------------------------------ presets
+        void FillPresets(ToolStripItemCollection items)
+        {
+            var list = S.Presets ?? new List<FilterPreset>();
+            foreach (var p in list)
+            {
+                var pp = p;
+                items.Add(new ToolStripMenuItem(p.Name, null, (s, e) => ApplyPreset(pp)) { Enabled = img != null });
+            }
+            if (list.Count == 0) items.Add(new ToolStripMenuItem("No presets yet") { Enabled = false });
+            items.Add(new ToolStripSeparator());
+            items.Add(new ToolStripMenuItem("Save this look as a preset…", null, (s, e) => SavePreset()) { Enabled = img != null });
+            if (list.Count > 0)
+            {
+                var del = new ToolStripMenuItem("Delete a preset");
+                foreach (var p in list) { var pp = p; del.DropDownItems.Add(p.Name, null, (s, e) => DeletePreset(pp)); }
+                items.Add(del);
+            }
+        }
+
+        void SavePreset()
+        {
+            if (img == null) return;
+            string name = Ask.Text(this, "Save as preset", "Name for this look (e.g. Endo bright, Bitewing, Implant):", "");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim(); if (name.Length > 40) name = name.Substring(0, 40);
+            if (S.Presets == null) S.Presets = new List<FilterPreset>();
+            var old = S.Presets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (old != null && MessageBox.Show(this, "You already have a preset called \u201c" + old.Name + "\u201d. Replace it with this look?", "Presets", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            if (old != null) S.Presets.Remove(old);
+            S.Presets.Add(FilterPreset.From(img, name));
+            S.Save();
+            info.Text = "Saved the preset \u201c" + name + "\u201d. Use it on any X-ray from Presets ▾ or the right-click menu.";
+        }
+
+        void ApplyPreset(FilterPreset p)
+        {
+            if (img == null || p == null) return;
+            p.ApplyTo(img);
+            LoadSliders(); Changed(true);
+            info.Text = "Used the preset \u201c" + p.Name + "\u201d. It's saved with this X-ray.";
+        }
+
+        void DeletePreset(FilterPreset p)
+        {
+            if (S.Presets == null || p == null) return;
+            if (MessageBox.Show(this, "Delete the preset \u201c" + p.Name + "\u201d? X-rays that use it keep their look.", "Presets", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            S.Presets.Remove(p); S.Save();
+            info.Text = "Deleted the preset \u201c" + p.Name + "\u201d.";
+        }
+
+        // ------------------------------------------------------------------ Hataba's lessons (drawings to train on)
+        void SaveLessons()
+        {
+            if (saveTimer.Enabled) { saveTimer.Stop(); SaveNow(); }
+            string folder = !string.IsNullOrEmpty(S.ColabDir) && Directory.Exists(S.ColabDir) ? S.ColabDir : null;
+            if (folder == null) { var md = Brain.MyDrive(); if (md != null) folder = Path.Combine(md, "Hataba"); }
+            if (folder == null)
+                using (var fb = new FolderBrowserDialog { Description = "Where should Hataba's lessons go? (a Google Drive folder works best for Colab)" })
+                { if (fb.ShowDialog(this) != DialogResult.OK) return; folder = fb.SelectedPath; }
+            var dest = Path.Combine(folder, "lessons");
+            info.Text = "Saving Hataba's lessons…";
+            System.Threading.Tasks.Task.Run(() => { try { return Lessons.Export(dest); } catch (Exception ex) { Log.Write("Could not save Hataba's lessons", ex); return -1; } })
+                .ContinueWith(t => { try { BeginInvoke((Action)(() =>
+                {
+                    int n = t.Result;
+                    if (n < 0) info.Text = "Could not save Hataba's lessons. The log has the reason.";
+                    else if (n == 0) info.Text = "No lessons yet. Press G (or ✎ under MARK), draw around something on an X-ray and say what it is.";
+                    else { info.Text = "Saved " + n + " X-ray(s) with lessons to " + dest + ". The README there says how to train on them."; try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dest + "\""); } catch { } }
+                })); } catch { } });
         }
 
         void SetFilter(int f)
@@ -1514,6 +1640,7 @@ namespace ElhattabXRay
                 case Keys.K: SetTool(canvas.Mode == Tool.Poly ? Tool.Pan : Tool.Poly); return true;
                 case Keys.A: SetTool(canvas.Mode == Tool.Angle ? Tool.Pan : Tool.Angle); return true;
                 case Keys.Q: SetTool(canvas.Mode == Tool.Arrow ? Tool.Pan : Tool.Arrow); return true;
+                case Keys.G: SetTool(canvas.Mode == Tool.Teach ? Tool.Pan : Tool.Teach); return true;
                 case Keys.X: SetTool(canvas.Mode == Tool.Text ? Tool.Pan : Tool.Text); return true;
                 case Keys.Shift | Keys.C: SetTool(canvas.Mode == Tool.Calibrate ? Tool.Pan : Tool.Calibrate); return true;
                 case Keys.V: canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); return true;

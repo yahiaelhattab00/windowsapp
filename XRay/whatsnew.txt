@@ -1,1 +1,4 @@
-Hataba and his speech bubble live in the black space beside the X-ray from the moment it opens (the right side, or the left when the right is too narrow); the bubble fits that space.
+Each X-ray keeps its own brightness, contrast, gamma, style, sharpen and filter, and opens the way you left it; "Saved with this X-ray" shows under the sliders when it's saved.
+Presets: under FILTERS, "Save as preset" keeps the current look under a name, and "Presets" uses it on any X-ray in one click (also in the right-click menu). Presets are the same on every PC.
+Teach Hataba: press G (or the pen under MARK), draw around something on the X-ray and pick what it is (caries, periapical lesion, bone loss and more). Ctrl+Z removes it.
+More → "Save Hataba's lessons" puts your drawings in Google Drive as a training set, with a README on how to train on them.
