@@ -723,6 +723,8 @@ namespace ElhattabXRay
             { "kahk", new[] { new Part(14, 22, ".KKKKK.", "KwpwpwK", "KpwpwpK", "KwpwpwK", ".KKKKK.") } },
             { "sheep", new[] { new Part(22, 27, "..KKKKK...", ".KwwwwwKKK", "KwwwwwwKxK", "KwwwwwwKKK", ".KwwwwwK..", "..KK.KK...", "..KK.KK...") } },
             { "flames", new[] { new Part(1, 8, ".R..", "RYR.", "ROYR", "RYOR", ".RR."), new Part(27, 8, "..R.", ".RYR", "RYOR", "ROYR", ".RR."), new Part(14, 0, "R..R", "RY.YR", "ROYOR", ".RRR.") } },
+            { "cloth1", new[] { new Part(25, 13, "KKKKKK", "KTTTTK", "KTwTTK", "KTTTTK", ".KKKK.") } },
+            { "cloth2", new[] { new Part(25, 17, "KKKKKK", "KTTTTK", "KTTwTK", "KTTTTK", ".KKKK.") } },
             { "heart", new[] { new Part(24, 2, ".MM.MM.", "MMMMMMM", "MMMMMMM", ".MMMMM.", "..MMM..", "...M...") } },
         };
         static readonly string[] clothesOnly = clothes.Keys.ToArray();
@@ -903,6 +905,7 @@ namespace ElhattabXRay
             }
             menu.Items.Add(sounds);
             menu.Opening += (s, e) => { int cur = Settings.Current != null ? Settings.Current.HatabaSoundLevel : 0; for (int i = 0; i < sounds.DropDownItems.Count; i++) ((ToolStripMenuItem)sounds.DropDownItems[i]).Checked = i == cur; };
+            menu.Items.Add("Clean the screen 🧽", null, (s, e) => CleanScreen(true));
             menu.Items.Add("Hataba's settings…", null, (s, e) => { var o = Hataba.OpenSettings; if (o != null) o(); });
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
@@ -1067,6 +1070,13 @@ namespace ElhattabXRay
                     bool cold = HatabaWardrobe.TempC.HasValue && HatabaWardrobe.TempC.Value < 17, late = DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 6;
                     int chance = life == "sleepy" || life == "bored" || cold || late ? 2 : 4;
                     if (rnd.Next(chance) == 0) { StartHide(null); return; }
+                }
+                // once in a while, on the main window only, he gives the screen a wipe
+                if (place == "main" && DateTime.Now >= nextClean && !dragging && !bubble.Visible && Chatty && DateTime.Now >= moodUntil)
+                {
+                    nextClean = DateTime.Now.AddMinutes(45 + rnd.Next(60));
+                    var st = Settings.Current;
+                    if (st != null && st.HatabaWipe && rnd.Next(2) == 0) { CleanScreen(false); return; }
                 }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible && rnd.Next(2) == 0) { nextMove = DateTime.Now.AddSeconds(40 + rnd.Next(60)); StartScene(null); return; }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
@@ -1371,6 +1381,26 @@ namespace ElhattabXRay
             HatabaSound.Mood(HatabaMood.Shock);
             HatabaFire.Burst(Host, this, bubble);
             bubble.Say(Hataba.Pick("THAT'S IT! 🔥🔥🔥", "You want fire? Here's fire! 🔥", "I'm so angry I'm on FIRE! 😡🔥", "Stop clicking me!! 🔥", "Do I look like a button to you?! 🔥"), 4);
+        }
+
+        DateTime nextClean = DateTime.Now.AddMinutes(40);
+
+        /// <summary>He wipes the screen clean: smudges appear, a cloth sweeps them off, sparkles. Never over the X-ray.</summary>
+        public void CleanScreen(bool asked)
+        {
+            if (Host == null || Host.IsDisposed) return;
+            if (!HatabaWipe.Start(Host, AvoidOnScreen(), this, bubble))
+            {
+                if (asked) bubble.Say("Screen cleaning is off. Right-click me → Hataba's settings → Screen cleaning turns it on.", 5);
+                return;
+            }
+            nextClean = DateTime.Now.AddMinutes(45 + rnd.Next(60));
+            StopHide();
+            int frames = 100;
+            moodUntil = DateTime.Now; vigName = "clean"; vigT = 0; move = Move.None;
+            vig = i => i > frames ? new Beat(null) : new Beat(i > frames - 15 ? "party" : "happy", (i / 4) % 2, false, (i / 4) % 2 == 0 ? "cloth1" : "cloth2");
+            if (asked || Chatty)
+                bubble.Say(Hataba.Pick("Hold on, this screen is filthy! 🧽", "Who left fingerprints everywhere? 🧽", "Cleaning time! ✨", "Let me polish that for you. 🧽", "Squeaky clean in 3… 2… 1… ✨"), 3);
         }
 
         void Clicked()

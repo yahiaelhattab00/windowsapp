@@ -1,3 +1,3 @@
-Hataba's settings show again on a wide screen: since 2.34.0 his card was left off the Settings page when it had three columns. It now sits at the top of the middle column.
-"Hataba's settings ↓" at the top of Settings jumps straight to his card.
-Right-click Hataba → "Hataba's settings…" opens them from anywhere.
+Hataba cleans the screen: smudges and fingerprints appear, he wipes them off with a cloth in big sweeps, and the screen sparkles. About 4 seconds.
+Right-click him → "Clean the screen", or tell him "clean". Now and then he does it by himself on the main window.
+It never covers an X-ray, never shows on the patient's screen, and clicks go through it. Turn it off in Hataba's settings → Screen cleaning.

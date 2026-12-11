@@ -196,6 +196,12 @@ namespace ElhattabXRay
             { var st = Settings.Current; st.HatabaSoundLevel = 0; st.Save(); mood = HatabaMood.Party; return "Beep boop! I'm back to making sounds."; }
             if (Has(t, " softer", " speak softly", " quieter", " lower your voice", " too loud"))
             { var st = Settings.Current; st.HatabaSoundLevel = 1; st.Save(); return "Shh… I'll chirp softly."; }
+            if (Has(t, " clean", " wipe", " polish", " نظف", " امسح"))
+            {
+                if (Settings.Current != null && !Settings.Current.HatabaWipe) return "Screen cleaning is off. Right-click me → Hataba's settings → Screen cleaning turns it on.";
+                if (Buddy != null) Buddy.CleanScreen(false);
+                mood = HatabaMood.Happy; return Hataba.Pick("On it! 🧽", "Squeaky clean coming up! ✨", "Grab the cloth, here I go! 🧽");
+            }
             if (Has(t, " dance", " party", " celebrate", " ارقص")) { mood = HatabaMood.Party; if (Buddy != null) Buddy.DoMove("Dance"); return "♪ ♫ Root canal rock! ♫ ♪"; }
             foreach (var sc in HatabaBuddy.Scenes)
                 if (t.Contains(" " + sc) && Buddy != null && !t.Contains(" teach")) { Buddy.StartScene(sc); return Hataba.Pick("Sure!", "Watch me!", "On it!"); }
