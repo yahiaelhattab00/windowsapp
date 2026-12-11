@@ -144,6 +144,12 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Teaching mode failed", ex); MessageBox.Show(this, "Teaching mode couldn't open: " + ex.Message, "Hataba"); }
             RefreshAfterTeaching();
         }
+        void OpenTurning()
+        {
+            try { using (var f = new TurnForm()) f.ShowDialog(this); }
+            catch (Exception ex) { Log.Write("Turning lessons failed", ex); MessageBox.Show(this, "Turning lessons couldn't open: " + ex.Message, "Hataba"); }
+            RefreshAfterTeaching();
+        }
         void RefreshAfterTeaching() { try { Store.RaiseChanged(); System.Threading.Tasks.Task.Run(() => Assistant.Sync()); } catch { } }
 
         /// <summary>"Update ready" sits left of the pills (never under the case timer), measured after its text changes.</summary>
@@ -226,6 +232,7 @@ namespace ElhattabXRay
             try
             {
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
+                Hataba.OpenTurning = () => BeginInvoke((Action)OpenTurning);
                 Hataba.OpenSettings = () => BeginInvoke((Action)(() => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); OpenSettings(); if (onSettings && setPage != null) setPage.ShowHataba(); }));
                 Settings.SharedChanged += () => { try { BeginInvoke((Action)(() => { try { Hataba.Restyle(); } catch { } })); } catch { } };
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
@@ -1668,6 +1675,7 @@ namespace ElhattabXRay
             // a problem on the settings page must never stop the app from opening
             setPage = new SettingsPage(S);
             setPage.TeachNow = () => OpenTeaching();
+            setPage.TurnNow = () => OpenTurning();
             setPage.StyleChanged = () => { QueueRefresh(); if (viewer != null && !viewer.IsDisposed) viewer.Restyle(); };
             setPage.LookChanged = () => QueueRefresh();
             setPage.StudyNow = () => new System.Threading.Thread(Study) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();

@@ -294,6 +294,9 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Could not note a turned X-ray", ex); }
         }
 
+        /// <summary>The X-rays turned by hand so far (a copy).</summary>
+        public static HashSet<string> HandTurnedSet() { lock (handGate) return HandTurnedIds(); }
+
         static HashSet<string> HandTurnedIds()
         {
             try { if (File.Exists(HandFile)) return new HashSet<string>(File.ReadAllLines(HandFile).Select(l => l.Trim()).Where(l => l != "")); } catch { }

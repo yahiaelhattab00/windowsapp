@@ -78,7 +78,27 @@ namespace ElhattabXRay
         public bool Dark;            // in the dark viewer
         public bool Selected;        // ticked for a group action
         public bool Kb;              // highlighted by the keyboard
+        public bool ShowDate;        // the date instead of the time (in the compare view)
+        public bool Draggable;       // can be dragged onto the viewer or the compare view to compare
+        public const string DragFormat = "ElhattabXRay.ImageId";
         bool hover;
+        Point downAt; bool down;
+
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; downAt = e.Location; } base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; base.OnMouseUp(e); }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!Draggable || !down || e.Button != MouseButtons.Left || Img == null) return;
+            var ds = SystemInformation.DragSize;
+            if (Math.Abs(e.X - downAt.X) < ds.Width && Math.Abs(e.Y - downAt.Y) < ds.Height) return;
+            down = false;
+            var data = new DataObject(); data.SetData(DragFormat, Img.Id);
+            DoDragDrop(data, DragDropEffects.Copy);
+        }
+
+        /// <summary>The X-ray id carried by a drag from a thumbnail ("" if the drag is something else).</summary>
+        public static string DraggedId(IDataObject d) { try { return d != null && d.GetDataPresent(DragFormat) ? (d.GetData(DragFormat) as string ?? "") : ""; } catch { return ""; } }
         public ThumbCtl(XImage img)
         {
             Img = img;
@@ -116,7 +136,7 @@ namespace ElhattabXRay
                 using (var lg = new LinearGradientBrush(shade, Color.FromArgb(0, 0, 0, 0), Color.FromArgb(190, 0, 0, 0), LinearGradientMode.Vertical)) g.FillRectangle(lg, shade);
                 if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.Bold, Rectangle.Round(box), Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
                 g.Restore(state);
-                string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString(Settings.TimeFormat);
+                string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString(ShowDate ? "d MMM yy" : Settings.TimeFormat);
                 TextRenderer.DrawText(g, time, Theme.Bold, new Rectangle(12, Height - 30, Width / 2, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 if (Img.Teeth != "")
                     TextRenderer.DrawText(g, Img.Teeth, Theme.Bold, new Rectangle(Width / 2 - 6, Height - 30, Width / 2 - 8, 22), Color.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);

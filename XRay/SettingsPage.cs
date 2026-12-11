@@ -20,7 +20,7 @@ namespace ElhattabXRay
 
         // what the main window does when something here changes
         public Action ScreenChanged, ScreenOpen;
-        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow, TeachNow;
+        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
         Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
@@ -389,7 +389,7 @@ namespace ElhattabXRay
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
             }, "")));
             ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + ", plus " + Math.Max(0, Brain.TrainingCount - Brain.LabelledCount) + " you turned by hand that teach him turning (he needs 60 to start; 500+ makes him good).", null,
-                Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE")));
+                Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE"), Btn("Turning lessons", () => { var t = TurnNow; if (t != null) t(); }, "\uE7AD")));
             ai.Row("Use the graphics card", "Hataba's brain thinks on the graphics card when this PC has one that can (DirectX 12), and on the processor when it can't. His big brain needs it to stay quick. " + Brain.DeviceLine,
                 Tg(!S.HatabaCpuOnly, v => { S.HatabaCpuOnly = !v; System.Threading.Tasks.Task.Run(() => Brain.Reload()).ContinueWith(_ => { try { BeginInvoke((Action)(() => Hataba.Say(Brain.DeviceLine, HatabaMood.Think, 8))); } catch { } }); }));
             ai.Row("Train on Google Colab", "Free and fast (Google's GPU), and it makes his big brain. Puts the labelled X-rays (pictures only, no names) and the trainer in a \"Hataba\" folder in your Google Drive; you press Run all in Colab; the new brain comes back through Drive by itself."

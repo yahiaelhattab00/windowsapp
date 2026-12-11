@@ -21,7 +21,7 @@ namespace ElhattabXRay
         static Form front;
         public static event Action Switched;
 
-        public static Action OpenTeaching;
+        public static Action OpenTeaching, OpenTurning;
         /// <summary>Opens the app's Settings at Hataba's card (set by the main window).</summary>
         public static Action OpenSettings;
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
@@ -865,6 +865,7 @@ namespace ElhattabXRay
             menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; asks.Checked = OrientFix.AsksFirst; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
             menu.Items.Add("Play a game with me…", null, (s, e) => { HatabaGames.Open(); React(HatabaMood.Party); });
             menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
+            menu.Items.Add("Turning lessons — show me the right way up…", null, (s, e) => { var t = Hataba.OpenTurning; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");
             for (int i = 0; i < HatabaArt.SkinNames.Length; i++)
             {

@@ -696,7 +696,7 @@ namespace ElhattabXRay
             r5.Controls.Add(ex("Print (Ctrl+P)", "", (a, b) => PrintIt()));
             r5.Controls.Add(ex("Export (Ctrl+S)", "", (a, b) => SaveAs()));
             r5.Controls.Add(ex("Send to phone (P)", "\uE8EA", (a, b) => ToPhone()));
-            r5.Controls.Add(ex("Before / after (B)", "\uE8A9", (a, b) => CompareIt()));
+            r5.Controls.Add(ex("Compare (B)", "\uE8A9", (a, b) => CompareIt()));
             var more = new Pill { Text = "More", OnDark = true, Width = 0, Visible = false };
             var moreMenu = new ContextMenuStrip();
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
@@ -724,6 +724,9 @@ namespace ElhattabXRay
             renderTimer.Tick += (a, b) => { renderTimer.Stop(); Render(true); };
             saveTimer.Tick += (a, b) => { saveTimer.Stop(); SaveNow(); };
             canvas.CalibrationLine += Calibrated;
+            canvas.AllowDrop = true;
+            canvas.DragEnter += (a, b) => { var id = ThumbCtl.DraggedId(b.Data); b.Effect = id != "" && img != null && id != img.Id ? DragDropEffects.Copy : DragDropEffects.None; };
+            canvas.DragDrop += (a, b) => CompareDrop(ThumbCtl.DraggedId(b.Data));
             canvas.ZoomChanged += () => { lZoom.Text = Math.Round(canvas.Zoom * 100) + "%"; };
             canvas.MarksChanged += () => { if (img == null) return; img.Marks = canvas.Marks.ToList(); saveTimer.Stop(); saveTimer.Start(); };
             canvas.Adjust += (dx, dy) =>
@@ -807,7 +810,7 @@ namespace ElhattabXRay
             if (list != null)
                 for (int i = 0; i < list.Count; i++)
                 {
-                    var t = new ThumbCtl(list[i]) { Size = new Size(112, 140), Margin = new Padding(0, 0, 0, 10), Newest = i == index, Dark = true };
+                    var t = new ThumbCtl(list[i]) { Size = new Size(112, 140), Margin = new Padding(0, 0, 0, 10), Newest = i == index, Dark = true, Draggable = true };
                     t.Click += (a, b) =>
                     {
                         var id = ((ThumbCtl)a).Img.Id;
@@ -1083,7 +1086,7 @@ namespace ElhattabXRay
             add("Turn right   (R)", () => Turn(90));
             add("Turn left   (Shift+R)", () => Turn(-90));
             add("Mirror   (H)", () => { img.FlipH = !img.FlipH; Changed(true); TurnTaught(); });
-            add("Before / after   (B)", CompareIt);
+            add("Compare   (B)", CompareIt);
             add((img.Invert ? "Undo invert" : "Invert") + "   (I)", () => { img.Invert = !img.Invert; Changed(true); });
             var st = new ToolStripMenuItem("Style");
             for (int i = 0; i < 5; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
@@ -1275,8 +1278,17 @@ namespace ElhattabXRay
         void CompareIt()
         {
             if (img == null || src == null) return;
-            if (string.IsNullOrEmpty(img.PatientId)) { info.Text = "File this X-ray to a patient first to compare it."; return; }
-            var f = new CompareForm(img, src); f.Show(this);
+            if (string.IsNullOrEmpty(img.PatientId)) { info.Text = "File this X-ray to a patient first to compare it, or drag a thumbnail onto it."; return; }
+            compare = new CompareForm(img, src); compare.Show(this);
+        }
+
+        // ---------------------------------------------------------- drag a thumbnail onto the X-ray to compare them
+        CompareForm compare;
+        void CompareDrop(string id)
+        {
+            if (img == null || src == null || string.IsNullOrEmpty(id) || id == img.Id) return;
+            if (compare != null && !compare.IsDisposed) { compare.AddById(id); return; }
+            compare = new CompareForm(img, src, new[] { id }); compare.Show(this);
         }
 
         // ---------------------------------------------------------- Hataba's suggested turn: the doctor says right or wrong
