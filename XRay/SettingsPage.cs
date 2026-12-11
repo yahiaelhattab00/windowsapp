@@ -34,7 +34,9 @@ namespace ElhattabXRay
             var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Theme.Back };
             var ver = new Label { Text = "Elhattab X-Ray v" + Updater.CurrentText, AutoSize = true, Font = Theme.Small, ForeColor = Theme.Dim, Location = new Point(2, 4), BackColor = Theme.Back };
             var title = new Label { Text = "Settings", AutoSize = true, Font = Theme.Big, ForeColor = Theme.Text, Location = new Point(0, 22), BackColor = Theme.Back };
-            header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status);
+            var toHataba = new LinkLabel { Text = "Hataba's settings ↓", AutoSize = true, Font = Theme.Bold, Location = new Point(150, 34), BackColor = Theme.Back, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, LinkBehavior = LinkBehavior.HoverUnderline };
+            toHataba.LinkClicked += (a, b) => ShowHataba();
+            header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status); header.Controls.Add(toHataba);
             header.Resize += (a, b) => status.Location = new Point(header.Width - status.Width, 8);
 
             body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back };
@@ -52,6 +54,16 @@ namespace ElhattabXRay
         }
 
         public void SetStatus(Color c, string t) { status.Set(c, t); }
+
+        SetCard hatabaCard;
+        /// <summary>Scrolls to Hataba's card (from his right-click menu or the link at the top).</summary>
+        public void ShowHataba()
+        {
+            if (hatabaCard == null) return;
+            Arrange();
+            try { body.ScrollControlIntoView(hatabaCard); } catch { }
+            hatabaCard.Focus();
+        }
 
         /// <summary>Called when the page is shown: refreshes things that change elsewhere.</summary>
         public void Refresh_()
@@ -284,7 +296,7 @@ namespace ElhattabXRay
             ps.Row("", null, null, Buttons(Btn("Show the Chairside screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
 
             // ---------- AI assistant
-            var ai = Add("Hataba · حطبة — your AI assistant");
+            var ai = hatabaCard = Add("Hataba · حطبة — your AI assistant");
             ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. Click him to hear what he sees, drag him anywhere, Ctrl+J (or J in the viewer) hides him.";
             ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
             ai.Row("Fix turned and mirrored X-rays", "Hataba turns new X-rays so the crowns face the bite, and mirrors them back when the tooth you chose is on the other side from what the picture shows. Ctrl+Z in the viewer undoes a fix. Off: X-rays keep only the turn from \"Turning new X-rays\"."
@@ -359,8 +371,14 @@ namespace ElhattabXRay
             ai.Row("Shared memory", (Assistant.SyncState == "" ? "Everything he learns on any PC is shared through the clinic's KP folder, so every PC gets just as smart." : Assistant.SyncState), null,
                 Buttons(Btn("Sync now", () => { System.Threading.Tasks.Task.Run(() => Assistant.Sync()); MessageBox.Show(this, "Hataba is sharing what he learned with the other PCs.", "Hataba"); }, "")));
 
-            // Victor Ray's columns: folders | sensor + images | old software, reports, look, about
-            threeCols = new[] { new[] { 0, 1, 9 }, new[] { 2, 3, 4, 10 }, new[] { 5, 6, 7, 8, 11 } };
+            // three columns on a wide screen: folders and turning | Hataba, sensor, images | the rest
+            // (cards: 0 patients, 1 clinic server, 2 turning, 3 sensor, 4 images, 5 file names, 6 old software,
+            //  7 reports, 8 appearance, 9 about, 10 case timer, 11 chairside screen, 12 Hataba)
+            threeCols = new[] { new[] { 0, 2, 1, 10 }, new[] { 12, 3, 4 }, new[] { 11, 5, 6, 7, 8, 9 } };
+            // a card added later and not listed above still shows (at the bottom of the first column)
+            var listed = new HashSet<int>(threeCols.SelectMany(c => c));
+            var missing = Enumerable.Range(0, cards.Count).Where(i => !listed.Contains(i)).ToArray();
+            if (missing.Length > 0) threeCols[0] = threeCols[0].Concat(missing).ToArray();
             foreach (var c in cards) body.Controls.Add(c);
             foreach (var c in cards) c.Relayout += Arrange;
         }

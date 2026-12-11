@@ -224,6 +224,7 @@ namespace ElhattabXRay
             try
             {
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
+                Hataba.OpenSettings = () => BeginInvoke((Action)(() => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); OpenSettings(); if (onSettings && setPage != null) setPage.ShowHataba(); }));
                 Settings.SharedChanged += () => { try { BeginInvoke((Action)(() => { try { Hataba.Restyle(); } catch { } })); } catch { } };
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
                 hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0,
