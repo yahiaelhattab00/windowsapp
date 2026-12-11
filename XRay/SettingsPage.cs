@@ -75,6 +75,61 @@ namespace ElhattabXRay
             lData = folder.Row("This app's folder", PathText(S.DataDir, ""), null, Buttons(Btn("Change…", ChangeData), Btn("Open", () => OpenFolder(S.DataDir)))).Desc;
             folder.Items.Last().Note = "Inbox, measurements, series and display settings (and all X-rays when KP isn't used).";
 
+            // ---------- Clinic server and cloud copy
+            var cs = Add("Clinic server & cloud copy");
+            cs.Intro = "One PC keeps the X-rays and shares them with the clinic's other PCs. That same PC sends a private copy to the cloud, so a fire, theft or a dead disk never takes them.";
+            cs.Row("Where the X-rays are", "Kept " + ClinicServer.Where(S) + ": " + PathText(ClinicServer.XrayRoot(S), "no folder chosen"));
+            cs.Row("Make this PC the clinic server", "Shares this PC's X-ray folder on the clinic network (Windows asks for permission). Then on each other PC choose " + ClinicServer.SharedPath + " as KP Dental's data folder above.", null,
+                Buttons(Btn("Share this PC's X-rays…", ShareHere, ""), Btn("Copy the path", () => { try { Clipboard.SetText(ClinicServer.SharedPath); } catch { } }, "")));
+            var lCopy = cs.Row("Cloud copy from this PC", CopyText(), Tg(S.CopyOn, v =>
+            {
+                S.CopyOn = v;
+                if (v && S.CopyKind == 0 && string.IsNullOrWhiteSpace(S.CopyDir)) S.CopyDir = Brain.MyDrive() ?? "";
+                if (v && S.CopyKind == 0 && string.IsNullOrWhiteSpace(S.CopyDir)) ChooseCopyDir();
+                if (v) CloudCopy.RunNow();
+                if (lCopyDir != null) lCopyDir.Text = PathText(S.CopyDir, "Not chosen");
+            })).Desc;
+            cs.Items.Last().Note = "Turn on only on the clinic server, so one PC sends the copy. New and changed X-rays go every 15 minutes; nothing is ever deleted in the cloud. Keys and the clinic secret stay here.";
+            CloudCopy.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lCopy.Text = CopyText())); } catch { } };
+            var kind = new Segmented("Google Drive or a folder", "Cloudflare R2"); kind.SetQuiet(S.CopyKind == 1 ? 1 : 0); kind.Width = kind.NeededWidth();
+            kind.Changed += () => { S.CopyKind = kind.Index; S.Save(); };
+            cs.Row("Where the copy goes", "Google Drive: free 15 GB with your Gmail, and you can look at the X-rays at drive.google.com or in the Drive phone app. Cloudflare R2: 10 GB free, private storage only.", null, kind);
+            lCopyDir = cs.Row("Google Drive folder", PathText(S.CopyDir, Brain.MyDrive() != null ? "My Drive (" + Brain.MyDrive() + ") is used when you turn the copy on" : "Install Google Drive for desktop, or choose any folder (OneDrive, a USB disk)"), null,
+                Buttons(Btn("Choose…", () => ChooseCopyDir(), ""), Btn("Open", () => OpenFolder(string.IsNullOrEmpty(S.CopyDir) ? "" : Path.Combine(S.CopyDir, CloudCopy.FolderName)), ""))).Desc;
+            cs.Items.Last().Note = "The copy goes in a folder named \"" + CloudCopy.FolderName + "\". Keep it private: don't share it or make a link to it.";
+            Func<string, string, Func<string>, Action<string>, bool, Field> r2Field = (title, hint, get, set, secret) =>
+            {
+                var f = new Field(get(), false) { Placeholder = hint, Tag = "wide" };
+                if (secret) { f.Box.UseSystemPasswordChar = true; f.Box.Enter += (a, b) => { if (f.Box.Text.Contains("•")) f.Box.Text = ""; }; }
+                f.Box.Leave += (a, b) =>
+                {
+                    var t = f.Box.Text.Trim();
+                    if (secret) { if (t != "" && !t.Contains("•")) { CloudCopy.SetSecret(t); f.Box.Text = CloudCopy.SecretHint; } }
+                    else { set(t); S.Save(); }
+                };
+                cs.Row(title, null, null, f);
+                return f;
+            };
+            r2Field("R2 account ID", "Cloudflare dashboard → R2 → Account ID (32 letters and numbers)", () => S.R2Account ?? "", v => S.R2Account = v, false);
+            r2Field("R2 bucket", "The bucket's name, e.g. elhattab-xrays (keep it private)", () => S.R2Bucket ?? "", v => S.R2Bucket = v, false);
+            r2Field("R2 access key ID", "R2 → Manage API tokens → Create token (Object Read & Write, this bucket only)", () => S.R2KeyId ?? "", v => S.R2KeyId = v, false);
+            r2Field("R2 secret access key", "Shown once when you create the token; kept encrypted on this PC", () => CloudCopy.SecretHint, v => { }, true);
+            cs.Row("", null, null, Buttons(
+                Btn("Test the cloud copy", () =>
+                {
+                    Cursor = Cursors.WaitCursor;
+                    System.Threading.Tasks.Task.Run(() => CloudCopy.Test()).ContinueWith(r => BeginInvoke((Action)(() =>
+                    {
+                        Cursor = Cursors.Default;
+                        MessageBox.Show(this, r.Result == null ? "It works: Elhattab X-Ray can write to the cloud copy." : "It doesn't work yet: " + r.Result, "Cloud copy");
+                    })));
+                }, ""),
+                Btn("Copy now", () =>
+                {
+                    if (!S.CopyOn) { MessageBox.Show(this, "Turn on \"Cloud copy from this PC\" first.", "Cloud copy"); return; }
+                    CloudCopy.RunNow(); lCopy.Text = CopyText();
+                }, "")));
+
             // ---------- Orientation
             var ori = Add("Turning new X-rays");
             ori.Row("Auto-rotate new X-rays", "Turn each new X-ray by where the tooth is: upper, lower or bitewing.", Tg(S.AutoRotate, v => S.AutoRotate = v));
@@ -413,6 +468,39 @@ namespace ElhattabXRay
         }
 
         static string PathText(string p, string empty) { return string.IsNullOrEmpty(p) ? empty : p; }
+
+        Label lCopyDir;
+        string CopyText()
+        {
+            if (!S.CopyOn) return "Off on this PC.";
+            if (CloudCopy.Running) return "On. " + (string.IsNullOrEmpty(CloudCopy.Status) ? "Copying…" : CloudCopy.Status);
+            if (string.IsNullOrEmpty(S.CopyLast)) return "On. The first copy starts within a few minutes.";
+            return "On. Last checked " + S.CopyLast + ". " + S.CopyNote;
+        }
+
+        void ChooseCopyDir()
+        {
+            using (var f = new FolderBrowserDialog { Description = "Choose where the cloud copy goes: Google Drive's \"My Drive\" (Google Drive for desktop), OneDrive, or any folder. A folder named \"" + CloudCopy.FolderName + "\" is made inside it.", SelectedPath = !string.IsNullOrEmpty(S.CopyDir) ? S.CopyDir : (Brain.MyDrive() ?? "") })
+            {
+                if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+                S.CopyDir = f.SelectedPath; S.Save();
+                if (lCopyDir != null) lCopyDir.Text = S.CopyDir;
+            }
+        }
+
+        void ShareHere()
+        {
+            string folder = ClinicServer.XrayRoot(S);
+            if (string.IsNullOrEmpty(folder) || folder.StartsWith(@"\\") || !Directory.Exists(folder)) { MessageBox.Show(this, "The X-ray folder must be on this PC to share it from here. It's now: " + PathText(folder, "not chosen"), "Clinic server"); return; }
+            if (MessageBox.Show(this, "Share " + folder + " on the clinic network as " + ClinicServer.SharedPath + "?\n\nWindows asks for permission next. Only people signed in to a PC on the clinic network can open it. Keep this PC on during clinic hours.", "Make this PC the clinic server", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            string err;
+            if (ClinicServer.Share(folder, out err))
+            {
+                try { Clipboard.SetText(ClinicServer.SharedPath); } catch { }
+                MessageBox.Show(this, "Shared. On each other clinic PC open Settings → Patients & X-rays → KP Dental's data folder → Change… and enter:\n\n" + ClinicServer.SharedPath + "\n\n(The path is copied, ready to paste.)", "Clinic server");
+            }
+            else MessageBox.Show(this, "Not shared: " + err, "Clinic server");
+        }
 
         void OpenFolder(string p)
         {

@@ -120,6 +120,16 @@ namespace ElhattabXRay
         public bool ScreenShowName { get; set; }
         public int ScreenXrayMinutes { get; set; }
         public System.Collections.Generic.List<string> Pinned { get; set; }   // patient ids shown first on the patients page
+        // cloud copy of the X-rays (on the one PC where it's turned on: the clinic server)
+        public bool CopyOn { get; set; }
+        public int CopyKind { get; set; }                 // 0 a folder the cloud keeps (Google Drive for desktop, OneDrive), 1 Cloudflare R2
+        public string CopyDir { get; set; }
+        public string R2Account { get; set; }
+        public string R2Bucket { get; set; }
+        public string R2KeyId { get; set; }
+        public string R2Secret { get; set; }              // encrypted on this PC
+        public string CopyLast { get; set; }
+        public string CopyNote { get; set; }
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
         [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }

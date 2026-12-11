@@ -113,6 +113,7 @@ namespace ElhattabXRay
             }
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
+            CloudCopy.Start();
 
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
             var tm = new ContextMenuStrip();
