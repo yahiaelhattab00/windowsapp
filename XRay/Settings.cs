@@ -133,6 +133,10 @@ namespace ElhattabXRay
         public string R2Secret { get; set; }              // encrypted on this PC
         public string CopyLast { get; set; }
         public string CopyNote { get; set; }
+        // patients kept in step with the clinic app (on the one PC that's linked with a code from the clinic app)
+        public string ClinicToken { get; set; }           // encrypted on this PC
+        public string ClinicLast { get; set; }
+        public string ClinicNote { get; set; }
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
         [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }

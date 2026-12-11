@@ -142,6 +142,37 @@ namespace ElhattabXRay
                     CloudCopy.RunNow(); lCopy.Text = CopyText();
                 }, "")));
 
+            // ---------- Clinic app (patients in step with app.elhattab.online)
+            var ca = Add("Clinic app");
+            ca.Intro = "Patients are kept in step with the clinic app: the same patient is matched by name and phone, details follow the newest edit, and a tick shows on each patient that is in both. Link one PC only, the one that keeps KP Dental's data.";
+            var lClinic = ca.Row("Patients with the clinic app", ClinicText()).Desc;
+            ClinicSync.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lClinic.Text = ClinicText())); } catch { } };
+            var codeBox = new Field("", false) { Placeholder = "6-digit code from the clinic app (Elhattab X-Ray screen)", Tag = "wide" };
+            ca.Row("Link this PC", "In the clinic app, open Elhattab X-Ray and press \"Make a link code\". Type the code here. No password is kept on this PC.", null, codeBox);
+            ca.Row("", null, null, Buttons(
+                Btn("Link", () =>
+                {
+                    string code = codeBox.Box.Text; Cursor = Cursors.WaitCursor;
+                    System.Threading.Tasks.Task.Run(() => { try { return ClinicSync.Link(code); } catch (Exception ex) { return "The clinic app can't be reached: " + ex.Message; } }).ContinueWith(r => BeginInvoke((Action)(() =>
+                    {
+                        Cursor = Cursors.Default; lClinic.Text = ClinicText();
+                        if (r.Result == null) { codeBox.Box.Text = ""; MessageBox.Show(this, "Linked. Patients start syncing now; the first sync can take a few minutes.", "Clinic app"); }
+                        else MessageBox.Show(this, r.Result, "Clinic app");
+                    })));
+                }, ""),
+                Btn("Sync now", () =>
+                {
+                    if (!ClinicSync.Linked) { MessageBox.Show(this, "Link this PC with a code from the clinic app first.", "Clinic app"); return; }
+                    ClinicSync.RunNow(); lClinic.Text = ClinicText();
+                }, ""),
+                Btn("Unlink", () =>
+                {
+                    if (!ClinicSync.Linked) return;
+                    if (MessageBox.Show(this, "Stop keeping patients in step with the clinic app on this PC? Nothing is removed from either app.", "Clinic app", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    ClinicSync.Unlink(); lClinic.Text = ClinicText();
+                }, "")));
+            ca.Items.Last().Note = "Removing a patient here removes it in the clinic app too, and putting it back here puts it back there. Private notes stay in each app.";
+
             // ---------- Orientation
             var ori = Add("Turning new X-rays");
             ori.Row("Auto-rotate new X-rays", "Turn each new X-ray by where the tooth is: upper, lower or bitewing.", Tg(S.AutoRotate, v => S.AutoRotate = v));
@@ -490,6 +521,13 @@ namespace ElhattabXRay
         static string PathText(string p, string empty) { return string.IsNullOrEmpty(p) ? empty : p; }
 
         Label lCopyDir;
+        string ClinicText()
+        {
+            if (!ClinicSync.Linked) return "Not linked on this PC.";
+            if (ClinicSync.Running) return "Linked. Syncing…";
+            if (string.IsNullOrEmpty(S.ClinicLast)) return "Linked. The first sync starts within a minute.";
+            return "Linked. Last sync " + S.ClinicLast + ". " + (S.ClinicNote ?? "");
+        }
         string CopyText()
         {
             if (!S.CopyOn) return "Off on this PC.";

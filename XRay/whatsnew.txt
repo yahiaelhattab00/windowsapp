@@ -1,3 +1,5 @@
-Hataba cleans the screen: smudges and fingerprints appear, he wipes them off with a cloth in big sweeps, and the screen sparkles. About 4 seconds.
-Right-click him → "Clean the screen", or tell him "clean". Now and then he does it by himself on the main window.
-It never covers an X-ray, never shows on the patient's screen, and clicks go through it. Turn it off in Hataba's settings → Screen cleaning.
+Elhattab X-Ray now syncs patients with your clinic app (app.elhattab.online).
+Link the clinic PC once: on the clinic app's Elhattab X-Ray screen make a code, then type it in Settings → Clinic app. No password is kept on the PC.
+Patients from the clinic app are added here, and name, phone, birth date, gender, address and medical history stay the same in both. The newest edit wins, and an empty field never wipes a filled one.
+A green ✓ on a patient means it's synced. A ? means it may be the same patient, and the doctor checks it in the clinic app. Right-click a patient → "Add to the clinic app" to send one there.
+Removing a patient in one app removes it in the other too, and restoring brings it back.

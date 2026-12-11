@@ -504,6 +504,10 @@ namespace ElhattabXRay
             // pinned mark (the patient code isn't shown)
             if (Pinned)
                 TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // clinic app mark: ✓ synced, ? maybe the same patient
+            string cs = ClinicSync.StatusOf(P.Id);
+            if (cs == "s" || cs == "m")
+                TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", new Font("Segoe UI Semibold", 13f), new Rectangle(Pinned ? Width - 70 : Width - 44, 20, 26, 24), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // name
             TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 56, Width - 30, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             // count + when

@@ -114,6 +114,8 @@ namespace ElhattabXRay
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
             CloudCopy.Start();
+            ClinicSync.Start();
+            ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } });
 
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
             var tm = new ContextMenuStrip();
@@ -714,6 +716,8 @@ namespace ElhattabXRay
             cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientCardForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
             cardMenu.Items.Add("Start the case timer", null, (s, e) => { Cases.Start(p, false); OpenPatient(p); });
             if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));
+            string cs = ClinicSync.StatusOf(p.Id);
+            if (ClinicSync.Linked && cs != "s" && cs != "m") cardMenu.Items.Add("Add to the clinic app", null, (s, e) => { ClinicSync.AddToClinic(p.Id); Balloon(p.Name + " goes to the clinic app with the next sync."); });
             cardMenu.Items.Add(new ToolStripSeparator());
             cardMenu.Items.Add("Remove patient…   (Delete)", null, (s, e) => RemovePatient(p));
             cardMenu.Items.Add("Removed patients…", null, (s, e) => ShowRemovedPatients());
@@ -779,6 +783,8 @@ namespace ElhattabXRay
                 if (p.Phone2 != "") bits.Add(p.Phone2);
                 if (p.Email != "") bits.Add(p.Email);
                 if (p.Address != "") bits.Add(p.Address);
+                string cs = ClinicSync.StatusOf(p.Id);
+                if (cs == "s") bits.Add("✓ In the clinic app"); else if (cs == "m") bits.Add("? Maybe in the clinic app (check it there)"); else if (cs != null) bits.Add("Not in the clinic app");
                 dInfo.Text = bits.Count > 0 ? string.Join("  •  ", bits) : "No details added";
                 dInfo.ForeColor = bits.Count > 0 ? Theme.Text : Theme.Dim;
                 string n = (p.Notes ?? "").Replace("\r", " ").Replace("\n", "  ");

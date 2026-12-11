@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace ElhattabXRay
+{
+    /// <summary>Keeps the patients in step with the clinic app (app.elhattab.online). The PC is linked once with a code
+    /// the doctor makes in the clinic app, so no password is kept here; the clinic app's answer token is stored encrypted
+    /// for this PC. Every few minutes (and a minute after a patient changes here) this PC sends its patients and does
+    /// what the clinic app sends back: add a patient, update details, remove or put back. The clinic app decides who is
+    /// the same patient; this PC only keeps which of its patients are linked, for the tick on the cards.</summary>
+    public static class ClinicSync
+    {
+        public const string Url = "https://app.elhattab.online/exec";
+        static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        static Timer timer;
+        static int running, applying;
+        static DateTime nextAt = DateTime.MinValue, soonAt = DateTime.MaxValue;
+        public static string Status = "";
+        public static event Action Changed;
+        static void Say(string s) { Status = s; var c = Changed; if (c != null) try { c(); } catch { } }
+
+        /// <summary>What this PC remembers between syncs.</summary>
+        public class State
+        {
+            public Dictionary<string, string> St = new Dictionary<string, string>();          // X-Ray patient id -> s (linked), m (maybe), n (not in the clinic app)
+            public Dictionary<string, string> Pending = new Dictionary<string, string>();     // clinic patient id -> X-Ray id we made for it, until the clinic app confirms
+            public Dictionary<string, string> Hash = new Dictionary<string, string>();        // X-Ray id -> "hash|ms": when its details last changed here
+            public List<string> AskAdd = new List<string>();                                  // X-Ray ids to add to the clinic app
+            public int Every = 180;
+        }
+        static State state;
+        static readonly object L = new object();
+        static string StatePath { get { return Path.Combine(Settings.Dir, "clinic-sync.json"); } }
+        static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
+        static State St()
+        {
+            lock (L)
+            {
+                if (state != null) return state;
+                try { if (File.Exists(StatePath)) state = Js().Deserialize<State>(File.ReadAllText(StatePath)); } catch (Exception ex) { Log.Write("Clinic sync state unreadable", ex); }
+                if (state == null) state = new State();
+                if (state.St == null) state.St = new Dictionary<string, string>();
+                if (state.Pending == null) state.Pending = new Dictionary<string, string>();
+                if (state.Hash == null) state.Hash = new Dictionary<string, string>();
+                if (state.AskAdd == null) state.AskAdd = new List<string>();
+                return state;
+            }
+        }
+        static void SaveState() { lock (L) { try { Directory.CreateDirectory(Settings.Dir); Store.WriteAtomic(StatePath, Js().Serialize(state)); } catch (Exception ex) { Log.Write("Clinic sync state not saved", ex); } } }
+
+        public static bool Linked { get { var S = Settings.Current; return S != null && Token(S) != ""; } }
+
+        /// <summary>"s" in the clinic app, "m" maybe (the doctor checks it there), "n" not there, null when not linked.</summary>
+        public static string StatusOf(string patientId)
+        {
+            if (string.IsNullOrEmpty(patientId) || !Linked) return null;
+            string v; lock (L) return St().St.TryGetValue(patientId, out v) ? v : null;
+        }
+
+        /// <summary>Starts the clock: a first sync half a minute after the app opens.</summary>
+        public static void Start()
+        {
+            if (timer != null) return;
+            nextAt = DateTime.Now.AddSeconds(30);
+            timer = new Timer(_ =>
+            {
+                if (!Linked) return;
+                if (DateTime.Now >= nextAt || DateTime.Now >= soonAt) { soonAt = DateTime.MaxValue; RunNow(); }
+            }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+            Store.Changed += () => { if (applying == 0 && soonAt == DateTime.MaxValue) soonAt = DateTime.Now.AddMinutes(1); };
+        }
+
+        public static bool Running { get { return running == 1; } }
+
+        public static Task<string> RunNow()
+        {
+            if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A sync is already running.");
+            return Task.Run(() =>
+            {
+                try { return Run(); }
+                catch (Exception ex)
+                {
+                    Log.Write("Clinic sync failed", ex);
+                    var S = Settings.Current; if (S != null) { S.ClinicNote = "Failed " + Store.Now() + ": " + ex.Message; S.Save(); }
+                    nextAt = DateTime.Now.AddMinutes(5);
+                    Say("Failed: " + ex.Message); return "The sync failed: " + ex.Message;
+                }
+                finally { Interlocked.Exchange(ref running, 0); }
+            });
+        }
+
+        // ------------------------------------------------------------------ link / unlink
+        /// <summary>Links this PC with the code from the clinic app. Returns null when it worked, or what went wrong.</summary>
+        public static string Link(string code)
+        {
+            code = new string((code ?? "").Where(char.IsDigit).ToArray());
+            if (code.Length != 6) return "Type the 6-digit code from the clinic app.";
+            var r = Post(new Dictionary<string, object> { { "action", "xr_link" }, { "code", code }, { "pc", Environment.MachineName } });
+            if (!Ok(r)) return Msg(r, "The clinic app didn't accept the code.");
+            var S = Settings.Current;
+            SetToken(S, Str(r, "token"));
+            lock (L) { state = new State(); SaveState(); }
+            S.ClinicNote = "Linked " + Store.Now(); S.Save();
+            nextAt = DateTime.Now; Say("Linked");
+            return null;
+        }
+
+        public static void Unlink()
+        {
+            var S = Settings.Current; if (S == null) return;
+            SetToken(S, ""); S.ClinicNote = ""; S.Save();
+            lock (L) { state = new State(); SaveState(); }
+            Say("Not linked");
+            Store.RaiseChanged();
+        }
+
+        /// <summary>Asks the clinic app to add this patient there at the next sync (it starts one now).</summary>
+        public static void AddToClinic(string patientId)
+        {
+            if (string.IsNullOrEmpty(patientId)) return;
+            lock (L) { var s = St(); if (!s.AskAdd.Contains(patientId)) s.AskAdd.Add(patientId); SaveState(); }
+            RunNow();
+        }
+
+        // ------------------------------------------------------------------ one sync
+        static string G(Patient p)
+        {
+            // KP Dental keeps "male" and "not set" the same way, so a KP male is sent as "?" and never fills the clinic app
+            if (p.Gender == "Female") return "Female";
+            if (p.Gender == "Male") return Store.Lib != null && Store.Lib.IsKp ? "?" : "Male";
+            return "";
+        }
+        static string Dob(Patient p) { DateTime b; return Store.TryDate(p.BirthDate, out b) ? p.BirthDate : ""; }
+        static string HashOf(Patient p)
+        {
+            string s = string.Join("\u0001", p.Name ?? "", p.Phone1 ?? "", Dob(p), G(p), p.Address ?? "", p.MedicalHistory ?? "", p.Removed ? "1" : "0");
+            using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(s))).Substring(0, 16);
+        }
+        static long Ms(DateTime t) { return (long)(t.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+
+        static string Run()
+        {
+            var S = Settings.Current;
+            if (S == null || Token(S) == "") { Say("Not linked"); return "This PC isn't linked to the clinic app."; }
+            Say("Syncing…");
+            var st = St();
+            var all = Store.Patients.Select(p => { p.Removed = false; return p; }).Concat(Store.RemovedPatients().Select(p => { p.Removed = true; return p; }))
+                .Where(p => !string.IsNullOrEmpty(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).ToList();
+            long now = Ms(DateTime.Now);
+            var list = new List<Dictionary<string, object>>();
+            lock (L)
+            {
+                foreach (var p in all)
+                {
+                    string h = HashOf(p), old; long t = 0;
+                    if (st.Hash.TryGetValue(p.Id, out old))
+                    {
+                        int bar = old.IndexOf('|');
+                        if (bar > 0 && old.Substring(0, bar) == h) long.TryParse(old.Substring(bar + 1), out t);
+                        else t = now;                                     // changed here since the last sync
+                    }
+                    st.Hash[p.Id] = h + "|" + t;
+                    var d = new Dictionary<string, object> { { "x", p.Id }, { "n", p.Name ?? "" }, { "p1", p.Phone1 ?? "" }, { "p2", p.Phone2 ?? "" }, { "dob", Dob(p) }, { "g", G(p) },
+                        { "a", p.Address ?? "" }, { "m", p.MedicalHistory ?? "" }, { "u", t } };
+                    if (p.Removed) d["r"] = true;
+                    if (st.AskAdd.Contains(p.Id)) d["add"] = true;
+                    list.Add(d);
+                }
+                var ids = new HashSet<string>(all.Select(p => p.Id));
+                foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
+            }
+            var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "patients", list }, { "created", created } };
+            var r = Post(body);
+            if (r != null && r.ContainsKey("unlinked") && r["unlinked"] is bool && (bool)r["unlinked"])
+            {
+                SetToken(S, ""); S.ClinicNote = "The clinic app unlinked this PC " + Store.Now(); S.Save();
+                lock (L) { state = new State(); SaveState(); }
+                Say("Not linked"); Store.RaiseChanged();
+                return "The clinic app unlinked this PC. Make a new code there to link it again.";
+            }
+            if (!Ok(r)) throw new Exception(Msg(r, "The clinic app didn't answer."));
+            lock (L) { st.Pending.Clear(); st.AskAdd.Clear(); }
+
+            int added = 0, updated = 0, removed = 0;
+            var ops = r.ContainsKey("ops") ? r["ops"] as System.Collections.ArrayList : null;
+            if (ops != null && ops.Count > 0)
+            {
+                Interlocked.Increment(ref applying);
+                try
+                {
+                    foreach (var o in ops.OfType<Dictionary<string, object>>())
+                    {
+                        try
+                        {
+                            string op = Str(o, "o"), x = Str(o, "x");
+                            var f = o.ContainsKey("f") ? o["f"] as Dictionary<string, object> : null;
+                            if (op == "add" && f != null)
+                            {
+                                string pid = Str(o, "pid"); if (pid == "") continue;
+                                var p = new Patient { Code = Store.Lib != null && Store.Lib.IsKp ? "" : Store.NewCode() };
+                                Fill(p, f);
+                                Store.Lib.SavePatient(p);
+                                if (p.Gender == "Male" || p.Gender == "Female") Genders.Confirm(p.Id, p.Gender);   // KP gives the patient its id on save
+                                lock (L) { st.Pending[pid] = p.Id; st.St[p.Id] = "s"; st.Hash[p.Id] = HashOf(p) + "|0"; SaveState(); }
+                                added++;
+                            }
+                            else if (op == "upd" && f != null)
+                            {
+                                var p = Store.GetPatient(x); if (p == null) continue;
+                                Fill(p, f);
+                                Store.Lib.SavePatient(p);
+                                lock (L) { string old; long t = 0; if (st.Hash.TryGetValue(x, out old) && old.Contains("|")) long.TryParse(old.Substring(old.IndexOf('|') + 1), out t); st.Hash[x] = HashOf(p) + "|" + t; }
+                                updated++;
+                            }
+                            else if (op == "rm" || op == "back")
+                            {
+                                Store.Lib.SetPatientRemoved(x, op == "rm");
+                                removed++;
+                            }
+                        }
+                        catch (Exception ex) { Log.Write("Clinic sync: one change not done", ex); }
+                    }
+                }
+                finally { Interlocked.Decrement(ref applying); }
+            }
+            lock (L)
+            {
+                var sts = r.ContainsKey("st") ? r["st"] as Dictionary<string, object> : null;
+                if (sts != null) { st.St.Clear(); foreach (var kv in sts) st.St[kv.Key] = Convert.ToString(kv.Value); }
+                foreach (var v in st.Pending.Values) st.St[v] = "s";
+                int every; if (r.ContainsKey("every") && int.TryParse(Convert.ToString(r["every"]), out every) && every >= 30) st.Every = every;
+                SaveState();
+            }
+            nextAt = DateTime.Now.AddSeconds(added > 0 ? 5 : st.Every);         // right away again while patients are still coming in
+            if (added + updated + removed > 0)
+            {
+                Interlocked.Increment(ref applying);
+                try { Store.RaiseChanged(); } finally { Interlocked.Decrement(ref applying); }
+            }
+            int linked; lock (L) linked = st.St.Count(kv => kv.Value == "s");
+            S.ClinicLast = Store.Now();
+            S.ClinicNote = linked + " patients in step with the clinic app" + (added + updated + removed > 0 ? " (last sync: " + added + " added, " + updated + " updated, " + removed + " removed or put back)" : "");
+            S.Save();
+            Say("Synced");
+            return null;
+        }
+
+        static void Fill(Patient p, Dictionary<string, object> f)
+        {
+            if (f.ContainsKey("n") && Str(f, "n") != "") p.Name = Str(f, "n");
+            if (f.ContainsKey("p1")) p.Phone1 = Str(f, "p1");
+            if (f.ContainsKey("dob")) { string d = Str(f, "dob"); DateTime b; if (Store.TryDate(d, out b)) { p.BirthDate = d; p.AgeYears = 0; p.AgeOn = ""; } }
+            if (f.ContainsKey("g"))
+            {
+                string g = Str(f, "g");
+                if (g == "Male" || g == "Female") { p.Gender = g; if (!string.IsNullOrEmpty(p.Id)) Genders.Confirm(p.Id, g); }
+            }
+            if (f.ContainsKey("a")) p.Address = Str(f, "a");
+            if (f.ContainsKey("m")) p.MedicalHistory = Str(f, "m");
+            if (p.Phone2 == null) p.Phone2 = "";
+        }
+
+        // ------------------------------------------------------------------ the web call
+        static Dictionary<string, object> Post(Dictionary<string, object> body)
+        {
+            var json = Js().Serialize(body);
+            using (var content = new StringContent(json, Encoding.UTF8, "application/json"))
+            {
+                var res = http.PostAsync(Url, content).GetAwaiter().GetResult();
+                var text = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (!res.IsSuccessStatusCode) throw new Exception("The clinic app answered " + (int)res.StatusCode + ".");
+                try { return Js().Deserialize<Dictionary<string, object>>(text); }
+                catch { throw new Exception("The clinic app sent an answer this PC can't read."); }
+            }
+        }
+        static bool Ok(Dictionary<string, object> r) { return r != null && r.ContainsKey("ok") && r["ok"] is bool && (bool)r["ok"]; }
+        static string Msg(Dictionary<string, object> r, string def) { var m = r == null ? "" : Str(r, "msg"); return m == "" ? def : m; }
+        static string Str(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
+
+        // ------------------------------------------------------------------ the link token, encrypted on this PC
+        static void SetToken(Settings S, string plain)
+        {
+            S.ClinicToken = string.IsNullOrEmpty(plain) ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Encoding.UTF8.GetBytes("ElhattabXRay|clinic"), DataProtectionScope.LocalMachine));
+            S.Save();
+        }
+        static string Token(Settings S)
+        {
+            if (S == null || string.IsNullOrEmpty(S.ClinicToken)) return "";
+            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(S.ClinicToken), Encoding.UTF8.GetBytes("ElhattabXRay|clinic"), DataProtectionScope.LocalMachine)); }
+            catch { return ""; }
+        }
+    }
+}
