@@ -120,7 +120,8 @@ namespace ElhattabXRay
         public bool ScreenShowXrays { get; set; }
         public bool ScreenShowName { get; set; }
         public int ScreenXrayMinutes { get; set; }
-        public System.Collections.Generic.List<string> Pinned { get; set; }   // patient ids shown first on the patients page
+        public System.Collections.Generic.List<string> Pinned { get; set; }
+        public System.Collections.Generic.List<FilterPreset> Presets { get; set; }   // looks he saved by name in the viewer (shared with the other PCs)   // patient ids shown first on the patients page
         // cloud copy of the X-rays (on the one PC where it's turned on: the clinic server)
         public bool CopyOn { get; set; }
         public int CopyKind { get; set; }                 // 0 a folder the cloud keeps (Google Drive for desktop, OneDrive), 1 Cloudflare R2
@@ -250,7 +251,7 @@ namespace ElhattabXRay
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
         static readonly string[] SharedNames = { "AssistantOn", "AssistantTune", "AssistantOrient", "AssistantEndo", "AssistantLesion", "AssistantVoids", "AssistantOverhang", "AssistantOverlay",
-            "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "HatabaFixesXrays", "HatabaAsksFirst", "SettingsLock", "SettingsUnlocked" };
+            "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "HatabaFixesXrays", "HatabaAsksFirst", "SettingsLock", "SettingsUnlocked", "Presets" };
         string sharedSig;
         Dictionary<string, object> SharedValues()
         {
@@ -324,6 +325,29 @@ namespace ElhattabXRay
                 }
             }
             catch { }
+        }
+    }
+    /// <summary>A look saved under a name in the viewer (Presets ▾), usable on any X-ray.</summary>
+    public class FilterPreset
+    {
+        public string Name { get; set; }
+        public int Brightness { get; set; }
+        public int Contrast { get; set; }
+        public int Gamma { get; set; }
+        public bool Invert { get; set; }
+        public int Sharpen { get; set; }
+        public int Style { get; set; }
+        public int Filter { get; set; }
+
+        public static FilterPreset From(XImage x, string name)
+        {
+            return new FilterPreset { Name = name, Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma == 0 ? 100 : x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Filter = x.Filter };
+        }
+
+        public void ApplyTo(XImage x)
+        {
+            x.Brightness = Brightness; x.Contrast = Contrast; x.Gamma = Gamma == 0 ? 100 : Gamma; x.Invert = Invert;
+            x.Sharpen = Math.Max(0, Math.Min(3, Sharpen)); x.Style = Style; x.Filter = Filter;
         }
     }
 }

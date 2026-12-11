@@ -351,6 +351,29 @@ namespace ElhattabXRay
 
     public static class Ask
     {
+        /// <summary>Pick one of a few answers (buttons). Returns the chosen text, or null if cancelled.</summary>
+        public static string Choice(IWin32Window owner, string title, string question, string[] options)
+        {
+            int rows = (options.Length + 1) / 2;
+            using (var f = new Form { Text = title, Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(420, 60 + rows * 44 + 52), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                string picked = null;
+                var l = new Label { Text = question, AutoSize = true, Location = new Point(12, 12), MaximumSize = new Size(396, 0) };
+                f.Controls.Add(l);
+                for (int i = 0; i < options.Length; i++)
+                {
+                    string o = options[i];
+                    var b = Theme.Btn(o, (s, e) => { picked = o; f.DialogResult = DialogResult.OK; }, 192);
+                    b.Location = new Point(12 + (i % 2) * 204, 48 + (i / 2) * 44);
+                    f.Controls.Add(b);
+                }
+                var c = Theme.Btn("Cancel", (s, e) => f.DialogResult = DialogResult.Cancel, 90); c.Location = new Point(318, 48 + rows * 44 + 8);
+                f.Controls.Add(c); f.CancelButton = c;
+                Theme.Apply(f);
+                return f.ShowDialog(owner) == DialogResult.OK ? picked : null;
+            }
+        }
+
         /// <summary>Simple one-line text question. Returns null if cancelled.</summary>
         public static string Text(IWin32Window owner, string title, string question, string value)
         {

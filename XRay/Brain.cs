@@ -298,6 +298,7 @@ namespace ElhattabXRay
         {
             Directory.CreateDirectory(hatabaFolder);
             int n = Export(Path.Combine(hatabaFolder, "dataset"), progress);
+            try { Lessons.Export(Path.Combine(hatabaFolder, "lessons")); } catch (Exception ex) { Log.Write("Could not save Hataba's lessons", ex); }
             foreach (var f in new[] { "train.py", "Hataba_Colab.ipynb" }) File.Copy(Path.Combine(AppTrainer, f), Path.Combine(hatabaFolder, f), true);
             Directory.CreateDirectory(Path.Combine(hatabaFolder, "model"));
             var S = Settings.Current; S.ColabDir = hatabaFolder; S.Save();
