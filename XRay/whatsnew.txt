@@ -1,1 +1,3 @@
-Hataba remembers the visit: tell him the tooth ("working on 46", or the Tooth button) and the next X-rays of that visit are labelled with it. Turn one X-ray yourself and he gives the next X-rays of the same tooth (pre-op, working length, master cone, post-op) the same turn by himself. Telling him the tooth of an X-ray ("this is 46") also turns it the right way for that tooth.
+Hataba's eyes now follow your mouse around the screen.
+Keep clicking him and he gets really angry: he jumps, little flames come out of his head, and pixel fire rises up the window for a few seconds. Then he sulks for a bit.
+The fire lets your clicks through, ends by itself, and never shows on the patient's screen. Settings → Hataba → "Fire when you keep clicking him" turns it off.
