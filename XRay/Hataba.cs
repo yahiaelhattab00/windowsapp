@@ -961,11 +961,32 @@ namespace ElhattabXRay
         /// <summary>He may chat about himself (weather, naps, sneezes): never on the X-ray viewer, never right after you worked.</summary>
         bool Chatty { get { return place != "viewer" && DateTime.Now >= quietUntil; } }
 
+        /// <summary>The empty black strip beside the X-ray (screen pixels) where he and his bubble live: the right one,
+        /// or the left one when the right is too narrow. Empty when there's no room beside the X-ray.</summary>
+        public Rectangle Gutter()
+        {
+            if (Avoid == null || Host.IsDisposed) return Rectangle.Empty;
+            try
+            {
+                var a = AreaOnScreen(); var pic = Rectangle.Intersect(Host.RectangleToScreen(Avoid()), a);
+                if (pic.IsEmpty) return Rectangle.Empty;
+                int pad = (int)(8 * K), need = Width + (int)(28 * K);
+                var right = new Rectangle(pic.Right + pad, a.Top, a.Right - pic.Right - 2 * pad, a.Height);
+                var left = new Rectangle(a.Left + pad, a.Top, pic.Left - a.Left - 2 * pad, a.Height);
+                if (right.Width >= Math.Max(need, (int)(190 * K)) || (right.Width >= need && right.Width >= left.Width)) return right;
+                if (left.Width >= need) return left;
+                return Rectangle.Empty;
+            }
+            catch { return Rectangle.Empty; }
+        }
+
         Point CornerPos(string c)
         {
             var a = AreaOnScreen(); int m = (int)(14 * K);
             int x = c[1] == 'L' ? a.Left + m : a.Right - Width - m;
             int y = c[0] == 'T' ? a.Top + m : a.Bottom - Height - m;
+            var gut = Gutter();
+            if (!gut.IsEmpty) return new Point(gut.Right - Width - m / 2, a.Top + m);   // always in the black strip beside the X-ray
             if (Avoid != null)
                 try
                 {
@@ -982,6 +1003,7 @@ namespace ElhattabXRay
             return new Point(x, y);
         }
 
+        bool hadPic;
         // walking to a corner after he was dropped somewhere in the way
         Point walkTo; bool walking;
 
@@ -1404,6 +1426,12 @@ namespace ElhattabXRay
         void Animate()
         {
             t++;
+            if (t % 4 == 0 && !dragging && Visible && Avoid != null)   // the X-ray just appeared: be beside it straight away (no walk over it)
+            {
+                bool has = !AvoidOnScreen().IsEmpty;
+                if (has && !hadPic) { Place(); hadPic = true; return; }
+                hadPic = has;
+            }
             if (t % 10 == 0 && !walking && !dragging && Visible)   // the window, panels or zoom changed: walk to his spot
             {
                 var p = CornerPos(Corner);
@@ -1532,6 +1560,8 @@ namespace ElhattabXRay
             text = s; shown = 0;
             TalkUntil = DateTime.Now.AddMilliseconds(Math.Max(700, Math.Min(2500, (s ?? "").Length * 30)));
             int w = P(300);
+            var gut = buddy.Gutter();
+            if (!gut.IsEmpty && gut.Width >= P(170)) w = Math.Min(w, gut.Width - P(4));          // as wide as the black strip beside the X-ray
             using (var g = CreateGraphics())
             {
                 var sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32), 1000), TextFormatFlags.WordBreak);
@@ -1564,13 +1594,16 @@ namespace ElhattabXRay
             var pic = buddy.AvoidOnScreen();
             if (!pic.IsEmpty) pic.Inflate(P(8), P(8));
             // places to try, nearest him first: above, below, left, right of him, then beside the X-ray, then the screen's corners
-            var tries = new List<Point>
+            var gut = buddy.Gutter();
+            var tries = new List<Point>();
+            if (!gut.IsEmpty && gut.Width >= w) tries.Add(new Point(gut.Right - w, b.Bottom + P(4)));      // under him, in the black strip
+            tries.AddRange(new[]
             {
                 new Point(b.Left + b.Width / 2 - w + P(46), b.Top - h + P(10)),
                 new Point(b.Left + b.Width / 2 - w + P(46), b.Bottom + P(4)),
                 new Point(b.Left - w - m, b.Top + b.Height / 2 - h / 2),
                 new Point(b.Right + m, b.Top + b.Height / 2 - h / 2),
-            };
+            });
             if (!pic.IsEmpty)
             {
                 int cy = b.Top + b.Height / 2 - h / 2, cx = b.Left + b.Width / 2 - w / 2;

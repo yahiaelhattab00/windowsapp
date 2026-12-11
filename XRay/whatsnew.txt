@@ -1,3 +1,1 @@
-Hataba's speech bubble no longer covers your X-ray. It goes beside the X-ray, or in a free corner of the screen, wherever there's room.
-As soon as you click, drag or scroll on the X-ray, his bubble goes away, so it never gets in the way while you work. Click him to hear it again.
-On the X-ray viewer he keeps his chit-chat to himself (weather, naps, sneezes, hide and seek). He still tells you what he sees in the X-ray.
+Hataba and his speech bubble live in the black space beside the X-ray from the moment it opens (the right side, or the left when the right is too narrow); the bubble fits that space.
