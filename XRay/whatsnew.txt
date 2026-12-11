@@ -1,3 +1,3 @@
-Hataba's section in the X-ray viewer (his findings, the eye, Fix) is back where it was: the new presets row had pushed it down. Presets ▾ now sits next to Reset under the sliders.
-Hataba's words stay long enough to read: clicking or scrolling the X-ray no longer wipes his bubble away at once.
-Settings: Hataba's card is first on narrow windows and top of the middle column on wide ones. Right-click Hataba → Hataba's settings… also takes you there.
+Clinic app sync: a patient whose name is written with a different space (like ابو العنين and ابوالعنين) is no longer made twice.
+When the clinic app finds that a patient it added here already existed, the empty copy goes to Removed patients and the older patient (with the X-rays) gets the ✓. A copy that already has X-rays is kept.
+If the phone numbers don't match, the doctor sees it under Need a check on the clinic app's Elhattab X-Ray screen and taps Same.

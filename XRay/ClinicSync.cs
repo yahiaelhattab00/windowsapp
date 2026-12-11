@@ -178,7 +178,7 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "patients", list }, { "created", created } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop" } }, { "patients", list }, { "created", created } };
             var r = Post(body);
             if (r != null && r.ContainsKey("unlinked") && r["unlinked"] is bool && (bool)r["unlinked"])
             {
@@ -220,6 +220,16 @@ namespace ElhattabXRay
                                 Store.Lib.SavePatient(p);
                                 lock (L) { string old; long t = 0; if (st.Hash.TryGetValue(x, out old) && old.Contains("|")) long.TryParse(old.Substring(old.IndexOf('|') + 1), out t); st.Hash[x] = HashOf(p) + "|" + t; }
                                 updated++;
+                            }
+                            else if (op == "drop")
+                            {
+                                // the clinic app found an older patient of the same name here: the empty copy it asked for goes
+                                // (to Removed patients, so it can be put back); a copy that already has X-rays stays
+                                var p = Store.GetPatient(x); if (p == null) continue;
+                                if (Store.Lib.ImagesOf(x, true).Count > 0) { Log.Write("Clinic sync: kept " + p.Name + ", it has X-rays"); continue; }
+                                Store.Lib.SetPatientRemoved(x, true);
+                                lock (L) { st.St.Remove(x); st.Hash.Remove(x); }
+                                removed++;
                             }
                             else if (op == "rm" || op == "back")
                             {
