@@ -6,7 +6,11 @@ The Elhattab X-Ray app exports the labelled X-rays (no names, no patient details
   <data>/labels.csv     - file, group (anonymous patient code), jaw, side, pos
                           (jaw/side/pos are empty for X-rays he only turned by hand: they teach turning)
 
-This script fine-tunes a small image network (MobileNetV3) with four answers:
+This script fine-tunes an image network with four answers (--brain):
+  small - MobileNetV3-small on 224 px pictures (quick on any processor; the clinic PC default)
+  big   - EfficientNet-B0 on 320 px pictures (sees finer detail; the default on a GPU such as Colab's.
+          The app runs it on the clinic PC's graphics card when it has one)
+It answers:
   turn  - how far the picture must be turned clockwise (0, 90, 180, 270)
   jaw   - upper / lower
   side  - patient's right / left
@@ -26,6 +30,12 @@ import torch.nn.functional as F
 import torchvision
 
 SIZE, MEAN, STD = 224, 0.5, 0.25
+BRAINS = {"small": 224, "big": 320}
+
+
+def set_size(n):
+    global SIZE
+    SIZE = int(n)
 JAWS, SIDES = ["Upper", "Lower"], ["Right", "Left"]
 
 
@@ -112,18 +122,19 @@ class Data(torch.utils.data.Dataset):
 
 
 class Net(nn.Module):
-    def __init__(self, pretrained=True):
+    def __init__(self, kind="small", pretrained=True):
         super().__init__()
+        make, width = (torchvision.models.efficientnet_b0, 1280) if kind == "big" else (torchvision.models.mobilenet_v3_small, 576)
         m = None
         if pretrained:
             try:
-                m = torchvision.models.mobilenet_v3_small(weights="DEFAULT")
+                m = make(weights="DEFAULT")
             except Exception as e:
                 print("Could not download the pretrained network (" + str(e) + "); starting from scratch.")
         if m is None:
-            m = torchvision.models.mobilenet_v3_small(weights=None)
+            m = make(weights=None)
         self.features = m.features
-        self.neck = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(576, 256), nn.Hardswish(), nn.Dropout(0.25))
+        self.neck = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(width, 256), nn.Hardswish(), nn.Dropout(0.25))
         self.turn, self.jaw, self.side, self.pos = nn.Linear(256, 4), nn.Linear(256, 2), nn.Linear(256, 2), nn.Linear(256, 8)
         self.register_buffer("im_mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
         self.register_buffer("im_std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
@@ -187,6 +198,8 @@ def main():
     ap.add_argument("--where", default="pc")
     ap.add_argument("--epochs", type=int, default=0)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--brain", choices=["auto", "small", "big"], default="auto",
+                    help="auto = big on a GPU, small on a processor")
     a = ap.parse_args()
 
     random.seed(1)
@@ -194,9 +207,11 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     if dev == "cpu":
         torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
+    kind = a.brain if a.brain != "auto" else ("big" if dev == "cuda" else "small")
+    set_size(BRAINS[kind])
     rows = read_rows(a.data)
     turned_only = sum(1 for r in rows if r["jaw"] < 0 and r["side"] < 0)
-    print("X-rays:", len(rows), "(" + str(turned_only) + " turned by hand, teaching turning only) | device:", dev, flush=True)
+    print("X-rays:", len(rows), "(" + str(turned_only) + " turned by hand, teaching turning only) | device:", dev, "| brain:", kind, SIZE, "px", flush=True)
     if len(rows) < 60:
         print("Hataba needs at least 60 X-rays, labelled or turned by hand, to train his brain (has " + str(len(rows)) + "). Use Teaching mode first.")
         sys.exit(3)
@@ -207,7 +222,7 @@ def main():
     tl = torch.utils.data.DataLoader(Data(tr, True), batch_size=32, shuffle=True, num_workers=workers, drop_last=len(tr) > 64)
     vl = torch.utils.data.DataLoader(Data(va, False), batch_size=64, shuffle=False, num_workers=workers)
 
-    net = Net().to(dev)
+    net = Net(kind).to(dev)
     back = list(net.features.parameters())
     head = [p for n, p in net.named_parameters() if not n.startswith("features.")]
     opt = torch.optim.AdamW([{"params": back, "lr": 4e-4}, {"params": head, "lr": 2e-3}], weight_decay=1e-4)
@@ -257,7 +272,19 @@ def main():
         try:
             import onnxruntime as ort
             sess = ort.InferenceSession(old_path, providers=["CPUExecutionProvider"])
-            old = evaluate(lambda x: sess.run(None, {"image": x.numpy().astype(np.float32)}), vl)
+            old_size = SIZE
+            try:
+                with open(os.path.join(a.out, "model.json")) as f:
+                    old_size = int(json.load(f).get("size", 224))
+            except Exception:
+                pass
+            new_size = SIZE
+            set_size(old_size)  # the old brain sees the test X-rays at its own size
+            try:
+                vl_old = torch.utils.data.DataLoader(Data(va, False), batch_size=64, shuffle=False, num_workers=workers)
+                old = evaluate(lambda x: sess.run(None, {"image": x.numpy().astype(np.float32)}), vl_old)
+            finally:
+                set_size(new_size)
             old_score = score_of(old)
             print("Brain in use now scores %.3f on the same test; new one %.3f" % (old_score, best), flush=True)
         except Exception as e:
@@ -269,7 +296,7 @@ def main():
 
     info = dict(version=int(time.time()), made=datetime.now().isoformat(timespec="seconds"), where=a.where,
                 examples=len(rows), trained=len(tr), tested=len(va), epochs=epochs, acc=best_acc, score=best,
-                size=SIZE, mean=MEAN, std=STD, previous_score=old_score)
+                size=SIZE, mean=MEAN, std=STD, brain=kind, previous_score=old_score)
     os.replace(tmp, old_path)
     with open(os.path.join(a.out, "model.json.new"), "w") as f:
         json.dump(info, f, indent=1)

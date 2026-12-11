@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem xrdist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll','ElhattabSensor.exe','QRCoder.dll','onnxruntime.dll','Microsoft.ML.OnnxRuntime.dll','trainer\train.py','trainer\setup-trainer.ps1','trainer\Hataba_Colab.ipynb') {
+          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll','ElhattabSensor.exe','QRCoder.dll','onnxruntime.dll','DirectML.dll','Microsoft.ML.OnnxRuntime.dll','trainer\train.py','trainer\setup-trainer.ps1','trainer\Hataba_Colab.ipynb') {
             if (-not (Test-Path "xrdist\$f")) { throw "Missing $f in build output" }
           }
 

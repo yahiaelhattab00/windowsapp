@@ -37,3 +37,14 @@ jobs:
           out = s.run(None, {'image': np.zeros((1,1,224,224), np.float32)})
           print([o.shape for o in out]); assert [o.shape[1] for o in out] == [4,2,2,8]
           PY
+      - name: Big brain trains, is tested against the small one, and loads at 320 px
+        run: |
+          python XRay/trainer/train.py --data /tmp/ds --out /tmp/brain --brain big --epochs 1 || test $? -eq 4
+          python XRay/trainer/train.py --data /tmp/ds --out /tmp/big --brain big --epochs 1
+          python - <<'PY'
+          import json, onnxruntime as ort, numpy as np
+          info = json.load(open('/tmp/big/model.json')); print(info); assert info['size'] == 320 and info['brain'] == 'big'
+          s = ort.InferenceSession('/tmp/big/hataba-brain.onnx', providers=['CPUExecutionProvider'])
+          out = s.run(None, {'image': np.zeros((1,1,320,320), np.float32)})
+          assert [o.shape[1] for o in out] == [4,2,2,8]
+          PY

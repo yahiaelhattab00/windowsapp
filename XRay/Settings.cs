@@ -92,6 +92,7 @@ namespace ElhattabXRay
         public string SettingsLock { get; set; }          // hash of the Settings passcode ("" = the doctor's first one)
         public bool SettingsUnlocked { get; set; }        // true = Settings open without a passcode
         public string ColabDir { get; set; }              // the Hataba folder in Google Drive (dataset out, trained brain back)
+        public bool HatabaCpuOnly { get; set; }           // false = Hataba's brain uses the graphics card when it can (this PC)
         public bool HatabaFixesXrays { get; set; }        // Hataba fixes turned, upside-down and mirrored X-rays (shared)
         public bool HatabaAsksFirst { get; set; }         // Hataba suggests the turn and waits for right / wrong (shared)
         public int HatabaFixUndos { get; set; }

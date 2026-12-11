@@ -34,6 +34,7 @@ namespace ElhattabXRay
             public long version; public string made = "", where = ""; public int examples, trained, tested;
             public Dictionary<string, object> acc; public double score;
             public int size = 224; public double mean = 0.5, std = 0.25;
+            public string brain = "";                               // "big" (EfficientNet, 320 px) or "small" (MobileNet, 224 px)
             public double Acc(string k) { object v; if (acc == null || !acc.TryGetValue(k, out v) || v == null) return 0; try { return Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); } catch { return 0; } }
         }
 
@@ -75,7 +76,7 @@ namespace ElhattabXRay
                     if (info == null) return State != "" ? State : "No trained brain yet. Label X-rays in Teaching mode, then train him (Colab or this PC).";
                     Func<string, string> p = k => info.Acc(k) > 0 ? Math.Round(100 * info.Acc(k)) + "%" : "–";
                     DateTime m; string when = DateTime.TryParse(info.made, out m) ? m.ToString("d MMM yyyy") : info.made;
-                    return "Trained " + when + " on " + info.examples + " X-rays (" + (info.where == "colab" ? "Google Colab" : "a clinic PC") + "). Right on new X-rays: turning " + p("turn") + ", upper/lower " + p("jaw") + ", right/left (spots mirrored X-rays) " + p("side") + ", tooth " + p("pos") + "."
+                    return (info.brain == "big" ? "Big brain. " : "") + "Trained " + when + " on " + info.examples + " X-rays (" + (info.where == "colab" ? "Google Colab" : "a clinic PC") + "). Right on new X-rays: turning " + p("turn") + ", upper/lower " + p("jaw") + ", right/left (spots mirrored X-rays) " + p("side") + ", tooth " + p("pos") + "."
                         + (session == null && State != "" ? " · " + State : "");
                 }
             }
@@ -93,12 +94,76 @@ namespace ElhattabXRay
                 if (stamp == loadedStamp) return;
                 var inf = new JavaScriptSerializer().Deserialize<Info>(File.ReadAllText(InfoFile));
                 var bytes = File.ReadAllBytes(ModelFile);
-                var opt = new SessionOptions { IntraOpNumThreads = 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-                var s = new InferenceSession(bytes, opt);
-                lock (gate) { if (session != null) session.Dispose(); session = s; info = inf; loadedStamp = stamp; State = ""; }
-                Log.Write("Hataba's brain loaded: " + inf.examples + " X-rays, score " + inf.score.ToString("0.000"));
+                string dev; var s = Open(bytes, out dev);
+                lock (gate) { if (session != null) session.Dispose(); session = s; info = inf; loadedStamp = stamp; Device = dev; State = ""; }
+                Log.Write("Hataba's brain loaded: " + inf.examples + " X-rays, score " + inf.score.ToString("0.000") + ", on the " + (dev == "gpu" ? "graphics card" : "processor"));
             }
             catch (Exception ex) { State = "Couldn't load the brain: " + ex.Message; Log.Write("Brain could not load", ex); }
+        }
+
+        // ------------------------------------------------------------------ graphics card or processor
+        /// <summary>"gpu" when the brain runs on the graphics card, "cpu" on the processor, "" when no brain is loaded.</summary>
+        public static string Device = "";
+        static bool gpuFailed;
+        static string gpuName;
+
+        static bool WantGpu { get { var S = Settings.Current; return S == null || !S.HatabaCpuOnly; } }
+
+        /// <summary>Opens the brain on the graphics card (DirectML: any DirectX 12 card, Nvidia, AMD or Intel) when allowed, else on the processor.</summary>
+        static InferenceSession Open(byte[] bytes, out string dev)
+        {
+            if (WantGpu && !gpuFailed)
+            {
+                try
+                {
+                    var g = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, EnableMemoryPattern = false, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
+                    g.AppendExecutionProvider_DML(0);
+                    var gs = new InferenceSession(bytes, g);
+                    dev = "gpu"; return gs;
+                }
+                catch (Exception ex) { gpuFailed = true; Log.Write("Hataba's brain can't use the graphics card here, so he uses the processor", ex); }
+            }
+            var c = new SessionOptions { IntraOpNumThreads = 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+            dev = "cpu"; return new InferenceSession(bytes, c);
+        }
+
+        /// <summary>Loads the brain again (after the graphics-card setting changes).</summary>
+        public static void Reload(bool tryGpuAgain = true)
+        {
+            if (tryGpuAgain) gpuFailed = false;
+            lastLook = DateTime.MinValue; loadedStamp = default(DateTime);
+            Look();
+        }
+
+        /// <summary>This PC's graphics card, as Windows names it ("" if unknown).</summary>
+        public static string GpuName
+        {
+            get
+            {
+                if (gpuName != null) return gpuName;
+                var names = new List<string>();
+                try
+                {
+                    using (var q = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
+                        foreach (var o in q.Get()) { var n = Convert.ToString(o["Name"]); if (!string.IsNullOrWhiteSpace(n) && !n.Contains("Basic Display") && !n.Contains("Remote")) names.Add(n.Trim()); }
+                }
+                catch { }
+                return gpuName = string.Join(" + ", names.Distinct());
+            }
+        }
+
+        /// <summary>One line for Settings: where his brain thinks on this PC.</summary>
+        public static string DeviceLine
+        {
+            get
+            {
+                Look();
+                var card = GpuName == "" ? "this PC's graphics card" : GpuName;
+                if (!WantGpu) return "Off: he thinks on the processor.";
+                if (Device == "gpu") return "He's thinking on " + card + ".";
+                if (gpuFailed) return card + " couldn't run him (it needs DirectX 12), so he thinks on the processor.";
+                return "He'll use " + card + " once he has a trained brain.";
+            }
         }
 
         // ------------------------------------------------------------------ reading an X-ray
@@ -154,17 +219,27 @@ namespace ElhattabXRay
             return t;
         }
 
-        static Dictionary<string, float[]> Run(GrayImage g)
+        static Dictionary<string, float[]> Run(GrayImage g, bool retry = true)
         {
-            InferenceSession s; Info inf;
-            lock (gate) { s = session; inf = info; }
+            InferenceSession s; Info inf; string dev;
+            lock (gate) { s = session; inf = info; dev = Device; }
             if (s == null) return null;
             int S = inf.size;
             var tensor = new DenseTensor<float>(Input(g, inf), new[] { 1, 1, S, S });
             var res = new Dictionary<string, float[]>();
-            lock (s)
-                using (var r = s.Run(new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor("image", tensor) }))
-                    foreach (var v in r) res[v.Name] = v.AsEnumerable<float>().ToArray();
+            try
+            {
+                lock (s)
+                    using (var r = s.Run(new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor("image", tensor) }))
+                        foreach (var v in r) res[v.Name] = v.AsEnumerable<float>().ToArray();
+            }
+            catch (Exception ex) when (retry && dev == "gpu")
+            {
+                // the graphics card failed mid-way (driver reset, card removed): carry on with the processor
+                gpuFailed = true; Log.Write("Hataba's brain failed on the graphics card; switching to the processor", ex);
+                Reload(false);
+                return Run(g, false);
+            }
             return res;
         }
 

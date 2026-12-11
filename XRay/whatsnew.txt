@@ -1,3 +1,2 @@
-Clinic app sync: a patient whose name is written with a different space (like ابو العنين and ابوالعنين) is no longer made twice.
-When the clinic app finds that a patient it added here already existed, the empty copy goes to Removed patients and the older patient (with the X-rays) gets the ✓. A copy that already has X-rays is kept.
-If the phone numbers don't match, the doctor sees it under Need a check on the clinic app's Elhattab X-Ray screen and taps Same.
+Hataba can now think on the graphics card: Settings > Hataba > Use the graphics card (on by default). If this PC's card can't run him, he quietly uses the processor, and the row tells you which card he found.
+Hataba can grow a big brain: training on Google Colab now makes a bigger, sharper brain (it sees the X-ray in finer detail). It only replaces his current brain when it tests better, and the graphics card keeps it quick.
