@@ -403,10 +403,15 @@ namespace ElhattabXRay
             ai.Row("Shared memory", (Assistant.SyncState == "" ? "Everything he learns on any PC is shared through the clinic's KP folder, so every PC gets just as smart." : Assistant.SyncState), null,
                 Buttons(Btn("Sync now", () => { System.Threading.Tasks.Task.Run(() => Assistant.Sync()); MessageBox.Show(this, "Hataba is sharing what he learned with the other PCs.", "Hataba"); }, "")));
 
-            // three columns on a wide screen: folders and turning | Hataba, sensor, images | the rest
-            // (cards: 0 patients, 1 clinic server, 2 turning, 3 sensor, 4 images, 5 file names, 6 old software,
-            //  7 reports, 8 appearance, 9 about, 10 case timer, 11 chairside screen, 12 Hataba)
-            threeCols = new[] { new[] { 0, 2, 1, 10 }, new[] { 12, 3, 4 }, new[] { 11, 5, 6, 7, 8, 9 } };
+            // three columns on a wide screen: folders and turning | Hataba, sensor, images | the rest.
+            // Cards are found by their titles, so a card added later can't push Hataba's out of place.
+            Func<string[], int[]> col = names => names.Select(n => cards.FindIndex(c => c.Title.StartsWith(n))).Where(i => i >= 0).ToArray();
+            threeCols = new[]
+            {
+                col(new[] { "Patients", "Turning", "Clinic server", "Clinic app", "Case timer" }),
+                col(new[] { "Hataba", "Sensor", "Images" }),
+                col(new[] { "Chairside", "Exported file names", "Old software", "Reports", "Appearance", "About" }),
+            };
             // a card added later and not listed above still shows (at the bottom of the first column)
             var listed = new HashSet<int>(threeCols.SelectMany(c => c));
             var missing = Enumerable.Range(0, cards.Count).Where(i => !listed.Contains(i)).ToArray();
@@ -461,7 +466,11 @@ namespace ElhattabXRay
                 if (n == 3) for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]);
                 else
                 {
-                    foreach (var i in Enumerable.Range(0, cards.Count))
+                    // one or two columns: Hataba's card first, so it's never at the far bottom
+                    int hi = hatabaCard != null ? cards.IndexOf(hatabaCard) : -1;
+                    var order = Enumerable.Range(0, cards.Count).ToList();
+                    if (hi > 0) { order.Remove(hi); order.Insert(0, hi); }
+                    foreach (var i in order)
                     {
                         int h = cards[i].Measure(w);
                         int k = Array.IndexOf(heights, heights.Min());
@@ -659,6 +668,7 @@ namespace ElhattabXRay
     {
         public class Item { public string Title; public Label T, Desc, NoteL; public Control Right, Below; public string Note { set { NoteL.Text = value; NoteL.Visible = true; } } }
         readonly string title;
+        public string Title { get { return title ?? ""; } }
         public string Intro;
         public readonly List<Item> Items = new List<Item>();
         readonly List<int> lines = new List<int>();

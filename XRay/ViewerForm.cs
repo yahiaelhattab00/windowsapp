@@ -581,9 +581,13 @@ namespace ElhattabXRay
                 y += 32;
             }
             sGamma.Format = v => (v / 100.0).ToString("0.00");
-            var adjHint = saveHint = new Label { Text = "Or right-drag on the X-ray", AutoSize = true, ForeColor = Theme.VDim, BackColor = Theme.VPanel, Font = Theme.Small };
+            var adjHint = saveHint = new Label { Text = "Right-drag the X-ray", AutoSize = false, Size = new Size(122, 20), AutoEllipsis = true, ForeColor = Theme.VDim, BackColor = Theme.VPanel, Font = Theme.Small };
             adjHint.Location = new Point(0, y + 8); stack.Controls.Add(adjHint);
-            hintTimer.Tick += (a, b) => { hintTimer.Stop(); saveHint.Text = "Or right-drag on the X-ray"; saveHint.ForeColor = Theme.VDim; };
+            hintTimer.Tick += (a, b) => { hintTimer.Stop(); saveHint.Text = "Right-drag the X-ray"; saveHint.ForeColor = Theme.VDim; };
+            // presets sit beside Reset, so the panel is no taller than before and Hataba's section stays where it was
+            ToolBtn bPresets = null;
+            bPresets = new ToolBtn("Presets ▾", "Your presets: use one on this X-ray, or save this X-ray's look as a new one", tips, (a, b) => { var pm = new ContextMenuStrip(); FillPresets(pm.Items); pm.Show(bPresets, 0, bPresets.Height); }, 76);
+            bPresets.Location = new Point(128, y); stack.Controls.Add(bPresets);
             var adjReset = new ToolBtn("Reset", "Brightness, contrast and gamma back to normal", tips, (a, b) => { if (img == null) return; img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); }, 60);
             adjReset.Location = new Point(208, y); stack.Controls.Add(adjReset);
             y += 48;
@@ -607,12 +611,6 @@ namespace ElhattabXRay
             bEndo.Click += (a, b) => SetFilter(1); bColour.Click += (a, b) => SetFilter(2);
             rf.Controls.Add(bEndo); rf.Controls.Add(bColour); rf.Controls.Add(bDmap);
             put(rf, 46);
-            // presets: save this X-ray's look under a name, use it on any X-ray in one click
-            var rp = row();
-            ToolBtn bPresets = null;
-            rp.Controls.Add(new ToolBtn("★  Save as preset", "Save this X-ray's look (brightness, contrast, gamma, style, sharpen, filter, invert) under a name", tips, (a, b) => SavePreset(), 150));
-            rp.Controls.Add(bPresets = new ToolBtn("Presets ▾", "Use one of your presets on this X-ray", tips, (a, b) => { var pm = new ContextMenuStrip(); FillPresets(pm.Items); pm.Show(bPresets, 0, bPresets.Height); }, 110));
-            put(rp, 48);
             legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
             put(legend, 0);          // takes room only while D1–D5 is on (see ShowLegend), so there's no empty gap above Hataba
             y += 10;
@@ -764,7 +762,7 @@ namespace ElhattabXRay
             try
             {
                 Store.Update(img);
-                if (saveHint != null) { saveHint.Text = "✓ Saved with this X-ray"; saveHint.ForeColor = Theme.VText; hintTimer.Stop(); hintTimer.Start(); }
+                if (saveHint != null) { saveHint.Text = "✓ Saved"; saveHint.ForeColor = Theme.VText; hintTimer.Stop(); hintTimer.Start(); }
             }
             catch (Exception ex) { Log.Write("Could not save X-ray changes", ex); info.Text = "Could not save: " + ex.Message; }
         }
@@ -1157,7 +1155,7 @@ namespace ElhattabXRay
             if (old != null) S.Presets.Remove(old);
             S.Presets.Add(FilterPreset.From(img, name));
             S.Save();
-            info.Text = "Saved the preset \u201c" + name + "\u201d. Use it on any X-ray from Presets ▾ or the right-click menu.";
+            info.Text = "Saved the preset \u201c" + name + "\u201d. Use it on any X-ray from Presets ▾ (under the sliders) or the right-click menu.";
         }
 
         void ApplyPreset(FilterPreset p)

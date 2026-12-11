@@ -962,7 +962,12 @@ namespace ElhattabXRay
         public void Hush()
         {
             quietUntil = DateTime.Now.AddSeconds(30);
-            if (bubble.Visible) bubble.Hide();
+            // his words stay long enough to read: they only go at once if they'd be over the X-ray
+            if (bubble.Visible)
+            {
+                var pic = AvoidOnScreen();
+                if ((!pic.IsEmpty && pic.IntersectsWith(bubble.Bounds)) || DateTime.Now - bubble.ShownAt > TimeSpan.FromSeconds(4)) bubble.Hide();
+            }
         }
         /// <summary>He may chat about himself (weather, naps, sneezes): never on the X-ray viewer, never right after you worked.</summary>
         bool Chatty { get { return place != "viewer" && DateTime.Now >= quietUntil; } }
@@ -1588,9 +1593,18 @@ namespace ElhattabXRay
         float K { get { return buddy.Host.DeviceDpi / 96f; } }
         int P(float v) { return (int)Math.Round(v * K); }
 
+        public DateTime ShownAt { get; private set; }
+
         public void Say(string s, int seconds)
         {
-            text = s; shown = 0;
+            try { SayNow(s ?? "", seconds); }
+            catch (Exception ex) { Log.Write("Hataba's bubble", ex); }
+        }
+
+        void SayNow(string s, int seconds)
+        {
+            if (IsDisposed || buddy.IsDisposed || buddy.Host == null || buddy.Host.IsDisposed) return;
+            text = s; shown = 0; ShownAt = DateTime.Now;
             TalkUntil = DateTime.Now.AddMilliseconds(Math.Max(700, Math.Min(2500, (s ?? "").Length * 30)));
             int w = P(300);
             var gut = buddy.Gutter();
