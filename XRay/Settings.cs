@@ -77,6 +77,7 @@ namespace ElhattabXRay
         public bool AssistantVoids { get; set; }          // gaps inside root fillings
         public bool AssistantOverhang { get; set; }       // restoration overhangs
         public int HatabaSkin { get; set; }
+        public bool HatabaWipe { get; set; }              // he wipes the screen clean now and then, or when asked (this PC)
         public bool HatabaFire { get; set; }              // flames on the window when you keep clicking him (this PC)
         public int HatabaSoundLevel { get; set; }        // Hataba's sounds: 0 normal, 1 soft, 2 off (this PC only)
         public bool OnlineOn { get; set; }                // Hataba's online brain (Claude), off by default
@@ -215,7 +216,7 @@ namespace ElhattabXRay
             StartKpIfClosed = true;
             SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
             SensorOpenName = "Open"; SensorClosedName = "Close";
-            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true;
+            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = 1; ImageTuning = 0; DarkTheme = false;
