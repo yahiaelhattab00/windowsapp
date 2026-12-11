@@ -623,10 +623,15 @@ namespace ElhattabXRay
                     PatientXrays = img != null && img.PatientId != "" ? Store.ImagesOf(img.PatientId).Count : 0,
                     Judge = (f, right) => { Assistant.Feedback(f, right); if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); } else vbuddy.Sad(); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
                     Reread = () => BeginInvoke((Action)Analyze),
+                    Working = teeth => (string)Invoke((Func<string>)(() => ViewerWorking(teeth))),
                     Label = teeth => BeginInvoke((Action)(() =>
                     {
                         if (img == null) return;
-                        img.Teeth = teeth; SaveNow(); Render(true);
+                        // told the tooth: label it and turn it the right way for that tooth (never undoing his own turn)
+                        var turned = Session.FixWithTooth(img, src, teeth);
+                        if (Session.Recent(img)) Session.Working(img.PatientId, teeth);
+                        SaveNow(); Render(!string.IsNullOrEmpty(turned) ? false : true);
+                        if (turned != "" && Hataba.On) Hataba.Say("Labelled " + teeth + " and " + turned + " it for that tooth. Ctrl+Z puts it back.", HatabaMood.Happy, 6, this);
                         var x = img; var g = src;
                         System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(x, g, true); } catch { } }).ContinueWith(_ => { try { BeginInvoke((Action)Analyze); } catch { } });
                     })),
@@ -1246,6 +1251,21 @@ namespace ElhattabXRay
             if (say) info.Text = on ? "Hataba fixes turned and mirrored X-rays again." : "Hataba stopped fixing X-rays. New X-rays stay the way they come in.";
         }
 
+        /// <summary>"I'm working on 46" said in the viewer: the tooth of this visit; the open X-ray (if from this visit) is labelled and turned for it.</summary>
+        string ViewerWorking(string teeth)
+        {
+            if (img == null || string.IsNullOrEmpty(img.PatientId)) return "Open the patient's X-ray first, then tell me the tooth.";
+            Session.Working(img.PatientId, teeth);
+            string extra = "";
+            if (Session.Recent(img) && img.Teeth != teeth)
+            {
+                var turned = Session.FixWithTooth(img, src, teeth);
+                SaveNow(); Render(false); Analyze();
+                extra = " I labelled this X-ray " + teeth + (turned != "" ? " and " + turned + " it" : "") + ".";
+            }
+            return "Got it — working on " + teeth + "." + extra + " The next X-rays of this visit get " + teeth + " and the same turn you give them.";
+        }
+
         void Turn(int deg) { if (img == null) return; img.Rotation = Settings.Norm(img.Rotation + deg); Changed(true); TurnTaught(); }
 
         // Hataba learns how the doctor turns X-rays: a few seconds after the last turn (or when moving on)
@@ -1263,6 +1283,7 @@ namespace ElhattabXRay
             turnTimer.Stop();
             var x = turnImg; var g = turnSrc; turnImg = null; turnSrc = null;
             if (x == null || g == null) return;
+            Session.HandTurn(x);
             System.Threading.Tasks.Task.Run(() => { try { Brain.NoteHandTurn(x); Assistant.Learn(x, g, true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
             turnsTaught++;
             if (vbuddy != null && Hataba.On && (turnsTaught <= 3 || turnsTaught % 10 == 0))
