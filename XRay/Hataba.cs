@@ -22,6 +22,8 @@ namespace ElhattabXRay
         public static event Action Switched;
 
         public static Action OpenTeaching;
+        /// <summary>Opens the app's Settings at Hataba's card (set by the main window).</summary>
+        public static Action OpenSettings;
         public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
 
         public static void Set(bool on)
@@ -901,6 +903,7 @@ namespace ElhattabXRay
             }
             menu.Items.Add(sounds);
             menu.Opening += (s, e) => { int cur = Settings.Current != null ? Settings.Current.HatabaSoundLevel : 0; for (int i = 0; i < sounds.DropDownItems.Count; i++) ((ToolStripMenuItem)sounds.DropDownItems[i]).Checked = i == cur; };
+            menu.Items.Add("Hataba's settings…", null, (s, e) => { var o = Hataba.OpenSettings; if (o != null) o(); });
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Hide Hataba and turn the assistant off   (Ctrl+J)", null, (s, e) => Hataba.Set(false));
