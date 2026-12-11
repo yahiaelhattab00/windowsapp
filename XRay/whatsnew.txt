@@ -1,3 +1,3 @@
-Hataba's eyes now follow your mouse around the screen.
-Keep clicking him and he gets really angry: he jumps, little flames come out of his head, and pixel fire rises up the window for a few seconds. Then he sulks for a bit.
-The fire lets your clicks through, ends by itself, and never shows on the patient's screen. Settings → Hataba → "Fire when you keep clicking him" turns it off.
+Hataba's speech bubble no longer covers your X-ray. It goes beside the X-ray, or in a free corner of the screen, wherever there's room.
+As soon as you click, drag or scroll on the X-ray, his bubble goes away, so it never gets in the way while you work. Click him to hear it again.
+On the X-ray viewer he keeps his chit-chat to himself (weather, naps, sneezes, hide and seek). He still tells you what he sees in the X-ray.

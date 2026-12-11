@@ -944,6 +944,23 @@ namespace ElhattabXRay
         /// <summary>The X-ray on screen (host client coordinates): he never stands on it when there's room beside it.</summary>
         public Func<Rectangle> Avoid;
 
+        /// <summary>The X-ray on screen in screen pixels (empty when there's none): his bubble never covers it.</summary>
+        public Rectangle AvoidOnScreen()
+        {
+            if (Avoid == null || Host.IsDisposed) return Rectangle.Empty;
+            try { var r = Avoid(); return r.IsEmpty ? Rectangle.Empty : Host.RectangleToScreen(r); } catch { return Rectangle.Empty; }
+        }
+
+        DateTime quietUntil;
+        /// <summary>The doctor is working on the X-ray: his bubble goes away and he keeps his chit-chat to himself for a while.</summary>
+        public void Hush()
+        {
+            quietUntil = DateTime.Now.AddSeconds(30);
+            if (bubble.Visible) bubble.Hide();
+        }
+        /// <summary>He may chat about himself (weather, naps, sneezes): never on the X-ray viewer, never right after you worked.</summary>
+        bool Chatty { get { return place != "viewer" && DateTime.Now >= quietUntil; } }
+
         Point CornerPos(string c)
         {
             var a = AreaOnScreen(); int m = (int)(14 * K);
@@ -1090,7 +1107,7 @@ namespace ElhattabXRay
                 bool sensorBad = SensorStatus.Dot == Theme.Red;
                 string was = life;
                 life = sensorBad ? "sick" : idle > 60 || ((h >= 0 && h < 6) && idle > 5) ? "asleep" : idle > 25 || (h >= 22 && idle > 3) ? "sleepy" : idle > 8 ? "bored" : "awake";
-                if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
+                if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible && Chatty) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
                 else if (life == "sick" && was != "sick") { vig = null; if (!bubble.Visible) bubble.Say("I don't feel well… the sensor isn't connected. 🤒", 6); }
                 else if (was == "sick" && life != "sick") { React(HatabaMood.Party, true); if (!bubble.Visible) bubble.Say("All better — the sensor is back! 💪", 4); }
                 else if (life == "asleep" && was != "asleep") vig = null;
@@ -1110,7 +1127,7 @@ namespace ElhattabXRay
             if (life == "bored") face = "bored";
         }
 
-        void DoSneeze() { React(HatabaMood.Shock); HatabaSound.Sneeze(); if (!bubble.Visible) bubble.Say("Achoo! 🤧", 2); }
+        void DoSneeze() { React(HatabaMood.Shock); HatabaSound.Sneeze(); if (!bubble.Visible && Chatty) bubble.Say("Achoo! 🤧", 2); }
 
         public static readonly string[] Scenes = { "read", "coffee", "music", "ball", "brush", "lunch", "workout", "study", "nap", "love" };
 
@@ -1168,7 +1185,7 @@ namespace ElhattabXRay
                 why = cold && rnd.Next(2) == 0 ? "cold" : (late || life == "sleepy") && rnd.Next(2) == 0 ? "sleepy" : life == "bored" && rnd.Next(2) == 0 ? "bored" : hideReasons[rnd.Next(hideReasons.Length)];
             }
             hideWhy = why; hideFor = (20 + rnd.Next(40)) * 20; move = Move.Hide; moveT = 0; vig = null;
-            if (!bubble.Visible)
+            if (!bubble.Visible && Chatty)
                 bubble.Say(why == "shy" ? Hataba.Pick("Don't look at me… *hides*", "Too shy today 🙈", "I'll just be down here…")
                     : why == "sleepy" ? Hataba.Pick("So sleepy… just a little nap down here. 😴", "*yawn* Wake me if you need me.", "Five minutes… 💤")
                     : why == "cold" ? Hataba.Pick("Brrr, it's cold! Hiding from the draft. 🥶", "Too cold… I'm staying under here.", "*shivers* Brrr.")
@@ -1376,7 +1393,7 @@ namespace ElhattabXRay
                     Corner = c; c = Corner;                      // the viewer keeps him top-right
                     walkTo = CornerPos(c);
                     var d = Math.Abs(walkTo.X - Location.X) + Math.Abs(walkTo.Y - Location.Y);
-                    if (d > 4 * K) { walking = true; basePos = Location; if (!bubble.Visible) bubble.Say(Hataba.Pick("I'll stand over here, out of your way.", "Moving to the corner so you can see!", "Corner it is!"), 3); }
+                    if (d > 4 * K) { walking = true; basePos = Location; if (!bubble.Visible && Chatty) bubble.Say(Hataba.Pick("I'll stand over here, out of your way.", "Moving to the corner so you can see!", "Corner it is!"), 3); }
                     else Place();
                 }
                 else Clicked();
@@ -1419,7 +1436,7 @@ namespace ElhattabXRay
                     string news = wear.Contains("sheep") ? "Eid al-Adha Mubarak, doctor! 🐑" : wear.Contains("balloons") ? "Eid Mubarak, doctor! Kahk for everyone! 🎈" : wear.Contains("taqiya") ? "Ramadan Kareem, doctor! 🌙" : wear.Contains("crescent") && !(lastWear ?? "").Contains("crescent") ? "Ramadan nights, doctor! 🌙" : wear.Contains("umbrella") ? "It's raining in Damietta — got my umbrella! ☂" : wear.Contains("beanie") ? "Brrr, it's cold today. Beanie on!"
                         : wear.Contains("nightcap") ? "Getting late, doctor… nightcap time. 🌙" : wear.Contains("sunglasses") ? "Hot and sunny out there — shades on! 😎"
                         : wear.Contains("santa") ? "Happy New Year season! 🎅" : wear.Contains("fanoos") ? "Ramadan Kareem! 🏮" : wear.Contains("scrubs") ? "Clinic time — scrubs on!" : wear.Contains("crown") ? "Three right answers in a row — I earned a crown! 👑" : null;
-                    if (news != null && !bubble.Visible) bubble.Say(news, 6);
+                    if (news != null && !bubble.Visible && Chatty) bubble.Say(news, 6);
                 }
                 lastWear = sig;
             }
@@ -1543,11 +1560,40 @@ namespace ElhattabXRay
         {
             if (buddy.IsDisposed) return;
             var scr = Screen.FromControl(buddy).WorkingArea;
-            int x = buddy.Left + buddy.Width / 2 - Width + P(46), y = buddy.Top - Height + P(10);
-            if (y < scr.Top + 4) y = buddy.Bottom + P(4);          // he's in a top corner: speak below him
-            x = Math.Max(scr.Left + 4, Math.Min(scr.Right - Width - 4, x)); y = Math.Max(scr.Top + 4, Math.Min(scr.Bottom - Height - 4, y));
-            Location = new Point(x, y);
+            var b = buddy.Bounds; int w = Width, h = Height, m = P(6);
+            var pic = buddy.AvoidOnScreen();
+            if (!pic.IsEmpty) pic.Inflate(P(8), P(8));
+            // places to try, nearest him first: above, below, left, right of him, then beside the X-ray, then the screen's corners
+            var tries = new List<Point>
+            {
+                new Point(b.Left + b.Width / 2 - w + P(46), b.Top - h + P(10)),
+                new Point(b.Left + b.Width / 2 - w + P(46), b.Bottom + P(4)),
+                new Point(b.Left - w - m, b.Top + b.Height / 2 - h / 2),
+                new Point(b.Right + m, b.Top + b.Height / 2 - h / 2),
+            };
+            if (!pic.IsEmpty)
+            {
+                int cy = b.Top + b.Height / 2 - h / 2, cx = b.Left + b.Width / 2 - w / 2;
+                tries.Add(new Point(pic.Right + m, cy)); tries.Add(new Point(pic.Left - w - m, cy));
+                tries.Add(new Point(cx, pic.Top - h - m)); tries.Add(new Point(cx, pic.Bottom + m));
+                tries.Add(new Point(pic.Right + m, scr.Top + m)); tries.Add(new Point(pic.Left - w - m, scr.Top + m));
+                tries.Add(new Point(pic.Right + m, scr.Bottom - h - m)); tries.Add(new Point(pic.Left - w - m, scr.Bottom - h - m));
+            }
+            Point best = Point.Empty; double bestScore = double.MaxValue;
+            var him = new Point(b.Left + b.Width / 2, b.Top + b.Height / 2);
+            foreach (var t in tries)
+            {
+                int x = Math.Max(scr.Left + 4, Math.Min(scr.Right - w - 4, t.X)), y = Math.Max(scr.Top + 4, Math.Min(scr.Bottom - h - 4, t.Y));
+                var r = new Rectangle(x, y, w, h);
+                double cover = pic.IsEmpty ? 0 : Area(Rectangle.Intersect(r, pic));
+                double onHim = Area(Rectangle.Intersect(r, b));
+                double dist = Math.Sqrt(Math.Pow(x + w / 2 - him.X, 2) + Math.Pow(y + h / 2 - him.Y, 2));
+                double score = cover * 1000 + onHim * 10 + dist;      // covering the X-ray is worst, covering him is bad, far away is a little bad
+                if (score < bestScore) { bestScore = score; best = new Point(x, y); }
+            }
+            Location = best;
         }
+        static double Area(Rectangle r) { return r.IsEmpty ? 0 : (double)r.Width * r.Height; }
 
         protected override void OnPaint(PaintEventArgs e)
         {

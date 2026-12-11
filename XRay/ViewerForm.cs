@@ -617,6 +617,8 @@ namespace ElhattabXRay
                 vbuddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle)));
                 if (vbuddy != null) vbuddy.Avoid = () => RectangleToClient(canvas.RectangleToScreen(canvas.ImageBounds));
                 vbuddy.WhatNow = HatabaSummary;
+                canvas.MouseDown += (a1, b1) => vbuddy.Hush();          // you're working on the X-ray: his bubble gets out of the way
+                canvas.MouseWheel += (a1, b1) => vbuddy.Hush();
                 vbuddy.Context = () => new HatabaContext
                 {
                     Patient = img != null ? Store.GetPatient(img.PatientId) : null, Image = img, Gray = src, Report = aiReport,
