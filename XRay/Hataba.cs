@@ -597,8 +597,19 @@ namespace ElhattabXRay
             {
                 int sk = Skin; string key = name + "#" + sk;
                 if (cache.TryGetValue(key, out b)) return b;
-                bool talk = name.EndsWith("~talk");
-                var rows = frames[talk ? name.Substring(0, name.Length - 5) : name];
+                string baseName = name; bool talk = false; int edx = 0, edy = 0;
+                int tl = name.IndexOf('~');
+                if (tl >= 0)
+                {
+                    baseName = name.Substring(0, tl);
+                    foreach (var part in name.Substring(tl + 1).Split('~'))
+                    {
+                        if (part == "talk") talk = true;
+                        else if (part.StartsWith("eye")) { var xy = part.Substring(3).Split(','); if (xy.Length == 2) { int.TryParse(xy[0], out edx); int.TryParse(xy[1], out edy); } }
+                    }
+                }
+                var rows = frames[baseName];
+                if (edx != 0 || edy != 0) rows = ShiftEyes(rows, edx, edy);
                 if (talk)
                 {
                     // open mouth while he speaks
@@ -616,6 +627,34 @@ namespace ElhattabXRay
                 cache[key] = b;
                 return b;
             }
+        }
+
+        /// <summary>Moves his round eyes (2 × 2 dark blocks on his face) one pixel toward where he looks.
+        /// An eye moves only onto plain face, so brows, blush and glasses stay where they are.</summary>
+        static string[] ShiftEyes(string[] src, int dx, int dy)
+        {
+            var g = src.Select(r => r.ToCharArray()).ToArray();
+            var eyes = new List<Point>();
+            for (int y = 9; y < 16 && y + 1 < g.Length; y++)
+                for (int x = 2; x + 1 < g[y].Length - 1; x++)
+                    if (g[y][x] == 'E' && g[y][x + 1] == 'E' && g[y + 1][x] == 'E' && g[y + 1][x + 1] == 'E'
+                        && g[y][x - 1] != 'E' && g[y - 1][x] != 'E' && (x + 2 >= g[y].Length || g[y][x + 2] != 'E') && (y + 2 >= g.Length || g[y + 2][x] != 'E'))
+                        eyes.Add(new Point(x, y));
+            foreach (var e in eyes)
+            {
+                bool ok = true;
+                for (int j = 0; j < 2 && ok; j++)
+                    for (int i = 0; i < 2; i++)
+                    {
+                        int X = e.X + i + dx, Y = e.Y + j + dy;
+                        bool own = X >= e.X && X <= e.X + 1 && Y >= e.Y && Y <= e.Y + 1;
+                        if (Y < 0 || Y >= g.Length || X < 0 || X >= g[Y].Length || (!own && g[Y][X] != 'W')) { ok = false; break; }
+                    }
+                if (!ok) continue;
+                for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) g[e.Y + j][e.X + i] = 'W';
+                for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) g[e.Y + j + dy][e.X + i + dx] = 'E';
+            }
+            return g.Select(r => new string(r)).ToArray();
         }
 
         /// <summary>Everything is drawn on a 32 × 36 pixel canvas: the tooth sits at (4, 6) so hats and umbrellas fit.</summary>
@@ -681,6 +720,7 @@ namespace ElhattabXRay
             { "balloons", new[] { new Part(0, 0, ".KKK......", "KRwRK.....", "KRRRK.KKK.", ".KRK.KBwBK", "..K..KBBBK", "..K...KBK.", "..K....K..", "...K...K..", "...K..K...", "....KK....", "....K.....") } },
             { "kahk", new[] { new Part(14, 22, ".KKKKK.", "KwpwpwK", "KpwpwpK", "KwpwpwK", ".KKKKK.") } },
             { "sheep", new[] { new Part(22, 27, "..KKKKK...", ".KwwwwwKKK", "KwwwwwwKxK", "KwwwwwwKKK", ".KwwwwwK..", "..KK.KK...", "..KK.KK...") } },
+            { "flames", new[] { new Part(1, 8, ".R..", "RYR.", "ROYR", "RYOR", ".RR."), new Part(27, 8, "..R.", ".RYR", "RYOR", "ROYR", ".RR."), new Part(14, 0, "R..R", "RY.YR", "ROYOR", ".RRR.") } },
             { "heart", new[] { new Part(24, 2, ".MM.MM.", "MMMMMMM", "MMMMMMM", ".MMMMM.", "..MMM..", "...M...") } },
         };
         static readonly string[] clothesOnly = clothes.Keys.ToArray();
@@ -735,6 +775,13 @@ namespace ElhattabXRay
         {
             string fr = face ?? FrameFor(mood, blink, asleep);
             if (talk && face == null && !asleep) fr += "~talk";
+            if (!asleep && fr != "sleep" && (look.X != 0 || look.Y != 0))
+            {
+                // his eyes follow the mouse
+                int ex = look.X > 0.3f ? 1 : look.X < -0.3f ? -1 : 0, ey = look.Y > 0.5f ? 1 : look.Y < -0.35f ? -1 : 0;
+                if (flip) ex = -ex;
+                if (ex != 0 || ey != 0) fr += "~eye" + ex + "," + ey;
+            }
             var spr = Scene(fr, wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
             int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / CW, r.Height / CH)));
             int w = CW * px, h = CH * px;
@@ -1189,6 +1236,8 @@ namespace ElhattabXRay
         readonly List<DateTime> pokes = new List<DateTime>();
         string temper = "";                    // angry, shy, ticklish, dramatic: he picks one for each round of poking
         DateTime sulkUntil = DateTime.MinValue;
+        readonly List<DateTime> bother = new List<DateTime>();   // every click, for "you keep clicking me"
+        DateTime fireCalm = DateTime.MinValue;                   // no new fire before this
         static string todays; static DateTime todaysDay;
 
         /// <summary>His mood of the day (changes by itself every day), which he leans to when poked.</summary>
@@ -1216,6 +1265,9 @@ namespace ElhattabXRay
         bool Poked()
         {
             var now = DateTime.Now;
+            bother.RemoveAll(d => (now - d).TotalSeconds > 8);
+            bother.Add(now);
+            if (bother.Count >= 9 && now >= fireCalm) { Rage(); return true; }
             if (now < sulkUntil)
             {
                 Act("angry", 30, 0, true);
@@ -1240,6 +1292,7 @@ namespace ElhattabXRay
                 case "angry":
                     if (n == 3) { Act("angry", 50); HatabaSound.Mood(HatabaMood.Alert); say = Hataba.Pick("Hey! I'm working here.", "Do you mind?", "Watch the enamel!"); }
                     else if (n == 5) { Act("angry", 60, 2); DoMove("Jump", false); HatabaSound.Mood(HatabaMood.Shock); say = Hataba.Pick("Stop poking me! 😠", "Okay, now I'm angry!", "I bite, you know."); }
+                    else if (n >= 7 && now >= fireCalm) { Rage(); return true; }
                     else if (n >= 7) { Act("angry", 80, 0, true); sulkUntil = now.AddSeconds(12); pokes.Clear(); HatabaSound.Sad(); say = Hataba.Pick("That's it. I'm not talking to you. 😤", "Hmph! Turning my back on you.", "Fine! Find another assistant!"); }
                     else Act("angry", 30);
                     break;
@@ -1264,6 +1317,18 @@ namespace ElhattabXRay
             }
             if (say != null) bubble.Say(say, 3);
             return true;
+        }
+
+        /// <summary>You kept clicking him: he's furious, flames rise up the window for a few seconds, then he sulks.</summary>
+        void Rage()
+        {
+            var now = DateTime.Now;
+            bother.Clear(); pokes.Clear();
+            fireCalm = now.AddSeconds(20); sulkUntil = now.AddSeconds(15);
+            Act("angry", 120, 3, false, "flames");
+            HatabaSound.Mood(HatabaMood.Shock);
+            HatabaFire.Burst(Host, this, bubble);
+            bubble.Say(Hataba.Pick("THAT'S IT! 🔥🔥🔥", "You want fire? Here's fire! 🔥", "I'm so angry I'm on FIRE! 😡🔥", "Stop clicking me!! 🔥", "Do I look like a button to you?! 🔥"), 4);
         }
 
         void Clicked()
@@ -1366,10 +1431,21 @@ namespace ElhattabXRay
                     if (peek > 0) g.SetClip(new Rectangle(0, 0, Width, Height - 2 * pz));
                     var all = props == null ? wear : wear.Concat(props.Where(p => p != null)).ToArray();
                     bool talk = bubble.Visible && DateTime.Now < bubble.TalkUntil && (t / 3) % 2 == 0;   // mouth moves with his chirps
-                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, PointF.Empty, bob, 0, false, all, flip, face, talk);
+                    HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, LookAtMouse(pz), bob, 0, false, all, flip, face, talk);
                 }
                 SetBits(bmp);
             }
+        }
+
+        /// <summary>Which way the mouse is from his eyes (a unit vector), or nothing when it's on his face or he's being dragged.</summary>
+        PointF LookAtMouse(int pz)
+        {
+            if (dragging || !Visible) return PointF.Empty;
+            var c = Cursor.Position;
+            float ex = (basePos.IsEmpty ? Left : basePos.X) + walkDx + (HatabaArt.OX + 12) * pz;
+            float ey = (basePos.IsEmpty ? Top : basePos.Y) + (HatabaArt.OY + 13 + peek) * pz;
+            float dx = c.X - ex, dy = c.Y - ey, d = (float)Math.Sqrt(dx * dx + dy * dy);
+            return d < 5 * pz ? PointF.Empty : new PointF(dx / d, dy / d);
         }
 
         // ---- per-pixel see-through window
