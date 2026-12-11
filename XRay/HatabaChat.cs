@@ -17,6 +17,7 @@ namespace ElhattabXRay
         public Action<AiFinding, bool> Judge;      // ✓ / ✗ on a finding
         public Action Reread;                      // read the X-ray again after learning
         public Action<string> Label;               // label this X-ray's teeth (FDI, e.g. "46")
+        public Func<string, string> Working;       // "I'm working on 46": the tooth of this visit (returns what he says)
         public int PatientXrays;
     }
 
@@ -64,6 +65,19 @@ namespace ElhattabXRay
             {
                 if (mem.Notes.Count == 0) return "My notebook is empty. Say \"remember …\" and I'll write it down.";
                 return "My notebook:\n" + string.Join("\n", mem.Notes.Skip(Math.Max(0, mem.Notes.Count - 8)).Select(n => "• " + n));
+            }
+
+            // ---- "working on 46" / "I'm on lower right 6": the tooth of this visit (labels + turns the X-rays of the visit)
+            if (c != null && c.Working != null && Regex.IsMatch(t, @" (working on|work on|i'm on|im on|i am on|we're on|were on|doing|next is|next one is|session|visit|شغال على|شغال علي|بشتغل على|بشتغل علي|شغالين على) "))
+            {
+                var nums = Regex.Matches(raw, @"(?<![0-9])[1-4][1-8](?![0-9])").Cast<Match>().Select(x => x.Value).Distinct().ToList();
+                var w2 = Regex.Match(t, @" (upper|lower|فوق|تحت) (right|left|يمين|شمال|يسار) ([1-8])\b");
+                if (nums.Count == 0 && w2.Success)
+                {
+                    bool up = w2.Groups[1].Value == "upper" || w2.Groups[1].Value == "فوق"; bool right = w2.Groups[2].Value == "right" || w2.Groups[2].Value == "يمين";
+                    nums.Add(((up ? (right ? 1 : 2) : (right ? 4 : 3)) * 10 + int.Parse(w2.Groups[3].Value)).ToString());
+                }
+                if (nums.Count > 0) { mood = HatabaMood.Happy; return c.Working(string.Join(" ", nums)); }
             }
 
             // ---- "this is 46" / "lower right 6": label the X-ray (the best lesson there is)

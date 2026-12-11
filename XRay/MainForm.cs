@@ -226,7 +226,8 @@ namespace ElhattabXRay
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
                 Settings.SharedChanged += () => { try { BeginInvoke((Action)(() => { try { Hataba.Restyle(); } catch { } })); } catch { } };
                 hataba = Hataba.Attach(this, "main", () => ClientRectangle);
-                hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0 };
+                hataba.Context = () => new HatabaContext { Patient = current, PatientXrays = current != null ? Store.ImagesOf(current.Id).Count : 0,
+                    Working = teeth => (string)Invoke((Func<string>)(() => SetWorkingTooth(teeth))) };
             hataba.WhatNow = () =>
                 {
                     if (current == null || inboxSelected) return null;
@@ -628,7 +629,7 @@ namespace ElhattabXRay
             var before = current;
             current = Store.GetPatient(p.Id) ?? p;
             inboxSelected = false;
-            if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = ""; showRemoved = false; }
+            if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = Session.WorkingOn(current.Id); showRemoved = false; }
             if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); thumbSel = -1; Chairside.Greet(current); }
             onHome = false; LeaveSettings();
             home.Visible = false; page.Visible = true;
@@ -1023,7 +1024,30 @@ namespace ElhattabXRay
         {
             if (IsSeriesMode) { MessageBox.Show(this, "In a series the teeth come from the box marked Next. Click another box to change it.", "Tooth"); return; }
             using (var f = new ToothPicker(pendingTeeth, "Tooth for the next X-ray"))
-                if (f.ShowDialog(this) == DialogResult.OK) { pendingTeeth = f.Teeth; UpdateToothButton(); }
+                if (f.ShowDialog(this) == DialogResult.OK) { pendingTeeth = f.Teeth; UpdateToothButton(); if (current != null) Session.Working(current.Id, f.Teeth); }
+        }
+
+        /// <summary>The doctor told Hataba the tooth he's working on: it labels the next X-rays of this visit,
+        /// and the X-ray he just took (last 15 minutes) is labelled and turned for it.</summary>
+        string SetWorkingTooth(string teeth)
+        {
+            if (current == null) return "Open the patient first, then tell me the tooth.";
+            Session.Working(current.Id, teeth);
+            if (!IsSeriesMode) { pendingTeeth = teeth; UpdateToothButton(); }
+            string extra = "";
+            try
+            {
+                var last = Store.ImagesOf(current.Id).OrderByDescending(i => i.Taken).FirstOrDefault();
+                DateTime t;
+                if (last != null && DateTime.TryParse(last.Taken, out t) && (DateTime.Now - t).TotalMinutes < 15 && (string.IsNullOrEmpty(last.Teeth) || last.Teeth != teeth))
+                {
+                    var what = Session.FixWithTooth(last, ImageLoader.Load(last.FullPath), teeth);
+                    Store.Update(last); QueueRefresh();
+                    extra = " I labelled the X-ray you just took " + teeth + (what != "" ? " and " + what + " it" : "") + ".";
+                }
+            }
+            catch (Exception ex) { Log.Write("Could not fix the last X-ray for the working tooth", ex); }
+            return "Got it — working on " + teeth + "." + extra + " The next X-rays of this visit get " + teeth + " and the same turn you give them.";
         }
 
 
@@ -1031,6 +1055,7 @@ namespace ElhattabXRay
         void PlanCapture(Patient p, out string teeth, out bool bw, out string seriesId, out int slot)
         {
             teeth = pendingTeeth; seriesId = ""; slot = -1; bw = false;
+            if (teeth == "" && p != null) teeth = Session.WorkingOn(p.Id);          // the tooth of this visit
             var tpl = CurrentTemplate;
             if (p != null && tpl != null && nextSlot >= 0)
             {
@@ -1052,7 +1077,8 @@ namespace ElhattabXRay
             string teeth, seriesId; int slot; bool bw;
             PlanCapture(p, out teeth, out bw, out seriesId, out slot);
             int rot; bool flip;
-            SmartOrient(path, teeth, bw, out rot, out flip);
+            SmartOrient(path, teeth, bw, out rot, out flip, p != null ? p.Id : null);
+            if (p != null) Session.Xray(p.Id);
             int keepRot = OrientAsking ? orientBaseRot : rot; bool keepFlip = OrientAsking ? orientBaseFlip : flip;
             XImage x;
             try
@@ -1095,12 +1121,13 @@ namespace ElhattabXRay
             }
             string teeth, seriesId; int slot; bool bw;
             PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+            if (p != null) Session.Xray(p.Id);
             bool untouched = x.Rotation == 0 && !x.FlipH;
             if (teeth != "" || untouched)
             {
                 // no tooth chosen (no mount): Hataba still looks which way it goes
                 int rot; bool flip;
-                SmartOrient(x.FullPath, teeth, bw, out rot, out flip);
+                SmartOrient(x.FullPath, teeth, bw, out rot, out flip, p != null ? p.Id : x.PatientId);
                 if (teeth != "") x.Teeth = teeth;
                 if (S.AutoRotate && (teeth != "" || orientWhy != "")) ApplyOrient(x, rot, flip);
             }
@@ -1114,7 +1141,7 @@ namespace ElhattabXRay
         void Arrived(XImage x, Patient p, int slot)
         {
             if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
-            else if (modeIndex == 0) pendingTeeth = "";
+            else if (modeIndex == 0) pendingTeeth = p != null ? Session.WorkingOn(p.Id) : "";   // same tooth stays for the next X-ray of the visit
             UpdateToothButton();
             if (slot >= 0) FillMount();
             if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
@@ -1349,7 +1376,7 @@ namespace ElhattabXRay
                 {
                     bool untouched = x.Rotation == 0 && !x.FlipH;
                     x.Teeth = f.Teeth;
-                    if (untouched && S.AutoRotate) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); ApplyOrient(x, r, fl); }
+                    if (untouched && S.AutoRotate) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl, x.PatientId); ApplyOrient(x, r, fl); }
                     Store.Update(x);
                 }
             }
@@ -1360,6 +1387,7 @@ namespace ElhattabXRay
         /// <summary>Hataba learns how this X-ray was turned (in the background).</summary>
         static void LearnTurn(XImage x)
         {
+            Session.HandTurn(x);
             System.Threading.Tasks.Task.Run(() => { try { System.Threading.Thread.Sleep(1500); Brain.NoteHandTurn(x); Assistant.Learn(x, ImageLoader.Load(x.FullPath), true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
         }
 
@@ -1473,10 +1501,19 @@ namespace ElhattabXRay
         DateTime lastHatabaTurn = DateTime.MinValue;
         /// <summary>What Hataba changed in the last SmartOrient (empty: only the turn from Settings), and the turn from Settings, for Undo.</summary>
         string orientWhy = ""; int orientBaseRot; bool orientBaseFlip;
-        void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip)
+        void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip, string pid = null)
         {
             Teeth.Orientation(teeth, bitewing, S, out rot, out flip);
             orientWhy = ""; orientBaseRot = rot; orientBaseFlip = flip;
+            // same visit, same tooth: the doctor's own turn from the X-ray before beats any guess
+            int sr; bool sf; string same;
+            if (S.AutoRotate && !bitewing && Session.Repeat(pid, teeth, out sr, out sf, out same))
+            {
+                rot = sr; flip = sf;
+                if (rot != orientBaseRot || flip != orientBaseFlip) { orientWhy = OrientFix.Again + same; lastHatabaTurn = DateTime.Now; }
+                Log.Write("Visit memory: " + same + " (" + rot + "°" + (flip ? ", mirrored" : "") + ")");
+                return;
+            }
             if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file) || !OrientFix.On) return;
             try
             {
@@ -1514,7 +1551,7 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 bool untouched = x.Rotation == 0 && !x.FlipH;
                 x.Teeth = f.Teeth;
-                if (untouched) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl); ApplyOrient(x, r, fl); }
+                if (untouched) { int r; bool fl; SmartOrient(x.FullPath, x.Teeth, false, out r, out fl, x.PatientId); ApplyOrient(x, r, fl); }
                 Store.Update(x);
             }
         }

@@ -1,4 +1,1 @@
-New in Settings: "Clinic server & cloud copy". One PC keeps the X-rays for the whole clinic, and that PC sends a private copy to the cloud.
-To make this PC the server, press "Share this PC's X-rays…". On the other PCs choose the shared folder it shows (\\PC-NAME\ElhattabXRay) as KP Dental's data folder.
-Turn on "Cloud copy from this PC" on the server only. It uses your Google Drive (My Drive) by default, so you can look at the X-rays on drive.google.com or the Drive phone app. Cloudflare R2 is the other choice.
-New and changed X-rays go up every 15 minutes, and the patients' database once a day. Nothing in the cloud is ever deleted, and keys never leave the PC.
+Hataba remembers the visit: tell him the tooth ("working on 46", or the Tooth button) and the next X-rays of that visit are labelled with it. Turn one X-ray yourself and he gives the next X-rays of the same tooth (pre-op, working length, master cone, post-op) the same turn by himself. Telling him the tooth of an X-ray ("this is 46") also turns it the right way for that tooth.

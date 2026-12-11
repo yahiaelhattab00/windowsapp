@@ -194,7 +194,9 @@ namespace ElhattabXRay
         public static bool StoodUp(string why) { return why != null && why.StartsWith(Stood); }
 
         /// <summary>Whether this turn waits for the doctor's right / wrong. Teeth lying sideways are always stood up right away.</summary>
-        public static bool AsksAbout(string why) { return AsksFirst && !StoodUp(why); }
+        public static bool AsksAbout(string why) { return AsksFirst && !StoodUp(why) && !(why ?? "").StartsWith(Again); }
+        /// <summary>Mark in why: the doctor's own turn repeated (same tooth, same visit) — done without asking.</summary>
+        public const string Again = "visit: ";
 
         /// <summary>After he turned an X-ray himself: remembers it for Undo, and when he stood sideways teeth up with a guessed jaw,
         /// asks the doctor whether it's the right way up (Flip turns it over and he learns).</summary>
