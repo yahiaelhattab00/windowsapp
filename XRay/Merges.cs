@@ -47,6 +47,12 @@ namespace ElhattabXRay
             lock (L) return All().Where(r => !r.Undone && r.Into == patientId).OrderByDescending(r => r.At).ToList();
         }
 
+        /// <summary>True when this patient was merged into another (and the merge wasn't undone): its copy is only kept for Undo.</summary>
+        public static bool MergedAway(string id)
+        {
+            lock (L) return All().Any(r => !r.Undone && r.From == id);
+        }
+
         static readonly string[] Fields = { "Phone1", "Phone2", "BirthDate", "Gender", "Address", "Email", "MedicalHistory" };
         static string Get(Patient p, string f)
         {

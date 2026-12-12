@@ -142,6 +142,52 @@ namespace ElhattabXRay
                     CloudCopy.RunNow(); lCopy.Text = CopyText();
                 }, "")));
 
+            // ---------- USB backup (copies you can bring back)
+            var ub = Add("USB backup");
+            ub.Intro = "Copies every patient, X-ray and photo to a USB drive on a schedule. You can bring back one patient or the whole clinic from it. Keep the drive somewhere safe, away from the clinic PC.";
+            Label lUsbDir = null, lUsb = null;
+            Func<string> usbText = () =>
+            {
+                if (UsbBackup.Running) return "Backing up… " + UsbBackup.Status;
+                if (S.BackupEvery <= 0 || string.IsNullOrEmpty(S.BackupDir)) return string.IsNullOrEmpty(S.BackupLast) ? "Off." : "Off. Last backup " + S.BackupLast + ".";
+                if (string.IsNullOrEmpty(S.BackupLast)) return "On. The first backup starts within a few minutes once the drive is plugged in.";
+                return "Last backup " + S.BackupLast + ". " + (S.BackupNote ?? "");
+            };
+            Action chooseUsb = () =>
+            {
+                using (var f = new FolderBrowserDialog { Description = "Choose the USB drive (or a folder on it). A folder named \"" + UsbBackup.FolderName + "\" is made inside it.", SelectedPath = S.BackupDir ?? "" })
+                {
+                    if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    S.BackupDir = f.SelectedPath; if (S.BackupEvery <= 0) S.BackupEvery = 1; S.Save();
+                    if (lUsbDir != null) lUsbDir.Text = S.BackupDir;
+                    if (lUsb != null) lUsb.Text = usbText();
+                }
+            };
+            lUsbDir = ub.Row("Backup drive", PathText(S.BackupDir, "Not chosen"), null,
+                Buttons(Btn("Choose…", chooseUsb, ""), Btn("Open", () => OpenFolder(string.IsNullOrEmpty(S.BackupDir) ? "" : UsbBackup.Root(S.BackupDir)), ""))).Desc;
+            var every = new Segmented("Off", "Every day", "Every week");
+            every.SetQuiet(S.BackupEvery >= 7 ? 2 : S.BackupEvery >= 1 ? 1 : 0); every.Width = every.NeededWidth();
+            every.Changed += () => { S.BackupEvery = every.Index == 2 ? 7 : every.Index; S.Save(); if (lUsb != null) lUsb.Text = usbText(); };
+            ub.Row("How often", "When it's time and the drive isn't plugged in, a reminder shows once a day.", null, every);
+            lUsb = ub.Row("Backups", usbText(), null, Buttons(
+                Btn("Back up now", () =>
+                {
+                    if (string.IsNullOrEmpty(S.BackupDir)) chooseUsb();
+                    if (string.IsNullOrEmpty(S.BackupDir)) return;
+                    var t = UsbBackup.RunNow(); lUsb.Text = usbText();
+                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { lUsb.Text = usbText(); MessageBox.Show(this, r.Result, "USB backup"); })); } catch { } });
+                }, ""),
+                Btn("Restore…", () =>
+                {
+                    string dir = S.BackupDir;
+                    if (string.IsNullOrEmpty(dir) || UsbBackup.Snapshots(dir).Count == 0)
+                        using (var f = new FolderBrowserDialog { Description = "Choose the USB drive or folder that has the backup", SelectedPath = dir ?? "" })
+                        { if (f.ShowDialog(FindForm()) != DialogResult.OK) return; dir = f.SelectedPath; if (Path.GetFileName(dir.TrimEnd('\\')) == UsbBackup.FolderName) dir = Path.GetDirectoryName(dir.TrimEnd('\\')); }
+                    using (var rf = new RestoreForm(dir)) rf.ShowDialog(FindForm());
+                }, ""))).Desc;
+            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Nothing is ever deleted from the drive. The drive holds patient records, so keep it private.";
+            UsbBackup.Changed += () => { try { if (IsHandleCreated && lUsb != null) BeginInvoke((Action)(() => lUsb.Text = usbText())); } catch { } };
+
             // ---------- Clinic app (patients in step with app.elhattab.online)
             var ca = Add("Clinic app");
             ca.Intro = "Patients are kept in step with the clinic app: the same patient is matched by name and phone, details follow the newest edit, and a tick shows on each patient that is in both. Link one PC only, the one that keeps KP Dental's data.";
@@ -410,7 +456,7 @@ namespace ElhattabXRay
             Func<string[], int[]> col = names => names.Select(n => cards.FindIndex(c => c.Title.StartsWith(n))).Where(i => i >= 0).ToArray();
             threeCols = new[]
             {
-                col(new[] { "Patients", "Turning", "Clinic server", "Clinic app", "Case timer" }),
+                col(new[] { "Patients", "Turning", "Clinic server", "USB backup", "Clinic app", "Case timer" }),
                 col(new[] { "Hataba", "Sensor", "Images" }),
                 col(new[] { "Chairside", "Exported file names", "Old software", "Reports", "Appearance", "About" }),
             };

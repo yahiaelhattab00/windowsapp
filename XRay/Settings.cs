@@ -140,6 +140,13 @@ namespace ElhattabXRay
         public string ClinicToken { get; set; }           // encrypted on this PC
         public string ClinicLast { get; set; }
         public string ClinicNote { get; set; }
+        public int PrintPerPage { get; set; }             // X-rays on each printed page: 1, 2, 4 or 6 (0 = 1)
+        public bool PrintLandscape { get; set; }
+        public bool PrintNoHeading { get; set; }          // leave out the clinic name, address and logo
+        public string BackupDir { get; set; }             // USB backup: the drive or folder it goes to ("" = off)
+        public int BackupEvery { get; set; }              // days between USB backups: 0 off, 1 daily, 7 weekly
+        public string BackupLast { get; set; }
+        public string BackupNote { get; set; }
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
         [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }

@@ -189,7 +189,7 @@ namespace ElhattabXRay
         public static bool HasSource(string source) { return Lib.HasSource(source); }
         public static XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
         { var x = Lib.AddImage(sourceFile, patientId, taken, fill); RaiseChanged(); return x; }
-        public static void Update(XImage img) { Lib.Update(img); RaiseChanged(); }
+        public static void Update(XImage img) { Lib.Update(img); if (img.Hidden) RecycleBin.Note(img.Id); else RecycleBin.Forget(img.Id); RaiseChanged(); }
         public static Series NewSeries(string patientId, string template) { var s = Lib.NewSeries(patientId, template); RaiseChanged(); return s; }
         public static List<Series> SeriesOf(string patientId) { return Lib.SeriesOf(patientId); }
         public static Series GetSeries(string id) { return Lib.SeriesOf(null).FirstOrDefault(s => s.Id == id); }
@@ -205,7 +205,7 @@ namespace ElhattabXRay
             return list;
         }
         public static List<Patient> RemovedPatients() { return Lib.RemovedPatients(); }
-        public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); RaiseChanged(); }
+        public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); if (removed) RecycleBin.Note(id); else RecycleBin.Forget(id); RaiseChanged(); }
         public static Dictionary<string, int> Counts() { return Lib.Counts(); }
         public static Dictionary<string, string> LastActivity() { return Lib.LastActivity(); }
 

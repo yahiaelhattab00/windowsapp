@@ -1533,63 +1533,47 @@ namespace ElhattabXRay
             if (img == null) return;
             var p = Store.GetPatient(img.PatientId);
             string name = Settings.FileName(Settings.Current ?? new Settings(), p != null ? p.Code : "", p != null ? p.Name : "", img.TakenAt, img.Teeth);
-            using (var d = new SaveFileDialog { Filter = "JPEG picture|*.jpg|PNG picture|*.png", FileName = name })
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            using (var d = new SaveFileDialog { Filter = "JPEG picture|*.jpg|PNG picture|*.png|" + Exporter.TiffFilter + "|" + Exporter.DicomFilter + "|" + Exporter.PdfFilter, FileName = name })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                using (var b = Picture())
+                Cursor = Cursors.WaitCursor;
+                try
                 {
-                    if (b == null) return;
-                    if (d.FilterIndex == 1)
+                    SaveNow();
+                    if (d.FilterIndex == 3) Exporter.SaveTiff16(img, d.FileName);
+                    else if (d.FilterIndex == 4) Exporter.SaveDicom(img, p, d.FileName);
+                    else if (d.FilterIndex == 5)
                     {
-                        var enc = ImageCodecInfo.GetImageEncoders().First(x => x.FormatID == ImageFormat.Jpeg.Guid);
-                        var ps = new EncoderParameters(1); ps.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 95L);
-                        b.Save(d.FileName, enc, ps);
+                        var me = img;
+                        using (var sheet = new PrintSheet { Items = new List<XImage> { img }, Custom = x => x.Id == me.Id ? Picture() : null, Heading = !(Settings.Current ?? new Settings()).PrintNoHeading })
+                            sheet.SavePdf(d.FileName);
                     }
-                    else b.Save(d.FileName, ImageFormat.Png);
+                    else
+                        using (var b = Picture())
+                        {
+                            if (b == null) return;
+                            if (d.FilterIndex == 1)
+                            {
+                                var enc = ImageCodecInfo.GetImageEncoders().First(x => x.FormatID == ImageFormat.Jpeg.Guid);
+                                var ps = new EncoderParameters(1); ps.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 95L);
+                                b.Save(d.FileName, enc, ps);
+                            }
+                            else b.Save(d.FileName, ImageFormat.Png);
+                        }
+                    if (info != null) info.Text = "Saved " + System.IO.Path.GetFileName(d.FileName);
                 }
+                catch (Exception ex) { Log.Write("Export failed " + img.Id, ex); MessageBox.Show(this, "It wasn't saved: " + ex.Message, "Export"); }
+                finally { Cursor = Cursors.Default; }
             }
         }
 
         void PrintIt()
         {
-            var pic = Picture(); if (pic == null) return;
-            var p = Store.GetPatient(img.PatientId);
-            string caption = (p != null ? p.Name + "   " : "") + Teeth.Describe(img.Teeth) + "   " + img.TakenAt.ToString("dd/MM/yyyy") + (img.Note != "" ? "\n" + img.Note : "");
-            using (var doc = new PrintDocument { DocumentName = "X-ray" })
-            using (var dlg = new PrintDialog { Document = doc, UseEXDialog = true })
-            {
-                var st = Settings.Current ?? new Settings();
-                var logo = Settings.LoadLogo(st);
-                doc.PrintPage += (a, e) =>
-                {
-                    var m = e.MarginBounds;
-                    var g = e.Graphics;
-                    float top = m.Top;
-                    // clinic heading (Settings → Reports)
-                    string clinic = (st.ClinicName ?? "").Trim(), dr = (st.Dentist ?? "").Trim(), addr = (st.ClinicAddress ?? "").Trim();
-                    if (clinic != "" || dr != "" || addr != "" || logo != null)
-                    {
-                        float lh = 0;
-                        if (logo != null) { float k0 = Math.Min(70f / logo.Width, 70f / logo.Height); g.DrawImage(logo, m.Right - logo.Width * k0, top, logo.Width * k0, logo.Height * k0); lh = 70; }
-                        float y0 = top, tw = m.Width - (logo != null ? 84 : 0);
-                        using (var f1 = new Font("Segoe UI Semibold", 15f)) if (clinic != "") { g.DrawString(clinic, f1, Brushes.Black, new RectangleF(m.Left, y0, tw, 30)); y0 += 30; }
-                        using (var f2 = new Font("Segoe UI", 10f))
-                        {
-                            if (dr != "") { g.DrawString(dr, f2, Brushes.Black, new RectangleF(m.Left, y0, tw, 20)); y0 += 20; }
-                            foreach (var line in addr.Replace("\r", "").Split('\n')) if (line.Trim() != "") { g.DrawString(line.Trim(), f2, Brushes.DimGray, new RectangleF(m.Left, y0, tw, 18)); y0 += 18; }
-                        }
-                        top = Math.Max(y0, top + lh) + 8;
-                        g.DrawLine(Pens.Gray, m.Left, top, m.Right, top); top += 10;
-                    }
-                    using (var f = new Font("Segoe UI", 11f)) g.DrawString(caption, f, Brushes.Black, new RectangleF(m.Left, top, m.Width, 50));
-                    var area = new RectangleF(m.Left, top + 52, m.Width, m.Bottom - top - 52);
-                    float k = Math.Min(area.Width / pic.Width, area.Height / pic.Height);
-                    e.Graphics.DrawImage(pic, area.Left, area.Top, pic.Width * k, pic.Height * k);
-                };
-                if (dlg.ShowDialog(this) == DialogResult.OK) doc.Print();
-                if (logo != null) logo.Dispose();
-            }
-            pic.Dispose();
+            if (img == null) return;
+            SaveNow();
+            var me = img;
+            using (var f = new PrintForm(new List<XImage> { img }, x => x.Id == me.Id ? Picture() : null)) f.ShowDialog(this);
         }
 
         void ToggleFull()

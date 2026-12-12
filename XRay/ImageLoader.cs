@@ -114,6 +114,41 @@ namespace ElhattabXRay
 
         static GrayImage Dicom(byte[] d)
         {
+            int cols, rows; bool invert;
+            var raw = DicomRaw(d, out cols, out rows, out invert);
+            return From16(raw, cols, rows, invert);
+        }
+
+        /// <summary>The file's own pixels at full depth (16-bit; 8-bit files are spread to 16), for exporting
+        /// without losing anything. invert = the file stores white as 0 (DICOM MONOCHROME1).</summary>
+        public static ushort[] LoadRaw(string path, out int w, out int h, out bool invert)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            invert = false;
+            if (IsDicom(data)) return DicomRaw(data, out w, out h, out invert);
+            using (var ms = new MemoryStream(data))
+            {
+                var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                BitmapSource f = dec.Frames[0];
+                w = f.PixelWidth; h = f.PixelHeight;
+                var fmt = f.Format;
+                var raw = new ushort[w * h];
+                if (fmt == PixelFormats.Gray16 || fmt == PixelFormats.Rgb48 || fmt == PixelFormats.Rgba64 || fmt == PixelFormats.Prgba64)
+                {
+                    if (fmt != PixelFormats.Gray16) f = new FormatConvertedBitmap(f, PixelFormats.Gray16, null, 0);
+                    f.CopyPixels(raw, w * 2, 0);
+                    return raw;
+                }
+                if (fmt != PixelFormats.Gray8) f = new FormatConvertedBitmap(f, PixelFormats.Gray8, null, 0);
+                var px = new byte[w * h];
+                f.CopyPixels(px, w, 0);
+                for (int i = 0; i < px.Length; i++) raw[i] = (ushort)(px[i] * 257);
+                return raw;
+            }
+        }
+
+        static ushort[] DicomRaw(byte[] d, out int outCols, out int outRows, out bool outInvert)
+        {
             int pos = 132;
             bool explicitVr = true, metaDone = false;
             int rows = 0, cols = 0, bits = 16, signedPx = 0, frames = 1;
@@ -155,7 +190,8 @@ namespace ElhattabXRay
                             v = (int)(v * slope + intercept) + (signedPx == 1 ? 32768 : 0);
                             raw[i] = (ushort)Math.Max(0, Math.Min(65535, v));
                         }
-                    return From16(raw, cols, rows, photometric.Trim() == "MONOCHROME1");
+                    outCols = cols; outRows = rows; outInvert = photometric.Trim() == "MONOCHROME1";
+                    return raw;
                 }
 
                 if (len == 0xFFFFFFFF)
