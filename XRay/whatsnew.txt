@@ -1,3 +1,2 @@
-X-rays now open exactly as their file, with no processing: the same picture Windows Photos shows. "Original" (key 4) is the new default look for every X-ray.
+Original (the default look) now shows each X-ray as saved, with no processing, just spread from black to white like the picture saved next to it in the folder. In 2.44.0 it came out dark and flat.
 Soft, Natural, Crisp and KP are still there under the sliders; an X-ray you gave its own look, or a preset, keeps it.
-To go back to a processed look for all X-rays: Settings > Images > Default style.

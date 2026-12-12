@@ -14,7 +14,6 @@ namespace ElhattabXRay
         public byte[] Px;
         public bool[] Mask;          // pixels outside the sensor's picture (KP's cut corners), shown black
         public float[] F;            // full-precision picture (0..1) when the file is 16-bit; used for the enhancement
-        public byte[] Orig;          // the file's own pixels, exactly as Windows Photos shows them (16-bit files: value / 257, no stretching)
         public GrayImage(int w, int h) { W = w; H = h; Px = new byte[w * h]; }
     }
 
@@ -48,12 +47,11 @@ namespace ElhattabXRay
                     if (fmt != PixelFormats.Gray16) f = new FormatConvertedBitmap(f, PixelFormats.Gray16, null, 0);
                     var raw = new ushort[w * h];
                     f.CopyPixels(raw, w * 2, 0);
-                    return From16(raw, w, h, false, true);
+                    return From16(raw, w, h, false);
                 }
                 if (fmt != PixelFormats.Gray8) f = new FormatConvertedBitmap(f, PixelFormats.Gray8, null, 0);
                 var g = new GrayImage(w, h);
                 f.CopyPixels(g.Px, w, 0);
-                g.Orig = (byte[])g.Px.Clone();
                 return g;
             }
         }
@@ -80,7 +78,7 @@ namespace ElhattabXRay
         }
 
         /// <summary>16-bit to 8-bit: stretches between the 0.5% and 99.8% levels of the picture, so the sensor's full range is used.</summary>
-        static GrayImage From16(ushort[] raw, int w, int h, bool invert, bool keepOrig = false)
+        static GrayImage From16(ushort[] raw, int w, int h, bool invert)
         {
             var mask = CornerMask(raw, w, h);
             var hist = new int[65536];
@@ -105,11 +103,6 @@ namespace ElhattabXRay
                 if (mask != null && mask[i]) g.Px[i] = 0;
             }
             g.Mask = mask;
-            if (keepOrig)
-            {
-                g.Orig = new byte[raw.Length];
-                for (int i = 0; i < raw.Length; i++) g.Orig[i] = (byte)((raw[i] * 255 + 32767) / 65535);
-            }
             return g;
         }
 

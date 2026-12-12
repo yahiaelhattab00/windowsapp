@@ -158,17 +158,6 @@ namespace ElhattabXRay
                         g.F[y * w + x] = sum / (f * f);
                     }
             }
-            if (s.Orig != null && s.Orig.Length == s.Px.Length)
-            {
-                g.Orig = new byte[w * h];
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++)
-                    {
-                        int sum = 0;
-                        for (int yy = 0; yy < f; yy++) { int r = (y * f + yy) * s.W + x * f; for (int xx = 0; xx < f; xx++) sum += s.Orig[r + xx]; }
-                        g.Orig[y * w + x] = (byte)(sum / (f * f));
-                    }
-            }
             if (s.Mask != null) { g.Mask = new bool[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g.Mask[y * w + x] = s.Mask[(y * f) * s.W + x * f]; }
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)

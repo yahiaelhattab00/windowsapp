@@ -48,18 +48,17 @@ namespace ElhattabXRay
         public static double CleanStrength = 2.0;
         [ThreadStatic] public static double LastNoise;
 
-        /// <summary>The X-ray exactly as saved in its file, with no processing at all: the same pixels Windows Photos shows.
-        /// (DICOM files, which Photos can't open, are stretched from their darkest to their brightest part.)</summary>
+        /// <summary>Original: the X-ray as saved, with no processing. A 16-bit sensor file is only spread over the full
+        /// black-to-white range (its darkest 0.5% black, brightest 0.2% white), the same as the picture KP and this app
+        /// save next to it; an 8-bit file is shown exactly as it is.</summary>
         public static GrayImage Raw(GrayImage g)
         {
             int n = g.W * g.H; var o = new GrayImage(g.W, g.H) { Mask = g.Mask };
-            if (g.Orig != null && g.Orig.Length == n) Buffer.BlockCopy(g.Orig, 0, o.Px, 0, n);
-            else
-                for (int i = 0; i < n; i++)
-                {
-                    float v = g.F != null ? g.F[i] : g.Px[i] / 255f;
-                    o.Px[i] = (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255)));
-                }
+            for (int i = 0; i < n; i++)
+            {
+                float v = g.F != null ? g.F[i] : g.Px[i] / 255f;
+                o.Px[i] = (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255)));
+            }
             if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
             return o;
         }
