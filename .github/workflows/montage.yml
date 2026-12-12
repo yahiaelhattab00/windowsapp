@@ -1,0 +1,88 @@
+name: Elhattab Montage - build and release
+
+on:
+  push:
+    branches: [main, 'mt-*']
+    paths:
+      - 'Montage/**'
+      - '.github/workflows/montage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pv = ([xml](Get-Content Montage/Montage.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($pv -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version in Montage.csproj: $pv" }
+          $rel = ''
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; exit 0 }
+          gh release view "mt-v$pv" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) { $rel = $pv }
+          "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build Montage/Montage.csproj -c Release -o mtdist -p:Version=$env:VERSION
+
+      - name: Check output
+        shell: pwsh
+        run: |
+          foreach ($f in 'ElhattabMontage.exe','Install.cmd','Uninstall.cmd','whatsnew.txt') {
+            if (-not (Test-Path "mtdist\$f")) { throw "Missing $f in build output" }
+          }
+
+      - name: Self-test (draws every layout and the window)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "mtdist\ElhattabMontage.exe" -ArgumentList '--selftest', "$pwd\selftest" -Wait -PassThru
+          Get-Content selftest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Self-test failed ($($p.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SelfTest
+          path: |
+            selftest/*.png
+            selftest/*.jpg
+            selftest/report.txt
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Remove-Item mtdist\*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path mtdist\* -DestinationPath ElhattabMontage.zip -Force
+          $h = (Get-FileHash ElhattabMontage.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  ElhattabMontage.zip" | Out-File -FilePath ElhattabMontage.zip.sha256 -Encoding ascii -NoNewline
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElhattabMontage
+          path: |
+            ElhattabMontage.zip
+            ElhattabMontage.zip.sha256
+
+      - name: Publish release
+        if: env.RELEASE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mt-v${{ env.RELEASE }}
+          name: Elhattab Montage ${{ env.RELEASE }}
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body_path: Montage/whatsnew.txt
+          files: |
+            ElhattabMontage.zip
+            ElhattabMontage.zip.sha256
