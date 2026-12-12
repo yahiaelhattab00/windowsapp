@@ -107,13 +107,52 @@ namespace ElhattabXRay
         {
             code = new string((code ?? "").Where(char.IsDigit).ToArray());
             if (code.Length != 6) return "Type the 6-digit code from the clinic app.";
-            var r = Post(new Dictionary<string, object> { { "action", "xr_link" }, { "code", code }, { "pc", Environment.MachineName } });
+            // mid: the same PC linking again keeps its place (and its links) in the clinic app's list of X-ray PCs
+            var r = Post(new Dictionary<string, object> { { "action", "xr_link" }, { "code", code }, { "pc", Environment.MachineName }, { "mid", MachineId() } });
             if (!Ok(r)) return Msg(r, "The clinic app didn't accept the code.");
             var S = Settings.Current;
             SetToken(S, Str(r, "token"));
             lock (L) { state = new State(); SaveState(); }
             S.ClinicNote = "Linked " + Store.Now(); S.Save();
             nextAt = DateTime.Now; Say("Linked");
+            return null;
+        }
+
+        /// <summary>A stable ID for this Windows PC (a hash of its MachineGuid, never the GUID itself).</summary>
+        static string MachineId()
+        {
+            string g = "";
+            try
+            {
+                using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64))
+                using (var k = b.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography"))
+                    g = k == null ? "" : Convert.ToString(k.GetValue("MachineGuid") ?? "");
+            }
+            catch { }
+            if (g == "") g = Environment.MachineName;
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes("elhattab-xray|" + g))).Replace("-", "").Substring(0, 32).ToLowerInvariant();
+        }
+
+        /// <summary>A patient here with the same name (spaces ignored) and phone that isn't linked yet: the clinic app's
+        /// "add" then links it instead of making a second one (two PCs sharing one patient database, or a sync that was cut off).</summary>
+        static Patient SameHere(Dictionary<string, object> f, State st, List<Patient> here)
+        {
+            string n = Store.Norm(Str(f, "n")).Replace(" ", ""), ph = Store.PhoneDigits(Str(f, "p1"));
+            if (n == "" || ph.Length < 7) return null;
+            ph = ph.Substring(Math.Max(0, ph.Length - 10));
+            var taken = new HashSet<string>(st.Pending.Values);
+            foreach (var p in here)
+            {
+                if (string.IsNullOrEmpty(p.Id) || taken.Contains(p.Id)) continue;
+                string v; if (st.St.TryGetValue(p.Id, out v) && v == "s") continue;
+                if (Store.Norm(p.Name).Replace(" ", "") != n) continue;
+                foreach (var q in new[] { p.Phone1, p.Phone2 })
+                {
+                    var d = Store.PhoneDigits(q); if (d.Length < 7) continue;
+                    if (d.Substring(Math.Max(0, d.Length - 10)) == ph) return p;
+                }
+            }
             return null;
         }
 
@@ -228,6 +267,7 @@ namespace ElhattabXRay
             }
 
             int added = 0, updated = 0, removed = 0;
+            List<Patient> here = null;
             var ops = r.ContainsKey("ops") ? r["ops"] as System.Collections.ArrayList : null;
             if (ops != null && ops.Count > 0)
             {
@@ -243,6 +283,14 @@ namespace ElhattabXRay
                             if (op == "add" && f != null)
                             {
                                 string pid = Str(o, "pid"); if (pid == "") continue;
+                                if (here == null) here = Store.Patients;               // read once per sync, outside the lock
+                                Patient same; lock (L) same = SameHere(f, st, here);
+                                if (same != null)
+                                {
+                                    lock (L) { st.Pending[pid] = same.Id; st.St[same.Id] = "s"; SaveState(); }
+                                    Log.Write("Clinic sync: " + same.Name + " was already here, linked instead of added");
+                                    continue;
+                                }
                                 var p = new Patient { Code = Store.Lib != null && Store.Lib.IsKp ? "" : Store.NewCode() };
                                 Fill(p, f);
                                 Store.Lib.SavePatient(p);

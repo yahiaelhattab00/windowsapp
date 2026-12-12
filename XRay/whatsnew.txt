@@ -1,3 +1,2 @@
-X-rays now open exactly as their file, with no processing: the same picture Windows Photos shows. "Original" (key 4) is the new default look for every X-ray.
-Soft, Natural, Crisp and KP are still there under the sliders; an X-ray you gave its own look, or a preset, keeps it.
-To go back to a processed look for all X-rays: Settings > Images > Default style.
+Several X-ray PCs can now be linked to the clinic app at the same time. Make a code on each one (clinic app → Elhattab X-Ray → Link another PC) and type it in Settings → Clinic app; linking one PC no longer unlinks another.
+Each PC keeps its own patients in step through the clinic app: an edit, removal or restore on one PC reaches the clinic app and then the other PCs, and when two PCs change the same detail the newer edit wins.
