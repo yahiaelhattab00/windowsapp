@@ -1,2 +1,3 @@
-Turning lessons for Hataba: right-click Hataba → Turning lessons, or Settings → Hataba → Turning lessons. X-rays come one by one in their own window, Hataba turns each one his way first, and you press Space when it's the right way (← → turn, ↓ 180°, H mirror, S skip). Every one teaches his brain to turn X-rays. The turning bar has its own space along the bottom, so it never covers the X-ray or any other bar.
-Compare more X-rays: drag a thumbnail from the viewer's strip onto the X-ray to compare them side by side. In the compare window, drag more in from the left strip (up to 6), ✕ takes one off, and zoom and move work on all of them together. Before / after is now called Compare (B).
+Merge patients: right-click a patient entered twice → "Merge with another patient…" and choose the one to keep. All the X-rays move there (also when both have X-rays), empty details are filled in, and the other copy goes to Removed patients.
+Right-click the kept patient → "Undo merge with …" puts the copy back with its own X-rays.
+With the clinic app linked, a merge never removes anyone there: both clinic records keep the ✓ on the kept patient.

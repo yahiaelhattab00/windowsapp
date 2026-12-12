@@ -725,10 +725,47 @@ namespace ElhattabXRay
             if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));
             string cs = ClinicSync.StatusOf(p.Id);
             if (ClinicSync.Linked && cs != "s" && cs != "m") cardMenu.Items.Add("Add to the clinic app", null, (s, e) => { ClinicSync.AddToClinic(p.Id); Balloon(p.Name + " goes to the clinic app with the next sync."); });
+            cardMenu.Items.Add("Merge with another patient…", null, (s, e) => MergePatient(p));
+            foreach (var m in Merges.Into(p.Id).Take(3))
+            { var rec = m; cardMenu.Items.Add("Undo merge with " + rec.FromName, null, (s, e) => UndoMerge(rec)); }
             cardMenu.Items.Add(new ToolStripSeparator());
             cardMenu.Items.Add("Remove patient…   (Delete)", null, (s, e) => RemovePatient(p));
             cardMenu.Items.Add("Removed patients…", null, (s, e) => ShowRemovedPatients());
             cardMenu.Show(card, at);
+        }
+
+        /// <summary>One patient entered twice: everything of this one moves onto the one chosen, which is kept.</summary>
+        void MergePatient(Patient p)
+        {
+            Patient keep;
+            using (var f = new PatientPicker("Merge " + p.Name + " into…"))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
+                keep = f.Chosen;
+            }
+            if (keep.Id == p.Id) { MessageBox.Show(this, "Choose the other copy of this patient.", "Merge"); return; }
+            int n = Store.ImagesOf(p.Id, true).Count, k = Store.ImagesOf(keep.Id, true).Count;
+            if (MessageBox.Show(this, "Merge \"" + p.Name + "\" (" + n + " X-rays) into \"" + keep.Name + "\" (" + k + " X-rays)?\n\n" +
+                "The X-rays move to " + keep.Name + ", empty details are filled in, and " + p.Name + " goes to Removed patients. " +
+                "Right-click " + keep.Name + " → Undo merge puts it all back." + (ClinicSync.Linked ? "\n\nThe clinic app keeps both, and neither is removed there." : ""),
+                "Merge patients", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            try
+            {
+                Merges.Rec rec;
+                int left = Merges.Merge(p.Id, keep.Id, out rec);
+                if (current != null && current.Id == p.Id) current = Store.GetPatient(keep.Id);
+                FillPatients();
+                if (left > 0) MessageBox.Show(this, left + " X-ray(s) could not be moved (files KP Dental keeps in " + p.Name + "'s folder), so " + p.Name + " stays on the list.", "Merge");
+                else Balloon(p.Name + " merged into " + keep.Name + ".");
+            }
+            catch (Exception ex) { Log.Write("Merge failed", ex); MessageBox.Show(this, "The merge didn't finish: " + ex.Message, "Merge"); }
+        }
+
+        void UndoMerge(Merges.Rec rec)
+        {
+            if (MessageBox.Show(this, "Put " + rec.FromName + " back as a separate patient with their X-rays?", "Undo merge", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            try { Merges.Undo(rec); FillPatients(); Balloon(rec.FromName + " is back as a separate patient."); }
+            catch (Exception ex) { Log.Write("Undo merge failed", ex); MessageBox.Show(this, "Undo didn't finish: " + ex.Message, "Undo merge"); }
         }
 
         void TogglePin()
