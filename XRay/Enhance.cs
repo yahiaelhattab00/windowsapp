@@ -68,7 +68,8 @@ namespace ElhattabXRay
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
         public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
-            if (style == 3 || style == 4) return Raw(g);       // KP's own copy is swapped in by ImageOps.Render; without one, the plain picture
+            if (style == 3) return Raw(g);
+            if (style == 4) style = 1;                        // KP's own copy is swapped in by ImageOps.Render; without one, Natural, which is matched to KP's look
             style = Math.Max(0, Math.Min(2, style));
             if (filter != 1) return Learned(g, style, scale, sharpen);
             var p = filter == 1 ? Endo : Styles[style];

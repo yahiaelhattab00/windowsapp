@@ -1,2 +1,2 @@
-Original (the default look) now shows each X-ray as saved, with no processing, just spread from black to white like the picture saved next to it in the folder. In 2.44.0 it came out washed out.
-Soft, Natural, Crisp and KP are still there under the sliders; an X-ray you gave its own look, or a preset, keeps it.
+X-rays now open with KP Dental's look (KP is the default style). Where KP made its own copy of an X-ray, you see exactly that picture; otherwise you see Natural, which is matched to KP.
+Soft, Natural, Crisp and Original are still there (keys 1 to 4), and Settings > Default style changes the look every X-ray opens with. An X-ray you gave its own look keeps it.

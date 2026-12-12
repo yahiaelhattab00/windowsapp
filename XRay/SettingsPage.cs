@@ -208,7 +208,7 @@ namespace ElhattabXRay
             var style = new Segmented("Soft", "Natural", "Crisp", "Original", "KP");
             style.SetQuiet(Math.Max(0, Math.Min(4, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
-            im.Row("Default style for X-rays", "Original shows each X-ray exactly as its file, with no processing. The others are display looks; the file is never changed.", null, style);
+            im.Row("Default style for X-rays", "KP (the default) shows each X-ray the way KP Dental does. Original shows the file with no processing. These are display looks; the file is never changed.", null, style);
             im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
             im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
             im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));

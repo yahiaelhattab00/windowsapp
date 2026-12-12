@@ -47,8 +47,9 @@ namespace ElhattabXRay
         // look
         public int DefaultStyle { get; set; }            // 0 Soft, 1 Natural, 2 Crisp, 3 Original (the file as it is), 4 KP
         public bool DarkTheme { get; set; }
-        public static int DefaultStyleNow = 3;
+        public static int DefaultStyleNow = 4;
         public const int OriginalStyle = 3;           // the file's own pixels, no processing
+        public const int KpStyle = 4;                 // KP Dental's own look (its copy, or Natural, which is matched to KP)
 
         // measuring
         public double MmPerPixel { get; set; }           // 0 = not calibrated
@@ -225,7 +226,7 @@ namespace ElhattabXRay
             AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
-            DefaultStyle = OriginalStyle; ImageTuning = 0; DarkTheme = false;
+            DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
             HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
@@ -249,12 +250,13 @@ namespace ElhattabXRay
                     if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0;
                         if (s.ImageTuning < 214) { s.DefaultStyle = 1; s.ImageTuning = 214; }   // 2.14: the new Natural is the tuned look
                         if (s.ImageTuning < 244) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 244; }   // 2.44: X-rays open exactly as their file, like Windows Photos
+                        if (s.ImageTuning < 2452) { s.DefaultStyle = KpStyle; s.ImageTuning = 2452; }   // 2.45.2: X-rays open with KP Dental's look
                         s.sharedSig = s.SharedSig();
                         return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }
-            return new Settings { ThemeMode = 0, ImageTuning = 244 };
+            return new Settings { ThemeMode = 0, ImageTuning = 2452 };
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)

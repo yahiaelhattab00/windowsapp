@@ -26,7 +26,7 @@ namespace ElhattabXRay
         public static int StyleOf(XImage a)
         {
             if (a.Style >= 0) return a.Style;                                     // the look chosen for this X-ray
-            if (Settings.DefaultStyleNow == Settings.OriginalStyle) return Settings.OriginalStyle;   // the file as it is, unless he picks a look
+            if (Settings.DefaultStyleNow == Settings.OriginalStyle || Settings.DefaultStyleNow == Settings.KpStyle) return Settings.DefaultStyleNow;   // his chosen look for every X-ray (KP by default), unless he picks another for one
             int s = Assistant.StyleFor(a); return s >= 0 ? s : Settings.DefaultStyleNow;
         }
 
