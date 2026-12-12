@@ -205,10 +205,10 @@ namespace ElhattabXRay
             sharp.SetQuiet(Math.Max(0, Math.Min(5, S.Sharpen)));
             sharp.Changed += () => { S.Sharpen = sharp.Index; Enhance.Extra = S.Sharpen; S.Save(); var c = StyleChanged; if (c != null) c(); };
             im.Row("Sharpening", "Extra sharpening on every X-ray, on top of the style. Display only: the X-ray file is never changed.", null, sharp);
-            var style = new Segmented("Soft", "Natural", "Crisp", "Raw", "KP");
-            style.SetQuiet(Math.Max(0, Math.Min(2, S.DefaultStyle)));
+            var style = new Segmented("Soft", "Natural", "Crisp", "Original", "KP");
+            style.SetQuiet(Math.Max(0, Math.Min(4, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
-            im.Row("Default style for X-rays", "The untouched X-ray is always kept; the style only changes how it is shown.", null, style);
+            im.Row("Default style for X-rays", "Original shows each X-ray exactly as its file, with no processing. The others are display looks; the file is never changed.", null, style);
             im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
             im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
             im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));

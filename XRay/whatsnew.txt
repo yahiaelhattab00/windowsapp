@@ -1,3 +1,3 @@
-Merge patients: right-click a patient entered twice → "Merge with another patient…" and choose the one to keep. All the X-rays move there (also when both have X-rays), empty details are filled in, and the other copy goes to Removed patients.
-Right-click the kept patient → "Undo merge with …" puts the copy back with its own X-rays.
-With the clinic app linked, a merge never removes anyone there: both clinic records keep the ✓ on the kept patient.
+X-rays now open exactly as their file, with no processing: the same picture Windows Photos shows. "Original" (key 4) is the new default look for every X-ray.
+Soft, Natural, Crisp and KP are still there under the sliders; an X-ray you gave its own look, or a preset, keeps it.
+To go back to a processed look for all X-rays: Settings > Images > Default style.

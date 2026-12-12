@@ -23,7 +23,12 @@ namespace ElhattabXRay
             return o;
         }
 
-        public static int StyleOf(XImage a) { if (a.Style >= 0) return a.Style; int s = Assistant.StyleFor(a); return s >= 0 ? s : Settings.DefaultStyleNow; }
+        public static int StyleOf(XImage a)
+        {
+            if (a.Style >= 0) return a.Style;                                     // the look chosen for this X-ray
+            if (Settings.DefaultStyleNow == Settings.OriginalStyle) return Settings.OriginalStyle;   // the file as it is, unless he picks a look
+            int s = Assistant.StyleFor(a); return s >= 0 ? s : Settings.DefaultStyleNow;
+        }
 
         public static GrayImage Render(GrayImage src, XImage a, double scale = 1.0)
         {
@@ -151,6 +156,17 @@ namespace ElhattabXRay
                         float sum = 0;
                         for (int yy = 0; yy < f; yy++) { int r = (y * f + yy) * s.W + x * f; for (int xx = 0; xx < f; xx++) sum += s.F[r + xx]; }
                         g.F[y * w + x] = sum / (f * f);
+                    }
+            }
+            if (s.Orig != null && s.Orig.Length == s.Px.Length)
+            {
+                g.Orig = new byte[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int sum = 0;
+                        for (int yy = 0; yy < f; yy++) { int r = (y * f + yy) * s.W + x * f; for (int xx = 0; xx < f; xx++) sum += s.Orig[r + xx]; }
+                        g.Orig[y * w + x] = (byte)(sum / (f * f));
                     }
             }
             if (s.Mask != null) { g.Mask = new bool[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g.Mask[y * w + x] = s.Mask[(y * f) * s.W + x * f]; }

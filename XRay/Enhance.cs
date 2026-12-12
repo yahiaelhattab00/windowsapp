@@ -15,7 +15,7 @@ namespace ElhattabXRay
     {
         /// <summary>Extra sharpening 0–5 from Settings (on top of the style).</summary>
         public static int Extra;
-        public static readonly string[] StyleNames = { "Soft", "Natural", "Crisp", "Raw", "KP" };
+        public static readonly string[] StyleNames = { "Soft", "Natural", "Crisp", "Original", "KP" };
 
         class P { public double Sig, K, Gam, Lc, Ls, S, Den, Lo, Hi; }
         static readonly P[] Styles =
@@ -48,15 +48,18 @@ namespace ElhattabXRay
         public static double CleanStrength = 2.0;
         [ThreadStatic] public static double LastNoise;
 
-        /// <summary>The sensor's picture with no processing: only stretched from its darkest to its brightest part.</summary>
+        /// <summary>The X-ray exactly as saved in its file, with no processing at all: the same pixels Windows Photos shows.
+        /// (DICOM files, which Photos can't open, are stretched from their darkest to their brightest part.)</summary>
         public static GrayImage Raw(GrayImage g)
         {
             int n = g.W * g.H; var o = new GrayImage(g.W, g.H) { Mask = g.Mask };
-            for (int i = 0; i < n; i++)
-            {
-                float v = g.F != null ? g.F[i] : g.Px[i] / 255f;
-                o.Px[i] = (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255)));
-            }
+            if (g.Orig != null && g.Orig.Length == n) Buffer.BlockCopy(g.Orig, 0, o.Px, 0, n);
+            else
+                for (int i = 0; i < n; i++)
+                {
+                    float v = g.F != null ? g.F[i] : g.Px[i] / 255f;
+                    o.Px[i] = (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255)));
+                }
             if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
             return o;
         }

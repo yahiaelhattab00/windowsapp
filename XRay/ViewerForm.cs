@@ -439,7 +439,7 @@ namespace ElhattabXRay
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
         readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 8, 4, 8) };
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
-        readonly Segmented styleSeg = new Segmented("Soft", "Natural", "Crisp", "Raw", "KP") { OnDark = true, Height = 32 };
+        readonly Segmented styleSeg = new Segmented("Soft", "Natural", "Crisp", "Original", "KP") { OnDark = true, Height = 32 };
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
         Pill bEndo, bColour, bDmap;
         readonly Toggle aiToggle = new Toggle();
@@ -684,7 +684,7 @@ namespace ElhattabXRay
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true);
                 if (img.Style == 4) info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray (it's small, so it's a bit soft when zoomed in)." : "KP hasn't made its own copy of this X-ray, so this is the plain picture.";
-                else if (img.Style == 3) info.Text = "Raw: the sensor's picture with no processing."; };
+                else if (img.Style == 3) info.Text = "Original: the X-ray exactly as its file, with no processing (what Windows Photos shows)."; };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
@@ -1632,7 +1632,7 @@ namespace ElhattabXRay
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
                 case Keys.D2: img.Style = 1; LoadSliders(); Changed(true); return true;
                 case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
-                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Raw: the sensor's picture with no processing."; return true;
+                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Original: the X-ray exactly as its file, with no processing (what Windows Photos shows)."; return true;
                 case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray." : "KP hasn't made its own copy of this X-ray, so this is the plain picture."; return true;
                 case Keys.Control | Keys.Z:
                     if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this); }
