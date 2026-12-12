@@ -1,0 +1,1 @@
+First version of Elhattab Montage: put 1 to 12 photos into one picture. Pick how many photos and a layout, drag photos to swap them, drag inside a photo to move it, mouse wheel to zoom. Labels (Before, After, قبل, بعد), numbers, a title, your clinic name and logo, rounded corners and spacing. Saves JPG or PNG up to print size, or copies it to paste in WhatsApp.
