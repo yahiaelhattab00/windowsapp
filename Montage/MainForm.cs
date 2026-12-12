@@ -80,7 +80,7 @@ namespace ElhattabMontage
             Hint();
 
             // ---- left: count and layouts ----
-            var left = new Panel { Dock = DockStyle.Left, Width = 262, BackColor = PanelBack, Padding = new Padding(12, 10, 8, 8) };
+            var left = new Panel { Dock = DockStyle.Left, Width = 270, BackColor = PanelBack, Padding = new Padding(12, 10, 8, 8) };
             var countHead = Head("How many photos");
             var countGrid = new TableLayoutPanel { Dock = DockStyle.Top, Height = 104, ColumnCount = 6, RowCount = 2, Margin = new Padding(0) };
             for (int c = 0; c < 6; c++) countGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 6));
@@ -105,7 +105,7 @@ namespace ElhattabMontage
             left.Controls.Add(countHead);
 
             // ---- right: settings ----
-            var right = new Panel { Dock = DockStyle.Right, Width = 318, BackColor = PanelBack, AutoScroll = true, Padding = new Padding(0, 0, 0, 0) };
+            var right = new Panel { Dock = DockStyle.Right, Width = 322, BackColor = PanelBack, AutoScroll = true, Padding = new Padding(0, 0, 0, 0) };
             var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(12, 10, 12, 20), Location = new Point(0, 0) };
             right.Controls.Add(flow);
             BuildSettings(flow);
@@ -164,7 +164,7 @@ namespace ElhattabMontage
             return new Label { Text = text.ToUpperInvariant(), Dock = DockStyle.Top, Height = 26, ForeColor = HeadColor, Font = new Font("Segoe UI Semibold", 8.5f), TextAlign = ContentAlignment.BottomLeft };
         }
 
-        const int RowW = 286;
+        const int RowW = 274;
 
         Label SectionHead(FlowLayoutPanel f, string text)
         {
@@ -222,8 +222,8 @@ namespace ElhattabMontage
 
         void ColorRow(FlowLayoutPanel f, string text, Func<int> get, Action<int> set, Color[] swatches)
         {
-            var row = new FlowLayoutPanel { Width = RowW, Height = 34, Margin = new Padding(0, 4, 0, 2), WrapContents = false };
-            var label = new Label { Text = text, Width = 92, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+            f.Controls.Add(new Label { Text = text, Width = RowW, Height = 18, Margin = new Padding(0, 4, 0, 0) });
+            var row = new FlowLayoutPanel { Width = RowW, Height = 32, Margin = new Padding(0, 2, 0, 2), WrapContents = false };
             var pick = new Button { Width = 40, Height = 26, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 1, 8, 0), Cursor = Cursors.Hand };
             new ToolTip().SetToolTip(pick, "Choose any colour");
             pick.Click += (s, e) =>
@@ -231,7 +231,7 @@ namespace ElhattabMontage
                 using (var d = new ColorDialog { Color = Color.FromArgb(get()), FullOpen = true })
                     if (d.ShowDialog(this) == DialogResult.OK) { BeginChange("color:" + text + DateTime.Now.Ticks); set(d.Color.ToArgb()); AfterChange(true); }
             };
-            row.Controls.Add(label); row.Controls.Add(pick);
+            row.Controls.Add(pick);
             foreach (var c in swatches)
             {
                 var cc = c;
@@ -246,11 +246,11 @@ namespace ElhattabMontage
 
         FlowLayoutPanel ButtonRow(FlowLayoutPanel f, params Tuple<string, Action>[] buttons)
         {
-            var row = new FlowLayoutPanel { Width = RowW, Height = 34, Margin = new Padding(0, 2, 0, 2), WrapContents = false };
+            var row = new FlowLayoutPanel { Width = RowW, MaximumSize = new Size(RowW, 0), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 2, 0, 2), WrapContents = true };
             foreach (var b in buttons)
             {
                 var act = b.Item2;
-                var btn = new Button { Text = b.Item1, AutoSize = true, Height = 28, Margin = new Padding(0, 0, 6, 0), Cursor = Cursors.Hand };
+                var btn = new Button { Text = b.Item1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(0, 28), Padding = new Padding(4, 0, 4, 0), Margin = new Padding(0, 0, 5, 5), Cursor = Cursors.Hand };
                 btn.Click += (s, e) => act();
                 row.Controls.Add(btn);
             }
@@ -866,7 +866,7 @@ namespace ElhattabMontage
         public LayoutButton(Layout l)
         {
             Layout = l;
-            Size = new Size(72, 72);
+            Size = new Size(66, 66);
             Cursor = Cursors.Hand;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             new ToolTip().SetToolTip(this, l.Name);

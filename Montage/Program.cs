@@ -83,7 +83,7 @@ namespace ElhattabMontage
 
                 // a styled before/after like a clinic post, saved by the real save code
                 var p = new Project();
-                p.Style = new Style { Gap = 10, Margin = 10, Rounding = 18, Numbers = true, Caption = "Class II composite — Dr. Yahia Elhattab", CaptionPlace = TextPlace.Bottom, Watermark = "Elhattab Dental Clinic" };
+                p.Style = new Style { Gap = 10, Margin = 10, Rounding = 18, Numbers = true, Caption = "Class II composite — Dr. Yahia Elhattab", CaptionPlace = TextPlace.Bottom, Watermark = "Elhattab Dental Clinic", LogoPath = files[5], LogoCorner = Corner.TopRight, LogoSize = 120 };
                 for (int i = 0; i < 4; i++) p.Slots.Add(new Slot { Photo = photos[i] });
                 p.Slots[0].Label = "Before"; p.Slots[1].Label = "قبل"; p.Slots[2].Label = "During"; p.Slots[3].Label = "After";
                 p.LayoutKey = Layouts.For(4)[0].Key;

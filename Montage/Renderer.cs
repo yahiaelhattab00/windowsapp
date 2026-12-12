@@ -113,8 +113,10 @@ namespace ElhattabMontage
             }
 
             if (caption) DrawCaption(g, st, band, s);
-            if (!string.IsNullOrWhiteSpace(st.LogoPath)) DrawLogo(g, st, s, cw, ch);
-            if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, cw, ch);
+            // name and logo sit on the photos' part of the picture, not on the title
+            var photoPart = new RectangleF(0, top * s, cw, (bottom - top) * s);
+            if (!string.IsNullOrWhiteSpace(st.LogoPath)) DrawLogo(g, st, s, photoPart);
+            if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, photoPart);
 
             // screen-only marks
             if (o.Target >= 0 && o.Target < cells.Length)
@@ -240,19 +242,19 @@ namespace ElhattabMontage
                 g.DrawString(st.Caption.Trim(), f, b, r, sf);
         }
 
-        static PointF Place(Corner c, SizeF item, float inset, int cw, int ch)
+        static PointF Place(Corner c, SizeF item, float inset, RectangleF b)
         {
             switch (c)
             {
-                case Corner.TopLeft: return new PointF(inset, inset);
-                case Corner.TopRight: return new PointF(cw - inset - item.Width, inset);
-                case Corner.BottomLeft: return new PointF(inset, ch - inset - item.Height);
-                case Corner.Center: return new PointF((cw - item.Width) / 2, (ch - item.Height) / 2);
-                default: return new PointF(cw - inset - item.Width, ch - inset - item.Height);
+                case Corner.TopLeft: return new PointF(b.X + inset, b.Y + inset);
+                case Corner.TopRight: return new PointF(b.Right - inset - item.Width, b.Y + inset);
+                case Corner.BottomLeft: return new PointF(b.X + inset, b.Bottom - inset - item.Height);
+                case Corner.Center: return new PointF(b.X + (b.Width - item.Width) / 2, b.Y + (b.Height - item.Height) / 2);
+                default: return new PointF(b.Right - inset - item.Width, b.Bottom - inset - item.Height);
             }
         }
 
-        static void DrawWatermark(Graphics g, Style st, float s, int cw, int ch)
+        static void DrawWatermark(Graphics g, Style st, float s, RectangleF part)
         {
             string text = st.Watermark.Trim();
             float fpx = Math.Max(6f, st.WatermarkSize * st.Unit * s);
@@ -266,7 +268,7 @@ namespace ElhattabMontage
                 var bounds = path.GetBounds();
                 if (bounds.Width <= 0) return;
                 float inset = Math.Max(st.Margin * st.Unit * s, 0) + fpx * 0.7f;
-                var at = Place(st.WatermarkCorner, bounds.Size, inset, cw, ch);
+                var at = Place(st.WatermarkCorner, bounds.Size, inset, part);
                 using (var mtx = new Matrix())
                 {
                     mtx.Translate(at.X - bounds.X, at.Y - bounds.Y);
@@ -288,14 +290,14 @@ namespace ElhattabMontage
             return _logo;
         }
 
-        static void DrawLogo(Graphics g, Style st, float s, int cw, int ch)
+        static void DrawLogo(Graphics g, Style st, float s, RectangleF part)
         {
             var logo = Logo(st.LogoPath);
             if (logo == null) return;
             float w = st.LogoSize / 1000f * st.Width * s;
             float h = w * logo.Height / logo.Width;
             float inset = Math.Max(st.Margin * st.Unit * s, 0) + 20 * st.Unit * s;
-            var at = Place(st.LogoCorner, new SizeF(w, h), inset, cw, ch);
+            var at = Place(st.LogoCorner, new SizeF(w, h), inset, part);
             var cm = new ColorMatrix { Matrix33 = Math.Max(0.05f, Math.Min(1f, st.WatermarkOpacity / 100f)) };
             using (var ia = new ImageAttributes())
             {
