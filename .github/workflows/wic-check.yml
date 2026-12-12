@@ -11,6 +11,12 @@ jobs:
           Add-Type -AssemblyName PresentationCore, WindowsBase
           $w = 5; $vals = [uint16[]](0, 4096, 16384, 32768, 65535)
           $src = [System.Windows.Media.Imaging.BitmapSource]::Create($w, 1, 96, 96, [System.Windows.Media.PixelFormats]::Gray16, $null, $vals, $w*2)
+          $b8 = [System.Windows.Media.Imaging.BitmapSource]::Create($w, 1, 96, 96, [System.Windows.Media.PixelFormats]::Gray8, $null, [byte[]](0,16,64,128,255), $w)
+          foreach ($s2 in @($src, $b8)) {
+            $c = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap($s2, [System.Windows.Media.PixelFormats]::Rgba128Float, $null, 0)
+            $fb = New-Object single[] ($w*4); $c.CopyPixels($fb, $w*16, 0)
+            Write-Host "FLOAT from $($s2.Format): $($fb -join ',')"
+          }
           foreach ($pf in @([System.Windows.Media.PixelFormats]::Bgr32, [System.Windows.Media.PixelFormats]::Gray8)) {
             $c = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap($src, $pf, $null, 0)
             $bpp = $pf.BitsPerPixel/8
