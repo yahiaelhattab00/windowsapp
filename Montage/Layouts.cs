@@ -160,10 +160,13 @@ namespace ElhattabMontage
             {
                 if (n % k == 0 || n / k < 1) continue;
                 if (Math.Ceiling(n / (double)k) > 5) continue;
-                add(k + " rows", Lines(Balanced(n, k, true), false));
-                add(k + " rows", Lines(Balanced(n, k, false), false));
-                add(k + " columns", Lines(Balanced(n, k, true), true));
-                add(k + " columns", Lines(Balanced(n, k, false), true));
+                foreach (var bigFirst in new[] { true, false })
+                {
+                    var parts = Balanced(n, k, bigFirst);
+                    string sum = " (" + string.Join("+", parts) + ")";
+                    add(k + " rows" + sum, Lines(parts, false));
+                    add(k + " columns" + sum, Lines(parts, true));
+                }
             }
 
             // big photo in the middle with the rest on both sides
@@ -171,7 +174,7 @@ namespace ElhattabMontage
             {
                 int side = (n - 1) / 2;
                 add("Big middle", Split(true, new[] { Line(false, side), Leaf(), Line(false, side) }, new[] { 1f, 2f, 1f }));
-                add("Big middle", Split(false, new[] { Line(true, side), Leaf(), Line(true, side) }, new[] { 1f, 2f, 1f }));
+                add("Big middle, across", Split(false, new[] { Line(true, side), Leaf(), Line(true, side) }, new[] { 1f, 2f, 1f }));
             }
 
             // two big photos and the rest (before and after with the steps under them)
@@ -186,9 +189,19 @@ namespace ElhattabMontage
             if (n <= 6)
             {
                 add("Strip", Line(true, n));
-                add("Strip", Line(false, n));
+                add("Strip, down", Line(false, n));
             }
-            return result;
+
+            // the neatest first: places close to square and of similar size
+            return result.Select((l, i) => new { l, i, score = Score(l) }).OrderBy(x => Math.Round(x.score, 3)).ThenBy(x => x.i).Select(x => x.l).ToList();
+        }
+
+        static double Score(Layout l)
+        {
+            var cells = l.Place(new RectangleF(0, 0, 1000, 1000), 10);
+            double shape = cells.Average(c => Math.Abs(Math.Log(c.Width / c.Height)));
+            double big = cells.Max(c => c.Width * c.Height), small = cells.Min(c => c.Width * c.Height);
+            return shape + 0.15 * Math.Log(big / small);
         }
     }
 }

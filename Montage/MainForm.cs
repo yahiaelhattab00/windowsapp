@@ -859,7 +859,7 @@ namespace ElhattabMontage
     /// <summary>A small drawing of a layout to click on.</summary>
     sealed class LayoutButton : Control
     {
-        public readonly Layout Layout;
+        public new readonly Layout Layout;
         public bool On;
         bool _hover;
 
