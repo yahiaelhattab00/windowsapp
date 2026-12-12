@@ -1,2 +1,2 @@
-Several X-ray PCs can now be linked to the clinic app at the same time. Make a code on each one (clinic app → Elhattab X-Ray → Link another PC) and type it in Settings → Clinic app; linking one PC no longer unlinks another.
-Each PC keeps its own patients in step through the clinic app: an edit, removal or restore on one PC reaches the clinic app and then the other PCs, and when two PCs change the same detail the newer edit wins.
+Original (the default look) now shows each X-ray as saved, with no processing, just spread from black to white like the picture saved next to it in the folder. In 2.44.0 it came out washed out.
+Soft, Natural, Crisp and KP are still there under the sliders; an X-ray you gave its own look, or a preset, keeps it.
