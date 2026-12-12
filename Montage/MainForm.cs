@@ -309,9 +309,10 @@ namespace ElhattabMontage
                 S().SizeName = Sizes[i].Item1;
             });
             var whRow = new FlowLayoutPanel { Width = RowW, Height = 32, Margin = new Padding(0, 2, 0, 2), WrapContents = false };
-            _wBox = new NumericUpDown { Minimum = 200, Maximum = 12000, Width = 80, Increment = 10 };
-            _hBox = new NumericUpDown { Minimum = 200, Maximum = 12000, Width = 80, Increment = 10 };
-            var swapWh = new Button { Text = "↔ Turn", AutoSize = true, Height = 26, Cursor = Cursors.Hand };
+            _wBox = new NumericUpDown { Minimum = 200, Maximum = 12000, Width = 74, Increment = 10 };
+            _hBox = new NumericUpDown { Minimum = 200, Maximum = 12000, Width = 74, Increment = 10 };
+            var swapWh = new Button { Text = "⟲", Width = 34, Height = 26, Cursor = Cursors.Hand };
+            new ToolTip().SetToolTip(swapWh, "Turn the picture: swap width and height");
             whRow.Controls.Add(new Label { Text = "W", Width = 18, Height = 26, TextAlign = ContentAlignment.MiddleLeft });
             whRow.Controls.Add(_wBox);
             whRow.Controls.Add(new Label { Text = "H", Width = 20, Height = 26, TextAlign = ContentAlignment.MiddleRight });

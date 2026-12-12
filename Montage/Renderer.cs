@@ -116,7 +116,8 @@ namespace ElhattabMontage
             // name and logo sit on the photos' part of the picture, not on the title
             var photoPart = new RectangleF(0, top * s, cw, (bottom - top) * s);
             if (!string.IsNullOrWhiteSpace(st.LogoPath)) DrawLogo(g, st, s, photoPart);
-            if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, photoPart);
+            float labelBand = p.Slots.Any(x => x.Photo != null && !string.IsNullOrWhiteSpace(x.Label)) ? Math.Max(6f, st.LabelSize * u * s) * 1.75f : 0;
+            if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, photoPart, labelBand);
 
             // screen-only marks
             if (o.Target >= 0 && o.Target < cells.Length)
@@ -254,7 +255,7 @@ namespace ElhattabMontage
             }
         }
 
-        static void DrawWatermark(Graphics g, Style st, float s, RectangleF part)
+        static void DrawWatermark(Graphics g, Style st, float s, RectangleF part, float labelBand)
         {
             string text = st.Watermark.Trim();
             float fpx = Math.Max(6f, st.WatermarkSize * st.Unit * s);
@@ -269,6 +270,8 @@ namespace ElhattabMontage
                 if (bounds.Width <= 0) return;
                 float inset = Math.Max(st.Margin * st.Unit * s, 0) + fpx * 0.7f;
                 var at = Place(st.WatermarkCorner, bounds.Size, inset, part);
+                // keep clear of the labels along the bottom of the photos
+                if (labelBand > 0 && (st.WatermarkCorner == Corner.BottomLeft || st.WatermarkCorner == Corner.BottomRight)) at.Y -= labelBand;
                 using (var mtx = new Matrix())
                 {
                     mtx.Translate(at.X - bounds.X, at.Y - bounds.Y);
