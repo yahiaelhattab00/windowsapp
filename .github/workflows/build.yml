@@ -10,6 +10,8 @@ on:
       - 'XRay/**'
       - 'XRaySensor/**'
       - '.github/workflows/xray.yml'
+      - 'Montage/**'
+      - '.github/workflows/montage.yml'
   workflow_dispatch:
     inputs:
       version:

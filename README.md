@@ -54,3 +54,19 @@ X-ray viewer and patient list for the X-ray PC, working on KP Dental's own data.
 Install: Releases → newest **Elhattab X-Ray** (tag `xr-v…`) → `ElhattabXRay.zip` → Install.cmd. Installs for the current Windows user in `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (no admin rights), starts with Windows. Older copies in Program Files move themselves there on update.
 
 Updates: checks Releases tagged `xr-v*` a few seconds after start and every 15 minutes, downloads in the background and installs by itself like Elhattab Portals: at the next start, or within a minute once nobody is clicking or typing (no X-ray in the last 3 minutes). If a new version fails to start 3 times, the previous one is put back. To publish: raise `<Version>` in `XRay/XRay.csproj`, edit `XRay/whatsnew.txt`, push to `main`.
+
+---
+
+# Elhattab Montage
+
+Puts 1 to 12 photos into one picture (case photos for posts, before and after, print).
+
+- Pick how many photos (1 to 12) and a layout; the neatest layouts come first.
+- Drag a photo onto another to swap them, drag inside a photo to move it, mouse wheel to zoom. Right-click a photo to turn, mirror, show it whole, label it (Before, During, After, قبل, بعد or your own) or remove it.
+- Spacing, outer border, rounded corners, background colour, numbers, a title above or under the photos, your name and logo on the picture. These settings are kept for next time.
+- Sizes: square, Instagram portrait, story, wide, A4 for print at 300 dpi, or your own. Saves JPG or PNG, or copies the picture to paste in WhatsApp.
+- Photos can be dropped on the window, or picked in File Explorer: right-click > Send to > Elhattab Montage.
+
+Install: Releases → newest **Elhattab Montage** (tag `mt-v…`) → `ElhattabMontage.zip` → extract → Install.cmd. Installs for the current Windows user in `%LOCALAPPDATA%\Programs\Elhattab Montage` (no admin rights).
+
+Updates: checks Releases tagged `mt-v*` a few seconds after start and every 4 hours, downloads in the background, and installs at the next start or when you click **Update ready**. To publish: raise `<Version>` in `Montage/Montage.csproj`, edit `Montage/whatsnew.txt`, push to `main`. Branches named `mt-*` build and test without releasing.
