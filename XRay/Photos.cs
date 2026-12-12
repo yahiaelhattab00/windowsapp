@@ -213,7 +213,8 @@ namespace ElhattabXRay
             flow.SuspendLayout();
             foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); if (c != empty) c.Dispose(); }
             var list = string.IsNullOrEmpty(pid) ? new List<Photo>() : Photos.Of(pid);
-            if (list.Count == 0) { empty.Margin = new Padding(2, 14, 0, 0); flow.Controls.Add(empty); }
+            if (list.Count == 0) { empty.Margin = new Padding(2, 4, 0, 0); flow.Controls.Add(empty); }
+            Height = list.Count == 0 ? 64 : 150;
             for (int i = 0; i < list.Count; i++)
             {
                 var p = list[i]; int idx = i;

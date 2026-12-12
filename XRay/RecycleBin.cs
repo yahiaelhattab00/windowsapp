@@ -24,6 +24,7 @@ namespace ElhattabXRay
         static readonly object L = new object();
         static Data data;
         static HashSet<string> gone;
+        static bool dirty;
         static string FilePath { get { return Path.Combine(Settings.Dir, "recycle-bin.json"); } }
 
         static Data D()
@@ -66,7 +67,7 @@ namespace ElhattabXRay
             {
                 var d = D(); string t; DateTime at;
                 if (d.Since.TryGetValue(id, out t) && Store.TryDateTime(t, out at)) return at;
-                d.Since[id] = Store.Now(); Save();
+                d.Since[id] = Store.Now(); dirty = true;
                 return DateTime.Now;
             }
         }
@@ -112,6 +113,7 @@ namespace ElhattabXRay
                 if (x.TakenAt != DateTime.MinValue) d += " · taken " + x.TakenAt.ToString("dd/MM/yyyy");
                 list.Add(new Entry { X = x, Name = who, Detail = d, On = on, Left = DaysLeft(x.Id) });
             }
+            lock (L) if (dirty) { dirty = false; Save(); }
             return list.OrderByDescending(e => e.On).ToList();
         }
 

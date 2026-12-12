@@ -121,7 +121,7 @@ namespace ElhattabXRay
             UsbBackup.Notice += msg => OnUi(() => Balloon(msg));
             // the recycle bin lets go of what has been there 30 days: shortly after start, then once a day
             var binSweep = new Timer { Interval = 45000 };
-            binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; RecycleBin.Sweep(); };
+            binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => RecycleBin.Sweep()); };
             binSweep.Start();
             ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } });
 
