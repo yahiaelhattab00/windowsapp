@@ -304,8 +304,23 @@ namespace ElhattabMontage
                 {
                     bool lightText = color.GetBrightness() > 0.5f;
                     var shade = lightText ? Color.FromArgb(alpha * 2 / 3, 0, 0, 0) : Color.FromArgb(alpha * 2 / 3, 255, 255, 255);
-                    using (var pen = new Pen(shade, Math.Max(1f, fpx * 0.12f)) { LineJoin = LineJoin.Round })
-                        g.DrawPath(pen, path);
+                    // a soft shadow around the letters, kept off the letters themselves so see-through text stays clean
+                    var clip = g.Clip;
+                    g.SetClip(path, CombineMode.Exclude);
+                    float r = Math.Max(1f, fpx * 0.05f);
+                    using (var b = new SolidBrush(Color.FromArgb(Math.Max(8, shade.A / 4), shade)))
+                        for (int k = 0; k < 8; k++)
+                        {
+                            double ang = k * Math.PI / 4;
+                            using (var m2 = new Matrix())
+                            using (var copy = (GraphicsPath)path.Clone())
+                            {
+                                m2.Translate((float)(Math.Cos(ang) * r) + r * 0.6f, (float)(Math.Sin(ang) * r) + r * 0.8f);
+                                copy.Transform(m2);
+                                g.FillPath(b, copy);
+                            }
+                        }
+                    g.Clip = clip;
                 }
                 using (var b = new SolidBrush(Color.FromArgb(alpha, color))) g.FillPath(b, path);
             }

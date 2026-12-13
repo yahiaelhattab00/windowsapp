@@ -246,7 +246,7 @@ namespace ElhattabMontage
                         return line == null ? null : line.Substring(name.Length + 1).Trim();
                     }
                     var cam = Get("Camera");
-                    if (!string.IsNullOrEmpty(cam)) list.Add("Camera: " + cam);
+                    if (!string.IsNullOrEmpty(cam)) list.Add("Camera: " + System.Text.RegularExpressions.Regex.Replace(cam, @"\s*ID:\s*0x0\s*$", ""));
                     var bits = new[] { Get("Shutter"), Get("Aperture"), Get("ISO speed") == null ? null : "ISO " + Get("ISO speed"), Get("Focal length") }.Where(x => !string.IsNullOrEmpty(x));
                     if (bits.Any()) list.Add(string.Join("   ", bits));
                     var ts = Get("Timestamp");
