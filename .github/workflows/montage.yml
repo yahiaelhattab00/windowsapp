@@ -36,17 +36,44 @@ jobs:
         shell: pwsh
         run: dotnet build Montage/Montage.csproj -c Release -o mtdist -p:Version=$env:VERSION
 
+      - name: Add LibRaw (develops RAW camera files)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $page = (Invoke-WebRequest -UseBasicParsing https://www.libraw.org/download).Content
+          $m = [regex]::Matches($page, 'LibRaw-[0-9.]+-Win64\.zip') | ForEach-Object { $_.Value } | Sort-Object -Unique | Sort-Object { [version](($_ -replace 'LibRaw-','' -replace '-Win64.zip','')) } -Descending | Select-Object -First 1
+          if (-not $m) { throw "Could not find the LibRaw Windows download" }
+          Write-Host "LibRaw: $m"
+          Invoke-WebRequest -UseBasicParsing "https://www.libraw.org/data/$m" -OutFile libraw.zip
+          Expand-Archive libraw.zip -DestinationPath libraw -Force
+          $bin = Get-ChildItem libraw -Recurse -Filter dcraw_emu.exe | Select-Object -First 1
+          if (-not $bin) { throw "dcraw_emu.exe not in $m" }
+          New-Item -ItemType Directory mtdist\raw -Force | Out-Null
+          Copy-Item (Join-Path $bin.DirectoryName 'dcraw_emu.exe'), (Join-Path $bin.DirectoryName 'raw-identify.exe') mtdist\raw
+          Copy-Item (Join-Path $bin.DirectoryName '*.dll') mtdist\raw
+          $root = Split-Path $bin.DirectoryName -Parent
+          Get-ChildItem $root -File | Where-Object { $_.Name -match 'LICENSE|COPYRIGHT|README' } | Copy-Item -Destination mtdist\raw
+          "LibRaw $m from https://www.libraw.org, used under the LGPL 2.1 / CDDL licence (files in this folder)." | Out-File mtdist\raw\ABOUT.txt -Encoding utf8
+          Get-ChildItem mtdist\raw | Format-Table Name, Length
+
+      - name: Get a sample RAW for the test
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory rawsample -Force | Out-Null
+          try { Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/letmaik/rawpy/main/test/iss030e122639.NEF -OutFile rawsample\sample.nef; Get-Item rawsample\sample.nef | Format-Table Name, Length } catch { Write-Host "No sample RAW: $_" }
+
       - name: Check output
         shell: pwsh
         run: |
-          foreach ($f in 'ElhattabMontage.exe','Install.cmd','Uninstall.cmd','whatsnew.txt') {
+          foreach ($f in 'ElhattabMontage.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','raw\dcraw_emu.exe') {
             if (-not (Test-Path "mtdist\$f")) { throw "Missing $f in build output" }
           }
 
-      - name: Self-test (draws every layout and the window)
+      - name: Self-test (layouts, editor, RAW, projects, window)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "mtdist\ElhattabMontage.exe" -ArgumentList '--selftest', "$pwd\selftest" -Wait -PassThru
+          $p = Start-Process -FilePath "mtdist\ElhattabMontage.exe" -ArgumentList '--selftest', "$pwd\selftest", "$pwd\rawsample\sample.nef" -Wait -PassThru
           Get-Content selftest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Self-test failed ($($p.ExitCode))" }
 

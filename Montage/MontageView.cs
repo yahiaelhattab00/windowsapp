@@ -91,7 +91,7 @@ namespace ElhattabMontage
 
             if (_dragging && _swapMode && _downCell >= 0 && _downCell < Project.Slots.Count && Project.Slots[_downCell].Photo != null)
             {
-                var pv = Project.Slots[_downCell].Photo.Preview;
+                var pv = Project.Slots[_downCell].Picture;
                 float sc = 110f / Math.Max(pv.Width, pv.Height);
                 var r = new Rectangle(_last.X + 12, _last.Y + 12, (int)(pv.Width * sc), (int)(pv.Height * sc));
                 var cm = new ColorMatrix { Matrix33 = 0.8f };

@@ -84,8 +84,8 @@ namespace ElhattabMontage
                     {
                         gc.Clear(back);
                         Bitmap full = null;
-                        if (o.Full) { try { full = Photo.LoadFull(slot.Photo.Path); } catch { full = null; } }
-                        try { DrawPhoto(gc, full ?? slot.Photo.Preview, slot, cr.Width, cr.Height, o.Full); }
+                        if (o.Full) { try { full = slot.Photo.FullEdited(slot.Edit); } catch (Exception ex) { Log.Write("Could not read " + slot.Photo.Path, ex); full = null; } }
+                        try { DrawPhoto(gc, full ?? slot.Picture, slot, cr.Width, cr.Height, o.Full); }
                         finally { if (full != null) full.Dispose(); }
                         gc.SmoothingMode = SmoothingMode.AntiAlias;
                         gc.TextRenderingHint = TextRenderingHint.AntiAlias;
@@ -137,7 +137,8 @@ namespace ElhattabMontage
         /// <summary>Size of the photo when it sits in a w×h cell, and how far it sticks out each side.</summary>
         public static void Measure(Slot slot, int w, int h, out float drawnW, out float drawnH, out float overX, out float overY)
         {
-            float pw = slot.Photo.Width, ph = slot.Photo.Height;
+            var size = slot.Size;
+            float pw = size.Width, ph = size.Height;
             float rw = slot.Turns % 2 == 0 ? pw : ph, rh = slot.Turns % 2 == 0 ? ph : pw;
             float baseScale = slot.Fit ? Math.Min(w / rw, h / rh) : Math.Max(w / rw, h / rh);
             float sc = baseScale * slot.Zoom;
@@ -257,15 +258,37 @@ namespace ElhattabMontage
 
         static void DrawWatermark(Graphics g, Style st, float s, RectangleF part, float labelBand)
         {
-            string text = st.Watermark.Trim();
+            string text = st.Watermark.Trim().Replace("\r", "");
             float fpx = Math.Max(6f, st.WatermarkSize * st.Unit * s);
             int alpha = Math.Max(5, Math.Min(255, st.WatermarkOpacity * 255 / 100));
+            var color = Color.FromArgb(st.WatermarkColor);
             using (var ff = new FontFamily("Segoe UI"))
             using (var path = new GraphicsPath())
             using (var sf = new StringFormat(StringFormat.GenericTypographic))
             {
                 if (IsRtl(text)) sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
-                path.AddString(text, ff, (int)FontStyle.Bold, fpx, new PointF(0, 0), sf);
+                sf.Alignment = st.WatermarkCorner == Corner.Center ? StringAlignment.Center
+                             : st.WatermarkCorner == Corner.BottomRight || st.WatermarkCorner == Corner.TopRight ? StringAlignment.Far : StringAlignment.Near;
+                // each line on its own, so lines line up on the side they sit on
+                var lines = text.Split('\n');
+                float y = 0, widest = 0;
+                var sizes = new List<SizeF>();
+                using (var probe = new GraphicsPath())
+                    foreach (var ln in lines)
+                    {
+                        probe.Reset();
+                        probe.AddString(ln.Length == 0 ? " " : ln, ff, (int)FontStyle.Bold, fpx, new PointF(0, 0), StringFormat.GenericTypographic);
+                        var bb = probe.GetBounds();
+                        sizes.Add(new SizeF(bb.Width, bb.Height));
+                        widest = Math.Max(widest, bb.Width);
+                    }
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    float lineFpx = i == 0 ? fpx : fpx * 0.8f;
+                    float x = sf.Alignment == StringAlignment.Far ? widest : sf.Alignment == StringAlignment.Center ? widest / 2 : 0;
+                    using (var one = new StringFormat(sf)) path.AddString(lines[i], ff, i == 0 ? (int)FontStyle.Bold : (int)FontStyle.Regular, lineFpx, new PointF(x, y), one);
+                    y += lineFpx * 1.25f;
+                }
                 var bounds = path.GetBounds();
                 if (bounds.Width <= 0) return;
                 float inset = Math.Max(st.Margin * st.Unit * s, 0) + fpx * 0.7f;
@@ -277,9 +300,36 @@ namespace ElhattabMontage
                     mtx.Translate(at.X - bounds.X, at.Y - bounds.Y);
                     path.Transform(mtx);
                 }
-                using (var pen = new Pen(Color.FromArgb(alpha * 2 / 3, 0, 0, 0), Math.Max(1f, fpx * 0.12f)) { LineJoin = LineJoin.Round })
-                    g.DrawPath(pen, path);
-                using (var b = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255))) g.FillPath(b, path);
+                if (st.WatermarkShadow)
+                {
+                    bool lightText = color.GetBrightness() > 0.5f;
+                    var shade = lightText ? Color.FromArgb(alpha * 2 / 3, 0, 0, 0) : Color.FromArgb(alpha * 2 / 3, 255, 255, 255);
+                    using (var pen = new Pen(shade, Math.Max(1f, fpx * 0.12f)) { LineJoin = LineJoin.Round })
+                        g.DrawPath(pen, path);
+                }
+                using (var b = new SolidBrush(Color.FromArgb(alpha, color))) g.FillPath(b, path);
+            }
+        }
+
+        public static readonly Tuple<string, string>[] BuiltInLogos =
+        {
+            Tuple.Create("builtin:logo-white", "Clinic logo, white"),
+            Tuple.Create("builtin:mark-white", "Clinic tooth mark, white"),
+            Tuple.Create("builtin:logo-colour", "Clinic logo, green and gold"),
+        };
+
+        public static Bitmap BuiltIn(string key)
+        {
+            string name = key.Substring("builtin:".Length) + ".png";
+            using (var st = typeof(Renderer).Assembly.GetManifestResourceStream(name))
+            {
+                if (st == null) return null;
+                using (var img = Image.FromStream(st))
+                {
+                    var bmp = new Bitmap(img.Width, img.Height, PixelFormat.Format32bppPArgb);
+                    using (var g = Graphics.FromImage(bmp)) g.DrawImage(img, 0, 0, img.Width, img.Height);
+                    return bmp;
+                }
             }
         }
 
@@ -289,7 +339,12 @@ namespace ElhattabMontage
             if (_logoPath == path && _logo != null) return _logo;
             if (_logo != null) { _logo.Dispose(); _logo = null; }
             _logoPath = path;
-            try { if (File.Exists(path)) _logo = Photo.LoadFull(path); } catch { _logo = null; }
+            try
+            {
+                if (path.StartsWith("builtin:")) _logo = BuiltIn(path);
+                else if (File.Exists(path)) _logo = Photo.LoadFull(path);
+            }
+            catch { _logo = null; }
             return _logo;
         }
 
@@ -301,7 +356,7 @@ namespace ElhattabMontage
             float h = w * logo.Height / logo.Width;
             float inset = Math.Max(st.Margin * st.Unit * s, 0) + 20 * st.Unit * s;
             var at = Place(st.LogoCorner, new SizeF(w, h), inset, part);
-            var cm = new ColorMatrix { Matrix33 = Math.Max(0.05f, Math.Min(1f, st.WatermarkOpacity / 100f)) };
+            var cm = new ColorMatrix { Matrix33 = Math.Max(0.05f, Math.Min(1f, st.LogoOpacity / 100f)) };
             using (var ia = new ImageAttributes())
             {
                 ia.SetColorMatrix(cm);

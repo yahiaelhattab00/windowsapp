@@ -30,6 +30,15 @@ namespace ElhattabMontage
         Control _selectedBox;
         string _lastSaved;
 
+        // project file, draft and autosave
+        string _filePath, _draftPath;
+        bool _dirty, _closing;
+        DateTime _dirtySince, _changedAt;
+        readonly Timer _autoTimer = new Timer { Interval = 1500 };
+        System.Threading.Tasks.Task _saveTask;
+        DateTime _savedAt;
+        ToolStripDropDownButton _openBtn;
+
         static readonly Color PanelBack = Color.FromArgb(246, 247, 249);
         static readonly Color HeadColor = Color.FromArgb(90, 96, 110);
 
@@ -52,16 +61,26 @@ namespace ElhattabMontage
 
             // ---- toolbar ----
             var tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(8, 4, 8, 4), ImageScalingSize = new Size(20, 20), RenderMode = ToolStripRenderMode.System };
-            tools.Items.Add(Btn("Add photos", "Choose photos to put in the montage (Ctrl+O)", (s, e) => ChoosePhotos(-1)));
+            tools.Items.Add(Btn("New", "Start a new montage (Ctrl+N). The one on screen stays saved.", (s, e) => NewProject()));
+            _openBtn = new ToolStripDropDownButton("Open") { DisplayStyle = ToolStripItemDisplayStyle.Text, ToolTipText = "Open a project, a recent one or a draft", Padding = new Padding(6, 2, 6, 2) };
+            _openBtn.DropDownOpening += (s, e) => FillOpenMenu();
+            _openBtn.DropDownItems.Add("…");
+            tools.Items.Add(_openBtn);
+            tools.Items.Add(Btn("Save project", "Save the montage as a project you can open and change later (Ctrl+S)", (s, e) => SaveProject(false)));
+            tools.Items.Add(Btn("Save as…", "Save the project under a new name (Ctrl+Shift+S)", (s, e) => SaveProject(true)));
+            tools.Items.Add(new ToolStripSeparator());
+            tools.Items.Add(Btn("Add photos", "Choose photos to put in the montage, RAW files too (Ctrl+O)", (s, e) => ChoosePhotos(-1)));
+            tools.Items.Add(Btn("Edit photo", "Open the photo editor: light, colour, crop, RAW (E). With no photo picked, choose any photo to edit.", (s, e) => EditPhoto(_view.Selected)));
             tools.Items.Add(Btn("Start again", "Remove all photos", (s, e) => ClearAll()));
             tools.Items.Add(new ToolStripSeparator());
             _undoBtn = Btn("Undo", "Undo (Ctrl+Z)", (s, e) => Undo());
             _redoBtn = Btn("Redo", "Redo (Ctrl+Y)", (s, e) => Redo());
             tools.Items.Add(_undoBtn); tools.Items.Add(_redoBtn);
             tools.Items.Add(new ToolStripSeparator());
-            var saveBtn = Btn("Save picture…", "Save the montage as a JPG or PNG picture (Ctrl+S)", (s, e) => SavePicture());
+            var saveBtn = Btn("Save picture…", "Save the montage as a JPG or PNG picture (Ctrl+E)", (s, e) => SavePicture());
             saveBtn.Font = new Font(Font, FontStyle.Bold);
             tools.Items.Add(saveBtn);
+            tools.Items.Add(Btn("Several sizes…", "Save the montage in several social media sizes at once", (s, e) => SaveSeveral()));
             tools.Items.Add(Btn("Copy", "Copy the montage, to paste it in WhatsApp, Word or Facebook (Ctrl+C)", (s, e) => CopyPicture()));
             _updateBtn = Btn("Update ready: restart", "A new version is downloaded. Click to restart into it.", (s, e) => ApplyUpdate());
             _updateBtn.Alignment = ToolStripItemAlignment.Right;
@@ -114,7 +133,7 @@ namespace ElhattabMontage
             _view.Dock = DockStyle.Fill;
             _view.Project = _p;
             _view.EmptyCellClicked += i => ChoosePhotos(i);
-            _view.CellDoubleClicked += i => ChoosePhotos(i, true);
+            _view.CellDoubleClicked += i => EditPhoto(i);
             _view.SelectionChanged += i => SyncControls();
             _view.BeforeChange += key => BeginChange(key);
             _view.Changed += () => AfterChange(false);
@@ -132,21 +151,43 @@ namespace ElhattabMontage
             DragDrop += (s, e) => { var f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null) AddPhotos(f, -1); };
 
             _saveStyleTimer.Tick += (s, e) => { _saveStyleTimer.Stop(); AppData.SaveStyle(_p.Style); };
+            _autoTimer.Tick += (s, e) => AutoSaveTick();
+            if (MyWatermarkOnNew) UseMyWatermark(_p.Style);
             RebuildLayouts();
             SyncControls();
+            UpdateTitle();
         }
 
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (_startFiles.Length > 0) AddPhotos(_startFiles, -1);
+            var project = _startFiles.FirstOrDefault(x => string.Equals(Path.GetExtension(x), ProjectFile.Ext, StringComparison.OrdinalIgnoreCase) && File.Exists(x));
+            var photos = _startFiles.Where(x => !string.Equals(Path.GetExtension(x), ProjectFile.Ext, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (project != null) OpenProject(project);
+            else if (photos.Length > 0) AddPhotos(photos, -1);
+            else if (!Program.Testing)
+            {
+                // carry on with the montage that was open last time
+                var last = AppData.Get("lastOpen");
+                if (!string.IsNullOrEmpty(last) && File.Exists(last)) OpenProject(last, true);
+            }
+            if (!Program.Testing)
+            {
+                _autoTimer.Start();
+                System.Threading.Tasks.Task.Run(() => Drafts.TidyPhotoCache());
+                FileTypes.Register();
+            }
             CheckUpdateLater();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            _closing = true;
+            _autoTimer.Stop();
             _saveStyleTimer.Stop();
             AppData.SaveStyle(_p.Style);
+            FlushSave();
+            AppData.Set("lastOpen", HasPhotos ? (_filePath ?? _draftPath ?? "") : "");
             base.OnFormClosing(e);
         }
 
@@ -262,17 +303,29 @@ namespace ElhattabMontage
 
         // ================= settings panel =================
 
-        static readonly Tuple<string, int, int>[] Sizes =
+        public static readonly Tuple<string, int, int>[] Sizes =
         {
-            Tuple.Create("Square 2048 (Facebook, Instagram)", 2048, 2048),
-            Tuple.Create("Square 1080", 1080, 1080),
-            Tuple.Create("Portrait 4:5 (Instagram post)", 1638, 2048),
-            Tuple.Create("Story 9:16 (WhatsApp, Instagram)", 1152, 2048),
-            Tuple.Create("Wide 16:9 (screen, slides)", 2560, 1440),
-            Tuple.Create("Wide 4:3", 2400, 1800),
-            Tuple.Create("Wide 3:2 (camera shape)", 2400, 1600),
-            Tuple.Create("A4 upright, print 300 dpi", 2480, 3508),
-            Tuple.Create("A4 sideways, print 300 dpi", 3508, 2480),
+            Tuple.Create("Instagram · square post", 1080, 1080),
+            Tuple.Create("Instagram · portrait post 4:5", 1080, 1350),
+            Tuple.Create("Instagram · story or reel 9:16", 1080, 1920),
+            Tuple.Create("Instagram · landscape post", 1080, 566),
+            Tuple.Create("Facebook · square post", 1200, 1200),
+            Tuple.Create("Facebook · portrait post 4:5", 1080, 1350),
+            Tuple.Create("Facebook · wide post / link", 1200, 630),
+            Tuple.Create("Facebook · story 9:16", 1080, 1920),
+            Tuple.Create("Facebook · cover photo", 1640, 624),
+            Tuple.Create("WhatsApp · status 9:16", 1080, 1920),
+            Tuple.Create("YouTube · thumbnail 16:9", 1280, 720),
+            Tuple.Create("X (Twitter) · post 16:9", 1600, 900),
+            Tuple.Create("LinkedIn · post", 1200, 627),
+            Tuple.Create("High quality · square 2048", 2048, 2048),
+            Tuple.Create("High quality · portrait 4:5", 1638, 2048),
+            Tuple.Create("High quality · story 9:16", 1152, 2048),
+            Tuple.Create("High quality · wide 16:9", 2560, 1440),
+            Tuple.Create("High quality · 4:3", 2400, 1800),
+            Tuple.Create("High quality · 3:2 (camera shape)", 2400, 1600),
+            Tuple.Create("Print · A4 upright, 300 dpi", 2480, 3508),
+            Tuple.Create("Print · A4 sideways, 300 dpi", 3508, 2480),
             Tuple.Create("Own size", 0, 0),
         };
 
@@ -289,6 +342,12 @@ namespace ElhattabMontage
             _selectedBox = selBox;
             var none = new Label { Text = "Click a photo in the picture to change it here.", Width = RowW, Height = 34, ForeColor = Color.Gray, Margin = new Padding(0, 2, 0, 2), Name = "none" };
             selBox.Controls.Add(none);
+            var editBtn = new Button { Text = "Edit photo: light, colour, crop…", Width = RowW, Height = 34, Margin = new Padding(0, 2, 0, 4), Font = new Font("Segoe UI Semibold", 9.5f), Cursor = Cursors.Hand };
+            editBtn.Click += (s, e) => EditPhoto(_view.Selected);
+            selBox.Controls.Add(editBtn);
+            var editedNote = new Label { Width = RowW, Height = 18, ForeColor = Color.FromArgb(0, 110, 60), Margin = new Padding(0, 0, 0, 2) };
+            _syncs.Add(() => editedNote.Text = Sel() != null && !Sel().Edit.IsEmpty ? "This photo has edits (they never change the original file)." : "");
+            selBox.Controls.Add(editedNote);
             TextRow(selBox, "Label on the photo", false, () => Sel() != null ? Sel().Label : "", v => { if (Sel() != null) Sel().Label = v; });
             ButtonRow(selBox, B("Before", () => SetLabel("Before")), B("During", () => SetLabel("During")), B("After", () => SetLabel("After")), B("قبل", () => SetLabel("قبل")), B("بعد", () => SetLabel("بعد")));
             ButtonRow(selBox, B("Turn ⟳", () => SelAct(s => s.Turns = (s.Turns + 1) % 4, true)), B("Mirror", () => SelAct(s => s.Flip = !s.Flip, false)),
@@ -299,9 +358,11 @@ namespace ElhattabMontage
 
             // size
             SectionHead(f, "Picture size");
-            _sizeCombo = Combo(f, null, Sizes.Select(x => x.Item1).ToArray(), () =>
+            f.Controls.Add(new Label { Text = "Each photo keeps its place when you change the size; drag or zoom a photo to fix its crop.", Width = RowW, Height = 34, ForeColor = Color.Gray, Margin = new Padding(0, 0, 0, 2) });
+            _sizeCombo = Combo(f, null, Sizes.Select(x => x.Item1 + (x.Item2 > 0 ? "  (" + x.Item2 + " × " + x.Item3 + ")" : "")).ToArray(), () =>
             {
-                int i = Array.FindIndex(Sizes, x => x.Item2 == S().Width && x.Item3 == S().Height);
+                int i = Array.FindIndex(Sizes, x => x.Item1 == S().SizeName && x.Item2 == S().Width && x.Item3 == S().Height);
+                if (i < 0) i = Array.FindIndex(Sizes, x => x.Item2 == S().Width && x.Item3 == S().Height);
                 return i >= 0 ? i : Sizes.Length - 1;
             }, i =>
             {
@@ -348,18 +409,40 @@ namespace ElhattabMontage
             Check(f, "Bold", () => S().CaptionBold, v => S().CaptionBold = v);
 
             // watermark
-            SectionHead(f, "Your name and logo");
-            TextRow(f, "Name on the picture (for example the clinic)", false, () => S().Watermark, v => S().Watermark = v);
+            SectionHead(f, "Your watermark");
+            TextRow(f, "Name, second line for your handle (for example @name)", true, () => S().Watermark, v => S().Watermark = v);
             var corners = new[] { "Bottom right", "Bottom left", "Top right", "Top left", "Middle" };
             Combo(f, "Name place", corners, () => (int)S().WatermarkCorner, i => S().WatermarkCorner = (Corner)i);
             Slider(f, "Name size", 12, 80, () => S().WatermarkSize, v => S().WatermarkSize = v);
-            Slider(f, "Name and logo strength", 10, 100, () => S().WatermarkOpacity, v => S().WatermarkOpacity = v, v => v + "%");
-            var logoName = new Label { Width = RowW, Height = 18, ForeColor = Color.Gray, Margin = new Padding(0, 6, 0, 0), AutoEllipsis = true };
+            Slider(f, "Name strength", 10, 100, () => S().WatermarkOpacity, v => S().WatermarkOpacity = v, v => v + "%");
+            ColorRow(f, "Name colour", () => S().WatermarkColor, v => S().WatermarkColor = v,
+                new[] { Color.White, Color.Black, Color.FromArgb(194, 164, 77), Color.FromArgb(52, 80, 63), Color.FromArgb(24, 44, 74) });
+            Check(f, "Thin outline so it shows on any photo", () => S().WatermarkShadow, v => S().WatermarkShadow = v);
+            var logoChoices = new[] { "No logo" }.Concat(Renderer.BuiltInLogos.Select(x => x.Item2)).Concat(new[] { "My own picture…" }).ToArray();
+            ComboBox logoCombo = null;
+            logoCombo = Combo(f, "Logo", logoChoices, () =>
+            {
+                if (string.IsNullOrEmpty(S().LogoPath)) return 0;
+                int i = Array.FindIndex(Renderer.BuiltInLogos, x => x.Item1 == S().LogoPath);
+                return i >= 0 ? i + 1 : logoChoices.Length - 1;
+            }, i =>
+            {
+                if (i == 0) S().LogoPath = "";
+                else if (i <= Renderer.BuiltInLogos.Length) S().LogoPath = Renderer.BuiltInLogos[i - 1].Item1;
+                else BeginInvoke(new Action(ChooseLogo));
+            });
+            var logoName = new Label { Width = RowW, Height = 18, ForeColor = Color.Gray, Margin = new Padding(0, 2, 0, 0), AutoEllipsis = true };
             f.Controls.Add(logoName);
-            _syncs.Add(() => logoName.Text = string.IsNullOrEmpty(S().LogoPath) ? "No logo" : "Logo: " + Path.GetFileName(S().LogoPath));
-            ButtonRow(f, B("Choose logo…", ChooseLogo), B("No logo", () => { BeginChange("logo" + DateTime.Now.Ticks); S().LogoPath = ""; AfterChange(true); }));
+            _syncs.Add(() => logoName.Text = !string.IsNullOrEmpty(S().LogoPath) && !S().LogoPath.StartsWith("builtin:") ? "Picture: " + Path.GetFileName(S().LogoPath) : "");
             Combo(f, "Logo place", corners, () => (int)S().LogoCorner, i => S().LogoCorner = (Corner)i);
             Slider(f, "Logo size", 40, 400, () => S().LogoSize, v => S().LogoSize = v, v => (v / 10) + "% of width");
+            Slider(f, "Logo strength", 10, 100, () => S().LogoOpacity, v => S().LogoOpacity = v, v => v + "%");
+            ButtonRow(f, B("Save as my watermark", SaveMyWatermark), B("Put my watermark on", () => { BeginChange("wm" + DateTime.Now.Ticks); if (!UseMyWatermark(S())) Status("No watermark saved yet: set one up here, then press Save as my watermark."); AfterChange(true); }),
+                         B("No watermark", () => { BeginChange("wm" + DateTime.Now.Ticks); S().Watermark = ""; S().LogoPath = ""; AfterChange(true); }));
+            var autoWm = new CheckBox { Text = "Put my watermark on every new montage", Width = RowW, Height = 24, Margin = new Padding(0, 2, 0, 0) };
+            autoWm.Checked = MyWatermarkOnNew;
+            autoWm.CheckedChanged += (s, e) => AppData.Set("wmOnNew", autoWm.Checked ? "1" : "0");
+            f.Controls.Add(autoWm);
 
             // save
             SectionHead(f, "Saving");
@@ -371,6 +454,9 @@ namespace ElhattabMontage
             var copy = new Button { Text = "Copy picture (to paste)", Width = RowW, Height = 32, Margin = new Padding(0, 2, 0, 4), Cursor = Cursors.Hand };
             copy.Click += (s, e) => CopyPicture();
             f.Controls.Add(copy);
+            var several = new Button { Text = "Save in several sizes…", Width = RowW, Height = 32, Margin = new Padding(0, 2, 0, 4), Cursor = Cursors.Hand };
+            several.Click += (s, e) => SaveSeveral();
+            f.Controls.Add(several);
         }
 
         Slot Sel() { int i = _view.Selected; return i >= 0 && i < _p.Slots.Count && _p.Slots[i].Photo != null ? _p.Slots[i] : null; }
@@ -408,6 +494,7 @@ namespace ElhattabMontage
 
         void AfterChange(bool styleChanged, bool sizeChanged = false)
         {
+            MarkDirty();
             _view.Redraw();
             if (styleChanged) { _saveStyleTimer.Stop(); _saveStyleTimer.Start(); }
             SyncControls();
@@ -440,6 +527,7 @@ namespace ElhattabMontage
             RebuildLayouts();
             _view.Redraw();
             _saveStyleTimer.Stop(); _saveStyleTimer.Start();
+            MarkDirty();
             SyncControls();
         }
 
@@ -479,7 +567,7 @@ namespace ElhattabMontage
         {
             _lastSaved = null;
             _status.IsLink = false;
-            _status.Text = "Drag a photo onto another to swap them  •  drag inside a photo to move it  •  mouse wheel to zoom  •  right-click for more";
+            _status.Text = "Drag a photo onto another to swap them  •  drag inside a photo to move it  •  mouse wheel to zoom  •  double-click to edit a photo  •  right-click for more";
         }
 
         // ================= layouts =================
@@ -599,6 +687,7 @@ namespace ElhattabMontage
             var s = _p.Slots[i];
             s.Photo = ph;
             s.ResetCrop(); s.Turns = 0; s.Flip = false;
+            s.Edit = new PhotoEdit();
             s.Fit = _p.Style.FitNewPhotos;
         }
 
@@ -638,7 +727,7 @@ namespace ElhattabMontage
         {
             using (var d = new OpenFileDialog { Title = "Choose your logo (a PNG with a clear background looks best)", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif", InitialDirectory = LastOpenDir })
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowDialog(this) != DialogResult.OK) { SyncControls(); return; }
                 BeginChange("logo" + DateTime.Now.Ticks);
                 _p.Style.LogoPath = d.FileName;
                 AfterChange(true);
@@ -650,6 +739,7 @@ namespace ElhattabMontage
             var slot = i < _p.Slots.Count ? _p.Slots[i] : null;
             var m = new ContextMenuStrip();
             bool has = slot != null && slot.Photo != null;
+            if (has) m.Items.Add(new ToolStripMenuItem("Edit photo: light, colour, crop…\tE", null, (s, e) => EditPhoto(i)) { Font = new Font(m.Font, FontStyle.Bold) });
             m.Items.Add(has ? "Change photo…" : "Add photo…", null, (s, e) => ChoosePhotos(i, true));
             if (has)
             {
@@ -775,7 +865,11 @@ namespace ElhattabMontage
             switch (keyData)
             {
                 case Keys.Control | Keys.O: ChoosePhotos(-1); return true;
-                case Keys.Control | Keys.S: SavePicture(); return true;
+                case Keys.Control | Keys.Shift | Keys.O: OpenProjectDialog(); return true;
+                case Keys.Control | Keys.S: SaveProject(false); return true;
+                case Keys.Control | Keys.Shift | Keys.S: SaveProject(true); return true;
+                case Keys.Control | Keys.E: SavePicture(); return true;
+                case Keys.Control | Keys.N: NewProject(); return true;
             }
             if (!typing)
             {
@@ -785,6 +879,7 @@ namespace ElhattabMontage
                     case Keys.Control | Keys.Y: case Keys.Control | Keys.Shift | Keys.Z: Redo(); return true;
                     case Keys.Control | Keys.C: CopyPicture(); return true;
                     case Keys.Delete: RemoveSelected(); return true;
+                    case Keys.E: EditPhoto(_view.Selected); return true;
                     case Keys.R: SelAct(x => x.Turns = (x.Turns + 1) % 4, true); return true;
                     case Keys.F: SelAct(x => x.Flip = !x.Flip, false); return true;
                     case Keys.Oemplus: case Keys.Add: SelAct(x => x.Zoom = Math.Min(8f, x.Zoom * 1.25f), false); return true;
@@ -845,10 +940,390 @@ namespace ElhattabMontage
 
         void ApplyUpdate()
         {
-            if (_p.Slots.Any(s => s.Photo != null) &&
-                MessageBox.Show(this, "Restart now to update? The montage on screen will be closed (save it first if you need it).", "Elhattab Montage",
-                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            // the montage is saved (as its project or a draft) and opens again after the update
+            FlushSave();
+            AppData.Set("lastOpen", HasPhotos ? (_filePath ?? _draftPath ?? "") : "");
             if (Updater.ApplyPending()) Close();
+        }
+
+
+        // ================= projects, drafts and autosave =================
+
+        bool HasPhotos { get { return _p.Slots.Any(x => x.Photo != null); } }
+
+        void MarkDirty()
+        {
+            if (!_dirty) _dirtySince = DateTime.UtcNow;
+            _dirty = true;
+            _changedAt = DateTime.UtcNow;
+            UpdateTitle();
+        }
+
+        void UpdateTitle()
+        {
+            string name = _filePath != null ? Path.GetFileNameWithoutExtension(_filePath) : _draftPath != null ? "Draft" : "New montage";
+            string state = "";
+            if (_filePath != null || _draftPath != null) state = _dirty ? "  (saving…)" : "  (saved)";
+            Text = name + state + " · Elhattab Montage";
+        }
+
+        /// <summary>Saves a few seconds after the last change (and at least every 20 seconds while changes go on).</summary>
+        void AutoSaveTick()
+        {
+            if (!_dirty || _closing) return;
+            if (_saveTask != null && !_saveTask.IsCompleted) return;
+            var now = DateTime.UtcNow;
+            if ((now - _changedAt).TotalSeconds < 3 && (now - _dirtySince).TotalSeconds < 20) return;
+            StartSave(false);
+        }
+
+        /// <summary>Writes the montage to its project file, or to a draft when it has no file yet.</summary>
+        void StartSave(bool wait)
+        {
+            if (!HasPhotos && _filePath == null && _draftPath == null) { _dirty = false; UpdateTitle(); return; }
+            if (_filePath == null && _draftPath == null) _draftPath = Drafts.NewPath();
+            string path = _filePath ?? _draftPath;
+            var snap = _p.Clone();
+            Bitmap thumb = null;
+            try { thumb = MakeThumb(_p); } catch (Exception ex) { Log.Write("Thumbnail failed", ex); }
+            _dirty = false;
+            UpdateTitle();
+            _saveTask = Task.Run(() =>
+            {
+                try { ProjectFile.Save(snap, path, thumb); _savedAt = DateTime.Now; }
+                catch (Exception ex)
+                {
+                    Log.Write("Autosave failed: " + path, ex);
+                    try { BeginInvoke(new Action(() => { _dirty = true; Status("Could not save " + Path.GetFileName(path) + ": " + ex.Message); UpdateTitle(); })); } catch { }
+                }
+                finally { if (thumb != null) thumb.Dispose(); }
+            });
+            if (wait) try { _saveTask.Wait(30000); } catch { }
+        }
+
+        void FlushSave()
+        {
+            try { if (_saveTask != null) _saveTask.Wait(30000); } catch { }
+            if (_dirty) StartSave(true);
+        }
+
+        public static Bitmap MakeThumb(Project p)
+        {
+            float k = 360f / Math.Max(p.Style.Width, p.Style.Height);
+            int w = Math.Max(1, (int)(p.Style.Width * k)), h = Math.Max(1, (int)(p.Style.Height * k));
+            var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                Renderer.Draw(g, p, new Renderer.Options { Scale = k });
+            }
+            return bmp;
+        }
+
+        void NewProject()
+        {
+            FlushSave();
+            var st = _p.Style.Clone();
+            if (MyWatermarkOnNew) UseMyWatermark(st);
+            ShowProject(new Project { Style = st, Slots = Enumerable.Range(0, Math.Max(1, _p.Slots.Count)).Select(x => new Slot()).ToList() }, null, null);
+            FitLayoutToCount(_p.Layout.Name);
+            Status("New montage. The last one is kept: find it under Open.");
+        }
+
+        /// <summary>Puts a whole project on screen.</summary>
+        void ShowProject(Project p, string file, string draft)
+        {
+            _p = p;
+            _filePath = file;
+            _draftPath = draft;
+            _undo.Clear(); _redo.Clear();
+            _view.Project = _p;
+            _view.Selected = -1;
+            _dirty = false;
+            RebuildLayouts();
+            _view.Redraw();
+            SyncControls();
+            UpdateTitle();
+        }
+
+        void OpenProjectDialog()
+        {
+            string dir = AppData.Get("projectDir");
+            if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            using (var d = new OpenFileDialog { Title = "Open a montage project", Filter = "Montage projects|*" + ProjectFile.Ext, InitialDirectory = dir })
+                if (d.ShowDialog(this) == DialogResult.OK) OpenProject(d.FileName);
+        }
+
+        public bool OpenProject(string path, bool quiet = false)
+        {
+            if (string.Equals(path, _filePath ?? _draftPath, StringComparison.OrdinalIgnoreCase)) return true;
+            FlushSave();
+            var problems = new List<string>();
+            Project p;
+            Cursor = Cursors.WaitCursor;
+            try { p = ProjectFile.Load(path, problems); }
+            catch (Exception ex)
+            {
+                Log.Write("Could not open project " + path, ex);
+                if (!quiet) MessageBox.Show(this, "This project could not be opened:\n" + ex.Message, "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            finally { Cursor = Cursors.Default; }
+            bool draft = Drafts.IsDraft(path);
+            ShowProject(p, draft ? null : path, draft ? path : null);
+            if (!draft) { Drafts.AddRecent(path); AppData.Set("projectDir", Path.GetDirectoryName(path)); }
+            AppData.Set("lastOpen", path);
+            if (problems.Count > 0)
+            {
+                Status(problems.Count + " photo(s) could not be opened: " + string.Join(", ", problems.Take(3)));
+                if (!quiet) MessageBox.Show(this, "Opened, but some photos could not be read:\n\n" + string.Join("\n", problems.Take(10)), "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else Status((draft ? "Opened draft from " : "Opened ") + (draft ? File.GetLastWriteTime(path).ToString("ddd d MMM, HH:mm") : Path.GetFileName(path)));
+            return true;
+        }
+
+        void SaveProject(bool asNew)
+        {
+            if (!HasPhotos) { MessageBox.Show(this, "Add some photos first.", "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (_filePath != null && !asNew) { StartSave(true); Status("Saved " + Path.GetFileName(_filePath) + ". Changes save by themselves from now on."); return; }
+            string dir = AppData.Get("projectDir");
+            if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            using (var d = new SaveFileDialog
+            {
+                Title = "Save the montage as a project",
+                Filter = "Montage project|*" + ProjectFile.Ext,
+                InitialDirectory = dir,
+                FileName = (_filePath != null ? Path.GetFileNameWithoutExtension(_filePath) + " copy" : "Montage " + DateTime.Now.ToString("yyyy-MM-dd HH-mm")),
+                AddExtension = true,
+                OverwritePrompt = true
+            })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                string path = d.FileName;
+                if (!path.EndsWith(ProjectFile.Ext, StringComparison.OrdinalIgnoreCase)) path += ProjectFile.Ext;
+                try { if (_saveTask != null) _saveTask.Wait(30000); } catch { }
+                string oldDraft = _draftPath;
+                _filePath = path;
+                _draftPath = null;
+                StartSave(true);
+                if (File.Exists(path))
+                {
+                    if (oldDraft != null) try { File.Delete(oldDraft); } catch { }
+                    Drafts.AddRecent(path);
+                    AppData.Set("projectDir", Path.GetDirectoryName(path));
+                    AppData.Set("lastOpen", path);
+                    _lastSaved = path;
+                    _status.IsLink = true;
+                    _status.Text = "Project saved: " + path + "   (changes now save by themselves; click to show it in its folder)";
+                }
+                UpdateTitle();
+            }
+        }
+
+        void FillOpenMenu()
+        {
+            var items = _openBtn.DropDownItems;
+            foreach (ToolStripItem it in items.Cast<ToolStripItem>().ToList()) { items.Remove(it); if (it.Image != null) it.Image.Dispose(); it.Dispose(); }
+            items.Add(new ToolStripMenuItem("Open a project…\tCtrl+Shift+O", null, (s, e) => OpenProjectDialog()) { Font = new Font(Font, FontStyle.Bold) });
+            var recent = Drafts.Recent();
+            if (recent.Count > 0)
+            {
+                items.Add(new ToolStripSeparator());
+                items.Add(new ToolStripLabel("Recent projects") { ForeColor = Color.Gray });
+                foreach (var r in recent) items.Add(ThumbItem(Path.GetFileNameWithoutExtension(r) + "   ·   " + File.GetLastWriteTime(r).ToString("d MMM HH:mm"), r));
+            }
+            var drafts = Drafts.List().Where(x => ProjectFile.PhotoCount(x.FullName) > 0).Take(15).ToList();
+            items.Add(new ToolStripSeparator());
+            items.Add(new ToolStripLabel(drafts.Count > 0 ? "Drafts (saved by themselves)" : "No drafts yet: montages save here by themselves") { ForeColor = Color.Gray });
+            foreach (var d in drafts)
+            {
+                bool current = string.Equals(d.FullName, _draftPath, StringComparison.OrdinalIgnoreCase);
+                items.Add(ThumbItem(d.LastWriteTime.ToString("ddd d MMM, HH:mm") + "   ·   " + ProjectFile.PhotoCount(d.FullName) + " photos" + (current ? "   (open now)" : ""), d.FullName));
+            }
+            items.Add(new ToolStripSeparator());
+            items.Add("Show the drafts folder", null, (s, e) => { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + Drafts.Dir + "\""); } catch { } });
+        }
+
+        ToolStripMenuItem ThumbItem(string text, string path)
+        {
+            Image img = null;
+            try { img = ProjectFile.Thumb(path); } catch { }
+            if (img != null)
+            {
+                var small = new Bitmap(64, 64);
+                using (var g = Graphics.FromImage(small))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    float k = Math.Min(64f / img.Width, 64f / img.Height);
+                    g.DrawImage(img, (64 - img.Width * k) / 2, (64 - img.Height * k) / 2, img.Width * k, img.Height * k);
+                }
+                img.Dispose();
+                img = small;
+            }
+            var mi = new ToolStripMenuItem(text, img, (s, e) => OpenProject(path)) { ImageScaling = ToolStripItemImageScaling.None };
+            return mi;
+        }
+
+        // ================= photo editor =================
+
+        void EditPhoto(int cell)
+        {
+            if (cell < 0 || cell >= _p.Slots.Count || _p.Slots[cell].Photo == null)
+            {
+                EditAnyPhoto();
+                return;
+            }
+            var slot = _p.Slots[cell];
+            using (var ed = new EditorForm(slot.Photo, slot.Edit, false, _p.Style.JpegQuality))
+            {
+                if (ed.ShowDialog(this) != DialogResult.OK) return;
+                if (ed.Edit.Key == slot.Edit.Key) return;
+                BeginChange("edit" + DateTime.Now.Ticks);
+                slot.Edit = ed.Edit.Clone();
+                AfterChange(false);
+                Status("Photo edited. Undo (Ctrl+Z) takes the edit back.");
+            }
+        }
+
+        /// <summary>Edits any photo or RAW file on its own, to save it as JPG or PNG (or put it in the montage).</summary>
+        void EditAnyPhoto()
+        {
+            string file;
+            using (var d = new OpenFileDialog { Title = "Choose a photo or RAW file to edit", InitialDirectory = LastOpenDir,
+                Filter = "Photos and RAW|" + string.Join(";", Photo.Extensions.Select(x => "*" + x)) + "|All files|*.*" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                file = d.FileName;
+                LastOpenDir = Path.GetDirectoryName(file);
+            }
+            Photo ph;
+            Cursor = Cursors.WaitCursor;
+            try { ph = Photo.Load(file); }
+            catch (Exception ex)
+            {
+                Log.Write("Could not open " + file, ex);
+                MessageBox.Show(this, "This file could not be opened as a photo:\n" + ex.Message, "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            finally { Cursor = Cursors.Default; }
+            using (var ed = new EditorForm(ph, new PhotoEdit(), true, _p.Style.JpegQuality))
+            {
+                ed.ShowDialog(this);
+                if (!ed.PutInMontage) { ph.Dispose(); return; }
+                int at = _p.Slots.FindIndex(x => x.Photo == null);
+                if (at < 0 && _p.Slots.Count >= MaxPhotos) { ph.Dispose(); Status("The montage already has 12 photos."); return; }
+                BeginChange("addedit" + DateTime.Now.Ticks);
+                string oldName = _p.Layout.Name;
+                if (at < 0) { _p.Slots.Add(new Slot()); at = _p.Slots.Count - 1; FitLayoutToCount(oldName); }
+                Put(at, ph);
+                _p.Slots[at].Edit = ed.Edit.Clone();
+                _view.Selected = at;
+                AfterChange(false);
+            }
+        }
+
+        // ================= several sizes =================
+
+        void SaveSeveral()
+        {
+            if (!ReadyToSave()) return;
+            var f = new Form { Text = "Save in several sizes", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ClientSize = new Size(470, 560), Font = Font, ShowInTaskbar = false };
+            var info = new Label { Text = "Each size is made from the same montage. Photos keep their places; a different shape shows a bit more or less of each photo.", Location = new Point(14, 10), Size = new Size(440, 40) };
+            var list = new CheckedListBox { Location = new Point(14, 54), Size = new Size(440, 410), CheckOnClick = true, IntegralHeight = false };
+            var picks = Sizes.Where(x => x.Item2 > 0).ToList();
+            var saved = AppData.Get("severalSizes", "Instagram · square post|Instagram · portrait post 4:5|Instagram · story or reel 9:16|Facebook · wide post / link").Split('|');
+            foreach (var x in picks) list.Items.Add(x.Item1 + "  (" + x.Item2 + " × " + x.Item3 + ")", saved.Contains(x.Item1));
+            var png = new CheckBox { Text = "PNG instead of JPG", Location = new Point(14, 474), AutoSize = true, Checked = AppData.Get("saveExt", ".jpg") == ".png" };
+            var ok = new Button { Text = "Choose folder and save", Location = new Point(204, 510), Size = new Size(170, 34), DialogResult = DialogResult.OK };
+            var cancel = new Button { Text = "Cancel", Location = new Point(380, 510), Size = new Size(74, 34), DialogResult = DialogResult.Cancel };
+            f.Controls.AddRange(new Control[] { info, list, png, ok, cancel });
+            f.AcceptButton = ok; f.CancelButton = cancel;
+            using (f)
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                var chosen = list.CheckedIndices.Cast<int>().Select(i => picks[i]).ToList();
+                if (chosen.Count == 0) return;
+                AppData.Set("severalSizes", string.Join("|", chosen.Select(x => x.Item1)));
+                string dir;
+                using (var d = new FolderBrowserDialog { Description = "Choose the folder for the pictures", SelectedPath = Directory.Exists(AppData.Get("saveDir")) ? AppData.Get("saveDir") : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) })
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    dir = d.SelectedPath;
+                }
+                string baseName = _filePath != null ? Path.GetFileNameWithoutExtension(_filePath) : "Montage " + DateTime.Now.ToString("yyyy-MM-dd HH-mm");
+                Cursor = Cursors.WaitCursor;
+                int done = 0;
+                try
+                {
+                    foreach (var size in chosen)
+                    {
+                        Status("Saving " + size.Item1 + "…"); Refresh();
+                        var copy = SizedCopy(_p, size.Item2, size.Item3);
+                        string name = baseName + " - " + new string(size.Item1.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch)).ToArray()).Replace("·", "-");
+                        Renderer.Save(copy, Path.Combine(dir, name + (png.Checked ? ".png" : ".jpg")));
+                        done++;
+                    }
+                    AppData.Set("saveDir", dir);
+                    _lastSaved = dir;
+                    _status.IsLink = true;
+                    _status.Text = "Saved " + done + " pictures in " + dir + "   (click to open the folder)";
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Several sizes failed", ex);
+                    Status("Saved " + done + " of " + chosen.Count + ". Could not save the rest: " + ex.Message);
+                }
+                finally { Cursor = Cursors.Default; }
+            }
+        }
+
+        /// <summary>The same montage at another size (gaps, text and logo scale with it).</summary>
+        public static Project SizedCopy(Project p, int w, int h)
+        {
+            var c = p.Clone();
+            c.Style.Width = w; c.Style.Height = h;
+            return c;
+        }
+
+        // ================= my watermark =================
+
+        static readonly string[] WatermarkFields = { "Watermark", "WatermarkColor", "WatermarkShadow", "WatermarkCorner", "WatermarkSize", "WatermarkOpacity", "LogoPath", "LogoCorner", "LogoSize", "LogoOpacity" };
+        static string WatermarkFile { get { return Path.Combine(AppData.Dir, "my-watermark.txt"); } }
+        static bool MyWatermarkOnNew { get { return AppData.Get("wmOnNew", "0") == "1"; } }
+
+        void SaveMyWatermark()
+        {
+            var st = _p.Style;
+            if (string.IsNullOrWhiteSpace(st.Watermark) && string.IsNullOrEmpty(st.LogoPath)) { Status("Type your name or pick a logo first, then press Save as my watermark."); return; }
+            var lines = WatermarkFields.Select(n => n + "=" + KV.Escape(Convert.ToString(typeof(Style).GetField(n).GetValue(st), System.Globalization.CultureInfo.InvariantCulture)));
+            try { File.WriteAllLines(WatermarkFile, lines); Status("Saved as your watermark. Put my watermark on adds it to any montage."); }
+            catch (Exception ex) { Status("Could not save the watermark: " + ex.Message); }
+        }
+
+        /// <summary>Copies the saved watermark into <paramref name="st"/>. Without one saved yet, puts a starter watermark.</summary>
+        public static bool UseMyWatermark(Style st)
+        {
+            try
+            {
+                if (File.Exists(WatermarkFile))
+                {
+                    foreach (var line in File.ReadAllLines(WatermarkFile))
+                    {
+                        int eq = line.IndexOf('=');
+                        if (eq > 0 && WatermarkFields.Contains(line.Substring(0, eq))) KV.Set(st, line.Substring(0, eq), KV.Unescape(line.Substring(eq + 1)));
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex) { Log.Write("Could not read watermark", ex); }
+            st.Watermark = "Dr. Yahia Elhattab\n@yahiaelhattab";
+            st.WatermarkCorner = Corner.BottomRight;
+            st.WatermarkColor = Color.White.ToArgb();
+            st.WatermarkShadow = true;
+            st.LogoPath = "builtin:mark-white";
+            st.LogoCorner = Corner.TopRight;
+            st.LogoSize = 110;
+            return true;
         }
 
         // used by the self-test

@@ -8,7 +8,7 @@
     <AssemblyName>ElhattabMontage</AssemblyName>
     <RootNamespace>ElhattabMontage</RootNamespace>
     <Product>Elhattab Montage</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -22,10 +22,17 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="assets\app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="assets\mark-white.png" LogicalName="mark-white.png" />
+    <EmbeddedResource Include="assets\logo-white.png" LogicalName="logo-white.png" />
+    <EmbeddedResource Include="assets\logo-colour.png" LogicalName="logo-colour.png" />
+    <None Remove="assets\icon-1024.png" />
     <Content Include="Install.cmd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Uninstall.cmd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="whatsnew.txt" CopyToOutputDirectory="PreserveNewest" />

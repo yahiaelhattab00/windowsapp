@@ -1,1 +1,8 @@
-First version of Elhattab Montage: put 1 to 12 photos into one picture. Pick how many photos and a layout, drag photos to swap them, drag inside a photo to move it, mouse wheel to zoom. Labels (Before, After, قبل, بعد), numbers, a title, your clinic name and logo, rounded corners and spacing. Saves JPG or PNG up to print size, or copies it to paste in WhatsApp.
+Elhattab Montage 1.1.0
+- Projects: save a montage as a project and open it later to change it (Ctrl+S, Open). Changes save by themselves, and every montage is kept as a draft you can reopen from Open.
+- Photo editor (double-click a photo, or Edit photo): histogram, exposure, brightness, contrast, highlights, shadows, black and white points, warmth, tint, saturation, black and white, sharpness, vignette, auto light, auto white balance, straighten, crop with social media shapes, before and after. Edits never change your original files.
+- Edit any photo or RAW camera file on its own and save it as JPG or PNG.
+- RAW files (Canon, Nikon, Sony, Fuji, Olympus, Panasonic, DNG and more) open and develop in full.
+- Sizes for Instagram, Facebook, WhatsApp, YouTube, X and LinkedIn, and Save in several sizes at once.
+- Your watermark like your Instagram posts: name and handle, colour, outline, clinic logo built in. Save it once and put it on any montage.
+- New app icon from the clinic logo.

@@ -217,4 +217,34 @@ namespace ElhattabMontage
             catch (Exception ex) { Log.Write("Could not apply update", ex); return false; }
         }
     }
+
+    /// <summary>Lets a double-click on a .emontage file open it in the app (for this Windows user only).</summary>
+    public static class FileTypes
+    {
+        public static void Register()
+        {
+            try
+            {
+                string exe = System.Windows.Forms.Application.ExecutablePath;
+                using (var ext = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ProjectFile.Ext))
+                    ext.SetValue("", "ElhattabMontage.Project");
+                using (var type = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\ElhattabMontage.Project"))
+                {
+                    type.SetValue("", "Elhattab Montage project");
+                    using (var icon = type.CreateSubKey("DefaultIcon")) icon.SetValue("", "\"" + exe + "\",0");
+                    using (var cmd = type.CreateSubKey(@"shell\open\command"))
+                    {
+                        string want = "\"" + exe + "\" \"%1\"";
+                        if ((cmd.GetValue("") as string) == want) return;
+                        cmd.SetValue("", want);
+                    }
+                }
+                SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch (Exception ex) { Log.Write("Could not register .emontage", ex); }
+        }
+
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
+    }
 }

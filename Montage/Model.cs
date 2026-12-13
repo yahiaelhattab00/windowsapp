@@ -14,13 +14,21 @@ namespace ElhattabMontage
     public sealed class Photo : IDisposable
     {
         public const int PreviewMax = 1800;
-        public readonly string Path;
+        public readonly string Path;               // where the photo is read from (for a project: its copy on this PC)
+        public string Name;                         // the file's own name, to show
+        public string Source;                       // where it first came from
         public readonly Bitmap Preview;
         public readonly int Width, Height;          // full size, after the camera's turn is applied
+        public readonly string How;                 // for RAW files: how it was opened
+        public List<string> Details = new List<string>();
 
-        Photo(string path, Bitmap preview, int w, int h) { Path = path; Preview = preview; Width = w; Height = h; }
+        Photo(string path, Bitmap preview, int w, int h, string how)
+        {
+            Path = path; Name = System.IO.Path.GetFileName(path); Source = path; Preview = preview; Width = w; Height = h; How = how;
+        }
 
-        public static readonly string[] Extensions = { ".jpg", ".jpeg", ".jpe", ".png", ".bmp", ".gif", ".tif", ".tiff" };
+        public static readonly string[] Plain = { ".jpg", ".jpeg", ".jpe", ".png", ".bmp", ".gif", ".tif", ".tiff" };
+        public static readonly string[] Extensions = Plain.Concat(RawDecoder.Extensions).ToArray();
 
         public static bool IsPhotoFile(string path)
         {
@@ -28,9 +36,12 @@ namespace ElhattabMontage
             return Extensions.Contains(ext);
         }
 
+        public bool IsRaw { get { return RawDecoder.IsRaw(Path); } }
+
         public static Photo Load(string path)
         {
-            using (var full = LoadFull(path))
+            string how;
+            using (var full = LoadFull(path, out how))
             {
                 int w = full.Width, h = full.Height;
                 double s = Math.Min(1.0, PreviewMax / (double)Math.Max(w, h));
@@ -46,13 +57,25 @@ namespace ElhattabMontage
                         g.DrawImage(full, new Rectangle(0, 0, pv.Width, pv.Height), 0, 0, w, h, GraphicsUnit.Pixel, ia);
                     }
                 }
-                return new Photo(path, pv, w, h);
+                var ph = new Photo(path, pv, w, h, how);
+                try
+                {
+                    if (RawDecoder.IsRaw(path)) ph.Details = RawDecoder.Details(path);
+                    else using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                         using (var img = Image.FromStream(fs, false, false)) ph.Details = ImageOps.Details(img);
+                }
+                catch { }
+                return ph;
             }
         }
 
+        public static Bitmap LoadFull(string path) { string how; return LoadFull(path, out how); }
+
         /// <summary>Reads the whole photo (no file lock) and turns it the way the camera says it was held.</summary>
-        public static Bitmap LoadFull(string path)
+        public static Bitmap LoadFull(string path, out string how)
         {
+            how = null;
+            if (RawDecoder.IsRaw(path)) return RawDecoder.Load(path, out how);
             byte[] data = File.ReadAllBytes(path);
             using (var ms = new MemoryStream(data))
             using (var img = Image.FromStream(ms, true, false))
@@ -64,29 +87,62 @@ namespace ElhattabMontage
                     g.CompositingMode = CompositingMode.SourceCopy;
                     g.DrawImage(img, 0, 0, img.Width, img.Height);
                 }
-                try
-                {
-                    if (img.PropertyIdList.Contains(0x0112))
-                    {
-                        int o = img.GetPropertyItem(0x0112).Value[0];
-                        RotateFlipType t;
-                        switch (o)
-                        {
-                            case 2: t = RotateFlipType.RotateNoneFlipX; break;
-                            case 3: t = RotateFlipType.Rotate180FlipNone; break;
-                            case 4: t = RotateFlipType.Rotate180FlipX; break;
-                            case 5: t = RotateFlipType.Rotate90FlipX; break;
-                            case 6: t = RotateFlipType.Rotate90FlipNone; break;
-                            case 7: t = RotateFlipType.Rotate270FlipX; break;
-                            case 8: t = RotateFlipType.Rotate270FlipNone; break;
-                            default: t = RotateFlipType.RotateNoneFlipNone; break;
-                        }
-                        if (t != RotateFlipType.RotateNoneFlipNone) bmp.RotateFlip(t);
-                    }
-                }
-                catch { }
+                TurnAsCameraSays(img, bmp);
                 return bmp;
             }
+        }
+
+        public static void TurnAsCameraSays(Image img, Bitmap bmp)
+        {
+            try
+            {
+                if (img.PropertyIdList.Contains(0x0112))
+                {
+                    int o = img.GetPropertyItem(0x0112).Value[0];
+                    RotateFlipType t;
+                    switch (o)
+                    {
+                        case 2: t = RotateFlipType.RotateNoneFlipX; break;
+                        case 3: t = RotateFlipType.Rotate180FlipNone; break;
+                        case 4: t = RotateFlipType.Rotate180FlipX; break;
+                        case 5: t = RotateFlipType.Rotate90FlipX; break;
+                        case 6: t = RotateFlipType.Rotate90FlipNone; break;
+                        case 7: t = RotateFlipType.Rotate270FlipX; break;
+                        case 8: t = RotateFlipType.Rotate270FlipNone; break;
+                        default: t = RotateFlipType.RotateNoneFlipNone; break;
+                    }
+                    if (t != RotateFlipType.RotateNoneFlipNone) bmp.RotateFlip(t);
+                }
+            }
+            catch { }
+        }
+
+        // the small copy with the photo editor's changes, kept for the last change only
+        string _editedKey; Bitmap _edited;
+        readonly object _lock = new object();
+
+        public Bitmap Edited(PhotoEdit e)
+        {
+            if (e == null || e.IsEmpty) return Preview;
+            lock (_lock)
+            {
+                string k = e.Key;
+                if (_edited != null && _editedKey == k) return _edited;
+                var b = ImageOps.Apply(Preview, e);
+                // the old one may still be on screen for a moment; the garbage collector takes it
+                _edited = b; _editedKey = k;
+                return b;
+            }
+        }
+
+        public Size EditedSize(PhotoEdit e) { return ImageOps.OutputSize(Width, Height, e); }
+
+        /// <summary>The whole photo with the editor's changes, for saving.</summary>
+        public Bitmap FullEdited(PhotoEdit e)
+        {
+            var full = LoadFull(Path);
+            if (e == null || e.IsEmpty) return full;
+            try { return ImageOps.Apply(full, e); } finally { full.Dispose(); }
         }
 
         public void Dispose() { Preview.Dispose(); }
@@ -102,8 +158,13 @@ namespace ElhattabMontage
         public bool Flip;
         public bool Fit;                // show the whole photo instead of filling the cell
         public string Label = "";
+        public PhotoEdit Edit = new PhotoEdit();
 
-        public Slot Clone() { return (Slot)MemberwiseClone(); }
+        public Slot Clone() { var c = (Slot)MemberwiseClone(); c.Edit = (Edit ?? new PhotoEdit()).Clone(); return c; }
+
+        /// <summary>The photo's size after the editor's changes.</summary>
+        public Size Size { get { return Photo.EditedSize(Edit); } }
+        public Bitmap Picture { get { return Photo.Edited(Edit); } }
         public void ResetCrop() { Zoom = 1f; PanX = PanY = 0; }
     }
 
@@ -127,12 +188,15 @@ namespace ElhattabMontage
         public int CaptionColor = Color.FromArgb(30, 30, 30).ToArgb();
         public bool CaptionBold = true;
         public string Watermark = "";
+        public int WatermarkColor = Color.White.ToArgb();
+        public bool WatermarkShadow = true;
         public Corner WatermarkCorner = Corner.BottomRight;
         public int WatermarkSize = 28;                        // ‰
         public int WatermarkOpacity = 70;                     // %
         public string LogoPath = "";
         public Corner LogoCorner = Corner.TopRight;
         public int LogoSize = 160;                            // ‰ of picture width
+        public int LogoOpacity = 90;                          // %
         public int JpegQuality = 95;
 
         public Style Clone() { return (Style)MemberwiseClone(); }
