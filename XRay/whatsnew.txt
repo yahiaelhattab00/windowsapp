@@ -1,3 +1,4 @@
-Hataba's study session now includes DENTEX, as you chose: about 700 panoramic X-rays where dentists boxed caries, deep caries, periapical lesions and impacted teeth (non-commercial licence). He studies them in periapical-sized pieces.
-He can start studying now, even before you outline anything: Settings → Hataba → Prepare his study session, then Run all in Colab. The first run downloads DENTEX (several GB) and takes about 1–2 hours.
-Your own teach-pen outlines still matter most, because they teach him your sensor. To leave DENTEX out, set USE_DENTEX = False in the notebook.
+New: Find duplicates. On the patient list, click "Find duplicates" (next to Recycle bin), or right-click a patient → Find duplicate patients…
+It lists patients entered more than once: the same name written differently (spaces, أ/ا, ة/ه, ى/ي), or the same phone with the same first name. The surest ones are ticked; press "Merge ticked" and they're merged in one click.
+The patient with the most X-rays is kept. Right-click a row to keep the other one, or to say they're different people. Orange rows have a different phone or birth date, so check them first.
+Each merge can be undone with "Undo these merges", or later with right-click on a patient → Undo merge.

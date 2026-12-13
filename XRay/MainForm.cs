@@ -459,8 +459,10 @@ namespace ElhattabXRay
             gridNote = L("", Theme.Small, Theme.Dim); gridNote.Location = new Point(sortSeg.Right + 16, 16);
             var removedLink = new LinkLabel { Text = "Recycle bin", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             removedLink.LinkClicked += (s, e) => ShowRemovedPatients();
-            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote); sortRow.Controls.Add(removedLink);
-            sortRow.Resize += (s, e) => removedLink.Location = new Point(sortRow.Width - removedLink.Width - 4, 16);
+            var dupLink = new LinkLabel { Text = "Find duplicates", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            dupLink.LinkClicked += (s, e) => ShowDuplicates();
+            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote); sortRow.Controls.Add(removedLink); sortRow.Controls.Add(dupLink);
+            sortRow.Resize += (s, e) => { removedLink.Location = new Point(sortRow.Width - removedLink.Width - 4, 16); dupLink.Location = new Point(removedLink.Left - dupLink.Width - 14, 16); };
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
 
@@ -743,6 +745,7 @@ namespace ElhattabXRay
             if (ClinicSync.Linked && cs != "s" && cs != "m") cardMenu.Items.Add("Add to the clinic app", null, (s, e) => { ClinicSync.AddToClinic(p.Id); Balloon(p.Name + " goes to the clinic app with the next sync."); });
             cardMenu.Items.Add("Full-mouth chart…", null, (s, e) => { OpenPatient(p); OpenChart(); });
             cardMenu.Items.Add("Merge with another patient…", null, (s, e) => MergePatient(p));
+            cardMenu.Items.Add("Find duplicate patients…", null, (s, e) => ShowDuplicates());
             foreach (var m in Merges.Into(p.Id).Take(3))
             { var rec = m; cardMenu.Items.Add("Undo merge with " + rec.FromName, null, (s, e) => UndoMerge(rec)); }
             cardMenu.Items.Add(new ToolStripSeparator());
@@ -1565,6 +1568,17 @@ namespace ElhattabXRay
             try { Store.SetPatientRemoved(p.Id, true); S.Pin(p.Id, false); }
             catch (Exception ex) { Log.Write("Could not remove patient", ex); MessageBox.Show(this, "The patient could not be removed: " + ex.Message, "Remove patient"); return; }
             if (current != null && current.Id == p.Id) ShowHome(); else FillPatients();
+        }
+
+        /// <summary>Patients entered more than once, merged in one click (each merge can be undone).</summary>
+        void ShowDuplicates()
+        {
+            using (var f = new DuplicatesForm())
+            {
+                f.Merged = (from, into) => { if (current != null && current.Id == from) current = Store.GetPatient(into); };
+                f.ShowDialog(this);
+                if (f.ChangedSomething) FillPatients();
+            }
         }
 
         void ShowRemovedPatients()
