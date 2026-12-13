@@ -1,4 +1,4 @@
 New: Find duplicates. On the patient list, click "Find duplicates" (next to Recycle bin), or right-click a patient → Find duplicate patients…
 It lists patients entered more than once: the same name written differently (spaces, أ/ا, ة/ه, ى/ي), or the same phone with the same first name. The surest ones are ticked; press "Merge ticked" and they're merged in one click.
-The patient with the most X-rays is kept. Right-click a row to keep the other one, or to say they're different people. Orange rows have a different phone or birth date, so check them first.
+The patient with the most X-rays is kept. Right-click a row to keep the other one, or to say they're different people. Orange rows have something to check first, like a different phone or a short two-word name.
 Each merge can be undone with "Undo these merges", or later with right-click on a patient → Undo merge.

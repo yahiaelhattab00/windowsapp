@@ -168,6 +168,9 @@ namespace ElhattabXRay
                     string c = Conflict(all[a], all[b]); if (c != "" && !warn.Contains(c)) warn.Add(c);
                 }
             g.Why = whys.Count == 0 ? "similar" : string.Join(", ", whys);
+            // a two-word name like "محمد احمد" can belong to two people: without a shared phone it's only suggested
+            bool phone = whys.Any(w => w.Contains("phone"));
+            if (!phone && warn.Count == 0 && all.Min(p => Words(p.Name).Length) < 3) warn.Add("short name, no phone match");
             g.Warning = string.Join(", ", warn);
             g.Sure = warn.Count == 0 && !whys.Contains("longer name");
         }
@@ -238,7 +241,7 @@ namespace ElhattabXRay
             int sure = groups.Count(g => g.Sure);
             note.Text = groups.Count == 0 ? "Every patient on the list is there once." :
                 groups.Count + " patient(s) look entered more than once. " + (sure > 0 ? "The " + sure + " ticked ones match with nothing disagreeing. " : "") +
-                "Orange rows have something different (phone, birth date…), so check them before ticking. " +
+                "Orange rows have something to check (a different phone or birth date, or a short name) before you tick them. " +
                 "Merge moves the X-rays to the patient kept, fills empty details, and puts the copy in the recycle bin. Right-click a row to keep the other one or to say they're different people.";
             lv.EndUpdate();
             Cursor = Cursors.Default;
