@@ -1,0 +1,44 @@
+﻿Samples: 12
+Style save/load: OK
+  photo01.jpg 1600x1200
+  photo02.jpg 1200x1600
+  photo03.jpg 1500x1500
+  photo04.jpg 2000x1000
+  photo05.jpg 1600x1200
+  photo06.jpg 1200x1600
+  photo07.jpg 1500x1500
+  photo08.jpg 2000x1000
+  photo09.jpg 1600x1200
+  photo10.jpg 1200x1600
+  photo11.jpg 1500x1500
+  photo12.jpg 2000x1000
+1 photos: 1 layouts: Single
+2 photos: 6 layouts: 1 × 2, 2 × 1, Big left, Big top, Big right, Big bottom
+3 photos: 12 layouts: 2 rows (2+1), 2 columns (2+1), 2 rows (1+2), 2 columns (1+2), Big left, Big top, Big right, Big bottom, 1 × 3, 3 × 1, Big middle, Big middle, across
+4 photos: 13 layouts: 2 × 2, Two big top, Two big left, Big left, Big top, Big right, Big bottom, 3 rows (2+1+1), 3 columns (2+1+1), 3 rows (1+1+2), 3 columns (1+1+2), 1 × 4, 4 × 1
+5 photos: 22 layouts: Two big top, Two big left, 2 rows (3+2), 2 columns (3+2), 2 rows (2+3), 2 columns (2+3), Big left, Big top, Big right, Big bottom, 3 rows (2+2+1), 3 columns (2+2+1), 3 rows (1+2+2), 3 columns (1+2+2), Big middle, Big middle, across, 4 rows (2+1+1+1), 4 columns (2+1+1+1), 4 rows (1+1+1+2), 4 columns (1+1+1+2), 1 × 5, 5 × 1
+6 photos: 14 layouts: 2 × 3, 3 × 2, Two big top, Two big left, 4 rows (2+2+1+1), 4 columns (2+2+1+1), 4 rows (1+1+2+2), 4 columns (1+1+2+2), Big left, Big top, Big right, Big bottom, 1 × 6, 6 × 1
+7 photos: 20 layouts: 3 rows (3+2+2), 3 columns (3+2+2), 3 rows (2+2+3), 3 columns (2+2+3), Big middle, Big middle, across, 2 rows (4+3), 2 columns (4+3), 2 rows (3+4), 2 columns (3+4), 4 rows (2+2+2+1), 4 columns (2+2+2+1), 4 rows (1+2+2+2), 4 columns (1+2+2+2), Two big top, Two big left, Big left, Big top, Big right, Big bottom
+8 photos: 12 layouts: 3 rows (3+3+2), 3 columns (3+3+2), 3 rows (2+3+3), 3 columns (2+3+3), 2 × 4, 4 × 2, Big left, Big top, Big right, Big bottom, Two big top, Two big left
+9 photos: 17 layouts: 3 × 3, Big middle, Big middle, across, 4 rows (3+2+2+2), 4 columns (3+2+2+2), 4 rows (2+2+2+3), 4 columns (2+2+2+3), 2 rows (5+4), 2 columns (5+4), 2 rows (4+5), 2 columns (4+5), Two big top, Two big left, Big left, Big top, Big right, Big bottom
+10 photos: 16 layouts: 3 rows (4+3+3), 3 columns (4+3+3), 3 rows (3+3+4), 3 columns (3+3+4), 4 rows (3+3+2+2), 4 columns (3+3+2+2), 4 rows (2+2+3+3), 4 columns (2+2+3+3), 2 × 5, 5 × 2, Two big top, Two big left, Big left, Big top, Big right, Big bottom
+11 photos: 16 layouts: 3 rows (4+4+3), 3 columns (4+4+3), 3 rows (3+4+4), 3 columns (3+4+4), 4 rows (3+3+3+2), 4 columns (3+3+3+2), 4 rows (2+3+3+3), 4 columns (2+3+3+3), Big middle, Big middle, across, Two big top, Two big left, Big left, Big top, Big right, Big bottom
+12 photos: 10 layouts: 3 × 4, 4 × 3, 2 × 6, 6 × 2, Two big top, Two big left, Big left, Big top, Big right, Big bottom
+styled_4.jpg saved 2048x2048
+styled_6.png saved
+styled_12.jpg saved
+Photo edit save/load: OK
+Edits (exposure, black and white, crop, straighten, turn): OK
+watermark.jpg saved
+Several sizes: OK
+Project reopened, picture difference 0.00
+Project 327 KB: OK
+LibRaw in app folder: True
+RAW libraw: 4284x2844 (RAW developed) 2391 ms
+RAW windows: failed: This RAW file could not be opened. Windows: No imaging component suitable to complete this operation was found.
+RAW embedded: 4256x2832 (camera's JPEG inside the RAW) 79 ms
+RAW as photo: 4284x2844, RAW developed; Camera: Nikon D3S | 1/1.6   f/1.4   ISO 3200   28.0 mm | Taken: Sun Mar  4 17:20:59 2012
+editor.png saved
+window.png: 5 places, layout Two big top
+window_project.png: opened test  (saved) · Elhattab Montage
+ALL OK
