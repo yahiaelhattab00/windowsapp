@@ -272,7 +272,20 @@ namespace ElhattabPortals
                 cw.NavigationCompleted += (s, e) =>
                 {
                     t.Loading = false;
-                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
+                    int code = 0; try { code = e.HttpStatusCode; } catch { }
+                    if (!e.IsSuccess && code >= 400 && !t.Offline)
+                    {
+                        // the website answered, so the internet works: never say "no internet" here
+                        t.Fails++;
+                        Log.Write("Website answered " + code + " for " + t.Link.Title);
+                        if (code != 503)        // 503 = the clinic server's own page (for example "daily limit reached"): show it as it is
+                        {
+                            t.Offline = true;
+                            int wait = Math.Min(300, 15 * (1 << Math.Min(t.Fails - 1, 4)));     // 15 s, 30 s, 1, 2, 4, 5 minutes
+                            cw.NavigateToString(ServerErrorHtml.Replace("{{CODE}}", code.ToString()).Replace("{{WAIT}}", wait.ToString()));
+                        }
+                    }
+                    else if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
                     {
                         t.Offline = true; t.Fails++;
                         Log.Write("Could not load " + t.Link.Title + " (" + e.WebErrorStatus + ")");
@@ -1103,6 +1116,22 @@ function fix(){
 function start(){fix();new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 }catch(e){}})();";
+
+        const string ServerErrorHtml = @"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#F8F3E4;color:#334E3D;font-family:'Segoe UI',Tahoma,Arial,sans-serif;text-align:center}
+.b{max-width:440px;padding:30px}h1{font-size:22px;margin:0 0 8px}p{margin:4px 0;color:#555}
+button{margin-top:22px;background:#334E3D;color:#C2A44D;border:0;border-radius:10px;padding:14px 34px;font-size:17px;font-weight:bold;cursor:pointer}
+.rule{width:70px;height:3px;background:#C2A44D;margin:16px auto}</style></head><body><div class='b'>
+<h1>The website has a problem</h1><h1 dir='rtl'>يوجد مشكلة في الموقع</h1><div class='rule'></div>
+<p>Your internet is working. The website answered with error {{CODE}}, so the problem is on the website's side.</p>
+<p dir='rtl'>الإنترنت يعمل. الموقع رد بالخطأ {{CODE}}، فالمشكلة من جهة الموقع.</p>
+<button onclick=""window.chrome.webview.postMessage('retry')"">Retry &nbsp;/&nbsp; إعادة المحاولة</button>
+<p id='w' style='margin-top:18px;font-size:13px'></p><p id='wa' dir='rtl' style='font-size:13px'></p></div>
+<script>
+var left={{WAIT}};
+function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائياً بعد '+left+' ث';}
+show();setInterval(function(){if(left>0){left--;show();if(left===0)window.chrome.webview.postMessage('retry');}},1000);
+</script></body></html>";
 
         const string OfflineHtml = @"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
 <style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#F8F3E4;color:#334E3D;font-family:'Segoe UI',Tahoma,Arial,sans-serif;text-align:center}

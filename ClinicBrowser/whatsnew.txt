@@ -1,1 +1,1 @@
-Closing the window now closes the app (it no longer stays in the tray). You can turn tray mode back on in Admin.
+When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When the clinic server reaches its free daily limit, you see the server's own message with the time it comes back.
