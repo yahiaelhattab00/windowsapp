@@ -1,7 +1,2 @@
-Export at full quality: save an X-ray as 16-bit TIFF, DICOM (opens in other dental programs) or PDF, from the viewer (Ctrl+S) or for several at once (Select, then Export…).
-Print layouts: 1, 2, 4 or 6 X-rays on a page, with the clinic name, address and logo at the top, a preview, and Save as PDF (Ctrl+P, or Select, then Print…).
-Recycle bin: removed patients and X-rays stay 30 days and can be put back (Recycle bin on the patients page).
-USB backup: Settings → USB backup copies every patient, X-ray and photo to a USB drive every day or week, and Restore… brings back one patient or the whole clinic.
-Photos and panoramas: add pictures or a panorama to a patient (Add…, or drag them in) at the bottom of the patient's page.
-Full-mouth chart: press Chart on a patient's page and drag an X-ray onto a tooth to name it.
-Help: the new Help button (or Ctrl+F1) has short how-to guides and Report a problem, which saves a report on your Desktop with patient names taken out. Nothing is sent.
+This PC's MAC address and serial now go to the clinic app with each sync, so the doctor can tell the X-ray PCs apart there and lock a link to one PC.
+Settings → Clinic app shows this PC's MAC address and serial, the same as the clinic app shows.

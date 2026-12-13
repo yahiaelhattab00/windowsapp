@@ -108,7 +108,7 @@ namespace ElhattabXRay
             code = new string((code ?? "").Where(char.IsDigit).ToArray());
             if (code.Length != 6) return "Type the 6-digit code from the clinic app.";
             // mid: the same PC linking again keeps its place (and its links) in the clinic app's list of X-ray PCs
-            var r = Post(new Dictionary<string, object> { { "action", "xr_link" }, { "code", code }, { "pc", Environment.MachineName }, { "mid", MachineId() } });
+            var r = Post(new Dictionary<string, object> { { "action", "xr_link" }, { "code", code }, { "pc", Environment.MachineName }, { "mid", MachineId() }, { "hw", Hw() } });
             if (!Ok(r)) return Msg(r, "The clinic app didn't accept the code.");
             var S = Settings.Current;
             SetToken(S, Str(r, "token"));
@@ -132,6 +132,75 @@ namespace ElhattabXRay
             if (g == "") g = Environment.MachineName;
             using (var sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes("elhattab-xray|" + g))).Replace("-", "").Substring(0, 32).ToLowerInvariant();
+        }
+
+        /// <summary>This PC's network cards (MAC addresses), BIOS serial, board serial, model and Windows, sent with each sync
+        /// so the doctor can tell the X-ray PCs apart (and lock a link to one PC) in the clinic app. Read once per run.</summary>
+        static Dictionary<string, object> hw;
+        static Dictionary<string, object> Hw()
+        {
+            if (hw != null) return hw;
+            var d = new Dictionary<string, object>();
+            try
+            {
+                var macs = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Ethernet
+                             || n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211
+                             || n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.GigabitEthernet)
+                    .Where(n => !Virt(n.Description) && !Virt(n.Name))
+                    .OrderBy(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up ? 0 : 1)
+                    .ThenBy(n => n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211 ? 1 : 0)
+                    .Select(n => n.GetPhysicalAddress().GetAddressBytes())
+                    .Where(b => b.Length == 6 && b.Any(x => x != 0))
+                    .Select(b => string.Join("-", b.Select(x => x.ToString("X2"))))
+                    .Distinct().Take(6).ToArray();
+                d["mac"] = macs;
+            }
+            catch { d["mac"] = new string[0]; }
+            d["serial"] = Wmi("Win32_BIOS", "SerialNumber");
+            d["board"] = Wmi("Win32_BaseBoard", "SerialNumber");
+            d["model"] = (Wmi("Win32_ComputerSystem", "Manufacturer") + " " + Wmi("Win32_ComputerSystem", "Model")).Trim();
+            d["win"] = (Wmi("Win32_OperatingSystem", "Caption") + " " + Wmi("Win32_OperatingSystem", "Version")).Trim();
+            return hw = d;
+        }
+        /// <summary>What the clinic app's doctor screen shows for this PC, for Settings > Clinic app.</summary>
+        public static string HwText()
+        {
+            try
+            {
+                var h = Hw(); var macs = h["mac"] as string[] ?? new string[0];
+                var l = new List<string>();
+                l.Add("MAC address: " + (macs.Length == 0 ? "none found" : string.Join(", ", macs)));
+                l.Add("Serial: " + (Convert.ToString(h["serial"]) == "" ? "not given by this PC" : Convert.ToString(h["serial"])));
+                if (Convert.ToString(h["board"]) != "") l.Add("Board serial: " + h["board"]);
+                if (Convert.ToString(h["model"]) != "") l.Add("Model: " + h["model"]);
+                return string.Join("\n", l) + "\nThe clinic app's Elhattab X-Ray screen shows the same, so you can tell the PCs apart there.";
+            }
+            catch { return "Couldn't read this PC's network cards and serial."; }
+        }
+        static bool Virt(string s)
+        {
+            s = (s ?? "").ToLowerInvariant();
+            return new[] { "virtual", "vmware", "hyper-v", "virtualbox", "vpn", "tap-", "wan miniport", "bluetooth", "loopback", "pseudo" }.Any(s.Contains);
+        }
+        /// <summary>One WMI value, empty when Windows doesn't know it or it's a placeholder such as "To be filled by O.E.M.".</summary>
+        static string Wmi(string cls, string prop)
+        {
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT " + prop + " FROM " + cls))
+                    foreach (System.Management.ManagementObject o in q.Get())
+                        using (o)
+                        {
+                            var v = Convert.ToString(o[prop] ?? "").Trim();
+                            var l = v.ToLowerInvariant();
+                            if (v == "" || l.Contains("o.e.m") || l.Contains("default string") || l.Contains("system serial") || l.Contains("not applicable")
+                                || l == "none" || l == "n/a" || v.Trim('0', ' ', '-', '.') == "") continue;
+                            return v.Length > 60 ? v.Substring(0, 60) : v;
+                        }
+            }
+            catch { }
+            return "";
         }
 
         /// <summary>A patient here with the same name (spaces ignored) and phone that isn't linked yet: the clinic app's
@@ -245,7 +314,7 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge" } }, { "patients", list }, { "created", created } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
             List<string> sentMerged, sentUnmerged;
             lock (L) { sentMerged = st.Merged.ToList(); sentUnmerged = st.Unmerged.ToList(); }
             if (sentMerged.Count > 0) body["merged"] = Pairs(sentMerged);

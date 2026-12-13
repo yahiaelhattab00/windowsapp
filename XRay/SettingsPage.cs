@@ -218,6 +218,8 @@ namespace ElhattabXRay
                     ClinicSync.Unlink(); lClinic.Text = ClinicText();
                 }, "")));
             ca.Items.Last().Note = "Removing a patient here removes it in the clinic app too, and putting it back here puts it back there. Private notes stay in each app.";
+            var lHw = ca.Row("This PC in the clinic app", "Reading this PC's network cards and serial…").Desc;
+            System.Threading.Tasks.Task.Run(() => ClinicSync.HwText()).ContinueWith(r => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lHw.Text = r.Result)); } catch { } });
 
             // ---------- Orientation
             var ori = Add("Turning new X-rays");
