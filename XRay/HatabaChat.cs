@@ -98,6 +98,22 @@ namespace ElhattabXRay
                 mood = HatabaMood.Party;
                 return "Labelled " + q + word.Groups[3].Value + " — learned from it. Thanks!";
             }
+            // ---- his X-ray book
+            if (Has(t, " study", " studied", " your book", " x-ray book", " xray book", " textbook", " text book", " what did you read", " كتاب", " ذاكر"))
+            {
+                if (Has(t, " open", " show", " افتح")) HatabaBook.Open();
+                mood = HatabaMood.Think;
+                return HatabaBook.Studied();
+            }
+            if (Has(t, " what is", " what's", " whats", " what are", " what does", " what do ", " look like", " looks like", " signs", " how do i", " how to", " how can i", " where ", " mimic", " confuse", " fool", " tell apart", " difference", " vs ", " explain", " teach me", " ايه هو", " يعني ايه", " ازاي"))
+            {
+                var page = HatabaBook.Find(t);
+                if (page != null && HowTo(t) == null && !(page.Id == "read" && Has(t, " this x-ray", " this one")))
+                {
+                    mood = HatabaMood.Think;
+                    return HatabaBook.Answer(page, t) + " (📖 Right-click me → My X-ray book for the whole page.)";
+                }
+            }
             if (Has(t, " why", " how do you know", " how did you", " ليه", " عرفت ازاي"))
             {
                 if (c == null || c.Report == null) return "Open an X-ray and ask me again.";
@@ -295,7 +311,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · hide · joke · let's play\n• how do I measure?";
+            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · hide · joke · let's play\n• how do I measure?\n• what does caries look like? · what looks like a periapical lesion? · your book";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }

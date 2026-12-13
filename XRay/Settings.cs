@@ -78,6 +78,7 @@ namespace ElhattabXRay
         public bool AssistantLesion { get; set; }
         public bool AssistantVoids { get; set; }          // gaps inside root fillings
         public bool AssistantOverhang { get; set; }       // restoration overhangs
+        public bool AssistantModel { get; set; }          // his trained eye (findings model from Hataba_Study on Colab)
         public int HatabaSkin { get; set; }
         public bool HatabaWipe { get; set; }              // he wipes the screen clean now and then, or when asked (this PC)
         public bool HatabaFire { get; set; }              // flames on the window when you keep clicking him (this PC)
@@ -234,7 +235,7 @@ namespace ElhattabXRay
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
-            HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantOverlay = true;
+            HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantModel = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
@@ -267,7 +268,7 @@ namespace ElhattabXRay
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
-        static readonly string[] SharedNames = { "AssistantOn", "AssistantTune", "AssistantOrient", "AssistantEndo", "AssistantLesion", "AssistantVoids", "AssistantOverhang", "AssistantOverlay",
+        static readonly string[] SharedNames = { "AssistantOn", "AssistantTune", "AssistantOrient", "AssistantEndo", "AssistantLesion", "AssistantVoids", "AssistantOverhang", "AssistantModel", "AssistantOverlay",
             "HatabaSkin", "HatabaOutfit", "HatabaSpots", "OnlineLocate", "HatabaFixesXrays", "HatabaAsksFirst", "SettingsLock", "SettingsUnlocked", "Presets" };
         string sharedSig;
         Dictionary<string, object> SharedValues()

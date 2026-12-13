@@ -321,6 +321,18 @@ namespace ElhattabXRay
                             using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, x.X + 10, x.Y - sz.Height / 2);
                         }
                     }
+                    else if (f.Kind == "model")
+                    {
+                        // his trained eye's box (turned and mirrored with the X-ray)
+                        var pts = new[] { S(new PointF(f.Box.Left, f.Box.Top)), S(new PointF(f.Box.Right, f.Box.Top)), S(new PointF(f.Box.Right, f.Box.Bottom)), S(new PointF(f.Box.Left, f.Box.Bottom)) };
+                        float l = pts.Min(p => p.X), t = pts.Min(p => p.Y), rr = pts.Max(p => p.X), bb = pts.Max(p => p.Y);
+                        using (var pen = new Pen(f.Color, 2f) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, l, t, rr - l, bb - t);
+                        string lab = f.Label + " " + Math.Round(100 * f.Score) + "%?";
+                        var sz = g.MeasureString(lab, font);
+                        float ly = t - sz.Height - 2 < 0 ? bb + 2 : t - sz.Height - 2;
+                        using (var bg = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillRectangle(bg, l, ly, sz.Width, sz.Height);
+                        using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, l, ly);
+                    }
                     else if (f.Radius > 0)
                     {
                         var c = S(f.Center); float r = f.Radius * zoom;
@@ -630,7 +642,7 @@ namespace ElhattabXRay
             aiTop = y; y += 40 + 8; aiBelow = new List<Control>();
             int firstBelow = stack.Controls.Count;
             aiToggle.Changed += () => { Hataba.Set(aiToggle.Checked); aiPanel.Off = !S.AssistantOn; if (S.AssistantOn) Analyze(); else { canvas.Ai = null; canvas.Invalidate(); } LayoutAi(); };
-            aiPanel.Judged += (f, right) => { Assistant.Feedback(f, right); if (vbuddy != null) { if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); } else vbuddy.Sad(); } info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that."; if (!right && f.Kind == "lesion") { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } };
+            aiPanel.Judged += (f, right) => JudgeFinding(f, right);
             aiPanel.ApplyTurn += () => AiTurn();
             aiPanel.LabelTeeth += () => LabelTooth();
             aiPanel.LabelMain += () => LabelAs(aiReport != null ? aiReport.MainTooth : 0);
@@ -659,7 +671,7 @@ namespace ElhattabXRay
                 {
                     Patient = img != null ? Store.GetPatient(img.PatientId) : null, Image = img, Gray = src, Report = aiReport,
                     PatientXrays = img != null && img.PatientId != "" ? Store.ImagesOf(img.PatientId).Count : 0,
-                    Judge = (f, right) => { Assistant.Feedback(f, right); if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); } else vbuddy.Sad(); if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); } },
+                    Judge = (f, right) => { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => JudgeFinding(f, right))); },
                     Reread = () => BeginInvoke((Action)Analyze),
                     Working = teeth => (string)Invoke((Func<string>)(() => ViewerWorking(teeth))),
                     Label = teeth => BeginInvoke((Action)(() =>
@@ -702,6 +714,7 @@ namespace ElhattabXRay
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
             moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
             moreMenu.Items.Add("Save Hataba's lessons (your drawings) for training…", null, (a, b) => SaveLessons());
+            moreMenu.Items.Add("Hataba's X-ray book…", null, (a, b) => HatabaBook.Open(null, this));
             moreMenu.Items.Add("Show original file in folder", null, (a, b) => { if (img != null) try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
             r5.Controls.Add(more);
@@ -925,6 +938,26 @@ namespace ElhattabXRay
             });
         }
 
+        /// <summary>✓ / ✗ on something the assistant found (from the panel or from chatting with Hataba).</summary>
+        void JudgeFinding(AiFinding f, bool right)
+        {
+            if (f == null) return;
+            Assistant.Feedback(f, right);
+            Findings.Judge(f, right);
+            if (vbuddy != null) { if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); } else vbuddy.Sad(); }
+            if (f.Kind == "model" && img != null)
+            {
+                // ✓: his box becomes one of your lessons (shown as your outline); ✗: he's a bit stricter about that finding
+                if (right) { canvas.Marks.Add(Findings.AsLesson(f)); img.Marks = canvas.Marks.ToList(); saveTimer.Stop(); saveTimer.Start(); }
+                if (aiReport != null) aiReport.Findings.Remove(f);
+                canvas.Invalidate(); LayoutAi();
+                info.Text = right ? "Thanks — that box is now one of his lessons (" + f.Label + "). Ctrl+Z removes it." : "Thanks — he'll be stricter about " + f.Label.ToLowerInvariant() + ".";
+                return;
+            }
+            info.Text = right ? "Thanks — the assistant will keep doing that." : "Thanks — the assistant will learn from that.";
+            if (!right && f.Kind != "endo" && aiReport != null) { aiReport.Findings.Remove(f); canvas.Invalidate(); LayoutAi(); }
+        }
+
         /// <summary>Labels this X-ray with one tooth (from Hataba's ✓) and teaches him.</summary>
         void LabelAs(int fdi)
         {
@@ -995,6 +1028,8 @@ namespace ElhattabXRay
             int vo = r.Findings.Count(f => f.Kind == "void"), oh = r.Findings.Count(f => f.Kind == "overhang");
             if (vo > 0) parts.Add(vo == 1 ? "There may be a void in a filling (yellow circle)." : vo + " possible voids (yellow circles).");
             if (oh > 0) parts.Add(oh == 1 ? "Possible overhang at a margin (orange circle)." : oh + " possible overhangs (orange circles).");
+            var seen = r.Findings.Where(f => f.Kind == "model").ToList();
+            if (seen.Count > 0) parts.Add("My trained eye boxed " + string.Join(", ", seen.GroupBy(f => f.Label).Select(gq => (gq.Count() > 1 ? gq.Count() + "× " : "") + gq.Key.ToLowerInvariant())) + ". 📖 on the left says what my book warns about.");
             if (r.Level == "Tricky") parts.Insert(0, Hataba.Pick("Phew, a tricky one!", "Ooh, this one's hard.", "Tough X-ray!") + " (" + string.Join(", ", r.Why.Distinct().Take(3)) + ")");
             if (shortOnes.Count > 0 || les > 0) mood = HatabaMood.Alert;
             if (parts.Count == 0) return null;
@@ -1188,13 +1223,13 @@ namespace ElhattabXRay
                 { if (fb.ShowDialog(this) != DialogResult.OK) return; folder = fb.SelectedPath; }
             var dest = Path.Combine(folder, "lessons");
             info.Text = "Saving Hataba's lessons…";
-            System.Threading.Tasks.Task.Run(() => { try { return Lessons.Export(dest); } catch (Exception ex) { Log.Write("Could not save Hataba's lessons", ex); return -1; } })
+            System.Threading.Tasks.Task.Run(() => { try { var k = Lessons.Export(dest); Findings.PutNotebook(folder); return k; } catch (Exception ex) { Log.Write("Could not save Hataba's lessons", ex); return -1; } })
                 .ContinueWith(t => { try { BeginInvoke((Action)(() =>
                 {
                     int n = t.Result;
                     if (n < 0) info.Text = "Could not save Hataba's lessons. The log has the reason.";
                     else if (n == 0) info.Text = "No lessons yet. Press G (or ✎ under MARK), draw around something on an X-ray and say what it is.";
-                    else { info.Text = "Saved " + n + " X-ray(s) with lessons to " + dest + ". The README there says how to train on them."; try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dest + "\""); } catch { } }
+                    else { info.Text = "Saved " + n + " X-ray(s) with lessons to " + dest + ". Open Hataba_Study in Google Colab (it's in " + folder + ") and press Run all: he studies them and his trained eye comes back by itself."; try { System.Diagnostics.Process.Start("explorer.exe", "\"" + folder + "\""); } catch { } }
                 })); } catch { } });
         }
 

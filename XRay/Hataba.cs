@@ -907,6 +907,7 @@ namespace ElhattabXRay
             menu.Items.Add(sounds);
             menu.Opening += (s, e) => { int cur = Settings.Current != null ? Settings.Current.HatabaSoundLevel : 0; for (int i = 0; i < sounds.DropDownItems.Count; i++) ((ToolStripMenuItem)sounds.DropDownItems[i]).Checked = i == cur; };
             menu.Items.Add("Clean the screen 🧽", null, (s, e) => CleanScreen(true));
+            menu.Items.Add("My X-ray book 📖", null, (s, e) => { HatabaBook.Open(); Speak("This is what I studied. Every box I draw gets checked against it.", HatabaMood.Think, 6); });
             menu.Items.Add("Hataba's settings…", null, (s, e) => { var o = Hataba.OpenSettings; if (o != null) o(); });
             menu.Items.Add("A tip, please", null, (s, e) => Speak(Hataba.Tips[tipIx++ % Hataba.Tips.Length], HatabaMood.Happy, 9));
             menu.Items.Add(new ToolStripSeparator());
