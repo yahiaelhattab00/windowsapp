@@ -227,34 +227,61 @@ def lessons(hataba):
 def dentex(work, token=None):
     print("  DENTEX (CC BY-NC-SA 4.0, non-commercial use only)...")
     try:
-        from huggingface_hub import HfApi, hf_hub_download
+        from huggingface_hub import HfApi, hf_hub_download, snapshot_download
     except ImportError:
         os.system(sys.executable + " -m pip -q install huggingface_hub")
-        from huggingface_hub import HfApi, hf_hub_download
+        from huggingface_hub import HfApi, hf_hub_download, snapshot_download
     repo = "ibrahimhamamci/DENTEX"
-    try:
-        files = HfApi().list_repo_files(repo, repo_type="dataset", token=token)
-    except Exception as e:
-        print("  Could not open DENTEX on Hugging Face:", e)
-        print("  If it asks you to accept its terms, open its page, accept them yourself, and give a Hugging Face token (HF_TOKEN).")
-        return []
-    want = [f for f in files if "train" in f.lower() and f.lower().endswith((".zip", ".json"))]
-    print("  Files:", ", ".join(want) or "none found")
     root = os.path.join(work, "dentex")
-    os.makedirs(root, exist_ok=True)
-    for f in want:
-        p = hf_hub_download(repo, f, repo_type="dataset", token=token, local_dir=os.path.join(work, "hf"))
-        if p.lower().endswith(".zip"):
-            with zipfile.ZipFile(p) as z:
-                names = z.namelist()
-                keep = [n for n in names if "disease" in n.lower()] or names   # only the fully labelled part
-                for n in keep:
-                    z.extract(n, root)
+    if os.path.isdir(root) and from_coco(root, "dentex", tile_panoramas=False):
+        print("  DENTEX already downloaded in this session.")
+    else:
+        try:
+            files = HfApi().list_repo_files(repo, repo_type="dataset", token=token)
+        except Exception as e:
+            print("  Could not open DENTEX on Hugging Face:", e)
+            print("  If its page asks you to accept terms, accept them yourself there and paste a Hugging Face token (HF_TOKEN).")
+            return []
+
+        def labelled_train(f):
+            l = f.lower()
+            return "train" in l and not any(w in l for w in ("unlabel", "test", "valid"))
+
+        zips = [f for f in files if labelled_train(f) and l_ends(f, ".zip")]
+        os.makedirs(root, exist_ok=True)
+        hf = os.path.join(work, "hf")
+        if zips:
+            print("  Downloading:", ", ".join(zips), "(several GB, once per session)")
+            for f in zips + [f for f in files if labelled_train(f) and l_ends(f, ".json")]:
+                p = hf_hub_download(repo, f, repo_type="dataset", token=token, local_dir=hf)
+                if p.lower().endswith(".zip"):
+                    with zipfile.ZipFile(p) as z:
+                        names = z.namelist()
+                        keep = [n for n in names if "disease" in n.lower()] or names   # only the fully labelled part
+                        for n in keep:
+                            z.extract(n, root)
+                    os.remove(p)   # keep Colab's disk free
+                else:
+                    shutil.copy(p, root)
         else:
-            shutil.copy(p, root)
+            # loose files: take the folder that holds the diagnosis labels
+            want = [f for f in files if labelled_train(f) and "disease" in f.lower()]
+            if not want:
+                print("  DENTEX's files are laid out differently than expected:", ", ".join(files[:20]))
+                return []
+            dirs = sorted({os.path.dirname(f) for f in want})
+            print("  Downloading", len(want), "files from", ", ".join(dirs[:3]))
+            snapshot_download(repo, repo_type="dataset", token=token, local_dir=root,
+                              allow_patterns=[d + "/**" if d else "*disease*" for d in dirs])
     items = from_coco(root, "dentex", tile_panoramas=True)
     print("  DENTEX:", len(items), "pieces,", sum(len(i.boxes) for i in items), "boxes")
+    if not items:
+        print("  No labelled DENTEX X-rays were found after the download.")
     return items
+
+
+def l_ends(f, ext):
+    return f.lower().endswith(ext)
 
 
 def extras(hataba, work):
@@ -347,7 +374,8 @@ def main():
 
     boxes = sum(len(i.boxes) for i in items)
     if boxes < 30:
-        print("\nOnly", boxes, "outlines so far. Hataba needs at least 30 (a few hundred makes him useful).")
+        print("\nOnly", boxes, "outlines so far. Hataba needs at least 30 (a few hundred makes him useful)." +
+              ("" if a.dentex else " Or set USE_DENTEX = True to study DENTEX too."))
         print("Draw around more findings with the teach pen (G) in the viewer, then More > Save Hataba's lessons.")
         sys.exit(1)
 

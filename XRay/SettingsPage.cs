@@ -400,7 +400,7 @@ namespace ElhattabXRay
             ai.Row("Dark areas at root tips", "Circles a dark area just past a root filling's tip that may be a lesion or cyst.", Tg(S.AssistantLesion, v => S.AssistantLesion = v));
             ai.Row("His trained eye 📖", Findings.Summary + " Each box is checked against his X-ray book (is it where that finding belongs, what normal anatomy looks like it there) and shown as a hint for you to confirm. ✓ makes the box one of your lessons; ✗ makes him stricter.",
                 Tg(S.AssistantModel, v => S.AssistantModel = v));
-            ai.Row("Study session (Google Colab)", "He studies your teach-pen outlines (" + Lessons.Count() + " so far; a few hundred make him useful) and, if you switch it on in the notebook, the DENTEX X-rays dentists outlined (non-commercial licence: your call). Puts Hataba_Study in your Hataba folder in Google Drive; you press Run all; his trained eye comes back by itself.", null,
+            ai.Row("Study session (Google Colab)", "He studies your teach-pen outlines (" + Lessons.Count() + " so far; a few hundred make him useful) and the DENTEX X-rays dentists outlined (non-commercial licence; on by default, you can switch it off in the notebook). Puts Hataba_Study in your Hataba folder in Google Drive; you press Run all; his trained eye comes back by itself.", null,
                 Buttons(Btn("Prepare his study session", () => PrepareStudy(), "\uE82D"), Btn("Open his X-ray book", () => HatabaBook.Open(null, FindForm()), "\uE736")));
             var mem = Assistant.Mem;
             ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,
@@ -521,7 +521,7 @@ namespace ElhattabXRay
             {
                 Cursor = Cursors.Default;
                 if (r.Result.StartsWith("!")) { MessageBox.Show(this, "Couldn't prepare: " + r.Result.Substring(1), "Hataba"); return; }
-                MessageBox.Show(this, "Ready in " + t + " (" + r.Result + " X-rays with your outlines).\n\nIn Colab (it opens next):\n1. File → Open notebook → Google Drive → Hataba → Hataba_Study.ipynb\n2. Runtime → Change runtime type → T4 GPU\n3. Runtime → Run all, allow Google Drive\n\nWhen it says NEW TRAINED EYE SAVED, Hataba takes it by himself within 10 minutes (on every PC). He needs at least 30 outlines to start.", "Hataba's study session");
+                MessageBox.Show(this, "Ready in " + t + " (" + r.Result + " X-rays with your outlines).\n\nIn Colab (it opens next):\n1. File → Open notebook → Google Drive → Hataba → Hataba_Study.ipynb\n2. Runtime → Change runtime type → T4 GPU\n3. Runtime → Run all, allow Google Drive\n\nWhen it says NEW TRAINED EYE SAVED, Hataba takes it by himself within 10 minutes (on every PC). With DENTEX he can start now; your own outlines teach him your sensor.", "Hataba's study session");
                 try { Process.Start("https://colab.research.google.com/"); } catch { }
                 Refresh_();
             })));
