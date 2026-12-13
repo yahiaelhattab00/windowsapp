@@ -53,7 +53,8 @@ namespace ElhattabXRay
                 "In the viewer, Share shows a QR code: scan it with a phone on the clinic Wi-Fi to see or save the X-ray." },
             new[] { "Hataba",
                 "Hataba (حطبة) is the assistant. He suggests which teeth an X-ray shows and turns X-rays the right way. Turn him on or off with the button on the left or Ctrl+J.",
-                "He learns from the X-rays you name yourself. His settings are in Settings → Hataba." },
+                "He learns from the X-rays you name yourself. His settings are in Settings → Hataba.",
+                "He has an X-ray book (right-click him → My X-ray book). Draw around findings with the teach pen (G), then Settings → Hataba → Prepare his study session and run it in Google Colab: he comes back with a trained eye that boxes findings for you to confirm with ✓ or ✗." },
             new[] { "Keyboard shortcuts",
                 "Press F1 (or ?) anywhere for the full list of shortcuts. Ctrl+F1 opens this help." },
         };

@@ -10,13 +10,17 @@ namespace ElhattabXRay
     /// <summary>One thing the assistant found, in the X-ray file's own pixels (so it stays put when the X-ray is turned).</summary>
     public class AiFinding
     {
-        public string Kind;            // endo, lesion
+        public string Kind;            // endo, lesion, void, overhang, model (his trained eye)
         public string Text;            // what to show
         public Color Color;
         public PointF Crown, Tip, Apex; // endo: filling from Crown to Tip, root apex (Empty when not found)
         public bool HasApex;
         public PointF Center; public float Radius;   // lesion circle
         public double Gap;             // mm from filling tip to apex
+        public RectangleF Box;         // model: the box he drew, in file pixels
+        public string Label = "";      // model: what it is (a teach-pen name)
+        public double Score;           // model: how sure, after his book check
+        public string Note = "";       // what his book says to watch for here
     }
 
     public class AiReport
@@ -40,9 +44,10 @@ namespace ElhattabXRay
         {
             var l = new List<string>();
             if (Jaw != "") l.Add((Jaw + " " + Side).Trim());
-            int e = Findings.Count(f => f.Kind == "endo"), les = Findings.Count(f => f.Kind == "lesion");
+            int e = Findings.Count(f => f.Kind == "endo"), les = Findings.Count(f => f.Kind == "lesion"), mo = Findings.Count(f => f.Kind == "model");
             if (e > 0) l.Add(e + (e == 1 ? " root filling" : " root fillings"));
             if (les > 0) l.Add(les + " dark area" + (les == 1 ? "" : "s") + " to check");
+            if (mo > 0) l.Add(mo + " possible finding" + (mo == 1 ? "" : "s"));
             return l.Count == 0 ? "Nothing to flag" : string.Join(" · ", l);
         }
     }
@@ -78,6 +83,7 @@ namespace ElhattabXRay
             public List<string> KpUsed = new List<string>();
             public long Born;                            // when this memory started (after "forget")
             public string Machine;
+            public Dictionary<string, double> FindConf = new Dictionary<string, double>();   // trained eye: how much stricter per finding (from ✓/✗)
         }
         static Memory mem;
         static readonly object gate = new object();
@@ -577,6 +583,12 @@ namespace ElhattabXRay
                     }
                 }
                 Roots(g, mmPerPx > 0 ? mmPerPx : 0.02, rep, S.AssistantEndo, S.AssistantLesion, S.AssistantVoids, S.AssistantOverhang);
+                // his trained eye (Hataba_Study on Colab), each box checked against his X-ray book
+                var seen = ElhattabXRay.Findings.Look(g, rep);
+                foreach (var f in seen)
+                    if (!(f.Label == "Periapical lesion" && rep.Findings.Any(h => h.Kind == "lesion" && Math.Abs(h.Center.X - f.Center.X) < f.Box.Width && Math.Abs(h.Center.Y - f.Center.Y) < f.Box.Height)))
+                        rep.Findings.Add(f);
+                if (seen.Count > 0) rep.Difficulty = Math.Min(10, rep.Difficulty + seen.Count);
             }
             catch (Exception ex) { Log.Write("Assistant could not read this X-ray", ex); }
             return rep;
@@ -716,10 +728,11 @@ namespace ElhattabXRay
                     double z, dk;
                     if (Ring(f, mk, W, H, px, cx, cy, out z, out dk) && z > Mem.LesionZ && dk > 0.06)
                     {
+                        var la = HatabaBook.LookAlike("lesion", rep.Jaw, rep.ToothType);
                         rep.Findings.Add(new AiFinding
                         {
-                            Kind = "lesion", Center = new PointF((float)(cx * k + 1), (float)(cy * k + 1)), Radius = (float)(1.8 / px * k),
-                            Text = "Dark area at the root tip · possible lesion or cyst — please check", Color = Color.FromArgb(255, 90, 160)
+                            Kind = "lesion", Center = new PointF((float)(cx * k + 1), (float)(cy * k + 1)), Radius = (float)(1.8 / px * k), Note = la,
+                            Text = "Dark area at the root tip · possible lesion or cyst" + (la != "" ? " · " + la : "") + " — please check", Color = Color.FromArgb(255, 90, 160)
                         });
                         diff += 2; rep.Why.Add("dark area at a root tip");
                     }
@@ -926,6 +939,7 @@ namespace ElhattabXRay
                 if (right) { Mem.Right++; streak++; if (streak >= 3) { HatabaWardrobe.Crown(); streak = 0; } } else { Mem.Wrong++; streak = 0; }
                 if (f != null && f.Kind == "void") Mem.VoidK = Math.Max(0.2, Math.Min(0.7, Mem.VoidK + (right ? 0.02 : -0.05)));
                 if (f != null && f.Kind == "overhang") Mem.OverhangMm = Math.Max(0.2, Math.Min(1.0, Mem.OverhangMm + (right ? -0.02 : 0.1)));
+                if (f != null && f.Kind == "model") { } // ElhattabXRay.Findings.Judge keeps its own count
                 if (f != null && f.Kind == "lesion") Mem.LesionZ = Math.Max(1.2, Math.Min(3.0, Mem.LesionZ + (right ? -0.05 : 0.15)));
                 if (f != null && f.Kind == "endo" && f.Gap >= 0 && !right)
                 {
@@ -1050,13 +1064,15 @@ namespace ElhattabXRay
                 Btn(g, b2, "✗ Wrong: label teeth", () => { var a = LabelTeeth; if (a != null) a(); });
                 y += K(30);
             }
-            if (Report.Findings.Count == 0) { TextRenderer.DrawText(g, "No root fillings or dark root-tip areas found.", Theme.Small, new Rectangle(0, y, Width, K(20)), dim, TextFormatFlags.Left); return; }
+            if (Report.Findings.Count == 0) { TextRenderer.DrawText(g, ElhattabXRay.Findings.Ready ? "Nothing found to flag." : "No root fillings or dark root-tip areas found.", Theme.Small, new Rectangle(0, y, Width, K(20)), dim, TextFormatFlags.Left); return; }
             foreach (var f in Report.Findings)
             {
                 using (var b = new SolidBrush(f.Color)) g.FillEllipse(b, 0, y + K(5), K(10), K(10));
-                TextRenderer.DrawText(g, f.Text, Theme.Small, new Rectangle(K(16), y, Width - K(76), K(42)), txt, TextFormatFlags.WordBreak);
+                TextRenderer.DrawText(g, f.Text, Theme.Small, new Rectangle(K(16), y, Width - K(104), K(42)), txt, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
                 var ok = new Rectangle(Width - K(56), y + K(2), K(26), K(24)); var no = new Rectangle(Width - K(28), y + K(2), K(26), K(24));
                 var ff = f;
+                var page = HatabaBook.For(f.Kind == "model" ? f.Label : f.Kind);
+                if (page != null) { var bk = new Rectangle(Width - K(84), y + K(2), K(26), K(24)); var pid = page.Id; Btn(g, bk, "📖", () => HatabaBook.Open(pid, FindForm())); }
                 Btn(g, ok, "✓", () => { var j = Judged; if (j != null) j(ff, true); });
                 Btn(g, no, "✗", () => { var j = Judged; if (j != null) j(ff, false); });
                 y += K(44);

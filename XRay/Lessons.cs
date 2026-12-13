@@ -19,9 +19,11 @@ namespace ElhattabXRay
     public static class Lessons
     {
         /// <summary>The choices the pen offers, in class order for training ("Other…" asks for a word).</summary>
-        public static readonly string[] Names = { "Caries", "Periapical lesion", "Bone loss", "Calculus", "Root filling", "Crown or filling", "Implant", "Other…" };
+        public static readonly string[] Names = { "Caries", "Periapical lesion", "Bone loss", "Calculus", "Root filling", "Crown or filling", "Implant",
+                                                  "Impacted tooth", "Root fracture", "Resorption", "Other…" };
         static readonly Color[] Colors = { Color.FromArgb(255, 80, 80), Color.FromArgb(255, 150, 40), Color.FromArgb(250, 220, 60), Color.FromArgb(70, 220, 230),
-                                           Color.FromArgb(150, 240, 110), Color.FromArgb(190, 130, 255), Color.FromArgb(120, 170, 255), Color.FromArgb(255, 120, 200) };
+                                           Color.FromArgb(150, 240, 110), Color.FromArgb(190, 130, 255), Color.FromArgb(120, 170, 255),
+                                           Color.FromArgb(230, 230, 230), Color.FromArgb(255, 60, 140), Color.FromArgb(40, 200, 160), Color.FromArgb(255, 120, 200) };
 
         public static Color ColorOf(string label)
         {
@@ -119,7 +121,8 @@ namespace ElhattabXRay
                 "  %cd /content/drive/MyDrive/Hataba/lessons\r\n" +
                 "  !yolo segment train data=data.yaml model=yolov8n-seg.pt epochs=100 imgsz=640\r\n" +
                 "  !yolo export model=runs/segment/train/weights/best.pt format=onnx\r\n\r\n" +
-                "The best.onnx file it makes is the model. Hataba can't use it by himself yet: it needs one more app update.\r\n");
+                "Easier: open Hataba_Study.ipynb (in the Hataba folder) in Colab and press Run all. It studies these outlines\r\n" +
+                "(and, if you choose, open dental X-ray datasets) and puts his trained eye in Hataba\\findings, where the app picks it up.\r\n");
             Log.Write("Saved " + n + " X-rays with lessons to " + folder);
             return n;
         }
