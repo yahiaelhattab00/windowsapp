@@ -51,7 +51,7 @@ namespace ElhattabXRay
                 Look();
                 lock (gate)
                 {
-                    if (info == null) return State != "" ? State : "My trained eye for findings isn't trained yet: outline findings with the teach pen (G), then run Hataba_Study in Google Colab.";
+                    if (info == null) return State != "" ? State : "My trained eye for findings isn't trained yet: Settings → Hataba → Prepare his study session, then run Hataba_Study in Google Colab (with DENTEX he can start now; your teach-pen outlines make him better).";
                     DateTime m; string when = DateTime.TryParse(info.made, out m) ? m.ToString("d MMM yyyy") : info.made;
                     var parts = info.names.Where(n => !Structures.Contains(n)).Select(n => { var a = info.Map(n); return n.ToLowerInvariant() + (a >= 0 ? " " + Math.Round(100 * a) + "%" : ""); });
                     return "My trained eye (" + when + ", studied " + info.images + " X-rays) looks for: " + string.Join(", ", parts) + "."
