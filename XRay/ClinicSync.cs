@@ -36,6 +36,8 @@ namespace ElhattabXRay
             public List<string> AskAdd = new List<string>();                                  // X-Ray ids to add to the clinic app
             public List<string> Merged = new List<string>();                                  // "from|into" merges to tell the clinic app
             public List<string> Unmerged = new List<string>();                                // "from|into" merges undone here
+            public List<Dictionary<string, object>> Acks = new List<Dictionary<string, object>>(); // answers to merges the clinic app asked for
+            public List<string> DoneQ = new List<string>();                                   // ids of those already done here (never twice)
             public int Every = 180;
         }
         static State state;
@@ -55,6 +57,8 @@ namespace ElhattabXRay
                 if (state.AskAdd == null) state.AskAdd = new List<string>();
                 if (state.Merged == null) state.Merged = new List<string>();
                 if (state.Unmerged == null) state.Unmerged = new List<string>();
+                if (state.Acks == null) state.Acks = new List<Dictionary<string, object>>();
+                if (state.DoneQ == null) state.DoneQ = new List<string>();
                 return state;
             }
         }
@@ -289,6 +293,8 @@ namespace ElhattabXRay
                 .Where(p => !string.IsNullOrEmpty(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).ToList();
             long now = Ms(DateTime.Now);
             var list = new List<Dictionary<string, object>>();
+            Dictionary<string, int> counts = null;                      // X-rays per patient, so the clinic app can show which copy to keep
+            try { counts = Store.Counts(); } catch (Exception ex) { Log.Write("Clinic sync: X-ray counts not read", ex); }
             lock (L)
             {
                 // a merged patient isn't sent until the clinic app knows of the merge, so its removal can't reach the clinic app
@@ -306,6 +312,7 @@ namespace ElhattabXRay
                     st.Hash[p.Id] = h + "|" + t;
                     var d = new Dictionary<string, object> { { "x", p.Id }, { "n", p.Name ?? "" }, { "p1", p.Phone1 ?? "" }, { "p2", p.Phone2 ?? "" }, { "dob", Dob(p) }, { "g", G(p) },
                         { "a", p.Address ?? "" }, { "m", p.MedicalHistory ?? "" }, { "u", t } };
+                    if (counts != null) { int c; d["i"] = counts.TryGetValue(p.Id, out c) ? c : 0; }
                     if (p.Removed) d["r"] = true;
                     if (st.AskAdd.Contains(p.Id)) d["add"] = true;
                     list.Add(d);
@@ -314,11 +321,13 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
             List<string> sentMerged, sentUnmerged;
             lock (L) { sentMerged = st.Merged.ToList(); sentUnmerged = st.Unmerged.ToList(); }
             if (sentMerged.Count > 0) body["merged"] = Pairs(sentMerged);
             if (sentUnmerged.Count > 0) body["unmerged"] = Pairs(sentUnmerged);
+            List<Dictionary<string, object>> sentAcks; lock (L) sentAcks = st.Acks.ToList();
+            if (sentAcks.Count > 0) body["mgack"] = sentAcks;
             var r = Post(body);
             if (r != null && r.ContainsKey("unlinked") && r["unlinked"] is bool && (bool)r["unlinked"])
             {
@@ -332,10 +341,10 @@ namespace ElhattabXRay
             {
                 st.Pending.Clear(); st.AskAdd.Clear();
                 if (r.ContainsKey("mgok") && r["mgok"] is bool && (bool)r["mgok"])     // an older clinic app doesn't know merges yet: keep them for later
-                { foreach (var k in sentMerged) st.Merged.Remove(k); foreach (var k in sentUnmerged) st.Unmerged.Remove(k); }
+                { foreach (var k in sentMerged) st.Merged.Remove(k); foreach (var k in sentUnmerged) st.Unmerged.Remove(k); foreach (var a in sentAcks) st.Acks.Remove(a); }
             }
 
-            int added = 0, updated = 0, removed = 0;
+            int added = 0, updated = 0, removed = 0, merges = 0;
             List<Patient> here = null;
             var ops = r.ContainsKey("ops") ? r["ops"] as System.Collections.ArrayList : null;
             if (ops != null && ops.Count > 0)
@@ -385,6 +394,33 @@ namespace ElhattabXRay
                                 lock (L) { st.St.Remove(x); st.Hash.Remove(x); }
                                 removed++;
                             }
+                            else if (op == "merge" || op == "unmerge")
+                            {
+                                // the doctor ticked these patients in the clinic app (Elhattab X-Ray screen) and asked to merge or undo
+                                string q = Str(o, "q"), into = Str(o, "into");
+                                if (q == "") continue;
+                                lock (L) if (st.DoneQ.Contains(q)) continue;
+                                var ack = new Dictionary<string, object> { { "q", q }, { "ok", true } };
+                                try
+                                {
+                                    if (op == "merge")
+                                    {
+                                        Merges.Rec rec;
+                                        int left = Merges.Merge(x, into, out rec);
+                                        if (left > 0) ack["left"] = left;
+                                        Log.Write("Clinic sync: merged " + (rec != null ? rec.FromName + " into " + rec.IntoName : x + " into " + into) + " (asked in the clinic app)");
+                                    }
+                                    else
+                                    {
+                                        var rec = Merges.Into(into).FirstOrDefault(m => m.From == x);
+                                        if (rec == null) { ack["ok"] = false; ack["msg"] = "That merge isn't on this PC, or it was already undone."; }
+                                        else { Merges.Undo(rec); Log.Write("Clinic sync: undid the merge of " + rec.FromName + " (asked in the clinic app)"); }
+                                    }
+                                }
+                                catch (Exception ex) { ack["ok"] = false; ack["msg"] = ex.Message; Log.Write("Clinic sync: " + op + " not done", ex); }
+                                lock (L) { st.Acks.Add(ack); st.DoneQ.Add(q); if (st.DoneQ.Count > 300) st.DoneQ.RemoveRange(0, st.DoneQ.Count - 300); SaveState(); }
+                                merges++;
+                            }
                             else if (op == "rm" || op == "back")
                             {
                                 Store.Lib.SetPatientRemoved(x, op == "rm");
@@ -404,7 +440,7 @@ namespace ElhattabXRay
                 int every; if (r.ContainsKey("every") && int.TryParse(Convert.ToString(r["every"]), out every) && every >= 30) st.Every = every;
                 SaveState();
             }
-            nextAt = DateTime.Now.AddSeconds(added > 0 ? 5 : st.Every);         // right away again while patients are still coming in
+            nextAt = DateTime.Now.AddSeconds(added > 0 || merges > 0 ? 5 : st.Every);   // right away again while patients come in, or to tell the clinic app a merge is done
             if (added + updated + removed > 0)
             {
                 Interlocked.Increment(ref applying);

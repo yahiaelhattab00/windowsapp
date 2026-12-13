@@ -1,2 +1,2 @@
-This PC's MAC address and serial now go to the clinic app with each sync, so the doctor can tell the X-ray PCs apart there and lock a link to one PC.
-Settings → Clinic app shows this PC's MAC address and serial, the same as the clinic app shows.
+Merge from the clinic app: on the clinic app's Elhattab X-Ray screen the doctor can tick several copies of the same patient, choose the one to keep, and this PC merges them at its next sync (X-rays move, empty details are filled in, the others go to the recycle bin). Undo there or here puts them back.
+The clinic app now sees how many X-rays each patient has, so it suggests keeping the copy with the X-rays.
