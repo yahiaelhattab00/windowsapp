@@ -101,6 +101,7 @@ namespace ElhattabXRay
         public int HatabaFixUndos { get; set; }
         public int HatabaTurnsRight { get; set; }          // his suggested turns the doctor called right (this PC)
         public int HatabaBestZap { get; set; }              // best score in the Cavity bugs game (this PC)
+        public int HatabaBestRun { get; set; }              // best score in Super Hataba (this PC)
         public int HatabaRpsYou { get; set; }               // Brush · Floss · Bug matches won by the doctor
         public int HatabaRpsHim { get; set; }               // … and by Hataba
         public int HatabaTurnsWrong { get; set; }           // how many of his fixes the doctor undid (this PC)

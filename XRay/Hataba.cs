@@ -864,6 +864,7 @@ namespace ElhattabXRay
             menu.Items.Add(fixing); menu.Items.Add(asks); menu.Items.Add(undoFix);
             menu.Opening += (s, e) => { fixing.Checked = OrientFix.On; asks.Checked = OrientFix.AsksFirst; var lf = OrientFix.Last; undoFix.Enabled = lf != null; undoFix.Text = lf != null ? "Undo my last fix (I " + lf.What + ")" : "Undo my last fix"; };
             menu.Items.Add("Play a game with me…", null, (s, e) => { HatabaGames.Open(); React(HatabaMood.Party); });
+            menu.Items.Add("Super Hataba ⭐", null, (s, e) => { HatabaGames.Open("run"); React(HatabaMood.Party); });
             menu.Items.Add("Teaching mode — label X-rays fast…", null, (s, e) => { var t = Hataba.OpenTeaching; if (t != null) t(); });
             menu.Items.Add("Turning lessons — show me the right way up…", null, (s, e) => { var t = Hataba.OpenTurning; if (t != null) t(); });
             var style = new ToolStripMenuItem("His style");

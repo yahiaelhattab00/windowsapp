@@ -10,21 +10,25 @@ namespace ElhattabXRay
     /// <summary>
     /// Little games to play with Hataba between patients:
     /// Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock-paper-scissors, dental style),
-    /// and Which way up? (you and Hataba race to put your own X-rays the right way up).
+    /// Which way up? (you and Hataba race to put your own X-rays the right way up), and Super Hataba (HatabaRun.cs).
     /// Opened from his right-click menu, or by telling him "let's play".
     /// </summary>
     public partial class HatabaGames : Form
     {
         static HatabaGames open;
         /// <summary>Opens the games window (or brings it forward). Safe to call from any thread.</summary>
-        public static void Open()
+        public static void Open() { Open(null); }
+
+        /// <summary>Opens the games window; start = "run" goes straight into Super Hataba.</summary>
+        public static void Open(string start)
         {
             var host = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f is MainForm) ?? Application.OpenForms.Cast<Form>().FirstOrDefault();
             if (host == null) return;
             Action go = () =>
             {
-                if (open != null && !open.IsDisposed) { open.Activate(); return; }
-                open = new HatabaGames(); open.Show();
+                if (open != null && !open.IsDisposed) open.Activate();
+                else { open = new HatabaGames(); open.Show(); }
+                if (start == "run") open.StartRun();
             };
             if (host.InvokeRequired) host.BeginInvoke(go); else go();
         }
@@ -65,11 +69,12 @@ namespace ElhattabXRay
             var pic = new PictureBox { Image = HatabaArt.Still(150, 175, HatabaMood.Party), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(150, 175), Location = new Point(40, 90) };
             menu.Controls.Add(title); menu.Controls.Add(pic);
             var S = Settings.Current;
-            AddGame(220, 100, "🦠  Cavity bugs", "Zap the bugs before they eat the tooth. 30 seconds." + (S != null && S.HatabaBestZap > 0 ? "  Your best: " + S.HatabaBestZap : ""), StartZap);
-            AddGame(220, 200, "🪥  Brush · Floss · Bug", "Rock, paper, scissors, dental style. Best of 5 against Hataba." + (S != null && (S.HatabaRpsYou + S.HatabaRpsHim) > 0 ? "  Matches: you " + S.HatabaRpsYou + ", Hataba " + S.HatabaRpsHim : ""), StartRps);
-            AddGame(220, 300, "🦷  Which way up?", "Your own labelled X-rays, turned around. You and Hataba race to put each one the right way up. 10 rounds.", StartTurn);
-            PartyMenu(400);
-            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 860) });
+            AddGame(220, 100, "⭐  Super Hataba", "سوبر حطبة · Run, jump and stomp cavity bugs through 3 levels to the golden tooth. Arrows move, Space jumps." + (S != null && S.HatabaBestRun > 0 ? "  Your best: " + S.HatabaBestRun : ""), StartRun);
+            AddGame(220, 200, "🦠  Cavity bugs", "Zap the bugs before they eat the tooth. 30 seconds." + (S != null && S.HatabaBestZap > 0 ? "  Your best: " + S.HatabaBestZap : ""), StartZap);
+            AddGame(220, 300, "🪥  Brush · Floss · Bug", "Rock, paper, scissors, dental style. Best of 5 against Hataba." + (S != null && (S.HatabaRpsYou + S.HatabaRpsHim) > 0 ? "  Matches: you " + S.HatabaRpsYou + ", Hataba " + S.HatabaRpsHim : ""), StartRps);
+            AddGame(220, 400, "🦷  Which way up?", "Your own labelled X-rays, turned around. You and Hataba race to put each one the right way up. 10 rounds.", StartTurn);
+            PartyMenu(500);
+            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 960) });
         }
 
         void AddGame(int x, int y, string name, string about, Action start, bool ar = false)
@@ -82,7 +87,7 @@ namespace ElhattabXRay
         }
 
         string game = "";
-        void Begin(string g) { game = g; menu.Visible = false; board.Visible = true; board.Controls.Clear(); board.Focus(); t = 0; tick.Start(); }
+        void Begin(string g) { tick.Interval = 33; game = g; menu.Visible = false; board.Visible = true; board.Controls.Clear(); board.Focus(); t = 0; tick.Start(); }
         void Back() { tick.Stop(); game = ""; board.Visible = false; board.Controls.Clear(); BuildMenu(); menu.Visible = true; }
         void Say(string text, string f, double seconds = 2.5) { say = text; face = f; sayUntil = DateTime.Now.AddSeconds(seconds); }
 
@@ -343,13 +348,14 @@ namespace ElhattabXRay
             if (!tick.Enabled) tick.Start();
         }
 
-        void Step() { if (game == "zap") StepZap(); else PartyStep(); if (DateTime.Now > sayUntil && game != "" && !game.EndsWith("-end")) { say = ""; face = game == "zap" ? "alert" : "idle"; } }
+        void Step() { if (game.StartsWith("run")) { StepRun(); return; } if (game == "zap") StepZap(); else PartyStep(); if (DateTime.Now > sayUntil && game != "" && !game.EndsWith("-end")) { say = ""; face = game == "zap" ? "alert" : "idle"; } }
 
-        void BoardClick(Point p) { if (game == "zap") ClickZap(p); else PartyClick(p); }
+        void BoardClick(Point p) { if (game.StartsWith("run")) return; if (game == "zap") ClickZap(p); else PartyClick(p); }
 
         void PaintBoard(Graphics g)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (game.StartsWith("run")) { PaintRun(g); return; }
             if (PartyPaint(g)) { }
             else if (game.StartsWith("zap")) PaintZap(g);
             else if (game.StartsWith("rps")) PaintRps(g);

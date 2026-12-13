@@ -237,6 +237,11 @@ namespace ElhattabXRay
                 var now = HatabaWardrobe.Now();
                 return (now.Length == 0 ? "Nothing right now." : "Right now: " + string.Join(", ", now) + ".") + " I can wear: " + string.Join(", ", HatabaArt.ClothesNames) + ". Say \"wear sunglasses\" or \"wear auto\".";
             }
+            if (Has(t, " super hataba", " super game", " سوبر", " mario", " ماريو"))
+            {
+                HatabaGames.Open("run"); mood = HatabaMood.Party;
+                return Hataba.Pick("Super Hataba! Let's go! 🦷", "Run, jump, stomp those bugs! ⭐", "سوبر حطبة! Here we go!");
+            }
             if (Has(t, " play", " game", " العب", " لعبه"))
             {
                 HatabaGames.Open(); mood = HatabaMood.Party;
@@ -311,7 +316,7 @@ namespace ElhattabXRay
 
         static string Help()
         {
-            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · hide · joke · let's play\n• how do I measure?\n• what does caries look like? · what looks like a periapical lesion? · your book";
+            return (OnlineBrain.Ready ? "My online brain is on: anything I don't know goes to it, and \"online: read this X-ray\" asks it directly.\n" : "") + "I understand things like:\n• what do you see? · how hard is it? · apex length?\n• this is lower right  (I learn from it)\n• the lesion is wrong · the filling is fine  (I learn)\n• remember: … · notes · call me …\n• teach: question = answer\n• style game boy · wear sunglasses · weather\n• jump · spin · walk · dance · hide · joke · let's play · super hataba\n• how do I measure?\n• what does caries look like? · what looks like a periapical lesion? · your book";
         }
 
         static string Key(string s) { return Regex.Replace(Store.Norm(s ?? "").ToLowerInvariant(), @"[^\p{L}\p{N} ]", "").Trim(); }
