@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace ElhattabXRay
@@ -25,7 +27,90 @@ namespace ElhattabXRay
 
         public SensorHost(Settings s) { S = s; State = SensorState.Unknown; Message = "Starting the sensor"; }
 
-        public static bool Available(Settings s) { return File.Exists(Path.Combine(s.KpClientDir ?? "", "FpdSys.dll")); }
+        /// <summary>True when KP's sensor driver (FpdSys.dll) is found. If it isn't where the setting says, looks where KP Dental
+        /// really is (its running program, its saved program path, the usual folders on every drive) and remembers the answer.</summary>
+        public static bool Available(Settings s)
+        {
+            if (File.Exists(Path.Combine(s.KpClientDir ?? "", "FpdSys.dll"))) return true;
+            lock (scanLock)
+            {
+                if ((DateTime.Now - lastScan).TotalSeconds < 60) return false;       // looked a moment ago; don't scan on every tick
+                lastScan = DateTime.Now;
+            }
+            string found = FindClientDir(s);
+            if (found == null) { Log.Write("KP's sensor driver (FpdSys.dll) was not found; saved folder: " + s.KpClientDir); return false; }
+            Log.Write("KP's sensor driver found in " + found + " (the saved folder was " + s.KpClientDir + ")");
+            s.KpClientDir = found; try { s.Save(); } catch { }
+            return true;
+        }
+
+        static readonly object scanLock = new object();
+        static DateTime lastScan = DateTime.MinValue;
+
+        public const string DriverMissing = "Sensor driver not found: open KP Dental once, or install it again";
+
+        static string FindClientDir(Settings s)
+        {
+            foreach (var d in Candidates(s))
+            {
+                try { if (!string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "FpdSys.dll"))) return d.TrimEnd('\\'); } catch { }
+            }
+            return null;
+        }
+
+        static System.Collections.Generic.IEnumerable<string> Candidates(Settings s)
+        {
+            yield return s.KpClientDir;
+            if (!string.IsNullOrEmpty(s.KpExe)) { string d = null; try { d = Path.GetDirectoryName(s.KpExe); } catch { } yield return d; }
+            foreach (var d in RunningKpDirs()) yield return d;
+            var drives = new System.Collections.Generic.List<string>();
+            try { foreach (var dr in DriveInfo.GetDrives()) if (dr.DriveType == DriveType.Fixed && dr.IsReady) drives.Add(dr.Name); } catch { }
+            foreach (var root in drives)
+            {
+                yield return Path.Combine(root, "KP Dental", "KP Dental-Client");
+                yield return Path.Combine(root, "KP Dental", "KP Dental-Client", "bin");
+                yield return Path.Combine(root, "KP Dental-Client");
+                yield return Path.Combine(root, "Program Files", "KP Dental", "KP Dental-Client");
+                yield return Path.Combine(root, "Program Files (x86)", "KP Dental", "KP Dental-Client");
+            }
+            // KP's folder one or two levels down from each drive root
+            foreach (var root in drives)
+            {
+                string[] top; try { top = Directory.GetDirectories(root); } catch { continue; }
+                foreach (var t in top)
+                {
+                    string n = Path.GetFileName(t);
+                    if (n.IndexOf("kp", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    yield return t;
+                    string[] sub; try { sub = Directory.GetDirectories(t); } catch { continue; }
+                    foreach (var u in sub) yield return u;
+                }
+            }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder sb, ref int size);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+        /// <summary>The folder of every running KP Dental program (works even though KP runs as administrator).</summary>
+        static System.Collections.Generic.IEnumerable<string> RunningKpDirs()
+        {
+            var list = new System.Collections.Generic.List<string>();
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    string n = p.ProcessName;
+                    if (n.IndexOf("KP", StringComparison.OrdinalIgnoreCase) < 0 || n.IndexOf("Dental", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    IntPtr h = OpenProcess(0x1000, false, p.Id);       // PROCESS_QUERY_LIMITED_INFORMATION
+                    if (h == IntPtr.Zero) continue;
+                    try { var sb = new StringBuilder(1024); int size = sb.Capacity; if (QueryFullProcessImageName(h, 0, sb, ref size)) list.Add(Path.GetDirectoryName(sb.ToString())); }
+                    finally { CloseHandle(h); }
+                }
+            }
+            catch { }
+            return list;
+        }
 
         public void Start()
         {

@@ -1,2 +1,2 @@
-Move the program off drive C: Settings → Folders → The program → Move… Pick drive D: (or a folder on it). Elhattab X-Ray closes, moves the program, its settings, updates and Hataba's trainer there, and opens again from the new place in about a minute. Shortcuts and start with Windows follow it, and updates keep installing there.
-X-rays and patients move separately with This app's folder → Move….
+Sensor driver: if Elhattab X-Ray can't find KP's driver files where it expects them (KP reinstalled, moved, or the setting was reset), it now looks for KP Dental by itself: the running KP program, its saved program path and the usual folders on every drive. It remembers where it found them.
+If it still can't find them, the status now says "Sensor driver not found" instead of staying silent, and Settings → Sensor → Reconnect tries again without restarting the app.

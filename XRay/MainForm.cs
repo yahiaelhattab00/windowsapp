@@ -110,13 +110,7 @@ namespace ElhattabXRay
             kp.NewXray += path => OnUi(() => OnNewXray(path));
             kp.NewKpXray += x => OnUi(() => OnKpXray(x));
             kp.StateChanged += st => OnUi(() => { if (sensor == null) ShowState(st); });
-            if (S.DirectSensor && SensorHost.Available(S))
-            {
-                S.StartKpIfClosed = false;
-                sensor = new SensorHost(S);
-                sensor.NewXray += path => OnUi(() => OnNewXray(path));
-                sensor.StateChanged += (st, msg) => OnUi(() => ShowState(st, msg));
-            }
+            MakeSensor();
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
             CloudCopy.Start();
@@ -1173,7 +1167,24 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ sensor
-        string lastStateMsg;
+        string lastStateMsg, driverProblem;
+
+        /// <summary>Starts the direct sensor when KP's driver files are found; otherwise says so in the status.</summary>
+        bool MakeSensor()
+        {
+            if (sensor != null) return true;
+            if (S.DirectSensor && SensorHost.Available(S))
+            {
+                S.StartKpIfClosed = false;
+                driverProblem = null;
+                sensor = new SensorHost(S);
+                sensor.NewXray += path => OnUi(() => OnNewXray(path));
+                sensor.StateChanged += (st, msg) => OnUi(() => ShowState(st, msg));
+                return true;
+            }
+            if (S.DirectSensor) driverProblem = SensorHost.DriverMissing;
+            return false;
+        }
         void ShowState(SensorState st, string msg)
         {
             lastStateMsg = msg;
@@ -1192,6 +1203,7 @@ namespace ElhattabXRay
                 case SensorState.KpClosed: c = Theme.Grey; t = "KP Dental is closed"; break;
                 default: c = Theme.Grey; t = kp != null && kp.Watching ? "Waiting for X-rays" : "Not watching KP Dental"; break;
             }
+            if (sensor == null && driverProblem != null) { t = driverProblem; c = Theme.Orange; }
             if (sensor != null && !string.IsNullOrEmpty(lastStateMsg)) t = lastStateMsg;
             if (sensor != null && st == SensorState.KpClosed) c = Theme.Orange;
             if (homeStatus != null) homeStatus.Set(c, t);
@@ -2017,7 +2029,8 @@ namespace ElhattabXRay
             setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); Theme.SetZoom(S.UiZoom == 0 ? 100 : S.UiZoom); RebuildUi(); };
             setPage.Reconnect = () =>
             {
-                if (sensor != null) { sensor.Stop(); sensor.Start(); Balloon("Reconnecting the sensor…"); }
+                if (sensor == null && MakeSensor()) { sensor.Start(); Balloon("Sensor driver found: connecting…"); }
+                else if (sensor != null) { sensor.Stop(); sensor.Start(); Balloon("Reconnecting the sensor…"); }
                 else { kp.Restart(); Balloon("Looking for KP Dental again…"); }
             };
             setPage.CheckUpdates = () => CheckUpdate(true);
