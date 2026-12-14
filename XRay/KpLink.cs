@@ -224,7 +224,7 @@ namespace ElhattabXRay
 
         void StartKp()
         {
-            if (!S.StartKpIfClosed || (DateTime.Now - lastStart).TotalSeconds < 60) return;
+            if (S.DirectSensor || !S.StartKpIfClosed || (DateTime.Now - lastStart).TotalSeconds < 60) return;    // this app drives the sensor itself: never open KP Dental for it
             // KP Sensor Helper starts KP Dental itself; don't race it
             try { if (Process.GetProcessesByName("KPSensorHelper").Length > 0) return; } catch { }
             lastStart = DateTime.Now;

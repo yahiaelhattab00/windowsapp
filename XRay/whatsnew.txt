@@ -1,1 +1,1 @@
-Safer move to another drive: Settings → The program → Move… now copies everything and checks each step before switching. If any step fails (a locked file, a full disk), nothing is switched and the program opens from where it was. The old copies are removed only after the new one has started.
+Elhattab X-Ray no longer opens KP Dental by itself. When it drives the sensor directly, KP Dental is not needed to start or to use the app. (If the sensor driver can't be found, the status line says so instead of launching KP.)
