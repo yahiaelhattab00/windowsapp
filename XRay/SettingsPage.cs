@@ -273,6 +273,7 @@ namespace ElhattabXRay
             var sen = Add("Sensor");
             var tDirect = Tg(S.DirectSensor, v => S.DirectSensor = v, false);
             tDirect.Changed += () => { S.Save(); MessageBox.Show(this, "Close and open Elhattab X-Ray for this to take effect.", "Sensor"); };
+            sen.Row("Sensor driver backup", "A copy of KP's sensor driver, kept here and used automatically if KP's folder loses it", null, Buttons(Btn("Back up now", BackupDriver, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
             sen.Row("Use the sensor directly", "Always ready: KP Dental doesn't need to be open. Uses KP's driver files, so keep KP installed.", tDirect);
             tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
@@ -801,6 +802,11 @@ namespace ElhattabXRay
                 return;
             }
             SetFolders(p, S.KpFolder, S.KpDataDir, false);
+        }
+
+        void BackupDriver()
+        {
+            DriverBackup.BackupAsync(S, true, msg => { try { BeginInvoke((Action)(() => MessageBox.Show(FindForm(), msg, "Sensor driver backup"))); } catch { } });
         }
 
         void MoveProgramTo()

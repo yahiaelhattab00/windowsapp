@@ -255,9 +255,19 @@ namespace ElhattabXRay
         }
 
         /// <summary>Name made comparable: lower case, Arabic letter forms joined (أ إ آ → ا, ة → ه, ى → ي), marks removed.</summary>
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> normCache = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
         public static string Norm(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
+            string hit;
+            if (normCache.TryGetValue(s, out hit)) return hit;
+            hit = NormRaw(s);
+            if (normCache.Count > 60000) normCache.Clear();
+            normCache[s] = hit;
+            return hit;
+        }
+        static string NormRaw(string s)
+        {
             var b = new System.Text.StringBuilder(s.Length);
             foreach (char ch in s.ToLowerInvariant())
             {

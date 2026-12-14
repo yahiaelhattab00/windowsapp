@@ -133,7 +133,23 @@ namespace ElhattabSensor
             foreach (var d in dirs) yield return d;
         }
 
-        static bool SafeContains(string f, string text) { try { return File.Exists(f) && File.ReadAllText(f).Contains(text); } catch { return false; } }
+        // Detector.log grows for months: look only at its last 400 KB instead of reading all of it on every start
+        static bool SafeContains(string f, string text)
+        {
+            try
+            {
+                if (!File.Exists(f)) return false;
+                using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    long keep = Math.Min(fs.Length, 400000);
+                    fs.Seek(fs.Length - keep, SeekOrigin.Begin);
+                    var buf = new byte[keep]; int got = 0, n;
+                    while (got < keep && (n = fs.Read(buf, got, (int)keep - got)) > 0) got += n;
+                    return Encoding.Default.GetString(buf, 0, got).Contains(text);
+                }
+            }
+            catch { return false; }
+        }
         static DateTime SafeTime(string f) { try { return File.Exists(f) ? File.GetLastWriteTime(f) : DateTime.MinValue; } catch { return DateTime.MinValue; } }
 
         // ------------------------------------------------------------------ connect

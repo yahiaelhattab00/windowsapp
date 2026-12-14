@@ -1,1 +1,2 @@
-Elhattab X-Ray no longer opens KP Dental by itself. When it drives the sensor directly, KP Dental is not needed to start or to use the app. (If the sensor driver can't be found, the status line says so instead of launching KP.)
+Sensor driver backup: the app now keeps its own copy of KP's sensor driver (and the sensor's settings) in its data folder and in your data folder. If KP's folder loses the driver, the sensor keeps working from the copy automatically. Settings → Sensor → "Back up now" refreshes it.
+Faster: the patient list no longer re-reads the X-ray counts from KP's database on every refresh or search keystroke, name search is quicker, and the sensor service starts faster (it no longer reads KP's whole Detector.log).
