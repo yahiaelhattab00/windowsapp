@@ -57,7 +57,7 @@ namespace ElhattabXRay
         }
 
         /// <summary>Pixels at the top value that touch a corner: the cut corners of KP's X-rays.</summary>
-        static bool[] CornerMask(ushort[] raw, int w, int h)
+        internal static bool[] CornerMask(ushort[] raw, int w, int h)
         {
             ushort mx = 0; foreach (var v in raw) if (v > mx) mx = v;
             var mask = new bool[raw.Length];

@@ -14,6 +14,7 @@ namespace ElhattabXRay
         public string KpDataDir { get; set; }
         public bool KpMirrorTeeth { get; set; }          // if KP's tooth chart turns out to run the other way
         public bool KpRecoveryAsked { get; set; }
+        public int FaintFix { get; set; }                // X-rays saved faint by versions before 2.53.0: tries so far, 100 = done
 
         // the sensor, driven directly through KP's driver files (KP Dental doesn't need to be open)
         public bool DirectSensor { get; set; }
