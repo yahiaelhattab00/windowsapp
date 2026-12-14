@@ -97,7 +97,7 @@ namespace ElhattabXRay
             Settings.DefaultStyleNow = S.DefaultStyle;
             Settings.Clock24Now = S.Clock24;
             Enhance.Extra = S.Sharpen;
-            Text = "Elhattab X-Ray"; Icon = AppIcon;
+            Text = "Elhattab X-Ray"; Icon = AppIcon; Font = Theme.UiFont;
             AutoScaleMode = AutoScaleMode.Dpi; MinimumSize = new Size(1100, 700); Size = new Size(1500, 900); StartPosition = FormStartPosition.CenterScreen;
             WindowState = FormWindowState.Maximized; KeyPreview = true;
             DoubleBuffered = true;
@@ -359,7 +359,7 @@ namespace ElhattabXRay
         {
             SuspendLayout();
             Controls.Clear();
-            BackColor = Theme.Back; ForeColor = Theme.Text;
+            BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.UiFont;
             Theme.Building = true;
             try { BuildUiParts(); }
             finally { Theme.Building = false; }
@@ -415,7 +415,6 @@ namespace ElhattabXRay
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
 
             Controls.Add(content); Controls.Add(rail);
-            Font = Theme.UiFont;
             // UI size: every box of the window grows or shrinks with the text (built at normal size, then scaled once)
             if (Theme.Zoom != 1f) { content.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); rail.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); }
         }
