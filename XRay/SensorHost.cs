@@ -29,6 +29,9 @@ namespace ElhattabXRay
 
         public void Start()
         {
+            stop = false;                         // Reconnect calls Stop() then Start(): without this the loop never ran again
+            lastStart = DateTime.MinValue;
+            lastStateText = "";
             Directory.CreateDirectory(CaptureDir);
             watcher = new FileSystemWatcher(CaptureDir, "*.png") { NotifyFilter = NotifyFilters.FileName };
             watcher.Renamed += (s, e) => Arrived(e.FullPath);
@@ -41,7 +44,9 @@ namespace ElhattabXRay
         {
             stop = true;
             try { if (watcher != null) watcher.Dispose(); } catch { }
-            try { if (proc != null && !proc.HasExited) proc.Kill(); } catch { }
+            try { if (proc != null && !proc.HasExited) { proc.Kill(); proc.WaitForExit(3000); } } catch { }
+            try { foreach (var p in Process.GetProcessesByName("ElhattabSensor")) { try { p.Kill(); p.WaitForExit(3000); } catch { } } } catch { }
+            proc = null;
         }
 
         readonly System.Collections.Generic.HashSet<string> seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -60,7 +65,7 @@ namespace ElhattabXRay
             {
                 try
                 {
-                    if ((proc == null || proc.HasExited) && (DateTime.Now - lastStart).TotalSeconds > 10) Launch();
+                    if ((proc == null || proc.HasExited) && (DateTime.Now - lastStart).TotalSeconds > 5) Launch();
                     ReadState();
                 }
                 catch (Exception ex) { Log.Write("Sensor host", ex); }
