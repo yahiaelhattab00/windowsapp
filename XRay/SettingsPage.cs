@@ -257,6 +257,9 @@ namespace ElhattabXRay
             style.SetQuiet(Math.Max(0, Math.Min(4, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
             im.Row("Default style for X-rays", "KP (the default) shows each X-ray the way KP Dental does. Original shows the file with no processing. These are display looks; the file is never changed.", null, style);
+            Label lFaint = null;
+            lFaint = im.Row("Faint X-rays", "X-rays saved before version 2.53.0 looked almost white in Windows and KP Dental (this app stretched them only on screen). They are made clear automatically; each old file is kept first.", null,
+                Buttons(Btn("Fix now", () => FaintRun(lFaint, false), ""), Btn("Put old files back", () => FaintRun(lFaint, true), ""), Btn("Open old files", () => { System.IO.Directory.CreateDirectory(Levels.BackupDir); OpenFolder(Levels.BackupDir); }, ""))).Desc;
             im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
             im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
             im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));
@@ -649,6 +652,29 @@ namespace ElhattabXRay
                 MessageBox.Show(this, "Shared. On each other clinic PC open Settings → Patients & X-rays → KP Dental's data folder → Change… and enter:\n\n" + ClinicServer.SharedPath + "\n\n(The path is copied, ready to paste.)", "Clinic server");
             }
             else MessageBox.Show(this, "Not shared: " + err, "Clinic server");
+        }
+
+        /// <summary>Fixes the faint X-rays now, or puts the old files back, in the background.</summary>
+        void FaintRun(Label desc, bool putBack)
+        {
+            if (Levels.Running) { MessageBox.Show(this, "Faint X-rays are being fixed right now. Try again in a few minutes.", "Faint X-rays"); return; }
+            if (putBack && MessageBox.Show(this, "Put back the old faint files of the X-rays that were made clear? They will look almost white in Windows and KP Dental again.", "Faint X-rays", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (desc != null) desc.Text = putBack ? "Putting the old files back…" : "Looking for faint X-rays… this can take a few minutes.";
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                int failed, looked = 0, n;
+                if (putBack) n = Levels.RestoreOld(out failed); else n = Levels.FixOld(null, out failed, out looked);
+                return putBack ? (n + " old file" + (n == 1 ? "" : "s") + " put back.") :
+                    n == 0 ? "No faint X-rays found (" + looked + " 16-bit X-ray" + (looked == 1 ? "" : "s") + " checked)." :
+                    n + " faint X-ray" + (n == 1 ? " is" : "s are") + " now clear. The old files are kept in \"" + Levels.BackupFolderName + "\".";
+            }).ContinueWith(r => { try { if (IsHandleCreated) BeginInvoke((Action)(() =>
+            {
+                string msg = r.IsFaulted ? "Something went wrong: " + r.Exception.GetBaseException().Message : r.Result;
+                if (desc != null) desc.Text = msg;
+                if (!r.IsFaulted) { S.FaintFix = 100; S.Save(); }
+                Store.RaiseChanged();
+                MessageBox.Show(this, msg + (r.IsFaulted ? "" : "\n\nAny that couldn't be done are listed in the log."), "Faint X-rays");
+            })); } catch { } });
         }
 
         void OpenFolder(string p)

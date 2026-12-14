@@ -71,7 +71,7 @@ namespace ElhattabXRay
 
         // files this app writes into KP's folders, so the folder watcher doesn't treat them as new X-rays
         static readonly Dictionary<string, DateTime> mine = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        static void MarkMine(string path) { lock (mine) { mine[path] = DateTime.Now; foreach (var k in mine.Where(kv => (DateTime.Now - kv.Value).TotalMinutes > 5).Select(kv => kv.Key).ToList()) mine.Remove(k); } }
+        internal static void MarkMine(string path) { lock (mine) { mine[path] = DateTime.Now; foreach (var k in mine.Where(kv => (DateTime.Now - kv.Value).TotalMinutes > 5).Select(kv => kv.Key).ToList()) mine.Remove(k); } }
         public static bool IsMine(string path) { lock (mine) return mine.ContainsKey(path); }
         public string Title { get { return "KP Dental (" + root + ")"; } }
         public bool IsKp { get { return true; } }
@@ -441,21 +441,28 @@ namespace ElhattabXRay
             return x;
         }
 
-        /// <summary>Writes the X-ray as KP does: 16-bit grey PNG, plus a 412-pixel and a 130-pixel preview.</summary>
+        /// <summary>Writes the X-ray as KP does: 16-bit grey PNG with its levels spread over the whole range (the sensor's
+        /// raw levels look almost white everywhere else), plus a 412-pixel and a 130-pixel preview.
+        /// The raw file the sensor wrote stays where it was (this app's capture folder).</summary>
         static void WriteKpFiles(string source, string main, string zoom, string small)
         {
             bool copied = false;
-            if (Path.GetExtension(source).Equals(".png", StringComparison.OrdinalIgnoreCase))
+            if (Path.GetExtension(source).Equals(".png", StringComparison.OrdinalIgnoreCase) && Levels.IsGray16Png(source))
             {
-                try
+                MarkMine(main + ".part");
+                if (Levels.WriteClear(source, main)) copied = true;
+                else
                 {
-                    using (var fs = File.OpenRead(source))
+                    try
                     {
-                        var f = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-                        if (f.Format == PixelFormats.Gray16) { fs.Close(); File.Copy(source, main, false); copied = true; }
+                        using (var fs = File.OpenRead(source))
+                        {
+                            var f = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                            if (f.Format == PixelFormats.Gray16) { fs.Close(); File.Copy(source, main, false); copied = true; }
+                        }
                     }
+                    catch { }
                 }
-                catch { }
             }
             var g = ImageLoader.Load(source);
             if (!copied)

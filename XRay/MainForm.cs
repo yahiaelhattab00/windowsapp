@@ -123,6 +123,13 @@ namespace ElhattabXRay
             var binSweep = new Timer { Interval = 45000 };
             binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => RecycleBin.Sweep()); };
             binSweep.Start();
+            // versions before 2.53.0 saved the sensor's raw levels, which look almost white in Windows and KP Dental: make those clear once
+            if (S.FaintFix < 100)
+            {
+                var faint = new Timer { Interval = 60000 };
+                faint.Tick += (s, e) => { faint.Stop(); faint.Dispose(); FixFaint(); };
+                faint.Start();
+            }
             ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } });
 
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
@@ -1941,6 +1948,24 @@ namespace ElhattabXRay
                 if (!GetLastInputInfo(ref i)) return 0;
                 return unchecked((uint)Environment.TickCount - i.dwTime) / 1000.0;
             }
+        }
+
+        /// <summary>Spreads the levels of X-rays saved faint by earlier versions (old files kept), in the background.</summary>
+        void FixFaint()
+        {
+            if (Store.OpenError != null || Levels.Running) return;
+            Task.Run(() => { int failed, looked; int n = Levels.FixOld(null, out failed, out looked); return new[] { n, failed, looked }; })
+                .ContinueWith(t => OnUi(() =>
+                {
+                    if (t.IsFaulted) { Log.Write("Faint X-rays", t.Exception); return; }
+                    var r = t.Result;
+                    S.FaintFix = r[1] == 0 || S.FaintFix >= 2 ? 100 : S.FaintFix + 1; S.Save();
+                    if (r[0] > 0)
+                    {
+                        Balloon(r[0] + " faint X-ray" + (r[0] == 1 ? " is" : "s are") + " now clear in KP Dental and Windows too. The old files are kept (Settings → Images → Faint X-rays).");
+                        Store.RaiseChanged();
+                    }
+                }));
         }
 
         void Balloon(string msg)

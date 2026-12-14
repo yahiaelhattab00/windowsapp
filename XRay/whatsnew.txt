@@ -1,3 +1,3 @@
-New game: Super Hataba (سوبر حطبة). Hataba runs and jumps through 3 levels: Smile Street, Plaque Caves and Sugar Mountain.
-Stomp cavity bugs and flying sugar cubes, keep away from tartar spikes and spiky plaque, collect toothbrushes (50 give an extra life), bump gift boxes for a mint shield, ride the floss platforms and reach the golden tooth.
-Open it from Hataba's right-click menu → Super Hataba, from Play a game with me…, or tell him "super hataba". Keys: ← → or A D move, Space or ↑ jumps (hold for higher), Shift runs, P pauses, Esc goes back.
+Faint X-rays fixed. X-rays from the sensor were saved with its raw levels, so they looked almost white in Windows folders and KP Dental (only this app stretched them on screen). New X-rays are now saved clear, like KP's own.
+X-rays already saved faint are made clear automatically about a minute after start. Each old file is kept first, in "Original faint X-rays". Settings → Images → Faint X-rays has Fix now, Put old files back and Open old files.
+In this app the X-rays look exactly as before.

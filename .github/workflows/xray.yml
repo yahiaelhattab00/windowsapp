@@ -41,6 +41,13 @@ jobs:
           Copy-Item xrsensor\ElhattabSensor.exe, xrsensor\ElhattabSensor.exe.config xrdist\ -ErrorAction SilentlyContinue
           Copy-Item xrsensor\ElhattabSensor.exe xrdist\
 
+      - name: Self-test (faint 16-bit X-rays come out clear)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-levels', "$pwd\levelstest" -Wait -PassThru
+          Get-Content levelstest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Self-test failed ($($p.ExitCode))" }
+
       - name: Check output
         shell: pwsh
         run: |

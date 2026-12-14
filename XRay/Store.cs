@@ -435,7 +435,8 @@ namespace ElhattabXRay
             var img = new XImage { PatientId = patientId ?? "", Source = sourceFile, Taken = taken.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
             string name = taken.ToString("yyyyMMdd-HHmmss") + "-" + img.Id.Substring(0, 6) + Path.GetExtension(sourceFile).ToLowerInvariant();
             img.File = Path.Combine(rel, name);
-            System.IO.File.Copy(sourceFile, Path.Combine(dir, img.File), false);
+            // the sensor's raw 16-bit levels look almost white outside this app: save them spread (the raw file stays in the capture folder)
+            if (!Levels.WriteClear(sourceFile, Path.Combine(dir, img.File))) System.IO.File.Copy(sourceFile, Path.Combine(dir, img.File), false);
             if (fill != null) fill(img);
             lock (L) db.Images.Add(img.Copy());
             Save();
