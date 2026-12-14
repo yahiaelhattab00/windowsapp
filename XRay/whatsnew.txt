@@ -1,2 +1,1 @@
-Sensor fix: Elhattab X-Ray no longer fights KP Dental for the sensor. While KP Dental is open, KP gets the sensor and its X-rays still come into Elhattab X-Ray; when KP Dental closes, Elhattab X-Ray takes the sensor back by itself.
-Settings → Reconnect works again (before, it switched the sensor off until the app was restarted), and a sensor that drops out reconnects on its own.
+Move off drive C: Settings → Folders → This app's folder → Move… moves all of Elhattab X-Ray's X-rays, photos and backups to another drive (for example D:). Every file is copied and checked before the old copy is removed, so nothing is lost, and the app carries on from the new place.

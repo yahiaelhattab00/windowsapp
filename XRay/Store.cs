@@ -95,7 +95,7 @@ namespace ElhattabXRay
             SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1;
         }
 
-        [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? File : Path.Combine(Store.DataDir, File); } }
+        [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? Store.Moved(File) : Path.Combine(Store.DataDir, File); } }
         [ScriptIgnore] public DateTime TakenAt { get { DateTime d; return Store.TryDateTime(Taken, out d) ? d : DateTime.MinValue; } }
         public XImage Copy() { var c = (XImage)MemberwiseClone(); c.Marks = (Marks ?? new List<Mark>()).ToList(); return c; }
     }
@@ -160,9 +160,29 @@ namespace ElhattabXRay
         }
 
         /// <summary>Opens the app's own folder, and KP Dental's data folder when one is set.</summary>
+        public static string MovedFrom { get; private set; }
+
+        /// <summary>A full path inside the folder the data was moved away from points into the new folder.</summary>
+        public static string Moved(string path)
+        {
+            try
+            {
+                string m = MovedFrom;
+                if (string.IsNullOrEmpty(m) || string.IsNullOrEmpty(path) || System.IO.File.Exists(path)) return path;
+                m = m.TrimEnd('\\') + "\\";
+                if (!path.StartsWith(m, StringComparison.OrdinalIgnoreCase)) return path;
+                return Path.Combine(DataDir, path.Substring(m.Length));
+            }
+            catch { return path; }
+        }
+
         public static void Open(string dataDir, Settings s)
         {
+            MovedFrom = s.DataDirMovedFrom;
             DataDir = dataDir;
+            string mf = MovedFrom, dd = dataDir;
+            if (!string.IsNullOrEmpty(mf) && Directory.Exists(mf) && !string.Equals(mf.TrimEnd('\\'), dd.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                new System.Threading.Thread(() => { System.Threading.Thread.Sleep(20000); DataMove.FreeOld(mf, dd); }) { IsBackground = true }.Start();   // old files that were in use during a move
             Directory.CreateDirectory(DataDir);
             var local = new LocalLibrary(dataDir);
             var old = Lib as IDisposable;

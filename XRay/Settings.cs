@@ -9,6 +9,7 @@ namespace ElhattabXRay
     {
         // where X-rays and patients are kept (back this folder up)
         public string DataDir { get; set; }
+        public string DataDirMovedFrom { get; set; }     // the folder the data was moved from (older records may still name it)
 
         // KP Dental's data folder (the one with sqlite\ypb.db and patients\). When set, patients and X-rays are KP's own.
         public string KpDataDir { get; set; }
