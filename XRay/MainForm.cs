@@ -93,7 +93,7 @@ namespace ElhattabXRay
             Settings.Current = S;
             Chairside.S = S;
             Chairside.StateChanged += () => OnUi(ChairsideChanged);
-            Theme.Palette = S.Palette; Theme.Use(S.IsDark());
+            Theme.Palette = S.Palette; Theme.Use(S.IsDark()); Theme.SetZoom(S.UiZoom == 0 ? 100 : S.UiZoom);
             Settings.DefaultStyleNow = S.DefaultStyle;
             Settings.Clock24Now = S.Clock24;
             Enhance.Extra = S.Sharpen;
@@ -359,7 +359,16 @@ namespace ElhattabXRay
         {
             SuspendLayout();
             Controls.Clear();
-            BackColor = Theme.Back; ForeColor = Theme.Text;
+            BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.UiFont;
+            Theme.Building = true;
+            try { BuildUiParts(); }
+            finally { Theme.Building = false; }
+            ResumeLayout();
+            ShowState(lastState);
+        }
+
+        void BuildUiParts()
+        {
 
             // ---- side rail (like Victor Ray): logo, Patients, Inbox, Settings, theme
             rail = new Panel { Dock = DockStyle.Left, Width = 96, Padding = new Padding(14, 14, 6, 14), BackColor = Theme.Back };
@@ -406,8 +415,8 @@ namespace ElhattabXRay
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
 
             Controls.Add(content); Controls.Add(rail);
-            ResumeLayout();
-            ShowState(lastState);
+            // UI size: every box of the window grows or shrinks with the text (built at normal size, then scaled once)
+            if (Theme.Zoom != 1f) { content.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); rail.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); }
         }
 
         void RebuildUi()
@@ -427,7 +436,7 @@ namespace ElhattabXRay
 
             // one header: Good morning, Dr. ... and the date on the left; sensor, clock and Chairside on the right
             var hello = new Panel { Dock = DockStyle.Top, Height = 92, BackColor = Theme.Back };
-            greet = L("", new Font("Segoe UI Semibold", 20f), Theme.Text); greet.Location = new Point(0, 2);
+            greet = L("", Theme.F("Segoe UI Semibold", 20f), Theme.Text); greet.Location = new Point(0, 2);
             greetSub = L("", Theme.UiFont, Theme.Dim); greetSub.Location = new Point(2, 46);
             hello.Controls.Add(greet); hello.Controls.Add(greetSub);
             UpdateGreeting();
@@ -451,7 +460,7 @@ namespace ElhattabXRay
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
             searchBox = new SearchBox("Search by name, code or phone") { Location = new Point(0, 2), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             var newBtn = Theme.Btn("New patient", (s, e) => NewPatient(), 0, true);
-            newBtn.Glyph = "\uE710"; newBtn.Height = 54; newBtn.Font = new Font("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
+            newBtn.Glyph = "\uE710"; newBtn.Height = 54; newBtn.Font = Theme.F("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
             newBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             searchRow.Controls.Add(searchBox); searchRow.Controls.Add(newBtn);
             searchRow.Resize += (s, e) => { newBtn.Location = new Point(searchRow.Width - newBtn.Width, 2); searchBox.Width = searchRow.Width - newBtn.Width - 14; };
@@ -580,8 +589,8 @@ namespace ElhattabXRay
             var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Back };
             var back = Theme.Btn("", (s, e) => ShowHome()); back.Glyph = ""; back.Width = 44; back.Height = 44; back.Location = new Point(0, 8);
             tips.SetToolTip(back, "Back to patients (Esc)");
-            codeChip = new Pill { Primary = true, Height = 44, Location = new Point(54, 8), Font = new Font("Segoe UI Semibold", 13f), TabStop = false };
-            lName = L("", new Font("Segoe UI Semibold", 18f), Theme.Text); lName.Location = new Point(220, 14);
+            codeChip = new Pill { Primary = true, Height = 44, Location = new Point(54, 8), Font = Theme.F("Segoe UI Semibold", 13f), TabStop = false };
+            lName = L("", Theme.F("Segoe UI Semibold", 18f), Theme.Text); lName.Location = new Point(220, 14);
             editBtn = Theme.Btn("Edit", (s, e) => EditPatient()); editBtn.Glyph = ""; editBtn.AutoWidth();
             notesBtn = Theme.Btn("Notes", (s, e) => EditNotes()); notesBtn.Glyph = ""; notesBtn.AutoWidth();
             pinBtn = Theme.Btn("Pin", (s, e) => TogglePin()); pinBtn.Glyph = "\uE718"; pinBtn.AutoWidth();
@@ -628,7 +637,7 @@ namespace ElhattabXRay
             capSeg = new Segmented("Single", "Series");
             capSeg.Changed += () => SetMode();
             var takeHead = Row("Take an X-ray", null, capSeg, 46);
-            takeHead.Controls[0].Font = new Font("Segoe UI Semibold", 12.5f);
+            takeHead.Controls[0].Font = Theme.F("Segoe UI Semibold", 12.5f);
             seriesSeg = new Segmented("Bitewings · 2", "Bitewings · 4", "Full mouth · 18");
             seriesSeg.SetQuiet(2);
             seriesSeg.Changed += () => SetMode();
@@ -660,7 +669,7 @@ namespace ElhattabXRay
             // right: X-rays card
             xrays = new Card { Dock = DockStyle.Fill, Padding = new Padding(20, 16, 12, 12) };
             var xHead = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Panel };
-            xTitle = L("X-rays", new Font("Segoe UI Semibold", 13f), Theme.Text); xTitle.Location = new Point(0, 10);
+            xTitle = L("X-rays", Theme.F("Segoe UI Semibold", 13f), Theme.Text); xTitle.Location = new Point(0, 10);
             sizeSeg = new Segmented("S", "M", "L") { Width = 130 };
             sizeSeg.SetQuiet(thumbSize);
             sizeSeg.Changed += () => { thumbSize = sizeSeg.Index; ShowThumbs(); };
@@ -732,7 +741,7 @@ namespace ElhattabXRay
 
         static Label MiniStat(Panel host, int col, string caption)
         {
-            var v = new Label { Font = new Font("Segoe UI Semibold", 12.5f), ForeColor = Theme.Text, BackColor = Theme.Field, TextAlign = ContentAlignment.BottomCenter, AutoSize = false };
+            var v = new Label { Font = Theme.F("Segoe UI Semibold", 12.5f), ForeColor = Theme.Text, BackColor = Theme.Field, TextAlign = ContentAlignment.BottomCenter, AutoSize = false };
             var c = new Label { Text = caption, Font = Theme.Small, ForeColor = Theme.Dim, BackColor = Theme.Field, TextAlign = ContentAlignment.TopCenter, AutoSize = false };
             host.Controls.Add(v); host.Controls.Add(c);
             host.Resize += (s, e) =>
@@ -1117,7 +1126,7 @@ namespace ElhattabXRay
             seriesRow.Visible = series;
             toothRow.Visible = !series;
             severalRow.Visible = !series;
-            take.Height = series ? 330 : 388;
+            take.Height = Theme.Z(series ? 330 : 388);
         }
 
         void SetSeriesTemplate(int templateIndex)
@@ -1133,7 +1142,7 @@ namespace ElhattabXRay
             seriesPanel.Visible = on;
             if (!on) return;
             var tpl = CurrentTemplate;
-            seriesPanel.Height = (tpl.Rows == 1 ? 280 : 500) + guide.Height;
+            seriesPanel.Height = Theme.Z(tpl.Rows == 1 ? 280 : 500) + guide.Height;
             mount.SuspendLayout();
             foreach (Control c in mount.Controls.Cast<Control>().ToList()) c.Dispose();
             mount.Controls.Clear(); mount.ColumnStyles.Clear(); mount.RowStyles.Clear();
@@ -1904,7 +1913,7 @@ namespace ElhattabXRay
         {
             undoBar = new Panel { Dock = DockStyle.Top, Height = 46, Visible = false, BackColor = Theme.Panel };
             undoLabel = new Label { AutoSize = false, AutoEllipsis = true, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft, Location = new Point(28, 4), Height = 36 };
-            var icon = new Label { Text = "\uE8DE", Font = new Font("Segoe MDL2 Assets", 11f), ForeColor = Theme.Accent, AutoSize = false, Size = new Size(24, 36), Location = new Point(0, 4), TextAlign = ContentAlignment.MiddleLeft };
+            var icon = new Label { Text = "\uE8DE", Font = Theme.F("Segoe MDL2 Assets", 11f), ForeColor = Theme.Accent, AutoSize = false, Size = new Size(24, 36), Location = new Point(0, 4), TextAlign = ContentAlignment.MiddleLeft };
             var undo = Theme.Btn("Undo", (s, e) => UndoMove(), 0, true); undo.Glyph = "\uE7A7"; undo.AutoWidth();
             var close = Theme.Btn("", (s, e) => undoBar.Visible = false, 36); close.Glyph = "\uE711";
             tips.SetToolTip(undo, "Put the X-rays back where they were (Ctrl+Z)");
@@ -2005,7 +2014,7 @@ namespace ElhattabXRay
             setPage.LookChanged = () => QueueRefresh();
             setPage.StudyNow = () => new System.Threading.Thread(Study) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
             setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
-            setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
+            setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); Theme.SetZoom(S.UiZoom == 0 ? 100 : S.UiZoom); RebuildUi(); };
             setPage.Reconnect = () =>
             {
                 if (sensor != null) { sensor.Stop(); sensor.Start(); Balloon("Reconnecting the sensor…"); }

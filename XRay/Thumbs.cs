@@ -103,7 +103,7 @@ namespace ElhattabXRay
         {
             Img = img;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Size = new Size(196, 252); Margin = new Padding(0, 0, 12, 12); Cursor = Cursors.Hand;
+            Size = new Size(Theme.Z(196), Theme.Z(252)); Margin = new Padding(0, 0, Theme.Z(12), Theme.Z(12)); Cursor = Cursors.Hand;
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -153,7 +153,7 @@ namespace ElhattabXRay
                 if (Selected)
                 {
                     using (var b = new SolidBrush(Theme.Gold)) g.FillEllipse(b, 10, 10, 26, 26);
-                    TextRenderer.DrawText(g, "\uE73E", new Font("Segoe MDL2 Assets", 10f), new Rectangle(10, 10, 26, 26), Theme.Brand, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    TextRenderer.DrawText(g, "\uE73E", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(10, 10, 26, 26), Theme.Brand, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
             }
         }

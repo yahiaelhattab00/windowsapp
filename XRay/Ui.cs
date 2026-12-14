@@ -30,6 +30,27 @@ namespace ElhattabXRay
 
         static Theme() { Use(false); }
 
+        /// <summary>UI size (Settings → Appearance): text and the main window's boxes grow or shrink together. 1 = normal.
+        /// Prints, the patient screen and exported files never change with it.</summary>
+        public static float Zoom = 1f;
+        public static readonly int[] ZoomSteps = { 90, 100, 110, 120 };
+        public static readonly string[] ZoomNames = { "Smaller", "Normal", "Larger", "Largest" };
+        /// <summary>True while the main window is being built: it is built at normal size and scaled once at the end, so sizes stay as written.</summary>
+        public static bool Building;
+        public static int Z(int v) { return Building ? v : (int)Math.Round(v * Zoom); }
+        /// <summary>A width measured from text (already at the UI size): while building, give it back at normal size, since the whole window is scaled once at the end.</summary>
+        public static int Measured(int w) { return Building && Zoom != 1f ? (int)Math.Ceiling(w / Zoom) : w; }
+        public static Font F(string family, float size) { return new Font(family, size * Zoom); }
+        public static Font F(string family, float size, FontStyle style) { return new Font(family, size * Zoom, style); }
+
+        public static void SetZoom(int percent)
+        {
+            if (Array.IndexOf(ZoomSteps, percent) < 0) percent = 100;
+            Zoom = percent / 100f;
+            UiFont = F("Segoe UI", 10f); Bold = F("Segoe UI Semibold", 10f); Big = F("Segoe UI Semibold", 18f); Huge = F("Segoe UI Semibold", 26f);
+            Small = F("Segoe UI", 8.5f); Caps = F("Segoe UI Semibold", 8f); Icons = F("Segoe MDL2 Assets", 13f);
+        }
+
         static Color C(int rgb) { return Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
 
         /// <summary>The three swatch colours shown in Settings for a palette.</summary>
@@ -154,7 +175,7 @@ namespace ElhattabXRay
         public void AutoWidth()
         {
             using (var g = CreateGraphics())
-                Width = (int)Math.Ceiling(g.MeasureString(Text ?? "", Font).Width) + 32 + (Glyph != null ? 22 : 0);
+                Width = Theme.Measured((int)Math.Ceiling(g.MeasureString(Text ?? "", Font).Width) + 32 + (Glyph != null ? 22 : 0));
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -190,7 +211,7 @@ namespace ElhattabXRay
                 Size ts = TextRenderer.MeasureText(Text ?? "", Font);
                 int total = 18 + (string.IsNullOrEmpty(Text) ? 0 : 6 + ts.Width);
                 int x = (Width - total) / 2;
-                TextRenderer.DrawText(g, Glyph, new Font("Segoe MDL2 Assets", 10.5f), new Rectangle(x, 0, 18, Height), fore, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, Glyph, Theme.F("Segoe MDL2 Assets", 10.5f), new Rectangle(x, 0, 18, Height), fore, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
                 if (!string.IsNullOrEmpty(Text)) TextRenderer.DrawText(g, Text, Font, new Rectangle(x + 24, 0, ts.Width + 4, Height), fore, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             }
             else TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), fore, flags);
@@ -240,14 +261,14 @@ namespace ElhattabXRay
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             opts = options; Height = 36; Font = Theme.Bold; Cursor = Cursors.Hand; Margin = new Padding(4);
-            using (var g = CreateGraphics()) Width = opts.Sum(o => (int)g.MeasureString(o, Font).Width + 26) + 8;
+            using (var g = CreateGraphics()) Width = Theme.Measured(opts.Sum(o => (int)g.MeasureString(o, Font).Width + 26) + 8);
         }
         public int Index { get { return index; } set { if (value == index) return; index = value; Invalidate(); var c = Changed; if (c != null) c(); } }
         public void SetQuiet(int i) { index = i; Invalidate(); }
         /// <summary>Width that fits every option at the current font and screen scale.</summary>
         public int NeededWidth()
         {
-            using (var g = CreateGraphics()) return (int)opts.Sum(o => Math.Max(g.MeasureString(o, Font).Width, TextRenderer.MeasureText(o, Font).Width) + 28) + 10;
+            using (var g = CreateGraphics()) return Theme.Measured((int)opts.Sum(o => Math.Max(g.MeasureString(o, Font).Width, TextRenderer.MeasureText(o, Font).Width) + 28) + 10);
         }
         Rectangle[] Cells()
         {
@@ -437,10 +458,10 @@ namespace ElhattabXRay
     /// <summary>Rounded search field with a magnifier and a shortcut hint.</summary>
     public class SearchBox : Card
     {
-        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 12f) };
+        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
         readonly Label hint = new Label { Text = "Ctrl K", AutoSize = true, Font = Theme.Small };
-        readonly Label icon = new Label { Text = "", Font = new Font("Segoe MDL2 Assets", 12f), AutoSize = true };
-        readonly Label place = new Label { AutoSize = true, Font = new Font("Segoe UI", 12f) };
+        readonly Label icon = new Label { Text = "", Font = Theme.F("Segoe MDL2 Assets", 12f), AutoSize = true };
+        readonly Label place = new Label { AutoSize = true, Font = Theme.F("Segoe UI", 12f) };
         public SearchBox(string placeholder)
         {
             Radius = 26; Height = 54; Padding = new Padding(0);
@@ -471,13 +492,13 @@ namespace ElhattabXRay
         public Patient P; public int Count; public string Last; public bool Pinned, Kb; bool hover;
         /// <summary>Shown as one line of the patient list (List view) instead of a card.</summary>
         public readonly bool Row;
-        public const int RowHeight = 56;
+        public static int RowHeight { get { return Theme.Z(56); } }
         public PatientCard(Patient p, int count, string last, bool row = false)
         {
             P = p; Count = count; Last = last; Row = row;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            if (row) { Size = new Size(800, RowHeight); Margin = new Padding(0, 0, 0, 4); }
-            else { Size = new Size(232, 150); Margin = new Padding(0, 0, 14, 14); }
+            if (row) { Size = new Size(800, RowHeight); Margin = new Padding(0, 0, 0, Theme.Z(4)); }
+            else { Size = new Size(Theme.Z(232), Theme.Z(150)); Margin = new Padding(0, 0, Theme.Z(14), Theme.Z(14)); }
             Cursor = Cursors.Hand;
         }
 
@@ -504,22 +525,22 @@ namespace ElhattabXRay
             if (Pinned) marks += 24;
             string cs = ClinicSync.StatusOf(P.Id);
             if (cs == "s" || cs == "m") marks += 24;
-            using (var f = new Font("Segoe UI Semibold", 11f))
+            using (var f = Theme.F("Segoe UI Semibold", 11f))
             {
                 int tw = Math.Min(nameRight - c[0] - marks, TextRenderer.MeasureText(P.Name ?? "", f).Width + 4);
                 TextRenderer.DrawText(g, P.Name, f, new Rectangle(c[0], 0, Math.Max(20, tw), Height), Theme.Text, mid);
                 int mx = c[0] + Math.Max(20, tw) + 4;
-                if (Pinned) { TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 10f), new Rectangle(mx, 0, 22, Height), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); mx += 24; }
-                if (cs == "s" || cs == "m") TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", new Font("Segoe UI Semibold", 11f), new Rectangle(mx, 0, 22, Height), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                if (Pinned) { TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(mx, 0, 22, Height), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); mx += 24; }
+                if (cs == "s" || cs == "m") TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", Theme.F("Segoe UI Semibold", 11f), new Rectangle(mx, 0, 22, Height), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
             TextRenderer.DrawText(g, string.IsNullOrEmpty(P.Code) ? "–" : "#" + P.Code, Theme.UiFont, new Rectangle(c[1], 0, c[2] - c[1] - 8, Height), Theme.Dim, mid);
             string phone = !string.IsNullOrWhiteSpace(P.Phone1) ? P.Phone1 : (P.Phone2 ?? "");
             TextRenderer.DrawText(g, phone == "" ? "–" : phone, Theme.UiFont, new Rectangle(c[2], 0, c[3] - c[2] - 8, Height), Theme.Dim, mid);
-            TextRenderer.DrawText(g, Count.ToString(), new Font("Segoe UI Semibold", 11f), new Rectangle(c[3], 0, c[4] - c[3] - 8, Height), Count == 0 ? Theme.Dim : Theme.Text, mid);
+            TextRenderer.DrawText(g, Count.ToString(), Theme.F("Segoe UI Semibold", 11f), new Rectangle(c[3], 0, c[4] - c[3] - 8, Height), Count == 0 ? Theme.Dim : Theme.Text, mid);
             string ago = Ago(Last), date = LastDate(Last);
             TextRenderer.DrawText(g, date == "" ? ago : date + "  ·  " + ago, Theme.Small, new Rectangle(c[4], 0, c[5] - c[4] - 8, Height), Theme.Dim, mid);
             using (var b = new SolidBrush(hover || Kb ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.18))) g.FillEllipse(b, Width - 42, (Height - 28) / 2, 28, 28);
-            TextRenderer.DrawText(g, "\uE76C", new Font("Segoe MDL2 Assets", 8.5f), new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, "\uE76C", Theme.F("Segoe MDL2 Assets", 8.5f), new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
@@ -547,24 +568,24 @@ namespace ElhattabXRay
                 using (var pen = new Pen(Kb ? Theme.Accent : hover ? Theme.Accent : Theme.Border, Kb ? 3f : 1f)) g.DrawPath(pen, p);
             }
             // profile picture: man / woman / initials
-            Avatar.Draw(g, new RectangleF(16, 12, 40, 40), P);
+            Avatar.Draw(g, new RectangleF(Theme.Z(16), Theme.Z(12), Theme.Z(40), Theme.Z(40)), P);
             // pinned mark (the patient code isn't shown)
             if (Pinned)
-                TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 11f), new Rectangle(Width - 44, 20, 26, 24), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 11f), new Rectangle(Width - Theme.Z(44), Theme.Z(20), Theme.Z(26), Theme.Z(24)), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // clinic app mark: ✓ synced, ? maybe the same patient
             string cs = ClinicSync.StatusOf(P.Id);
             if (cs == "s" || cs == "m")
-                TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", new Font("Segoe UI Semibold", 13f), new Rectangle(Pinned ? Width - 70 : Width - 44, 20, 26, 24), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", Theme.F("Segoe UI Semibold", 13f), new Rectangle(Pinned ? Width - Theme.Z(70) : Width - Theme.Z(44), Theme.Z(20), Theme.Z(26), Theme.Z(24)), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // name
-            TextRenderer.DrawText(g, P.Name, new Font("Segoe UI Semibold", 11.5f), new Rectangle(16, 56, Width - 30, 26), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, P.Name, Theme.F("Segoe UI Semibold", 11.5f), new Rectangle(Theme.Z(16), Theme.Z(56), Width - Theme.Z(30), Theme.Z(26)), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             // count + when
-            TextRenderer.DrawText(g, Count.ToString(), new Font("Segoe UI Semibold", 18f), new Point(14, 86), Theme.Text);
-            int nw = TextRenderer.MeasureText(Count.ToString(), new Font("Segoe UI Semibold", 18f)).Width;
-            TextRenderer.DrawText(g, "X-rays", Theme.Small, new Point(12 + nw, 98), Theme.Dim);
-            TextRenderer.DrawText(g, Ago(Last), Theme.Small, new Point(16, 122), Theme.Dim);
+            TextRenderer.DrawText(g, Count.ToString(), Theme.F("Segoe UI Semibold", 18f), new Point(Theme.Z(14), Theme.Z(86)), Theme.Text);
+            int nw = TextRenderer.MeasureText(Count.ToString(), Theme.F("Segoe UI Semibold", 18f)).Width;
+            TextRenderer.DrawText(g, "X-rays", Theme.Small, new Point(Theme.Z(12) + nw, Theme.Z(98)), Theme.Dim);
+            TextRenderer.DrawText(g, Ago(Last), Theme.Small, new Point(Theme.Z(16), Theme.Z(122)), Theme.Dim);
             // arrow
-            using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - 50, Height - 50, 34, 34);
-            TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 10f), new Rectangle(Width - 50, Height - 50, 34, 34), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34));
+            TextRenderer.DrawText(g, "", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34)), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 
@@ -735,7 +756,7 @@ namespace ElhattabXRay
                 using (var b = new SolidBrush(Theme.Dark ? Theme.Panel : Theme.Brand)) g.FillPath(b, p);
             }
             Color fore = Theme.Dark ? Theme.Text : Theme.Cream;
-            var big = new Font("Segoe UI Semibold", 26f);
+            var big = Theme.F("Segoe UI Semibold", 26f);
             var sz = TextRenderer.MeasureText(time, big);
             TextRenderer.DrawText(g, time, big, new Point(14, 30), fore);
             if (ampm != "") TextRenderer.DrawText(g, ampm, Theme.Bold, new Point(14 + sz.Width - 6, 50), Theme.Gold);
@@ -764,7 +785,7 @@ namespace ElhattabXRay
     public class ToolBtn : Control
     {
         public bool Checked; bool hover;
-        public Font GlyphFont = new Font("Segoe UI Symbol", 13f);
+        public Font GlyphFont = Theme.F("Segoe UI Symbol", 13f);
         public ToolBtn(string glyph, string tip, ToolTip tt, EventHandler click, int width = 40)
         {
             Text = glyph;
@@ -891,7 +912,7 @@ namespace ElhattabXRay
             if (Chosen)
             {
                 using (var b = new SolidBrush(sw[0])) g.FillEllipse(b, Width - 30, Height - 30, 20, 20);
-                TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 8f), new Rectangle(Width - 30, Height - 30, 20, 20), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "", Theme.F("Segoe MDL2 Assets", 8f), new Rectangle(Width - 30, Height - 30, 20, 20), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
     }

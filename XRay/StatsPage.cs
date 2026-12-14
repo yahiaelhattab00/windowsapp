@@ -151,7 +151,7 @@ namespace ElhattabXRay
         void AddCard(string title, int h, Control inner)
         {
             var c = new Card { Height = h, Padding = new Padding(20, 52, 20, 16), Radius = 22 };
-            c.Paint += (a, e) => TextRenderer.DrawText(e.Graphics, title, new Font("Segoe UI Semibold", 12.5f), new Point(20, 16), Theme.Text);
+            c.Paint += (a, e) => TextRenderer.DrawText(e.Graphics, title, Theme.F("Segoe UI Semibold", 12.5f), new Point(20, 16), Theme.Text);
             inner.Dock = DockStyle.Fill;
             c.Controls.Add(inner);
             cards.Add(c);
