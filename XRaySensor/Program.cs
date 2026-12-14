@@ -56,19 +56,51 @@ namespace ElhattabSensor
             Log("Sensor service started (driver folder " + kpDir + ")");
             callbackKeepAlive = OnEvent;
 
-            while (!wantStop && ParentAlive())
+            // KP Dental and this service can't share the sensor: while KP Dental is open it gets the sensor and this
+            // service doesn't touch it (trying to connect while KP holds it knocked the sensor off for both).
+            if (KpHoldsSensor()) { WaitWhileKp(); return; }
+
+            bool any = false;
+            foreach (var dir in WorkDirs())
             {
-                if (!connected)
+                any = true;
+                if (KpHoldsSensor()) { WaitWhileKp(); return; }
+                if (TryConnect(dir)) break;
+                if (wantStop || !ParentAlive()) return;
+            }
+            if (!connected)
+            {
+                // a failed connect can leave the driver stuck inside this process: report, then exit so a fresh copy tries again
+                State("nosensor", any ? "Sensor not found: check the cable, then press Reconnect" : "No sensor settings found in KP Dental's folder");
+                Sleep(6000);
+                return;
+            }
+            while (!wantStop && ParentAlive() && connected)
+            {
+                if (KpHoldsSensor())
                 {
-                    foreach (var dir in WorkDirs())
-                    {
-                        if (TryConnect(dir)) break;
-                        if (wantStop || !ParentAlive()) return;
-                    }
-                    if (!connected) { State(KpHoldsSensor() ? "inuse" : "nosensor", KpHoldsSensor() ? "KP Dental is using the sensor" : "Plug in the sensor"); Sleep(8000); continue; }
+                    Log("KP Dental opened: handing the sensor to it");
+                    Release();
+                    WaitWhileKp();
+                    return;                       // exit; Elhattab X-Ray starts a fresh service once KP Dental closes
                 }
                 Sleep(1000);
             }
+            if (!connected) Log("Sensor lost: restarting the service");
+        }
+
+        static void Release()
+        {
+            connected = false;
+            try { if (detId >= 0) { Fpd.Invoke(detId, Cmd.Disconnect, IntPtr.Zero, 0); Thread.Sleep(800); Fpd.Destroy(detId); } } catch { }
+            detId = -1;
+        }
+
+        static void WaitWhileKp()
+        {
+            State("inuse", "KP Dental is using the sensor");
+            while (!wantStop && ParentAlive() && KpHoldsSensor()) Thread.Sleep(1500);
+            Thread.Sleep(3000);                   // let KP Dental let go of the sensor
         }
 
         static bool ParentAlive()
@@ -82,7 +114,7 @@ namespace ElhattabSensor
 
         static bool KpHoldsSensor()
         {
-            try { return Process.GetProcessesByName("KP Dental").Length > 0; } catch { return false; }
+            try { return Process.GetProcessesByName("KP Dental").Length > 0 || Process.GetProcessesByName("KPDental").Length > 0; } catch { return false; }
         }
 
         /// <summary>The sensor's work folder (config.ini, calibration files) inside KP's sensorConfig\Sensor. Newest first.</summary>
@@ -181,9 +213,8 @@ namespace ElhattabSensor
                 if (evt == Evt.AutoTaskStarted) State("busy", "Receiving X-ray…");
                 if (level == 2 && connected && (m.IndexOf("break", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("disconnect", StringComparison.OrdinalIgnoreCase) >= 0 || evt == Evt.CommFailure))
                 {
-                    Log("Sensor lost: reconnecting");
-                    connected = false;
-                    ThreadPool.QueueUserWorkItem(_ => { try { Fpd.Destroy(det); } catch { } detId = -1; });
+                    Log("Sensor lost: the service restarts");
+                    connected = false;             // Run() returns and the process exits; Elhattab X-Ray starts a fresh one
                     State("nosensor", "Sensor unplugged");
                 }
             }

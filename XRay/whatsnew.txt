@@ -1,2 +1,2 @@
-UI size: Settings → Appearance → UI size makes the main window's text and boxes Smaller, Normal, Larger or Largest. The change shows at once.
-Prints, exported files and the patient screen stay the same at every size.
+Sensor fix: Elhattab X-Ray no longer fights KP Dental for the sensor. While KP Dental is open, KP gets the sensor and its X-rays still come into Elhattab X-Ray; when KP Dental closes, Elhattab X-Ray takes the sensor back by itself.
+Settings → Reconnect works again (before, it switched the sensor off until the app was restarted), and a sensor that drops out reconnects on its own.
