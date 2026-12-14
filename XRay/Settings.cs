@@ -152,6 +152,7 @@ namespace ElhattabXRay
         public bool HideEmptyPatients { get; set; }       // hide patients with no X-rays (not while searching, not pinned or added today)
         public int PatientSeenDays { get; set; }          // only patients with an X-ray in the last N days (0 = any time)
         public bool PatientPinnedOnly { get; set; }
+        public string LessonsDone { get; set; }           // ids of the short lessons in Help the doctor finished, comma separated
         public string BackupDir { get; set; }             // USB backup: the drive or folder it goes to ("" = off)
         public int BackupEvery { get; set; }              // days between USB backups: 0 off, 1 daily, 7 weekly
         public string BackupLast { get; set; }

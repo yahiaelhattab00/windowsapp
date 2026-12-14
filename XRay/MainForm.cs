@@ -376,7 +376,7 @@ namespace ElhattabXRay
             rbSettings = new RailButton("", "Settings", tips);
             rbHataba = new RailButton("", "Hataba (حطبة), your AI assistant — click to turn him on or off (Ctrl+J)", tips) { Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false), Active = Hataba.On };
             rbHataba.Click += (s, e) => Hataba.Toggle();
-            var rbHelp = new RailButton("\uE897", "Help and Report a problem (Ctrl+F1)", tips);
+            var rbHelp = new RailButton("\uE897", "Help, short lessons and Report a problem (Ctrl+F1)", tips);
             rbHelp.Click += (s, e) => ShowHelp();
             rbTheme = new RailButton(Theme.Dark ? "" : "", Theme.Dark ? "Light theme" : "Dark theme", tips);
             rbPatients.Click += (s, e) => ShowHome();
@@ -1794,7 +1794,7 @@ namespace ElhattabXRay
             }
         }
 
-        void ShowHelp() { using (var f = new HelpForm()) f.ShowDialog(this); }
+        void ShowHelp() { using (var f = new HelpForm(S, HelpForm.LessonsDoneCount(S) == 0)) f.ShowDialog(this); }
 
         void OpenChart()
         {

@@ -1,4 +1,3 @@
-Guided full-mouth and bitewing series: pick Series in the Take an X-ray card (Bitewings 2 or 4, or Full mouth 18). Above the boxes, a guide shows the next shot by name and teeth, lights those teeth on a small mouth, and says how to hold the sensor. Each X-ray fills its box and the guide moves to the next one by itself.
-Back and Skip change the order. A click on a box still retakes that one.
-When every box is filled, the guide turns green with Print the series and New series.
-Nothing new shows on the patient screen.
+Short lessons inside the app: press Help (the ? on the left, or Ctrl+F1). Eight lessons of a few steps each, read one step at a time with Next and Back: your first X-ray, a full-mouth or bitewing series, reading an X-ray in the viewer, finding patients fast, fixing a mistake, printing and sharing, keeping a backup, and teaching Hataba.
+Each finished lesson gets a green tick. Help opens on the lessons until you finish one; the how-to pages are still underneath.
+Everything is in the app; nothing goes online.
