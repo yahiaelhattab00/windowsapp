@@ -23,6 +23,25 @@ namespace ElhattabXRay
         readonly Settings S;
         readonly object L = new object();
         List<Patient> cache; DateTime cacheStamp = DateTime.MinValue;
+        // per-patient X-ray counts and last dates: asked for on every list refresh (each keystroke in search), so read once per database change
+        sealed class SqlStats { public Dictionary<string, int> Counts = new Dictionary<string, int>(); public Dictionary<string, string> Last = new Dictionary<string, string>(); public DateTime Stamp, At; }
+        SqlStats sqlStats;
+        DateTime DbStamp() { try { var a = File.GetLastWriteTime(dbPath); var w = File.GetLastWriteTime(dbPath + "-wal"); return w > a ? w : a; } catch { return DateTime.MinValue; } }
+        SqlStats Stats()
+        {
+            lock (L)
+            {
+                var st = DbStamp();
+                var c = sqlStats;
+                if (c != null && c.Stamp == st && (DateTime.Now - c.At).TotalSeconds < 20) return c;
+                var n = new SqlStats { Stamp = st, At = DateTime.Now };
+                using (var cn = Conn())
+                using (var r = Cmd(cn, "select patientId, count(*), max(imageTime) from image where ifnull(deleteflag,'0')='0' group by patientId").ExecuteReader())
+                    while (r.Read()) { string id = Str(r[0]); n.Counts[id] = Convert.ToInt32(r[1]); n.Last[id] = Str(r[2]); }
+                sqlStats = n;
+                return n;
+            }
+        }
         DateTime lastBackup = DateTime.MinValue;
         Extras extras;
         string doctor;
@@ -222,7 +241,7 @@ namespace ElhattabXRay
                     Log.Write("Added patient " + id + " to KP Dental");
                 }
             }
-            lock (L) cache = null;
+            lock (L) { cache = null; sqlStats = null; }
         }
 
         public List<Patient> RemovedPatients()
@@ -242,7 +261,7 @@ namespace ElhattabXRay
             BeforeWrite();
             using (var c = Conn())
                 Cmd(c, "update patient set deleteflag=@p0, updatetime=@p1 where id=@p2", removed ? "1" : "0", Store.Now(), n).ExecuteNonQuery();
-            lock (L) cache = null;
+            lock (L) { cache = null; sqlStats = null; }
             Log.Write((removed ? "Removed" : "Put back") + " patient " + id + " in KP Dental");
         }
 
@@ -257,21 +276,11 @@ namespace ElhattabXRay
             return list;
         }
 
-        public Dictionary<string, string> LastActivity()
-        {
-            var d = new Dictionary<string, string>();
-            using (var c = Conn())
-            using (var r = Cmd(c, "select patientId, max(imageTime) from image where ifnull(deleteflag,'0')='0' group by patientId").ExecuteReader())
-                while (r.Read()) d[Str(r[0])] = Str(r[1]);
-            return d;
-        }
+        public Dictionary<string, string> LastActivity() { return new Dictionary<string, string>(Stats().Last); }
 
         public Dictionary<string, int> Counts()
         {
-            var d = new Dictionary<string, int>();
-            using (var c = Conn())
-            using (var r = Cmd(c, "select patientId, count(*) from image where ifnull(deleteflag,'0')='0' group by patientId").ExecuteReader())
-                while (r.Read()) d[Str(r[0])] = Convert.ToInt32(r[1]);
+            var d = new Dictionary<string, int>(Stats().Counts);
             foreach (var kv in local.Counts()) if (kv.Key == "") d[""] = kv.Value;
             return d;
         }
@@ -722,7 +731,7 @@ namespace ElhattabXRay
                         tr.Commit();
                     }
                     Cmd(c, "detach database old").ExecuteNonQuery();
-                    lock (L) cache = null;
+                    lock (L) { cache = null; sqlStats = null; }
                     string msg = "Recovered " + p + " patients and " + i + " X-ray records (" + pr + " turn records, " + m + " measurements) from " + Path.GetFileName(plan.BackupZip);
                     Log.Write(msg);
                     return msg;

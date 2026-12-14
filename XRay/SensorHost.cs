@@ -31,18 +31,35 @@ namespace ElhattabXRay
         /// really is (its running program, its saved program path, the usual folders on every drive) and remembers the answer.</summary>
         public static bool Available(Settings s)
         {
-            if (File.Exists(Path.Combine(s.KpClientDir ?? "", "FpdSys.dll"))) return true;
+            if (File.Exists(Path.Combine(s.KpClientDir ?? "", "FpdSys.dll"))) { MaybeBackup(s); return true; }
             lock (scanLock)
             {
                 if ((DateTime.Now - lastScan).TotalSeconds < 60) return false;       // looked a moment ago; don't scan on every tick
                 lastScan = DateTime.Now;
             }
             string found = FindClientDir(s);
+            if (found == null)
+            {
+                // KP's driver is gone: run from our own copy so the sensor keeps working without KP Dental
+                string bk = DriverBackup.Find(s);
+                if (bk != null) { Log.Write("KP's driver is missing: using the backup in " + bk); s.KpClientDir = bk; try { s.Save(); } catch { } return true; }
+            }
             if (found == null) { Log.Write("KP's sensor driver (FpdSys.dll) was not found; saved folder: " + s.KpClientDir); return false; }
             Log.Write("KP's sensor driver found in " + found + " (the saved folder was " + s.KpClientDir + ")");
             s.KpClientDir = found; try { s.Save(); } catch { }
             return true;
         }
+
+        static bool backupAsked;
+        static void MaybeBackup(Settings s)
+        {
+            if (backupAsked) return;
+            backupAsked = true;
+            // a minute after start, when the app is quiet; copies only what changed
+            var t = new System.Threading.Timer(_ => { try { DriverBackup.BackupAsync(s, false, null); } catch { } }, null, 60000, System.Threading.Timeout.Infinite);
+            keep = t;
+        }
+        static object keep;
 
         static readonly object scanLock = new object();
         static DateTime lastScan = DateTime.MinValue;
