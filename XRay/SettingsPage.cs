@@ -142,51 +142,86 @@ namespace ElhattabXRay
                     CloudCopy.RunNow(); lCopy.Text = CopyText();
                 }, "")));
 
-            // ---------- USB backup (copies you can bring back)
-            var ub = Add("USB backup");
-            ub.Intro = "Copies every patient, X-ray and photo to a USB drive on a schedule. You can bring back one patient or the whole clinic from it. Keep the drive somewhere safe, away from the clinic PC.";
-            Label lUsbDir = null, lUsb = null;
+            // ---------- Backup to up to three places (copies you can bring back)
+            var ub = Add("Backup");
+            ub.Intro = "Copies every patient, X-ray and photo to up to three places on a schedule: a USB drive, a folder on the clinic network, and Google Drive. You can bring back one patient or the whole clinic from any of them, also onto a new PC. Once a week the app checks that the copies open.";
+            Label lUsb = null, lCheck = null;
+            var lPlace = new Label[3];
+            Func<int, string> placeText = i =>
+            {
+                string dir = UsbBackup.DirOf(S, i), last = UsbBackup.LastOf(S, i), note = UsbBackup.NoteOf(S, i);
+                if (dir == "") return i == 0 ? "Not chosen. Plug in a USB drive and choose it." : i == 1 ? "Not chosen. Choose a shared folder on another PC (\\\\PC\\folder)." : (Brain.MyDrive() != null ? "Not chosen. \"Use My Drive\" puts it in " + Brain.MyDrive() + "." : "Not chosen. Install Google Drive for desktop, then choose My Drive.");
+                return dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : ""));
+            };
             Func<string> usbText = () =>
             {
-                if (UsbBackup.Running) return "Backing up… " + UsbBackup.Status;
-                if (S.BackupEvery <= 0 || string.IsNullOrEmpty(S.BackupDir)) return string.IsNullOrEmpty(S.BackupLast) ? "Off." : "Off. Last backup " + S.BackupLast + ".";
-                if (string.IsNullOrEmpty(S.BackupLast)) return "On. The first backup starts within a few minutes once the drive is plugged in.";
-                return "Last backup " + S.BackupLast + ". " + (S.BackupNote ?? "");
+                if (UsbBackup.Running) return "Working… " + UsbBackup.Status;
+                if (UsbBackup.Places(S).Count == 0) return "Off. Choose at least one place above.";
+                if (S.BackupEvery <= 0) return "Off (How often). Back up now still works.";
+                var lasts = UsbBackup.Places(S).Select(i => UsbBackup.LastOf(S, i)).Where(t => t != "").ToList();
+                return lasts.Count == 0 ? "On. The first backup starts within a few minutes where the place can be reached." : "On. Newest backup " + lasts.Max() + ".";
             };
-            Action chooseUsb = () =>
+            Func<string> checkText = () =>
+                string.IsNullOrEmpty(S.BackupCheckLast) ? "Not checked yet. It runs once a week after a backup, or press Check now." :
+                (S.BackupCheckBad ? "Problem found " : "Checked ") + S.BackupCheckLast + ". " + (S.BackupCheckNote ?? "");
+            Action refreshBackup = () =>
             {
-                using (var f = new FolderBrowserDialog { Description = "Choose the USB drive (or a folder on it). A folder named \"" + UsbBackup.FolderName + "\" is made inside it.", SelectedPath = S.BackupDir ?? "" })
-                {
-                    if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
-                    S.BackupDir = f.SelectedPath; if (S.BackupEvery <= 0) S.BackupEvery = 1; S.Save();
-                    if (lUsbDir != null) lUsbDir.Text = S.BackupDir;
-                    if (lUsb != null) lUsb.Text = usbText();
-                }
+                for (int i = 0; i < 3; i++) if (lPlace[i] != null) lPlace[i].Text = placeText(i);
+                if (lUsb != null) lUsb.Text = usbText();
+                if (lCheck != null) { lCheck.Text = checkText(); lCheck.ForeColor = S.BackupCheckBad ? Theme.Red : Theme.Dim; }
             };
-            lUsbDir = ub.Row("Backup drive", PathText(S.BackupDir, "Not chosen"), null,
-                Buttons(Btn("Choose…", chooseUsb, ""), Btn("Open", () => OpenFolder(string.IsNullOrEmpty(S.BackupDir) ? "" : UsbBackup.Root(S.BackupDir)), ""))).Desc;
+            Action<int, string> setPlace = (i, dir) =>
+            {
+                if (dir != "" && Path.GetFileName(dir.TrimEnd('\\')) == UsbBackup.FolderName) dir = Path.GetDirectoryName(dir.TrimEnd('\\'));
+                for (int k = 0; k < 3; k++)
+                    if (k != i && dir != "" && string.Equals(UsbBackup.DirOf(S, k).TrimEnd('\\'), dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    { MessageBox.Show(this, "That folder is already the " + UsbBackup.PlaceNames[k] + " place. Choose a different one, so the copies are in different places.", "Backup"); return; }
+                UsbBackup.SetDir(S, i, dir); if (dir != "" && S.BackupEvery <= 0) S.BackupEvery = 1; S.Save();
+                refreshBackup();
+            };
+            Action<int> choose = i =>
+            {
+                string[] what = { "Choose the USB drive (or a folder on it).", "Choose a shared folder on another clinic PC (Network → the PC → the folder). Use a PC other than this one.", "Choose your Google Drive folder (usually My Drive, from Google Drive for desktop)." };
+                using (var f = new FolderBrowserDialog { Description = what[i] + " A folder named \"" + UsbBackup.FolderName + "\" is made inside it.", SelectedPath = UsbBackup.DirOf(S, i) == "" && i == 2 ? (Brain.MyDrive() ?? "") : UsbBackup.DirOf(S, i) })
+                    if (f.ShowDialog(FindForm()) == DialogResult.OK) setPlace(i, f.SelectedPath);
+            };
+            for (int n = 0; n < 3; n++)
+            {
+                int i = n;
+                var btns = new List<Control> { Btn("Choose…", () => choose(i), "") };
+                if (i == 2) btns.Insert(0, Btn("Use My Drive", () =>
+                {
+                    var md = Brain.MyDrive();
+                    if (md == null) { MessageBox.Show(this, "Google Drive for desktop isn't on this PC (no \"My Drive\" folder found). Install it and sign in, or choose a folder.", "Backup"); return; }
+                    setPlace(i, md);
+                }, ""));
+                btns.Add(Btn("Open", () => { var d = UsbBackup.DirOf(S, i); OpenFolder(d == "" ? "" : UsbBackup.Root(d)); }, ""));
+                btns.Add(Btn("Stop using", () => { if (UsbBackup.DirOf(S, i) != "" && MessageBox.Show(this, "Stop backing up to " + UsbBackup.DirOf(S, i) + "?\n\nThe copies already there stay.", "Backup", MessageBoxButtons.OKCancel) == DialogResult.OK) setPlace(i, ""); }, ""));
+                lPlace[i] = ub.Row(UsbBackup.PlaceNames[i], placeText(i), null, Buttons(btns.ToArray())).Desc;
+            }
             var every = new Segmented("Off", "Every day", "Every week");
             every.SetQuiet(S.BackupEvery >= 7 ? 2 : S.BackupEvery >= 1 ? 1 : 0); every.Width = every.NeededWidth();
-            every.Changed += () => { S.BackupEvery = every.Index == 2 ? 7 : every.Index; S.Save(); if (lUsb != null) lUsb.Text = usbText(); };
-            ub.Row("How often", "When it's time and the drive isn't plugged in, a reminder shows once a day.", null, every);
+            every.Changed += () => { S.BackupEvery = every.Index == 2 ? 7 : every.Index; S.Save(); refreshBackup(); };
+            ub.Row("How often", "When a place can't be reached (drive unplugged, other PC off), a reminder shows once a day.", null, every);
             lUsb = ub.Row("Backups", usbText(), null, Buttons(
                 Btn("Back up now", () =>
                 {
-                    if (string.IsNullOrEmpty(S.BackupDir)) chooseUsb();
-                    if (string.IsNullOrEmpty(S.BackupDir)) return;
-                    var t = UsbBackup.RunNow(); lUsb.Text = usbText();
-                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { lUsb.Text = usbText(); MessageBox.Show(this, r.Result, "USB backup"); })); } catch { } });
+                    if (UsbBackup.Places(S).Count == 0) choose(0);
+                    if (UsbBackup.Places(S).Count == 0) return;
+                    var t = UsbBackup.RunNow(); refreshBackup();
+                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup"); })); } catch { } });
                 }, ""),
-                Btn("Restore…", () =>
+                Btn("Restore…", () => RestoreFrom(), ""))).Desc;
+            lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
+                Btn("Check now", () =>
                 {
-                    string dir = S.BackupDir;
-                    if (string.IsNullOrEmpty(dir) || UsbBackup.Snapshots(dir).Count == 0)
-                        using (var f = new FolderBrowserDialog { Description = "Choose the USB drive or folder that has the backup", SelectedPath = dir ?? "" })
-                        { if (f.ShowDialog(FindForm()) != DialogResult.OK) return; dir = f.SelectedPath; if (Path.GetFileName(dir.TrimEnd('\\')) == UsbBackup.FolderName) dir = Path.GetDirectoryName(dir.TrimEnd('\\')); }
-                    using (var rf = new RestoreForm(dir)) rf.ShowDialog(FindForm());
+                    if (UsbBackup.Places(S).Count == 0) { MessageBox.Show(this, "Choose a backup place first.", "Backup"); return; }
+                    var t = UsbBackup.CheckNow(); refreshBackup();
+                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup check"); })); } catch { } });
                 }, ""))).Desc;
-            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Nothing is ever deleted from the drive. The drive holds patient records, so keep it private.";
-            UsbBackup.Changed += () => { try { if (IsHandleCreated && lUsb != null) BeginInvoke((Action)(() => lUsb.Text = usbText())); } catch { } };
+            lCheck.ForeColor = S.BackupCheckBad ? Theme.Red : Theme.Dim;
+            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Nothing is deleted from the backups. They hold patient records, so keep them private. On a new PC: install Elhattab X-Ray, then Settings → Backup → Restore… → Bring back the whole clinic.";
+            UsbBackup.Changed += () => { try { if (IsHandleCreated) BeginInvoke(refreshBackup); } catch { } };
 
             // ---------- Clinic app (patients in step with app.elhattab.online)
             var ca = Add("Clinic app");
@@ -465,7 +500,7 @@ namespace ElhattabXRay
             Func<string[], int[]> col = names => names.Select(n => cards.FindIndex(c => c.Title.StartsWith(n))).Where(i => i >= 0).ToArray();
             threeCols = new[]
             {
-                col(new[] { "Patients", "Turning", "Clinic server", "USB backup", "Clinic app", "Case timer" }),
+                col(new[] { "Patients", "Turning", "Clinic server", "Backup", "Clinic app", "Case timer" }),
                 col(new[] { "Hataba", "Sensor", "Images" }),
                 col(new[] { "Chairside", "Exported file names", "Old software", "Reports", "Appearance", "About" }),
             };
@@ -610,6 +645,29 @@ namespace ElhattabXRay
             var f = new FlowLayoutPanel { WrapContents = true, BackColor = Theme.Panel, Margin = new Padding(0) };
             f.Controls.AddRange(cs);
             return f;
+        }
+
+        /// <summary>Restore: from one of the backup places, or another drive or folder.</summary>
+        void RestoreFrom()
+        {
+            var places = UsbBackup.Places(S).Where(i => UsbBackup.Snapshots(UsbBackup.DirOf(S, i)).Count > 0).ToList();
+            Action<string> open = dir => { using (var rf = new RestoreForm(dir)) rf.ShowDialog(FindForm()); };
+            Action other = () =>
+            {
+                using (var f = new FolderBrowserDialog { Description = "Choose the drive or folder that has the backup (the one holding \"" + UsbBackup.FolderName + "\")" })
+                {
+                    if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    string dir = f.SelectedPath;
+                    if (Path.GetFileName(dir.TrimEnd('\\')) == UsbBackup.FolderName) dir = Path.GetDirectoryName(dir.TrimEnd('\\'));
+                    open(dir);
+                }
+            };
+            if (places.Count == 0) { other(); return; }
+            if (places.Count == 1) { open(UsbBackup.DirOf(S, places[0])); return; }
+            var m = new ContextMenuStrip();
+            foreach (var i in places) { int k = i; m.Items.Add("From " + UsbBackup.PlaceNames[k] + "  (" + UsbBackup.DirOf(S, k) + ")", null, (a, b) => open(UsbBackup.DirOf(S, k))); }
+            m.Items.Add("From another drive or folder…", null, (a, b) => other());
+            m.Show(Cursor.Position);
         }
 
         static string PathText(string p, string empty) { return string.IsNullOrEmpty(p) ? empty : p; }

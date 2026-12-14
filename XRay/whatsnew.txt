@@ -1,6 +1,4 @@
-Patients page: hide patients with no X-rays (the switch beside Filter). They still show when you search for them, when pinned, and on the day they're added.
-Cards or List: the new List view shows name, code, phone, X-rays and last X-ray on one line each. Click a column name to sort by it.
-Sort by Recent, A–Z, Code or Most X-rays. Filter shows only patients with an X-ray today, this week, this month or this year, or only pinned ones.
-Moving an X-ray to the wrong patient can be undone: press Undo on the bar that appears, Ctrl+Z, or right-click an X-ray.
-Print and PDF: 1, 2, 3, 4, 5 or 6 X-rays on a page, portrait or landscape.
-The top of the patients page is one line now (greeting, sensor, clock), so more patients fit on the screen.
+Backup to up to three places: a USB drive, a shared folder on the clinic network, and Google Drive (Settings → Backup, which was "USB backup"). Each is backed up every day or every week when it can be reached; a reminder shows once a day when one can't.
+Weekly check: once a week the app makes sure each backup opens (the list of patients reads, every X-ray file is there, and a sample of X-rays opens). A problem shows in red in Settings → Backup and as a message. Check now runs it any time.
+Restore… asks which place to bring patients back from: one patient or the whole clinic, also onto a new PC.
+Your USB backup keeps working as before.

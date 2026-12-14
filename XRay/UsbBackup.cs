@@ -50,14 +50,31 @@ namespace ElhattabXRay
             try { var r = Path.GetPathRoot(dir); return Directory.Exists(r) && (Directory.Exists(dir) || Directory.Exists(Path.GetDirectoryName(dir.TrimEnd('\\')) ?? r)); } catch { return false; }
         }
 
-        public static bool Due(Settings S)
+        public static readonly string[] PlaceNames = { "USB drive", "Clinic network", "Google Drive" };
+
+        public static string DirOf(Settings S, int place) { return S == null ? "" : (place == 0 ? S.BackupDir : place == 1 ? S.BackupDir2 : S.BackupDir3) ?? ""; }
+        public static string LastOf(Settings S, int place) { return S == null ? "" : (place == 0 ? S.BackupLast : place == 1 ? S.BackupLast2 : S.BackupLast3) ?? ""; }
+        public static string NoteOf(Settings S, int place) { return S == null ? "" : (place == 0 ? S.BackupNote : place == 1 ? S.BackupNote2 : S.BackupNote3) ?? ""; }
+        public static void SetDir(Settings S, int place, string dir) { if (place == 0) S.BackupDir = dir; else if (place == 1) S.BackupDir2 = dir; else S.BackupDir3 = dir; }
+        static void SetResult(Settings S, int place, string last, string note)
         {
-            if (S == null || S.BackupEvery <= 0 || string.IsNullOrEmpty(S.BackupDir)) return false;
+            if (place == 0) { if (last != null) S.BackupLast = last; S.BackupNote = note; }
+            else if (place == 1) { if (last != null) S.BackupLast2 = last; S.BackupNote2 = note; }
+            else { if (last != null) S.BackupLast3 = last; S.BackupNote3 = note; }
+        }
+        /// <summary>Places that are chosen (0 USB, 1 clinic network, 2 Google Drive).</summary>
+        public static List<int> Places(Settings S) { return Enumerable.Range(0, 3).Where(i => DirOf(S, i) != "").ToList(); }
+
+        public static bool Due(Settings S) { return S != null && Places(S).Any(i => Due(S, i)); }
+        public static bool Due(Settings S, int place)
+        {
+            if (S == null || S.BackupEvery <= 0 || DirOf(S, place) == "") return false;
             DateTime last;
-            return !Store.TryDateTime(S.BackupLast, out last) || (DateTime.Now - last).TotalHours >= S.BackupEvery * 24 - 1;
+            return !Store.TryDateTime(LastOf(S, place), out last) || (DateTime.Now - last).TotalHours >= S.BackupEvery * 24 - 1;
         }
 
-        /// <summary>Checks every 10 minutes: backs up when it's time and the drive is plugged in, reminds once a day when it isn't.</summary>
+        /// <summary>Checks every 10 minutes: backs up each place when it's time and it can be reached, reminds once a day when it can't.
+        /// Once a week it also checks that the backups open.</summary>
         public static void Start()
         {
             if (timer != null) return;
@@ -66,40 +83,63 @@ namespace ElhattabXRay
                 try
                 {
                     var S = Settings.Current;
-                    if (!Due(S)) return;
-                    if (DriveThere(S.BackupDir)) { RunNow(); return; }
-                    if (remindedOn.Date == DateTime.Today) return;
-                    remindedOn = DateTime.Today;
-                    var n = Notice; if (n != null) n("The USB backup is due. Plug in the backup drive (" + S.BackupDir + ") and it starts by itself.");
+                    if (S == null || Running) return;
+                    var due = Places(S).Where(i => Due(S, i)).ToList();
+                    var there = due.Where(i => DriveThere(DirOf(S, i))).ToList();
+                    if (there.Count > 0) { RunNow(there).Wait(); }
+                    var missing = due.Except(there).ToList();
+                    if (missing.Count > 0 && remindedOn.Date != DateTime.Today)
+                    {
+                        remindedOn = DateTime.Today;
+                        var n = Notice;
+                        if (n != null) n(missing.Contains(0) && missing.Count == 1
+                            ? "The USB backup is due. Plug in the backup drive (" + S.BackupDir + ") and it starts by itself."
+                            : "A backup is due but can't be reached: " + string.Join(", ", missing.Select(i => PlaceNames[i] + " (" + DirOf(S, i) + ")")) + ".");
+                    }
+                    if (CheckDue(S) && !Running) { var r = Check(); if (S.BackupCheckBad) { var n = Notice; if (n != null) n("Weekly backup check found a problem: " + r); } }
                 }
-                catch (Exception ex) { Log.Write("USB backup check failed", ex); }
+                catch (Exception ex) { Log.Write("Backup check failed", ex); }
             }, null, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10));
         }
 
-        public static Task<string> RunNow()
+        /// <summary>Backs up to every chosen place that can be reached now (or only the places given).</summary>
+        public static Task<string> RunNow(List<int> only = null)
         {
             if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A backup is already running.");
             Say("Backing up…");
             return Task.Run(() =>
             {
-                try { return Run(); }
-                catch (Exception ex)
+                var S = Settings.Current;
+                var lines = new List<string>();
+                try
                 {
-                    Log.Write("USB backup failed", ex);
-                    var S = Settings.Current; if (S != null) { S.BackupNote = "Failed " + Store.Now() + ": " + ex.Message; S.Save(); }
-                    Say("Failed: " + ex.Message);
-                    return "The backup failed: " + ex.Message;
+                    var places = only ?? Places(S);
+                    if (places.Count == 0) return "Choose where the backup goes first.";
+                    foreach (var i in places)
+                    {
+                        try { lines.Add(PlaceNames[i] + ": " + Run(i)); }
+                        catch (Exception ex)
+                        {
+                            Log.Write("Backup to " + PlaceNames[i] + " failed", ex);
+                            if (S != null) { SetResult(S, i, null, "Failed " + Store.Now() + ": " + ex.Message); S.Save(); }
+                            lines.Add(PlaceNames[i] + ": the backup failed: " + ex.Message);
+                        }
+                    }
+                    Say(places.Count == 1 ? lines[0] : "Done.");
+                    return string.Join("\n\n", lines);
                 }
                 finally { Interlocked.Exchange(ref running, 0); var c = Changed; if (c != null) try { c(); } catch { } }
             });
         }
 
-        static string Run()
+        static string Run(int place)
         {
             var S = Settings.Current;
-            if (S == null || string.IsNullOrEmpty(S.BackupDir)) return "Choose the backup drive or folder first.";
-            if (!DriveThere(S.BackupDir)) { Say("The backup drive isn't plugged in."); return "The backup drive (" + S.BackupDir + ") isn't plugged in."; }
-            string root = Root(S.BackupDir);
+            string dir = DirOf(S, place);
+            if (S == null || dir == "") return "Choose the place first.";
+            if (!DriveThere(dir)) { SetResult(S, place, null, "Couldn't be reached " + Store.Now() + "."); S.Save(); return place == 0 ? "The backup drive (" + dir + ") isn't plugged in." : dir + " can't be reached now."; }
+            Say("Backing up to " + PlaceNames[place] + "…");
+            string root = Root(dir);
             Directory.CreateDirectory(Path.Combine(root, "files")); Directory.CreateDirectory(Path.Combine(root, "snapshots"));
 
             var snap = new Snapshot { Made = Store.Now(), Version = Updater.Current.ToString(), Pc = Environment.MachineName, Library = Store.Lib != null && Store.Lib.IsKp ? "KP Dental" : "Elhattab X-Ray" };
@@ -112,7 +152,7 @@ namespace ElhattabXRay
             foreach (var pid in ids)
             {
                 done++;
-                if (done % 50 == 0) Say("Backing up… " + done + " of " + ids.Count + " patients");
+                if (done % 50 == 0) Say("Backing up to " + PlaceNames[place] + "… " + done + " of " + ids.Count + " patients");
                 List<XImage> list;
                 try { list = Store.ImagesOf(pid, true); } catch (Exception ex) { Log.Write("USB backup: X-rays of " + pid + " unreadable", ex); continue; }
                 foreach (var x in list)
@@ -159,14 +199,94 @@ namespace ElhattabXRay
             File.Move(path + ".part", path);
             var olds = Directory.GetFiles(Path.Combine(root, "snapshots"), "backup-*.json").OrderByDescending(f => f).Skip(KeepSnapshots).ToList();
             foreach (var o in olds) try { File.Delete(o); } catch { }
-            try { File.WriteAllText(Path.Combine(root, "READ ME.txt"), "Backup made by Elhattab X-Ray. To bring patients back: Elhattab X-Ray > Settings > USB backup > Restore…\r\nfiles = the X-rays, photos = photos and panoramas, snapshots = the list of patients and X-rays at each backup.\r\nKeep this drive private: it holds patient records.\r\n"); } catch { }
+            try { File.WriteAllText(Path.Combine(root, "READ ME.txt"), "Backup made by Elhattab X-Ray. To bring patients back: Elhattab X-Ray > Settings > Backup > Restore…\r\nfiles = the X-rays, photos = photos and panoramas, snapshots = the list of patients and X-rays at each backup.\r\nKeep this drive private: it holds patient records.\r\n"); } catch { }
 
             string note = snap.Patients.Count + " patients, " + snap.Images.Count + " X-rays (" + copied + " new files, " + (bytes / 1048576.0).ToString("0.#") + " MB)";
             if (failed > 0) note += ". " + failed + " couldn't be copied: " + firstError;
-            S.BackupLast = Store.Now(); S.BackupNote = note; S.Save();
+            SetResult(S, place, Store.Now(), note); S.Save();
             Say("Done: " + note);
-            Log.Write("USB backup to " + root + ": " + note);
+            Log.Write("Backup to " + PlaceNames[place] + " " + root + ": " + note);
             return failed == 0 ? "Backed up: " + note + "." : "Backed up with problems: " + note;
+        }
+
+        public static bool CheckDue(Settings S)
+        {
+            if (S == null || S.BackupEvery <= 0 || Places(S).Count == 0) return false;
+            if (!Places(S).Any(i => LastOf(S, i) != "")) return false;      // nothing backed up yet
+            DateTime last;
+            return !Store.TryDateTime(S.BackupCheckLast, out last) || (DateTime.Now - last).TotalDays >= 7;
+        }
+
+        /// <summary>Checks that each backup that can be reached opens: its newest list of patients reads, every X-ray file
+        /// in it is there with its full size, and a sample of up to 25 X-rays (the newest first, then some at random) opens as a picture.
+        /// Changes nothing. Returns one line per place.</summary>
+        public static string Check()
+        {
+            var S = Settings.Current; if (S == null) return "";
+            if (Interlocked.Exchange(ref running, 1) == 1) return "A backup is running; the check waits for it.";
+            var lines = new List<string>(); bool bad = false;
+            try
+            {
+                foreach (var i in Places(S))
+                {
+                    string dir = DirOf(S, i);
+                    if (!DriveThere(dir)) { lines.Add(PlaceNames[i] + ": not checked (can't be reached now)."); continue; }
+                    Say("Checking the backup on " + PlaceNames[i] + "…");
+                    string line; bool ok = CheckOne(dir, out line);
+                    lines.Add(PlaceNames[i] + ": " + line);
+                    if (!ok) bad = true;
+                }
+                if (lines.Count == 0) return "No backup place chosen.";
+                S.BackupCheckLast = Store.Now(); S.BackupCheckNote = string.Join(" ", lines); S.BackupCheckBad = bad; S.Save();
+                Log.Write("Backup check: " + S.BackupCheckNote);
+                Say(bad ? "Check found a problem." : "Checked: the backups open.");
+                return string.Join("\n", lines);
+            }
+            catch (Exception ex) { Log.Write("Backup check failed", ex); return "The check failed: " + ex.Message; }
+            finally { Interlocked.Exchange(ref running, 0); var c = Changed; if (c != null) try { c(); } catch { } }
+        }
+
+        public static Task<string> CheckNow() { return Task.Run(() => Check()); }
+
+        static bool CheckOne(string dir, out string line)
+        {
+            var snaps = Snapshots(dir);
+            if (snaps.Count == 0) { line = "no backup there yet."; return false; }
+            Snapshot snap;
+            try { snap = Read(snaps[0]); }
+            catch (Exception ex) { line = "the newest backup list can't be read (" + ex.Message + ")."; return false; }
+            string root = RootOf(snaps[0]);
+            int missing = 0, broken = 0, opened = 0;
+            var present = new List<SnapImage>();
+            foreach (var im in snap.Images)
+            {
+                try
+                {
+                    var f = new FileInfo(Path.Combine(root, im.File ?? ""));
+                    if (!f.Exists || f.Length == 0) { missing++; continue; }
+                    present.Add(im);
+                }
+                catch { missing++; }
+            }
+            var rnd = new Random();
+            var sample = present.OrderByDescending(i => i.X != null ? i.X.Taken ?? "" : "").Take(10)
+                .Concat(present.OrderBy(_ => rnd.Next()).Take(15)).Distinct().Take(25).ToList();
+            foreach (var im in sample)
+            {
+                string path = Path.Combine(root, im.File);
+                try
+                {
+                    if (!ImageLoader.Supported(path)) continue;
+                    var g = ImageLoader.Load(path);
+                    if (g == null || g.W < 8 || g.H < 8) broken++; else opened++;
+                }
+                catch (Exception ex) { broken++; Log.Write("Backup check: " + path + " doesn't open", ex); }
+            }
+            DateTime made; string when = Store.TryDateTime(snap.Made, out made) ? made.ToString("d MMM") : snap.Made;
+            line = "backup of " + when + ", " + snap.Patients.Count + " patients and " + snap.Images.Count + " X-rays";
+            if (missing == 0 && broken == 0) { line += ": all files there, " + opened + " opened fine."; return true; }
+            line += ": " + (missing > 0 ? missing + " file(s) missing" : "") + (missing > 0 && broken > 0 ? ", " : "") + (broken > 0 ? broken + " of " + sample.Count + " checked don't open" : "") + "." + (missing > 0 ? " Back up now copies the missing ones again." : "") + (broken > 0 ? " The drive may be failing: use another one." : "");
+            return false;
         }
 
         static string Safe(string s) { foreach (var c in Path.GetInvalidFileNameChars()) s = (s ?? "").Replace(c, '_'); return s; }
@@ -267,7 +387,7 @@ namespace ElhattabXRay
 
         public RestoreForm(string dir)
         {
-            Text = "Restore from the USB backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
+            Text = "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(820, 600); MinimumSize = new Size(640, 440); Padding = new Padding(14);
             files = UsbBackup.Snapshots(dir);
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 84, WrapContents = true };
