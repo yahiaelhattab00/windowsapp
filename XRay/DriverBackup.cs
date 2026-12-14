@@ -12,7 +12,7 @@ namespace ElhattabXRay
     /// </summary>
     public static class DriverBackup
     {
-        const long MaxFile = 80L << 20, MaxTotal = 900L << 20;
+        const long MaxFile = 40L << 20, MaxTotal = 400L << 20;
         static readonly object busy = new object();
 
         public static string Primary { get { return Path.Combine(Settings.Dir, "sensor-driver"); } }
@@ -31,12 +31,14 @@ namespace ElhattabXRay
         public static void BackupAsync(Settings s, bool force, Action<string> done)
         {
             string src = s.KpClientDir;
-            ThreadPool.QueueUserWorkItem(_ =>
+            var th = new Thread(() =>
             {
+                Thread.CurrentThread.Priority = ThreadPriority.Lowest;
                 string msg = "";
                 try { msg = Backup(s, src, force); } catch (Exception ex) { Log.Write("Driver backup failed", ex); msg = "Backup failed: " + ex.Message; }
                 if (done != null) done(msg);
-            });
+            }) { IsBackground = true, Name = "Driver backup" };
+            th.Start();
         }
 
         static string Backup(Settings s, string src, bool force)
@@ -67,6 +69,7 @@ namespace ElhattabXRay
                                 Directory.CreateDirectory(Path.GetDirectoryName(to));
                                 if (File.Exists(to) && new FileInfo(to).Length == f.Length && new FileInfo(to).LastWriteTimeUtc == f.LastWriteTimeUtc) continue;
                                 File.Copy(f.FullName, to, true);
+                                Thread.Sleep(30);                    // keep the disk free for the app
                             }
                             catch (Exception ex) { Log.Write("Driver backup: could not copy " + rel, ex); }
                         }

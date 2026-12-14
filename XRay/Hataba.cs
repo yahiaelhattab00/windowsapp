@@ -1481,6 +1481,11 @@ namespace ElhattabXRay
             var now = DateTime.Now;
             if (now >= moodUntil && mood != restMood) mood = restMood;
             if (now >= nextBlink) { blinkEnd = now.AddMilliseconds(140); nextBlink = now.AddMilliseconds(2500 + (t * 7919 % 3000)); }
+            // he used to redraw his whole see-through window 20 times a second, always; that is what made the app laggy.
+            // Hidden or minimised: no drawing. Standing still: about 5 times a second. Moving, talking, blinking: full speed.
+            if (Host.WindowState == FormWindowState.Minimized) return;
+            bool lively = walking || dragging || mood != restMood || now < blinkEnd || (bubble != null && bubble.Visible);
+            if (!lively && t % 4 != 0) return;
             Render();
         }
 

@@ -194,11 +194,11 @@ namespace ElhattabXRay
                     keepStudy = new System.Threading.Timer(_ => Study(), null, 3 * 3600000, 3 * 3600000);   // a little more study every 3 hours
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
                     keepBrain = new System.Threading.Timer(_ => Brain.Tick((m, ok) => Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12)), null, 30000, 600000);   // Colab brain arriving, night training
-                    System.Threading.Thread.Sleep(70000);
+                    System.Threading.Thread.Sleep(300000);        // 5 minutes after start: not while the doctor is opening the first patients
                     Study();
                 }
                 catch (Exception ex) { Log.Write("Assistant study stopped", ex); }
-            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest };
             t.Start();
         }
 
@@ -217,7 +217,7 @@ namespace ElhattabXRay
                     if (Assistant.UpToDate(x)) continue;
                     if (!File.Exists(x.FullPath)) continue;
                     try { var g = ImageLoader.Load(x.FullPath); Assistant.Learn(x, g); n++; } catch { }
-                    System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : 300);
+                    System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : 600);
                 }
                 Assistant.Flush();
                 // KP's picture processing: learn from KP's own processed copies (40 per run, newest first)
