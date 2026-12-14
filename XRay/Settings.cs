@@ -156,6 +156,17 @@ namespace ElhattabXRay
         public int BackupEvery { get; set; }              // days between USB backups: 0 off, 1 daily, 7 weekly
         public string BackupLast { get; set; }
         public string BackupNote { get; set; }
+        // up to two more backup places (same layout as the USB one): 2 the clinic network, 3 Google Drive
+        public string BackupDir2 { get; set; }
+        public string BackupLast2 { get; set; }
+        public string BackupNote2 { get; set; }
+        public string BackupDir3 { get; set; }
+        public string BackupLast3 { get; set; }
+        public string BackupNote3 { get; set; }
+        // weekly check that each backup opens (every X-ray file there, a sample decoded)
+        public string BackupCheckLast { get; set; }
+        public string BackupCheckNote { get; set; }
+        public bool BackupCheckBad { get; set; }
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
         [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }
