@@ -60,7 +60,7 @@ namespace ElhattabXRay
         Segmented capSeg, seriesSeg, sizeSeg;
         Toggle severalTgl, autoTgl;
         Panel severalRow, seriesRow, toothRow;
-        Panel seriesPanel;
+        Panel seriesPanel; CaptureGuide guide;
         Label seriesTitle;
         TableLayoutPanel mount;
         FlowLayoutPanel thumbs;
@@ -716,7 +716,12 @@ namespace ElhattabXRay
             earlier.Click += (s, e) => EarlierSeriesMenu().Show(earlier, 0, earlier.Height);
             sHead.Controls.Add(earlier);
             sHead.Controls.Add(new Label { Text = "Click a box to (re)take that one next. Double-click to view.", AutoSize = true, ForeColor = Theme.Dim, Font = Theme.Small, Margin = new Padding(10, 14, 0, 0) });
-            seriesPanel.Controls.Add(mount); seriesPanel.Controls.Add(sHead);
+            guide = new CaptureGuide();
+            guide.BackBtn.Click += (s, e) => { var t = CurrentTemplate; if (t == null || nextSlot < 0) return; nextSlot = (nextSlot - 1 + t.Slots.Count) % t.Slots.Count; FillMount(); };
+            guide.SkipBtn.Click += (s, e) => { if (nextSlot < 0) return; int n = FirstEmpty(nextSlot + 1); if (n >= 0) nextSlot = n; else { var t = CurrentTemplate; if (t != null) nextSlot = (nextSlot + 1) % t.Slots.Count; } FillMount(); };
+            guide.PrintBtn.Click += (s, e) => { if (activeSeries != null) PrintImages(Store.ImagesOfSeries(activeSeries.Id).Where(x => x.Slot >= 0).OrderBy(x => x.Slot).ToList()); };
+            guide.NewBtn.Click += (s, e) => { activeSeries = null; nextSlot = 0; ShowSeries(); };
+            seriesPanel.Controls.Add(mount); seriesPanel.Controls.Add(guide); seriesPanel.Controls.Add(sHead);
 
             thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
             photoStrip = new PhotoStrip { Dock = DockStyle.Bottom, Visible = false };
@@ -1128,7 +1133,7 @@ namespace ElhattabXRay
             seriesPanel.Visible = on;
             if (!on) return;
             var tpl = CurrentTemplate;
-            seriesPanel.Height = tpl.Rows == 1 ? 280 : 500;
+            seriesPanel.Height = (tpl.Rows == 1 ? 280 : 500) + guide.Height;
             mount.SuspendLayout();
             foreach (Control c in mount.Controls.Cast<Control>().ToList()) c.Dispose();
             mount.Controls.Clear(); mount.ColumnStyles.Clear(); mount.RowStyles.Clear();
@@ -1203,6 +1208,7 @@ namespace ElhattabXRay
             seriesTitle.Text = tpl.Name + ":  " + (activeSeries == null ? "new series – starts with the next X-ray" :
                 "started " + StartedText(activeSeries) + "   •   " + done + " of " + tpl.Slots.Count + " taken") +
                 (nextSlot < 0 ? "   •   complete" : "");
+            guide.Set(tpl, nextSlot, new HashSet<int>(imgs.Select(x => x.Slot).Where(s => s >= 0)), activeSeries != null);
         }
 
         static string StartedText(Series s) { DateTime d; return Store.TryDateTime(s.Started, out d) ? d.ToString("dd/MM/yyyy h:mm tt") : s.Started; }
