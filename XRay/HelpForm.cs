@@ -214,7 +214,7 @@ namespace ElhattabXRay
             title.Text = Lessons[l][1];
             stepCap.Visible = true; lessonBar.Visible = true; stepCap.ForeColor = Theme.Orange; nextBtn.Enabled = true;
             stepCap.Text = "LESSON " + (l + 1) + " OF " + Lessons.Length + "   ·   STEP " + (step + 1) + " OF " + n + "   " + new string('●', step + 1) + new string('○', n - step - 1);
-            body.Font = new Font("Segoe UI", 13f);
+            body.Font = Theme.F("Segoe UI", 13f);
             body.Text = Lessons[l][step + 2];
             backBtn.Enabled = step > 0;
             bool last = step == n - 1;

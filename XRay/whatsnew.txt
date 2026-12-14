@@ -1,3 +1,2 @@
-Short lessons inside the app: press Help (the ? on the left, or Ctrl+F1). Eight lessons of a few steps each, read one step at a time with Next and Back: your first X-ray, a full-mouth or bitewing series, reading an X-ray in the viewer, finding patients fast, fixing a mistake, printing and sharing, keeping a backup, and teaching Hataba.
-Each finished lesson gets a green tick. Help opens on the lessons until you finish one; the how-to pages are still underneath.
-Everything is in the app; nothing goes online.
+UI size: Settings → Appearance → UI size makes the main window's text and boxes Smaller, Normal, Larger or Largest. The change shows at once.
+Prints, exported files and the patient screen stay the same at every size.

@@ -315,12 +315,12 @@ namespace ElhattabXRay
             }
             fn.Row("Parts of the name", "Used when you export or save an X-ray as a picture.", null, chips);
             lExample = fn.Row("", "Example:  " + Settings.FileName(S, "125", "Sample Patient", DateTime.Now, "16 17") + ".jpg").Desc;
-            lExample.Font = new Font("Consolas", 9f);
+            lExample.Font = Theme.F("Consolas", 9f);
 
             // ---------- Old software
             var old = Add("Old software (KP Dental)");
             lKpInstall = old.Row("Installation", File.Exists(S.KpExe) ? S.KpExe : "Not found").Desc;
-            lKpInstall.Font = new Font("Consolas", 9f);
+            lKpInstall.Font = Theme.F("Consolas", 9f);
             old.Row("Start KP Dental if it is closed", "Only used when the sensor isn't driven directly by this app.", Tg(S.StartKpIfClosed, v => S.StartKpIfClosed = v));
             lKpFolder = old.Row("KP Dental folder", PathText(S.KpFolder, "Not watched"), null, Buttons(Btn("Change…", ChangeKpFolder))).Desc;
             old.Items.Last().Note = "New X-rays KP saves anywhere in here are picked up too. KP's own files are never changed.";
@@ -360,6 +360,10 @@ namespace ElhattabXRay
                 };
             }
             ap.Row("Colours", "Elhattab is your clinic's green and gold. Indigo and Clinic blue are new looks; each works in light and dark.", null, Buttons(sws));
+            var size = new Segmented(Theme.ZoomNames);
+            size.SetQuiet(Math.Max(0, Array.IndexOf(Theme.ZoomSteps, S.UiZoom == 0 ? 100 : S.UiZoom)));
+            size.Changed += () => { S.UiZoom = Theme.ZoomSteps[size.Index]; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
+            ap.Row("UI size", "Makes the text and the boxes of this window bigger or smaller. Prints and the patient screen stay the same.", size);
             var clock = new Segmented("12-hour (AM/PM)", "24-hour");
             clock.SetQuiet(S.Clock24 ? 1 : 0);
             var lNow = ap.Row("Time", "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now", clock).Desc;
@@ -840,7 +844,8 @@ namespace ElhattabXRay
         readonly List<int> lines = new List<int>();
         public event Action Relayout;
         const int Pad = 22;
-        static readonly Font TitleFont = new Font("Segoe UI Semibold", 13f);
+        static Font titleFont; static float titleZoom;
+        static Font TitleFont { get { if (titleFont == null || titleZoom != Theme.Zoom) { titleFont = Theme.F("Segoe UI Semibold", 13f); titleZoom = Theme.Zoom; } return titleFont; } }
 
         public SetCard(string t) { title = t; Radius = 22; Padding = new Padding(0); }
 
@@ -979,7 +984,7 @@ namespace ElhattabXRay
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = text; Font = Theme.Bold; Cursor = Cursors.Hand; Height = 34; Margin = new Padding(0, 0, 8, 6);
-            Width = TextRenderer.MeasureText("✓  " + text, Font).Width + 26;
+            Width = Theme.Measured(TextRenderer.MeasureText("✓  " + text, Font).Width + 26);
         }
         public bool Checked { get { return on; } set { if (on == value) return; on = value; Invalidate(); } }
         protected override void OnClick(EventArgs e) { on = !on; Invalidate(); var c = Changed; if (c != null) c(); base.OnClick(e); }
