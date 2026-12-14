@@ -2021,6 +2021,13 @@ namespace ElhattabXRay
                 else { kp.Restart(); Balloon("Looking for KP Dental again…"); }
             };
             setPage.CheckUpdates = () => CheckUpdate(true);
+            setPage.MoveProgram = root =>
+            {
+                try { S.Save(); Assistant.Flush(); } catch { }
+                string err;
+                if (!Install.MoveProgram(root, out err)) { MessageBox.Show(this, "The program wasn't moved: " + err, "Move the program", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                reallyExit = true; Close();
+            };
             setPage.ScreenOpen = () => OpenScreen();
             setPage.ScreenChanged = () =>
             {

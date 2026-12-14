@@ -20,6 +20,7 @@ namespace ElhattabXRay
 
         // what the main window does when something here changes
         public Action ScreenChanged, ScreenOpen;
+        public Action<string> MoveProgram;
         public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
@@ -86,6 +87,8 @@ namespace ElhattabXRay
             folder.Row("KP's tooth chart runs the other way", "Turn on if teeth show on the wrong side in one of the two programs.", Tg(S.KpMirrorTeeth, v => { bool old = S.KpMirrorTeeth; S.KpMirrorTeeth = v; S.Save(); var f = FoldersChanged; if (f != null) f(S.DataDir, S.KpFolder, S.KpDataDir, old, false); }, false));
             lData = folder.Row("This app's folder", PathText(S.DataDir, ""), null, Buttons(Btn("Move…", ChangeData), Btn("Open", () => OpenFolder(S.DataDir)))).Desc;
             folder.Items.Last().Note = "Inbox, measurements, series and display settings (and all X-rays when KP isn't used).";
+            folder.Row("The program", PathText(Updater.AppDir, ""), null, Buttons(Btn("Move…", MoveProgramTo)));
+            folder.Items.Last().Note = "Moves the program, its settings and Hataba's trainer to another drive. The app closes for a minute and opens again from there.";
 
             // ---------- Clinic server and cloud copy
             var cs = Add("Clinic server & cloud copy");
@@ -798,6 +801,18 @@ namespace ElhattabXRay
                 return;
             }
             SetFolders(p, S.KpFolder, S.KpDataDir, false);
+        }
+
+        void MoveProgramTo()
+        {
+            string p = Browse("", "Choose a drive or folder to move the program to, for example D:.");
+            if (p == null) return;
+            if (p.Length <= 3) p = Path.Combine(p, "Elhattab X-Ray");
+            if (p.StartsWith(Updater.AppDir, StringComparison.OrdinalIgnoreCase) || p.StartsWith(Settings.Dir, StringComparison.OrdinalIgnoreCase))
+            { MessageBox.Show(this, "Choose a folder outside the program's own folders.", "Settings"); return; }
+            if (MessageBox.Show(this, "Move the program to\n" + p + " ?\n\nElhattab X-Ray closes, moves itself (program, settings, updates, Hataba's trainer) and opens again from there in about a minute. Shortcuts and start with Windows follow it. X-rays and patients are not touched.",
+                    "Move the program", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            var m = MoveProgram; if (m != null) m(p);
         }
 
         void ChangeKpFolder()

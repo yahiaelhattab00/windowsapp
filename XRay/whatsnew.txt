@@ -1,1 +1,2 @@
-Move off drive C: Settings → Folders → This app's folder → Move… moves all of Elhattab X-Ray's X-rays, photos and backups to another drive (for example D:). Every file is copied and checked before the old copy is removed, so nothing is lost, and the app carries on from the new place.
+Move the program off drive C: Settings → Folders → The program → Move… Pick drive D: (or a folder on it). Elhattab X-Ray closes, moves the program, its settings, updates and Hataba's trainer there, and opens again from the new place in about a minute. Shortcuts and start with Windows follow it, and updates keep installing there.
+X-rays and patients move separately with This app's folder → Move….

@@ -267,7 +267,18 @@ namespace ElhattabXRay
             Pinned = new System.Collections.Generic.List<string>();
         }
 
-        public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay"); } }
+        static string dir;
+        /// <summary>Settings, updates, capture and Hataba's files: C:\ProgramData\ElhattabXRay, or where "Move the program" put them.</summary>
+        public static string Dir
+        {
+            get
+            {
+                if (dir != null) return dir;
+                string moved = Install.Pointer("HomeDir");
+                return dir = !string.IsNullOrEmpty(moved) && Directory.Exists(moved) ? moved
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElhattabXRay");
+            }
+        }
         static string FilePath { get { return Path.Combine(Dir, "settings.json"); } }
 
         public static Settings Load()
