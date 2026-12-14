@@ -143,9 +143,15 @@ namespace ElhattabXRay
         public string ClinicToken { get; set; }           // encrypted on this PC
         public string ClinicLast { get; set; }
         public string ClinicNote { get; set; }
-        public int PrintPerPage { get; set; }             // X-rays on each printed page: 1, 2, 4 or 6 (0 = 1)
+        public int PrintPerPage { get; set; }             // X-rays on each printed page: 1 to 6 (0 = 1)
         public bool PrintLandscape { get; set; }
         public bool PrintNoHeading { get; set; }          // leave out the clinic name, address and logo
+        // patients page (this PC)
+        public int PatientView { get; set; }              // 0 cards, 1 list
+        public string PatientSort { get; set; }           // "recent" (null), "az", "code", "count"
+        public bool HideEmptyPatients { get; set; }       // hide patients with no X-rays (not while searching, not pinned or added today)
+        public int PatientSeenDays { get; set; }          // only patients with an X-ray in the last N days (0 = any time)
+        public bool PatientPinnedOnly { get; set; }
         public string BackupDir { get; set; }             // USB backup: the drive or folder it goes to ("" = off)
         public int BackupEvery { get; set; }              // days between USB backups: 0 off, 1 daily, 7 weekly
         public string BackupLast { get; set; }

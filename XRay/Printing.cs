@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    /// <summary>Pages of X-rays: 1, 2, 4 or 6 on a page, with the clinic's name, address and logo at the top.
+    /// <summary>Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top.
     /// Used for printing and for PDF.</summary>
     public class PrintSheet : IDisposable
     {
@@ -30,8 +30,9 @@ namespace ElhattabXRay
             switch (PerPage)
             {
                 case 2: cols = Landscape ? 2 : 1; rows = Landscape ? 1 : 2; break;
+                case 3: cols = Landscape ? 3 : 1; rows = Landscape ? 1 : 3; break;
                 case 4: cols = 2; rows = 2; break;
-                case 6: cols = Landscape ? 3 : 2; rows = Landscape ? 2 : 3; break;
+                case 5: case 6: cols = Landscape ? 3 : 2; rows = Landscape ? 2 : 3; break;
                 default: cols = 1; rows = 1; break;
             }
         }
@@ -199,7 +200,7 @@ namespace ElhattabXRay
         {
             var st = Settings.Current ?? new Settings();
             sheet = new PrintSheet { Items = items, Custom = custom, PerPage = Math.Max(1, st.PrintPerPage), Landscape = st.PrintLandscape, Heading = !st.PrintNoHeading };
-            if (new[] { 1, 2, 4, 6 }.All(n => n != sheet.PerPage)) sheet.PerPage = 1;
+            if (sheet.PerPage < 1 || sheet.PerPage > 6) sheet.PerPage = 1;
             if (items.Count == 1) sheet.PerPage = 1;
             Text = pdfFirst ? "Save X-rays as PDF" : "Print X-rays"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false; MinimizeBox = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(900, 680); MinimumSize = new Size(760, 560);
@@ -210,9 +211,9 @@ namespace ElhattabXRay
             Func<string, Label> cap = t => new Label { Text = t, AutoSize = true, Font = Theme.Bold, Margin = new Padding(2, 12, 0, 4) };
             flow.Controls.Add(new Label { Text = items.Count + (items.Count == 1 ? " X-ray" : " X-rays"), AutoSize = true, Font = new Font("Segoe UI Semibold", 13f), Margin = new Padding(2, 0, 0, 4) });
             flow.Controls.Add(cap("X-rays on each page"));
-            var per = new Segmented("1", "2", "4", "6") { Width = 250 };
-            per.SetQuiet(Array.IndexOf(new[] { 1, 2, 4, 6 }, sheet.PerPage));
-            per.Changed += () => { sheet.PerPage = new[] { 1, 2, 4, 6 }[per.Index]; st.PrintPerPage = sheet.PerPage; st.Save(); page = 0; Redraw(); };
+            var per = new Segmented("1", "2", "3", "4", "5", "6") { Width = 250 };
+            per.SetQuiet(sheet.PerPage - 1);
+            per.Changed += () => { sheet.PerPage = per.Index + 1; st.PrintPerPage = sheet.PerPage; st.Save(); page = 0; Redraw(); };
             flow.Controls.Add(per);
             flow.Controls.Add(cap("Page"));
             var turn = new Segmented("Portrait", "Landscape") { Width = 250 };

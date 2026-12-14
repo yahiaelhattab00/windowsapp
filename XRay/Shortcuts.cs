@@ -17,7 +17,7 @@ namespace ElhattabXRay
                 "Arrow keys|Move between patients", "Enter|Open", "F2|Edit details", "P|Pin / unpin", "Delete|Remove patient", "Menu key|Options" },
             new[] { "A patient's page",
                 "Arrow keys, Home, End|Move between X-rays", "Enter|Open in the viewer", "Space|Tick / untick", "Ctrl+A|Tick all", "S|Select mode",
-                "R / Shift+R|Turn right / left", "T|Which teeth", "M|Move to another patient", "X|Export", "Delete|Remove from the list",
+                "R / Shift+R|Turn right / left", "T|Which teeth", "M|Move to another patient", "Ctrl+Z|Undo the last move", "X|Export", "Delete|Remove from the list",
                 "F2 · N · P|Edit · Notes · Pin", "Ctrl+T|Case timer", "Ctrl+I|Import files", "Backspace|Back to patients" },
             new[] { "Viewer",
                 "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Invert",

@@ -35,7 +35,11 @@ namespace ElhattabXRay
         StatCard stPatients, stXrays;
         StatusPill homeStatus, pageStatus;
         SearchBox searchBox;
-        Segmented sortSeg;
+        Segmented sortSeg, viewSeg;
+        Pill filterBtn;
+        Toggle hideEmptyTgl;
+        Action layoutTools;
+        PatientListHeader listHeader;
         FlowLayoutPanel grid;
         Label gridNote;
         LinkLabel updateLink, updateLink2;
@@ -419,35 +423,35 @@ namespace ElhattabXRay
         void BuildHome()
         {
             home = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
+            sort = string.IsNullOrEmpty(S.PatientSort) ? "recent" : S.PatientSort;
 
-            // greeting: Good morning, Dr. ...
-            var hello = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Back };
+            // one header: Good morning, Dr. ... and the date on the left; sensor, clock and Chairside on the right
+            var hello = new Panel { Dock = DockStyle.Top, Height = 92, BackColor = Theme.Back };
             greet = L("", new Font("Segoe UI Semibold", 20f), Theme.Text); greet.Location = new Point(0, 2);
-            greetSub = L("", Theme.UiFont, Theme.Dim); greetSub.Location = new Point(2, 44);
+            greetSub = L("", Theme.UiFont, Theme.Dim); greetSub.Location = new Point(2, 46);
             hello.Controls.Add(greet); hello.Controls.Add(greetSub);
             UpdateGreeting();
-
-            var top = new Panel { Dock = DockStyle.Top, Height = 104, BackColor = Theme.Back };
-            clock = new ClockCard { Location = new Point(0, 4) };
-            stPatients = new StatCard("Patients") { Location = new Point(274, 4) };
-            stXrays = new StatCard("X-rays") { Location = new Point(518, 4) };
-            top.Controls.Add(clock);
+            clock = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            stPatients = new StatCard("Patients"); stXrays = new StatCard("X-rays");      // totals are on the Statistics page
             homeStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             updateLink = MakeUpdateLink();
-            top.Controls.Add(homeStatus);     // patient and X-ray totals are on the Statistics page
-            top.Controls.Add(updateLink);
-            chairPill = MakeChairPill(); top.Controls.Add(chairPill);
-            top.Resize += (s, e) =>
+            chairPill = MakeChairPill();
+            hello.Controls.Add(homeStatus); hello.Controls.Add(clock); hello.Controls.Add(chairPill); hello.Controls.Add(updateLink);
+            hello.Resize += (s, e) =>
             {
-                homeStatus.Location = new Point(top.Width - homeStatus.Width, 6);
-                chairPill.Location = new Point(top.Width - chairPill.Width, 50);
+                homeStatus.Location = new Point(hello.Width - homeStatus.Width, 6);
+                chairPill.Location = new Point(hello.Width - chairPill.Width, 50);
+                // the clock sits beside the sensor when the greeting leaves room, else on the second line
+                bool wide = hello.Width - homeStatus.Width - clock.Width - 14 > greet.Right + 24;
+                clock.Location = wide ? new Point(homeStatus.Left - clock.Width - 6, 6) : new Point(chairPill.Left - clock.Width - 10, 50);
+                clock.Visible = wide || clock.Left > greetSub.Right + 16;
                 PlaceUpdateLinks();
             };
 
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
             searchBox = new SearchBox("Search by name, code or phone") { Location = new Point(0, 2), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             var newBtn = Theme.Btn("New patient", (s, e) => NewPatient(), 0, true);
-            newBtn.Glyph = ""; newBtn.Height = 54; newBtn.Font = new Font("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
+            newBtn.Glyph = "\uE710"; newBtn.Height = 54; newBtn.Font = new Font("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
             newBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             searchRow.Controls.Add(searchBox); searchRow.Controls.Add(newBtn);
             searchRow.Resize += (s, e) => { newBtn.Location = new Point(searchRow.Width - newBtn.Width, 2); searchBox.Width = searchRow.Width - newBtn.Width - 14; };
@@ -459,21 +463,106 @@ namespace ElhattabXRay
                 if (e.KeyCode == Keys.Escape) { search.Text = ""; e.SuppressKeyPress = true; }
             };
 
-            var sortRow = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Theme.Back };
-            sortSeg = new Segmented("Recent", "A–Z") { Location = new Point(0, 6) };
-            sortSeg.SetQuiet(sort == "az" ? 1 : 0);
-            sortSeg.Changed += () => { sort = sortSeg.Index == 1 ? "az" : "recent"; FillPatients(); };
-            gridNote = L("", Theme.Small, Theme.Dim); gridNote.Location = new Point(sortSeg.Right + 16, 16);
+            // tools: sort, filter, hide patients with no X-rays, Cards / List
+            var tools = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Back };
+            sortSeg = new Segmented("Recent", "A–Z", "Code", "Most X-rays") { Location = new Point(0, 4) };
+            sortSeg.SetQuiet(Math.Max(0, Array.IndexOf(SortKeys, sort)));
+            sortSeg.Changed += () => SetSort(SortKeys[sortSeg.Index]);
+            tips.SetToolTip(sortSeg, "Order of the patients (in the List view you can also click a column name)");
+            filterBtn = Theme.Btn("Filter", (s, e) => FilterMenu().Show(filterBtn, 0, filterBtn.Height)); filterBtn.Glyph = "\uE71C";
+            filterBtn.Location = new Point(sortSeg.Right + 10, 6);
+            tips.SetToolTip(filterBtn, "Show only patients seen lately, or only pinned ones");
+            hideEmptyTgl = new Toggle { Checked = S.HideEmptyPatients };
+            var hideLbl = L("Hide patients with no X-rays", Theme.UiFont, Theme.Text); hideLbl.Cursor = Cursors.Hand;
+            hideLbl.Click += (s, e) => hideEmptyTgl.Checked = !hideEmptyTgl.Checked;
+            hideEmptyTgl.Changed += () => { S.HideEmptyPatients = hideEmptyTgl.Checked; S.Save(); FillPatients(); };
+            tips.SetToolTip(hideEmptyTgl, "Patients without any X-ray leave the list.\nThey still show when you search, when pinned, and on the day they're added.");
+            tips.SetToolTip(hideLbl, "Patients without any X-ray leave the list.\nThey still show when you search, when pinned, and on the day they're added.");
+            viewSeg = new Segmented("Cards", "List") { Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            viewSeg.SetQuiet(S.PatientView == 1 ? 1 : 0);
+            viewSeg.Changed += () => { S.PatientView = viewSeg.Index; S.Save(); FillPatients(); };
+            tools.Controls.Add(sortSeg); tools.Controls.Add(filterBtn); tools.Controls.Add(hideEmptyTgl); tools.Controls.Add(hideLbl); tools.Controls.Add(viewSeg);
+            layoutTools = () =>
+            {
+                viewSeg.Location = new Point(tools.Width - viewSeg.Width, 4);
+                filterBtn.Location = new Point(sortSeg.Right + 10, 6);
+                hideEmptyTgl.Location = new Point(filterBtn.Right + 18, 11);
+                hideLbl.Location = new Point(hideEmptyTgl.Right + 8, 14);
+                const string full = "Hide patients with no X-rays";
+                hideLbl.Text = hideLbl.Left + TextRenderer.MeasureText(full, hideLbl.Font).Width < viewSeg.Left - 12 ? full : "Hide no X-rays";
+            };
+            tools.Resize += (s, e) => layoutTools();
+
+            // a line under the tools: what's shown, then Find duplicates and Recycle bin
+            var noteRow = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Theme.Back };
+            gridNote = new Label { AutoSize = false, AutoEllipsis = true, Font = Theme.Small, ForeColor = Theme.Dim, BackColor = Theme.Back, Location = new Point(2, 4), Height = 22, TextAlign = ContentAlignment.MiddleLeft };
             var removedLink = new LinkLabel { Text = "Recycle bin", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             removedLink.LinkClicked += (s, e) => ShowRemovedPatients();
             var dupLink = new LinkLabel { Text = "Find duplicates", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             dupLink.LinkClicked += (s, e) => ShowDuplicates();
-            sortRow.Controls.Add(sortSeg); sortRow.Controls.Add(gridNote); sortRow.Controls.Add(removedLink); sortRow.Controls.Add(dupLink);
-            sortRow.Resize += (s, e) => { removedLink.Location = new Point(sortRow.Width - removedLink.Width - 4, 16); dupLink.Location = new Point(removedLink.Left - dupLink.Width - 14, 16); };
+            noteRow.Controls.Add(gridNote); noteRow.Controls.Add(removedLink); noteRow.Controls.Add(dupLink);
+            noteRow.Resize += (s, e) =>
+            {
+                removedLink.Location = new Point(noteRow.Width - removedLink.Width - 4, 6); dupLink.Location = new Point(removedLink.Left - dupLink.Width - 14, 6);
+                gridNote.Width = Math.Max(60, dupLink.Left - 16);
+            };
+
+            listHeader = new PatientListHeader { Dock = DockStyle.Top, Visible = false, BackColor = Theme.Back, Sort = sort };
+            listHeader.SortClicked += k => SetSort(k);
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
+            grid.Resize += (s, e) => SizeRows();
 
-            home.Controls.Add(grid); home.Controls.Add(sortRow); home.Controls.Add(searchRow); home.Controls.Add(top); home.Controls.Add(hello);
+            home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(searchRow); home.Controls.Add(hello);
+        }
+
+        static readonly string[] SortKeys = { "recent", "az", "code", "count" };
+
+        void SetSort(string key)
+        {
+            sort = key; S.PatientSort = key == "recent" ? null : key; S.Save();
+            sortSeg.SetQuiet(Math.Max(0, Array.IndexOf(SortKeys, key)));
+            FillPatients();
+        }
+
+        /// <summary>Filter: patients with an X-ray in the last N days, pinned only, no X-rays hidden.</summary>
+        ContextMenuStrip FilterMenu()
+        {
+            var m = new ContextMenuStrip();
+            m.Items.Add(new ToolStripLabel("Last X-ray") { ForeColor = SystemColors.GrayText });
+            foreach (var d in new[] { 0, 1, 7, 30, 365 })
+            {
+                int days = d;
+                string t = days == 0 ? "Any time" : days == 1 ? "Today" : days == 365 ? "In the last 12 months" : "In the last " + days + " days";
+                var it = new ToolStripMenuItem(t) { Checked = S.PatientSeenDays == days };
+                it.Click += (s, e) => { S.PatientSeenDays = days; S.Save(); FillPatients(); };
+                m.Items.Add(it);
+            }
+            m.Items.Add(new ToolStripSeparator());
+            var pin = new ToolStripMenuItem("Only pinned patients") { Checked = S.PatientPinnedOnly };
+            pin.Click += (s, e) => { S.PatientPinnedOnly = !S.PatientPinnedOnly; S.Save(); FillPatients(); };
+            m.Items.Add(pin);
+            var hide = new ToolStripMenuItem("Hide patients with no X-rays") { Checked = S.HideEmptyPatients };
+            hide.Click += (s, e) => hideEmptyTgl.Checked = !S.HideEmptyPatients;
+            m.Items.Add(hide);
+            if (FiltersOn > 0 || S.HideEmptyPatients)
+            {
+                m.Items.Add(new ToolStripSeparator());
+                m.Items.Add("Show every patient", null, (s, e) => { S.PatientSeenDays = 0; S.PatientPinnedOnly = false; S.Save(); hideEmptyTgl.Checked = false; FillPatients(); });
+            }
+            return m;
+        }
+
+        int FiltersOn { get { return (S.PatientSeenDays > 0 ? 1 : 0) + (S.PatientPinnedOnly ? 1 : 0); } }
+
+        /// <summary>List rows fill the width of the patients page.</summary>
+        void SizeRows()
+        {
+            if (grid == null) return;
+            int w = grid.ClientSize.Width - grid.Padding.Horizontal - (grid.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth) - 4;
+            w = Math.Max(500, w);
+            foreach (var c in grid.Controls.OfType<PatientCard>()) if (c.Row && c.Width != w) c.Width = w;
+            if (listHeader != null && listHeader.RowWidth != w) { listHeader.RowWidth = w; listHeader.Invalidate(); }
         }
 
         LinkLabel MakeUpdateLink()
@@ -631,7 +720,7 @@ namespace ElhattabXRay
 
             thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
             photoStrip = new PhotoStrip { Dock = DockStyle.Bottom, Visible = false };
-            xrays.Controls.Add(thumbs); xrays.Controls.Add(photoStrip); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(selBar); xrays.Controls.Add(xHead);
+            xrays.Controls.Add(thumbs); xrays.Controls.Add(photoStrip); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(BuildUndoBar()); xrays.Controls.Add(selBar); xrays.Controls.Add(xHead);
 
             page.Controls.Add(xrays); page.Controls.Add(left); page.Controls.Add(Gap(8)); page.Controls.Add(header);
         }
@@ -689,22 +778,59 @@ namespace ElhattabXRay
         {
             if (!onHome) { homeDirty = true; return; }
             homeDirty = false;
-            var list = Store.Search(search.Text, sort);
+            bool searching = search.Text.Trim() != "";
+            var list = Store.Search(search.Text, sort == "count" ? "recent" : sort);
+            var counts = Store.Counts();
+            var last = Store.LastActivity();
+            if (sort == "count" && !searching)
+                list = list.Select((p, i) => new { p, i }).OrderByDescending(a => { int n; counts.TryGetValue(a.p.Id, out n); return n; }).ThenBy(a => a.i).Select(a => a.p).ToList();
+
+            // filters (off while searching, so a patient is always found by name, code or phone)
+            int hiddenEmpty = 0, hiddenOther = 0;
+            if (!searching && (S.HideEmptyPatients || FiltersOn > 0))
+            {
+                DateTime today = DateTime.Today, since = S.PatientSeenDays > 0 ? today.AddDays(1 - S.PatientSeenDays) : DateTime.MinValue;
+                var keep = new List<Patient>(list.Count);
+                foreach (var p in list)
+                {
+                    int n; counts.TryGetValue(p.Id, out n);
+                    bool pinned = S.IsPinned(p.Id);
+                    DateTime made; bool addedToday = Store.TryDateTime(p.Created, out made) && made.Date == today;
+                    if (S.PatientPinnedOnly && !pinned) { hiddenOther++; continue; }
+                    if (S.HideEmptyPatients && n == 0 && !pinned && !addedToday) { hiddenEmpty++; continue; }
+                    if (S.PatientSeenDays > 0)
+                    {
+                        string t; DateTime d;
+                        if (!(last.TryGetValue(p.Id, out t) && Store.TryDateTime(t, out d) && d >= since) && !addedToday) { hiddenOther++; continue; }
+                    }
+                    keep.Add(p);
+                }
+                list = keep;
+            }
             if (S.Pinned != null && S.Pinned.Count > 0)
             {
                 var pins = S.Pinned;
                 list = list.Where(p => pins.Contains(p.Id)).OrderBy(p => pins.IndexOf(p.Id)).Concat(list.Where(p => !pins.Contains(p.Id))).ToList();
             }
             UpdateGreeting();
-            var counts = Store.Counts();
-            var last = Store.LastActivity();
             int total = Store.Patients.Count;
             stPatients.Value = total.ToString("N0"); stPatients.Invalidate();
             stXrays.Value = counts.Where(kv => kv.Key != "").Sum(kv => kv.Value).ToString("N0"); stXrays.Invalidate();
             int inbox; counts.TryGetValue("", out inbox);
-            rbInbox.Glyph = ""; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
+            rbInbox.Glyph = "\uE715"; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
 
-            const int max = 240;
+            bool rows = S.PatientView == 1;
+            if (viewSeg != null) viewSeg.SetQuiet(rows ? 1 : 0);
+            if (listHeader != null) { listHeader.Visible = rows; listHeader.Sort = sort; listHeader.Invalidate(); }
+            if (filterBtn != null)
+            {
+                int f = FiltersOn;
+                filterBtn.Text = f > 0 ? "Filter · " + f : "Filter"; filterBtn.Selected = f > 0; filterBtn.AutoWidth(); filterBtn.Invalidate();
+                if (layoutTools != null) layoutTools();
+            }
+            if (hideEmptyTgl != null && hideEmptyTgl.Checked != S.HideEmptyPatients) hideEmptyTgl.Checked = S.HideEmptyPatients;
+
+            int max = rows ? 600 : 240;
             homeSel = -1;
             grid.SuspendLayout();
             foreach (Control c in grid.Controls.Cast<Control>().ToList()) c.Dispose();
@@ -713,7 +839,7 @@ namespace ElhattabXRay
             {
                 int n; counts.TryGetValue(p.Id, out n);
                 string t; last.TryGetValue(p.Id, out t);
-                var card = new PatientCard(p, n, t) { Pinned = S.IsPinned(p.Id) };
+                var card = new PatientCard(p, n, t, rows) { Pinned = S.IsPinned(p.Id) };
                 card.MouseUp += (s, e) =>
                 {
                     var pc = (PatientCard)s;
@@ -723,8 +849,16 @@ namespace ElhattabXRay
                 grid.Controls.Add(card);
             }
             grid.ResumeLayout();
-            gridNote.Text = list.Count == 0 ? (search.Text.Trim() == "" ? "No patients yet. Add one with New patient." : "No patient matches \"" + search.Text.Trim() + "\".")
-                          : list.Count > max ? "Showing " + max + " of " + list.Count + " — search to find the rest" : (inbox > 0 ? inbox + " X-ray(s) waiting in the Inbox" : "Type to search  ·  arrow keys to move  ·  Enter to open  ·  right-click for options  ·  F1 for all shortcuts");
+            if (rows) { SizeRows(); grid.PerformLayout(); SizeRows(); }
+
+            string hiddenText = hiddenEmpty + hiddenOther == 0 ? "" :
+                (hiddenEmpty > 0 && hiddenOther == 0 ? hiddenEmpty + " with no X-rays hidden" : (hiddenEmpty + hiddenOther) + " hidden by the filter") + " · search finds them";
+            string shown = list.Count.ToString("N0") + (list.Count == 1 ? " patient" : " patients");
+            if (list.Count == 0)
+                gridNote.Text = searching ? "No patient matches \"" + search.Text.Trim() + "\"." : total == 0 ? "No patients yet. Add one with New patient." : "No patients shown · " + hiddenText;
+            else if (list.Count > max) gridNote.Text = "Showing " + max + " of " + list.Count.ToString("N0") + " — search to find the rest";
+            else if (inbox > 0) gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : "") + "   ·   " + inbox + " X-ray(s) waiting in the Inbox";
+            else gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : searching ? "" : "   ·   type to search, arrow keys to move, Enter to open, right-click for options");
             gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
         }
 
@@ -1391,6 +1525,7 @@ namespace ElhattabXRay
             thumbMenu.Items.Add("Print…", null, (s, a) => PrintImages(new List<XImage> { x }));
             thumbMenu.Items.Add(new ToolStripSeparator());
             thumbMenu.Items.Add(x.PatientId == "" ? "File to a patient…" : "Move to another patient…", null, (s, a) => MoveImage(x));
+            if (CanUndoMove) thumbMenu.Items.Add("Undo: " + lastMoveText + "   (Ctrl+Z)", null, (s, a) => UndoMove());
             if (x.Hidden) thumbMenu.Items.Add("Put back in the list", null, (s, a) => { x.Hidden = false; Store.Update(x); });
             else thumbMenu.Items.Add("Remove from the list…", null, (s, a) =>
             {
@@ -1483,8 +1618,8 @@ namespace ElhattabXRay
             using (var f = new PatientPicker("Move " + list.Count + " X-rays to…"))
             {
                 if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
-                foreach (var x in list) { x.PatientId = f.Chosen.Id; x.SeriesId = ""; x.Slot = -1; Store.Update(x); }
-                ClearSelection(); FillPatients();
+                ClearSelection();
+                MoveXrays(list, f.Chosen);
             }
         }
 
@@ -1675,9 +1810,7 @@ namespace ElhattabXRay
             using (var f = new PatientPicker(x.PatientId == "" ? "File X-ray to…" : "Move X-ray to…"))
             {
                 if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
-                x.PatientId = f.Chosen.Id; x.SeriesId = ""; x.Slot = -1;
-                Store.Update(x);
-                FillPatients();
+                MoveXrays(new List<XImage> { x }, f.Chosen);
             }
         }
 
@@ -1688,10 +1821,96 @@ namespace ElhattabXRay
             using (var f = new PatientPicker("File all " + list.Count + " Inbox X-rays to…"))
             {
                 if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
-                foreach (var x in list) { x.PatientId = f.Chosen.Id; Store.Update(x); }
-                FillPatients();
+                MoveXrays(list, f.Chosen, true);
                 SelectPatient(f.Chosen);
             }
+        }
+
+        // ------------------------------------------------------------------ moving X-rays to another patient, with Undo
+        class MovedXray { public string Id, FromPid, SeriesId; public int Slot; public bool CanUndo; }
+        List<MovedXray> lastMove; string lastMoveTo = "", lastMoveText = ""; DateTime lastMoveAt;
+        Panel undoBar; Label undoLabel; Timer undoTimer;
+
+        /// <summary>Moves (or files from the Inbox) X-rays to a patient and offers Undo: on the bar that appears,
+        /// with Ctrl+Z, or right-click an X-ray. Nothing is deleted.</summary>
+        void MoveXrays(List<XImage> list, Patient to, bool keepSeries = false)
+        {
+            var rec = new List<MovedXray>(); int failed = 0; bool filing = list.All(x => x.PatientId == "");
+            foreach (var x in list)
+            {
+                if (x.PatientId == to.Id) continue;
+                var m = new MovedXray { Id = x.Id, FromPid = x.PatientId ?? "", SeriesId = x.SeriesId ?? "", Slot = x.Slot };
+                // an Inbox X-ray filed to a KP Dental patient becomes a new KP X-ray, so it can't go back to the Inbox by itself
+                m.CanUndo = !(Store.Lib.IsKp && m.FromPid == "" && !x.Id.StartsWith("kp"));
+                x.PatientId = to.Id;
+                if (!keepSeries) { x.SeriesId = ""; x.Slot = -1; }
+                try
+                {
+                    Store.Update(x);
+                    var now = Store.GetImage(x.Id);
+                    if (now != null && now.PatientId != to.Id) { failed++; continue; }   // e.g. a loose file KP Dental keeps in the patient's folder
+                    rec.Add(m);
+                }
+                catch (Exception ex) { failed++; Log.Write("Move of X-ray " + x.Id + " failed", ex); }
+            }
+            Log.Write((filing ? "Filed " : "Moved ") + rec.Count + " X-ray(s) to patient " + to.Id + (failed > 0 ? ", " + failed + " not moved" : ""));
+            FillPatients();
+            if (current != null || inboxSelected) QueueRefresh();
+            if (failed > 0)
+                MessageBox.Show(this, failed + " X-ray(s) couldn't be moved (KP Dental keeps those files in the patient's own folder). Move them in KP Dental.", "Move X-rays");
+            if (rec.Count == 0) return;
+            lastMove = rec; lastMoveAt = DateTime.Now; lastMoveTo = to.Id;
+            lastMoveText = (filing ? "Filed " : "Moved ") + (rec.Count == 1 ? "1 X-ray" : rec.Count + " X-rays") + " to " + to.Name;
+            ShowUndoBar();
+        }
+
+        bool CanUndoMove { get { return lastMove != null && lastMove.Any(m => m.CanUndo) && (DateTime.Now - lastMoveAt).TotalHours < 8; } }
+
+        void ShowUndoBar()
+        {
+            if (undoBar == null) return;
+            undoLabel.Text = lastMoveText + (CanUndoMove ? "" : "  (these can't go back to the Inbox by themselves: move them again if needed)");
+            undoBar.Controls.OfType<Pill>().First().Visible = CanUndoMove;
+            undoBar.Visible = true; undoBar.BringToFront();
+            undoTimer.Stop(); undoTimer.Start();
+        }
+
+        void UndoMove()
+        {
+            if (!CanUndoMove) return;
+            int back = 0, skipped = 0;
+            foreach (var m in lastMove)
+            {
+                if (!m.CanUndo) { skipped++; continue; }
+                var x = Store.GetImage(m.Id);
+                if (x == null || x.PatientId != lastMoveTo) { skipped++; continue; }     // moved again since: left where it is
+                x.PatientId = m.FromPid; x.SeriesId = m.SeriesId; x.Slot = m.Slot;
+                try { Store.Update(x); back++; } catch (Exception ex) { skipped++; Log.Write("Undo move of X-ray " + m.Id + " failed", ex); }
+            }
+            Log.Write("Undo move: " + back + " X-ray(s) put back" + (skipped > 0 ? ", " + skipped + " left" : ""));
+            lastMove = null;
+            if (undoBar != null) undoBar.Visible = false;
+            FillPatients(); QueueRefresh();
+            Balloon((back == 1 ? "1 X-ray is" : back + " X-rays are") + " back where they were." + (skipped > 0 ? " " + skipped + " stayed (moved again since, or filed into KP Dental)." : ""));
+        }
+
+        Panel BuildUndoBar()
+        {
+            undoBar = new Panel { Dock = DockStyle.Top, Height = 46, Visible = false, BackColor = Theme.Panel };
+            undoLabel = new Label { AutoSize = false, AutoEllipsis = true, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft, Location = new Point(28, 4), Height = 36 };
+            var icon = new Label { Text = "\uE8DE", Font = new Font("Segoe MDL2 Assets", 11f), ForeColor = Theme.Accent, AutoSize = false, Size = new Size(24, 36), Location = new Point(0, 4), TextAlign = ContentAlignment.MiddleLeft };
+            var undo = Theme.Btn("Undo", (s, e) => UndoMove(), 0, true); undo.Glyph = "\uE7A7"; undo.AutoWidth();
+            var close = Theme.Btn("", (s, e) => undoBar.Visible = false, 36); close.Glyph = "\uE711";
+            tips.SetToolTip(undo, "Put the X-rays back where they were (Ctrl+Z)");
+            undoBar.Controls.Add(icon); undoBar.Controls.Add(undoLabel); undoBar.Controls.Add(undo); undoBar.Controls.Add(close);
+            undoBar.Resize += (s, e) =>
+            {
+                close.Location = new Point(undoBar.Width - close.Width, 5);
+                undo.Location = new Point(close.Left - undo.Width - 6, 5);
+                undoLabel.Width = Math.Max(60, undo.Left - undoLabel.Left - 10);
+            };
+            if (undoTimer == null) { undoTimer = new Timer { Interval = 30000 }; undoTimer.Tick += (s, e) => { undoTimer.Stop(); if (undoBar != null) undoBar.Visible = false; }; }
+            return undoBar;
         }
 
         // ------------------------------------------------------------------ import
@@ -2080,6 +2299,7 @@ namespace ElhattabXRay
                 case Keys.S: selectMode = !selectMode; if (!selectMode) ClearSelection(); UpdateSelBar(); return true;
                 case Keys.Control | Keys.T: CaseClick(); return true;
                 case Keys.Control | Keys.I: ImportFiles(); return true;
+                case Keys.Control | Keys.Z: if (CanUndoMove) { UndoMove(); return true; } return false;
                 case Keys.Control | Keys.Delete: if (current != null && !inboxSelected) RemovePatient(current); return true;
                 case Keys.Delete: OnTargets(BulkRemove); return true;
                 case Keys.R: OnTargets(() => BulkTurn(90)); return true;

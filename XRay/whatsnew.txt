@@ -1,3 +1,6 @@
-Faint X-rays fixed. X-rays from the sensor were saved with its raw levels, so they looked almost white in Windows folders and KP Dental (only this app stretched them on screen). New X-rays are now saved clear, like KP's own.
-X-rays already saved faint are made clear automatically about a minute after start. Each old file is kept first, in "Original faint X-rays". Settings → Images → Faint X-rays has Fix now, Put old files back and Open old files.
-In this app the X-rays look exactly as before.
+Patients page: hide patients with no X-rays (the switch beside Filter). They still show when you search for them, when pinned, and on the day they're added.
+Cards or List: the new List view shows name, code, phone, X-rays and last X-ray on one line each. Click a column name to sort by it.
+Sort by Recent, A–Z, Code or Most X-rays. Filter shows only patients with an X-ray today, this week, this month or this year, or only pinned ones.
+Moving an X-ray to the wrong patient can be undone: press Undo on the bar that appears, Ctrl+Z, or right-click an X-ray.
+Print and PDF: 1, 2, 3, 4, 5 or 6 X-rays on a page, portrait or landscape.
+The top of the patients page is one line now (greeting, sensor, clock), so more patients fit on the screen.
