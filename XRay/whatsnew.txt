@@ -1,2 +1,1 @@
-Sensor driver: if Elhattab X-Ray can't find KP's driver files where it expects them (KP reinstalled, moved, or the setting was reset), it now looks for KP Dental by itself: the running KP program, its saved program path and the usual folders on every drive. It remembers where it found them.
-If it still can't find them, the status now says "Sensor driver not found" instead of staying silent, and Settings → Sensor → Reconnect tries again without restarting the app.
+Safer move to another drive: Settings → The program → Move… now copies everything and checks each step before switching. If any step fails (a locked file, a full disk), nothing is switched and the program opens from where it was. The old copies are removed only after the new one has started.
