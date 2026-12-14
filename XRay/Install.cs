@@ -179,20 +179,26 @@ namespace ElhattabXRay
                 try { File.Delete(Path.Combine(oldHome, "icon.ver")); } catch { }           // the moved copy points the shortcuts at itself
                 string newExe = Path.Combine(prog, "ElhattabXRay.exe"), oldExe = Path.Combine(oldProg, "ElhattabXRay.exe");
                 int pid = Process.GetCurrentProcess().Id;
-                const string rc = " /E /MOVE /R:3 /W:2 /NP /NFL /NDL /NJH /NJS";
+                // COPY first and check every step (robocopy exit codes 8 and up are failures); the old copies go only at the very end.
+                const string rc = " /E /R:5 /W:3 /NP /NFL /NDL /NJH /NJS";
+                bool hasTrainer = Directory.Exists(oldTrainer);
                 var b = new System.Text.StringBuilder();
                 b.Append("@echo off\r\n");
                 b.Append(":wait\r\ntasklist /FI \"PID eq " + pid + "\" | find \"" + pid + "\" >nul && (ping 127.0.0.1 -n 2 >nul & goto wait)\r\n");
                 b.Append("taskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nping 127.0.0.1 -n 3 >nul\r\n");
-                b.Append("robocopy \"" + oldProg + "\" \"" + prog + "\"" + rc + " >nul\r\n");
+                b.Append("robocopy \"" + oldProg + "\" \"" + prog + "\"" + rc + " >nul\r\nif errorlevel 8 goto fail\r\n");
                 b.Append("if not exist \"" + newExe + "\" goto fail\r\n");
-                b.Append("robocopy \"" + oldHome + "\" \"" + home + "\"" + rc + " >nul\r\n");
-                if (Directory.Exists(oldTrainer)) b.Append("robocopy \"" + oldTrainer + "\" \"" + trainer + "\"" + rc + " >nul\r\n");
+                b.Append("robocopy \"" + oldHome + "\" \"" + home + "\"" + rc + " >nul\r\nif errorlevel 8 goto fail\r\n");
+                if (hasTrainer) b.Append("robocopy \"" + oldTrainer + "\" \"" + trainer + "\"" + rc + " >nul\r\nif errorlevel 8 goto fail\r\n");
                 b.Append("reg add \"HKCU\\" + PointerKey + "\" /v HomeDir /t REG_SZ /d \"" + home + "\" /f >nul\r\n");
-                if (Directory.Exists(oldTrainer)) b.Append("reg add \"HKCU\\" + PointerKey + "\" /v TrainerDir /t REG_SZ /d \"" + trainer + "\" /f >nul\r\n");
+                if (hasTrainer) b.Append("reg add \"HKCU\\" + PointerKey + "\" /v TrainerDir /t REG_SZ /d \"" + trainer + "\" /f >nul\r\n");
                 b.Append("reg add \"HKCU\\" + RunKey + "\" /v \"Elhattab X-Ray\" /t REG_SZ /d \"\\\"" + newExe + "\\\"\" /f >nul\r\n");
-                b.Append("start \"\" \"" + newExe + "\"\r\ngoto end\r\n");
-                b.Append(":fail\r\nrobocopy \"" + prog + "\" \"" + oldProg + "\"" + rc + " >nul\r\nstart \"\" \"" + oldExe + "\"\r\n");
+                b.Append("start \"\" \"" + newExe + "\"\r\n");
+                b.Append("ping 127.0.0.1 -n 8 >nul\r\n");
+                b.Append("rd /s /q \"" + oldProg + "\" >nul 2>&1\r\nrd /s /q \"" + oldHome + "\" >nul 2>&1\r\n");
+                if (hasTrainer) b.Append("rd /s /q \"" + oldTrainer + "\" >nul 2>&1\r\n");
+                b.Append("goto end\r\n");
+                b.Append(":fail\r\nstart \"\" \"" + oldExe + "\"\r\n");        // nothing was switched: the old copy opens again
                 b.Append(":end\r\ndel \"%~f0\"\r\n");
                 string bat = Path.Combine(Path.GetTempPath(), "elhattab-xray-move-program.cmd");
                 File.WriteAllText(bat, b.ToString());
