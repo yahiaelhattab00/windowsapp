@@ -56,7 +56,7 @@ namespace ElhattabXRay
             if (backupAsked) return;
             backupAsked = true;
             // a minute after start, when the app is quiet; copies only what changed
-            var t = new System.Threading.Timer(_ => { try { DriverBackup.BackupAsync(s, false, null); } catch { } }, null, 60000, System.Threading.Timeout.Infinite);
+            var t = new System.Threading.Timer(_ => { try { DriverBackup.BackupAsync(s, false, null); } catch { } }, null, 180000, System.Threading.Timeout.Infinite);
             keep = t;
         }
         static object keep;
@@ -131,6 +131,7 @@ namespace ElhattabXRay
 
         public void Start()
         {
+            relaunchGap = 5;
             stop = false;                         // Reconnect calls Stop() then Start(): without this the loop never ran again
             lastStart = DateTime.MinValue;
             lastStateText = "";
@@ -167,7 +168,7 @@ namespace ElhattabXRay
             {
                 try
                 {
-                    if ((proc == null || proc.HasExited) && (DateTime.Now - lastStart).TotalSeconds > 5) Launch();
+                    if ((proc == null || proc.HasExited) && (DateTime.Now - lastStart).TotalSeconds > relaunchGap) Launch();
                     ReadState();
                 }
                 catch (Exception ex) { Log.Write("Sensor host", ex); }
@@ -175,8 +176,11 @@ namespace ElhattabXRay
             }
         }
 
+        // the service exits when there's no sensor or KP holds it; starting it again every few seconds made the PC slow, so wait longer each time
+        double relaunchGap = 5;
         void Launch()
         {
+            if ((DateTime.Now - lastStart).TotalSeconds < 60) relaunchGap = Math.Min(120, relaunchGap * 2); else relaunchGap = 5;
             lastStart = DateTime.Now;
             string exe = Path.Combine(Updater.AppDir, "ElhattabSensor.exe");
             if (!File.Exists(exe)) { Set(SensorState.Unknown, "Sensor service missing"); return; }
