@@ -469,11 +469,57 @@ namespace ElhattabXRay
     public class PatientCard : Control
     {
         public Patient P; public int Count; public string Last; public bool Pinned, Kb; bool hover;
-        public PatientCard(Patient p, int count, string last)
+        /// <summary>Shown as one line of the patient list (List view) instead of a card.</summary>
+        public readonly bool Row;
+        public const int RowHeight = 56;
+        public PatientCard(Patient p, int count, string last, bool row = false)
         {
-            P = p; Count = count; Last = last;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            Size = new Size(232, 150); Margin = new Padding(0, 0, 14, 14); Cursor = Cursors.Hand;
+            P = p; Count = count; Last = last; Row = row;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            if (row) { Size = new Size(800, RowHeight); Margin = new Padding(0, 0, 0, 4); }
+            else { Size = new Size(232, 150); Margin = new Padding(0, 0, 14, 14); }
+            Cursor = Cursors.Hand;
+        }
+
+        /// <summary>Where each column of the List view starts (shared with the header above the list).</summary>
+        public static int[] Columns(int width)
+        {
+            int w = Math.Max(560, width);
+            return new[] { 66, (int)(w * 0.42), (int)(w * 0.54), (int)(w * 0.70), (int)(w * 0.80), w - 48 };
+        }
+
+        static string LastDate(string when) { DateTime d; return Store.TryDateTime(when, out d) ? d.ToString("dd/MM/yyyy") : ""; }
+
+        void PaintRow(Graphics g)
+        {
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 14))
+            {
+                using (var b = new SolidBrush(hover || Kb ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
+                using (var pen = new Pen(Kb || hover ? Theme.Accent : Theme.Border, Kb ? 2.5f : 1f)) g.DrawPath(pen, p);
+            }
+            var c = Columns(Width);
+            Avatar.Draw(g, new RectangleF(14, (Height - 36) / 2f, 36, 36), P);
+            var mid = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            int nameRight = c[1] - 12, marks = 0;
+            if (Pinned) marks += 24;
+            string cs = ClinicSync.StatusOf(P.Id);
+            if (cs == "s" || cs == "m") marks += 24;
+            using (var f = new Font("Segoe UI Semibold", 11f))
+            {
+                int tw = Math.Min(nameRight - c[0] - marks, TextRenderer.MeasureText(P.Name ?? "", f).Width + 4);
+                TextRenderer.DrawText(g, P.Name, f, new Rectangle(c[0], 0, Math.Max(20, tw), Height), Theme.Text, mid);
+                int mx = c[0] + Math.Max(20, tw) + 4;
+                if (Pinned) { TextRenderer.DrawText(g, "\uE718", new Font("Segoe MDL2 Assets", 10f), new Rectangle(mx, 0, 22, Height), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); mx += 24; }
+                if (cs == "s" || cs == "m") TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", new Font("Segoe UI Semibold", 11f), new Rectangle(mx, 0, 22, Height), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            TextRenderer.DrawText(g, string.IsNullOrEmpty(P.Code) ? "–" : "#" + P.Code, Theme.UiFont, new Rectangle(c[1], 0, c[2] - c[1] - 8, Height), Theme.Dim, mid);
+            string phone = !string.IsNullOrWhiteSpace(P.Phone1) ? P.Phone1 : (P.Phone2 ?? "");
+            TextRenderer.DrawText(g, phone == "" ? "–" : phone, Theme.UiFont, new Rectangle(c[2], 0, c[3] - c[2] - 8, Height), Theme.Dim, mid);
+            TextRenderer.DrawText(g, Count.ToString(), new Font("Segoe UI Semibold", 11f), new Rectangle(c[3], 0, c[4] - c[3] - 8, Height), Count == 0 ? Theme.Dim : Theme.Text, mid);
+            string ago = Ago(Last), date = LastDate(Last);
+            TextRenderer.DrawText(g, date == "" ? ago : date + "  ·  " + ago, Theme.Small, new Rectangle(c[4], 0, c[5] - c[4] - 8, Height), Theme.Dim, mid);
+            using (var b = new SolidBrush(hover || Kb ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.18))) g.FillEllipse(b, Width - 42, (Height - 28) / 2, 28, 28);
+            TextRenderer.DrawText(g, "\uE76C", new Font("Segoe MDL2 Assets", 8.5f), new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
@@ -494,6 +540,7 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            if (Row) { PaintRow(g); return; }
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 20))
             {
                 using (var b = new SolidBrush(hover || Kb ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
@@ -518,6 +565,53 @@ namespace ElhattabXRay
             // arrow
             using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - 50, Height - 50, 34, 34);
             TextRenderer.DrawText(g, "", new Font("Segoe MDL2 Assets", 10f), new Rectangle(Width - 50, Height - 50, 34, 34), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// <summary>Column names above the List view of patients. Clicking Name, Code, X-rays or Last X-ray sorts by it.</summary>
+    public class PatientListHeader : Control
+    {
+        public string Sort = "recent";
+        public event Action<string> SortClicked;
+        static readonly string[] Names = { "Name", "Code", "Phone", "X-rays", "Last X-ray" };
+        static readonly string[] Sorts = { "az", "code", null, "count", "recent" };
+        int hot = -1;
+        public PatientListHeader()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Height = 30;
+        }
+        /// <summary>Width of the rows below (the list's scroll bar takes the rest).</summary>
+        public int RowWidth = 800;
+        Rectangle Cell(int i)
+        {
+            var c = PatientCard.Columns(RowWidth);
+            int x0 = c[i], x1 = i + 1 < c.Length ? c[i + 1] - 8 : RowWidth;
+            return new Rectangle(x0, 0, Math.Max(10, x1 - x0), Height);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int h = -1;
+            for (int i = 0; i < Names.Length; i++) if (Sorts[i] != null && Cell(i).Contains(e.Location)) h = i;
+            if (h != hot) { hot = h; Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        }
+        protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            for (int i = 0; i < Names.Length; i++)
+                if (Sorts[i] != null && Cell(i).Contains(e.Location)) { var h = SortClicked; if (h != null) h(Sorts[i]); return; }
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            for (int i = 0; i < Names.Length; i++)
+            {
+                bool on = Sorts[i] != null && Sorts[i] == (Sort ?? "recent");
+                string t = Names[i] + (on ? (Sorts[i] == "az" ? "  ↑" : "  ↓") : "");
+                TextRenderer.DrawText(g, t, on ? Theme.Bold : Theme.Small, Cell(i), on || hot == i ? Theme.Text : Theme.Dim,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            }
         }
     }
 
