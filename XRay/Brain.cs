@@ -56,7 +56,8 @@ namespace ElhattabXRay
         }
         static string ModelFile { get { return Path.Combine(Dir, "hataba-brain.onnx"); } }
         static string InfoFile { get { return Path.Combine(Dir, "model.json"); } }
-        public static string TrainerDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElhattabXRay", "trainer"); } }
+        public static string DefaultTrainerDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElhattabXRay", "trainer"); } }
+        public static string TrainerDir { get { string m = Install.Pointer("TrainerDir"); return !string.IsNullOrEmpty(m) ? m : DefaultTrainerDir; } }
         static string Python { get { return Path.Combine(TrainerDir, "python", "tools", "python.exe"); } }
         public static bool TrainerReady { get { return File.Exists(Python) && File.Exists(Path.Combine(TrainerDir, "ready.txt")); } }
         static string AppTrainer { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "trainer"); } }

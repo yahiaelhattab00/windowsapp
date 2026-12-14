@@ -150,6 +150,61 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Could not move the app to the user folder", ex); return false; }
         }
 
+        // ------------------------------------------------------------------ move the program to another drive
+        const string PointerKey = @"Software\Elhattab X-Ray";
+
+        /// <summary>Where "Move the program" put a part of the app ("HomeDir", "TrainerDir"), or null.</summary>
+        public static string Pointer(string name)
+        {
+            try { using (var k = Registry.CurrentUser.OpenSubKey(PointerKey)) return k == null ? null : k.GetValue(name) as string; }
+            catch { return null; }
+        }
+
+        /// <summary>Moves the program, its settings/updates folder and Hataba's trainer under one folder on another drive.
+        /// The files are moved by a small script once this copy has closed (robocopy /MOVE removes each old file only
+        /// after it was copied), then the moved copy starts. Returns false (nothing changed) if it can't start.</summary>
+        public static bool MoveProgram(string root, out string error)
+        {
+            error = null;
+            try
+            {
+                string prog = Path.Combine(root, "Program"), home = Path.Combine(root, "Home"), trainer = Path.Combine(root, "Trainer");
+                string oldProg = Updater.AppDir, oldHome = Settings.Dir, oldTrainer = Brain.TrainerDir;
+                Directory.CreateDirectory(prog); Directory.CreateDirectory(home);
+                long need = DirSize(oldProg) + DirSize(oldHome) + DirSize(oldTrainer);
+                var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root)));
+                if (drive.IsReady && drive.AvailableFreeSpace < need + (300L << 20))
+                { error = "There isn't enough room on " + drive.Name + " (" + DataMove.Gb(drive.AvailableFreeSpace) + " free, " + DataMove.Gb(need) + " needed)."; return false; }
+
+                try { File.Delete(Path.Combine(oldHome, "icon.ver")); } catch { }           // the moved copy points the shortcuts at itself
+                string newExe = Path.Combine(prog, "ElhattabXRay.exe"), oldExe = Path.Combine(oldProg, "ElhattabXRay.exe");
+                int pid = Process.GetCurrentProcess().Id;
+                const string rc = " /E /MOVE /R:3 /W:2 /NP /NFL /NDL /NJH /NJS";
+                var b = new System.Text.StringBuilder();
+                b.Append("@echo off\r\n");
+                b.Append(":wait\r\ntasklist /FI \"PID eq " + pid + "\" | find \"" + pid + "\" >nul && (ping 127.0.0.1 -n 2 >nul & goto wait)\r\n");
+                b.Append("taskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nping 127.0.0.1 -n 3 >nul\r\n");
+                b.Append("robocopy \"" + oldProg + "\" \"" + prog + "\"" + rc + " >nul\r\n");
+                b.Append("if not exist \"" + newExe + "\" goto fail\r\n");
+                b.Append("robocopy \"" + oldHome + "\" \"" + home + "\"" + rc + " >nul\r\n");
+                if (Directory.Exists(oldTrainer)) b.Append("robocopy \"" + oldTrainer + "\" \"" + trainer + "\"" + rc + " >nul\r\n");
+                b.Append("reg add \"HKCU\\" + PointerKey + "\" /v HomeDir /t REG_SZ /d \"" + home + "\" /f >nul\r\n");
+                if (Directory.Exists(oldTrainer)) b.Append("reg add \"HKCU\\" + PointerKey + "\" /v TrainerDir /t REG_SZ /d \"" + trainer + "\" /f >nul\r\n");
+                b.Append("reg add \"HKCU\\" + RunKey + "\" /v \"Elhattab X-Ray\" /t REG_SZ /d \"\\\"" + newExe + "\\\"\" /f >nul\r\n");
+                b.Append("start \"\" \"" + newExe + "\"\r\ngoto end\r\n");
+                b.Append(":fail\r\nrobocopy \"" + prog + "\" \"" + oldProg + "\"" + rc + " >nul\r\nstart \"\" \"" + oldExe + "\"\r\n");
+                b.Append(":end\r\ndel \"%~f0\"\r\n");
+                string bat = Path.Combine(Path.GetTempPath(), "elhattab-xray-move-program.cmd");
+                File.WriteAllText(bat, b.ToString());
+                Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+                Log.Write("Moving the program to " + root + " once the app closes");
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; Log.Write("Could not move the program", ex); return false; }
+        }
+
+        static long DirSize(string d) { return Directory.Exists(d) ? DataMove.Size(d) : 0; }
+
         static void CopyDir(string from, string to)
         {
             Directory.CreateDirectory(to);
