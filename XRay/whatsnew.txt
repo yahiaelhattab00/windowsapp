@@ -1,4 +1,4 @@
-Backup to up to three places: a USB drive, a shared folder on the clinic network, and Google Drive (Settings → Backup, which was "USB backup"). Each is backed up every day or every week when it can be reached; a reminder shows once a day when one can't.
-Weekly check: once a week the app makes sure each backup opens (the list of patients reads, every X-ray file is there, and a sample of X-rays opens). A problem shows in red in Settings → Backup and as a message. Check now runs it any time.
-Restore… asks which place to bring patients back from: one patient or the whole clinic, also onto a new PC.
-Your USB backup keeps working as before.
+Guided full-mouth and bitewing series: pick Series in the Take an X-ray card (Bitewings 2 or 4, or Full mouth 18). Above the boxes, a guide shows the next shot by name and teeth, lights those teeth on a small mouth, and says how to hold the sensor. Each X-ray fills its box and the guide moves to the next one by itself.
+Back and Skip change the order. A click on a box still retakes that one.
+When every box is filled, the guide turns green with Print the series and New series.
+Nothing new shows on the patient screen.

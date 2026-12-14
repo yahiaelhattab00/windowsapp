@@ -187,4 +187,113 @@ namespace ElhattabXRay
             TextRenderer.DrawText(g, Slot.Label, Theme.Small, new Rectangle(0, Height - 22, Width, 20), Next ? Theme.Orange : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
         }
     }
+
+    /// <summary>
+    /// The guide above a series mount (doctor's window only): which shot comes next, where it is in the mouth,
+    /// how to hold the sensor, and Back / Skip. When every box is filled it says so and offers Print and New series.
+    /// </summary>
+    public class CaptureGuide : Control
+    {
+        public Template Tpl; public int Next = -1; public HashSet<int> Done = new HashSet<int>(); public bool Started;
+        public readonly Pill BackBtn, SkipBtn, PrintBtn, NewBtn;
+        const int MapW = 196;
+
+        static readonly int[] Upper = { 18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28 };
+        static readonly int[] Lower = { 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38 };
+
+        public CaptureGuide()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Dock = DockStyle.Top; Height = 92; BackColor = Theme.Panel;
+            BackBtn = Theme.Btn("‹  Back", null); SkipBtn = Theme.Btn("Skip  ›", null);
+            PrintBtn = Theme.Btn("Print the series", null); NewBtn = Theme.Btn("New series", null, 0, true);
+            foreach (var b in new[] { BackBtn, SkipBtn, PrintBtn, NewBtn }) Controls.Add(b);
+            Resize += (s, e) => Place();
+        }
+
+        public bool Complete { get { return Tpl != null && Next < 0; } }
+
+        public void Set(Template tpl, int next, HashSet<int> done, bool started)
+        {
+            Tpl = tpl; Next = next; Done = done ?? new HashSet<int>(); Started = started;
+            BackBtn.Visible = SkipBtn.Visible = !Complete;
+            PrintBtn.Visible = NewBtn.Visible = Complete;
+            Place(); Invalidate();
+        }
+
+        void Place()
+        {
+            int y = (Height - 36) / 2, x = Width - 8;
+            foreach (var b in new[] { SkipBtn, BackBtn, NewBtn, PrintBtn })
+            {
+                if (!b.Visible) continue;
+                x -= b.Width; b.Location = new Point(x, y); x -= 8;
+            }
+        }
+
+        int ButtonsLeft { get { int l = Width; foreach (Control b in Controls) if (b.Visible) l = Math.Min(l, b.Left); return l; } }
+
+        /// <summary>How to hold the sensor for this shot (short, the doctor knows the rest).</summary>
+        public static string Tip(Slot sl)
+        {
+            var t = Teeth.Parse(sl.Teeth);
+            bool upper = t.Count > 0 && t.All(n => n / 10 == 1 || n / 10 == 2);
+            bool lower = t.Count > 0 && t.All(n => n / 10 == 3 || n / 10 == 4);
+            if (sl.Bitewing) return "Bitewing  ·  the patient bites on the tab, beam straight across";
+            bool front = t.Count > 0 && t.All(n => n % 10 <= 3);
+            return "Periapical" + (upper ? ", upper" : lower ? ", lower" : "") + "  ·  sensor " + (front ? "upright (long side up and down)" : "lying sideways (long side along the teeth)");
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Theme.Panel);
+            var card = new Rectangle(0, 2, Width - 1, Height - 6);
+            using (var path = Theme.Round(card, 10))
+            using (var bg = new SolidBrush(Complete ? Color.FromArgb(28, Theme.Green) : Color.FromArgb(26, Theme.Orange)))
+            using (var pen = new Pen(Complete ? Theme.Green : Theme.Orange, 1.5f)) { g.FillPath(bg, path); g.DrawPath(pen, path); }
+            if (Tpl == null) return;
+            var sl = Next >= 0 && Next < Tpl.Slots.Count ? Tpl.Slots[Next] : null;
+            var hot = new HashSet<int>(sl != null ? Teeth.Parse(sl.Teeth) : new List<int>());
+            var done = new HashSet<int>();
+            foreach (int k in Done) if (k >= 0 && k < Tpl.Slots.Count) foreach (int n in Teeth.Parse(Tpl.Slots[k].Teeth)) done.Add(n);
+            DrawMouth(g, new Rectangle(12, 12, MapW, Height - 26), hot, done);
+
+            int tx = 12 + MapW + 16, tw = Math.Max(60, ButtonsLeft - tx - 8);
+            if (sl == null)
+            {
+                TextRenderer.DrawText(g, "ALL " + Tpl.Slots.Count + " TAKEN", Theme.Caps, new Rectangle(tx, 14, tw, 16), Theme.Green, TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, Tpl.Name + " is complete  ✓", Theme.Big, new Rectangle(tx, 30, tw, 34), Theme.Text, TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, "Click a box below to retake one.", Theme.Small, new Rectangle(tx, 64, tw, 18), Theme.Dim, TextFormatFlags.EndEllipsis);
+                return;
+            }
+            string cap = "NEXT SHOT  ·  " + (Next + 1) + " OF " + Tpl.Slots.Count + (Done.Count > 0 ? "  ·  " + Done.Count + " TAKEN" : "") + (Done.Contains(Next) ? "  ·  RETAKE" : "");
+            TextRenderer.DrawText(g, cap, Theme.Caps, new Rectangle(tx, 12, tw, 16), Theme.Orange, TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, sl.Label + "   " + sl.Teeth, Theme.Big, new Rectangle(tx, 27, tw, 36), Theme.Text, TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, Tip(sl) + (Started ? "" : "   ·   the next X-ray fills this box"), Theme.Small, new Rectangle(tx, 64, tw, 18), Theme.Dim, TextFormatFlags.EndEllipsis);
+        }
+
+        /// <summary>Both arches as the doctor faces the patient: the next shot's teeth orange, teeth already taken green.</summary>
+        static void DrawMouth(Graphics g, Rectangle r, HashSet<int> hot, HashSet<int> done)
+        {
+            float gap = 2f, w = (r.Width - gap * 15) / 16f, h = (r.Height - 8) / 2f;
+            for (int row = 0; row < 2; row++)
+            {
+                var arch = row == 0 ? Upper : Lower;
+                for (int i = 0; i < 16; i++)
+                {
+                    int n = arch[i];
+                    float x = r.X + i * (w + gap), y = r.Y + row * (h + 8);
+                    // back teeth sit a little lower (upper) or higher (lower), so it reads as a mouth
+                    float lift = Math.Abs(i - 7.5f) * 0.9f;
+                    var tr = new RectangleF(x, y + (row == 0 ? lift : 0), w, h - lift);
+                    Color fill = hot.Contains(n) ? Theme.Orange : done.Contains(n) ? Color.FromArgb(150, Theme.Green) : Color.FromArgb(60, Theme.Dim);
+                    using (var p = Theme.Round(tr, Math.Min(4, w / 2)))
+                    using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                }
+            }
+            using (var pen = new Pen(Color.FromArgb(90, Theme.Dim), 1f) { DashStyle = DashStyle.Dot })
+                g.DrawLine(pen, r.X + r.Width / 2f, r.Y, r.X + r.Width / 2f, r.Bottom);
+        }
+    }
 }

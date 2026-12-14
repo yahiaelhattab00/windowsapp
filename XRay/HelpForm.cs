@@ -19,7 +19,7 @@ namespace ElhattabXRay
         {
             new[] { "Taking X-rays",
                 "Open the patient (search by name, phone or code), then take the X-ray with the sensor as usual. It lands on the patient's page by itself.",
-                "Choose the tooth first (Which tooth) and the X-ray is named and turned the right way. For a full set, pick a series and take them in order.",
+                "Choose the tooth first (Which tooth) and the X-ray is named and turned the right way. For a full set, pick Series in the Take an X-ray card: the guide above the boxes shows the next shot, its teeth on a small mouth and how to hold the sensor; each X-ray fills its box and the guide moves on. Back and Skip change the order, and a click on a box retakes that one.",
                 "With no patient open, or Automatic off, new X-rays go to the Inbox." },
             new[] { "The Inbox",
                 "X-rays that aren't filed to a patient wait in the Inbox (second button on the left).",
