@@ -27,7 +27,7 @@ namespace ElhattabXRay
             foreach (var n in KpNames)
                 foreach (var p in Procs(n))
                     try { if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow(); } catch { }
-            if (WaitGone(8000)) { Log.Write("KP Dental closed to hand the sensor to Elhattab X-Ray"); return null; }
+            if (WaitGone(8000) && !Running(Helper)) { Log.Write("KP Dental closed to hand the sensor to Elhattab X-Ray"); return null; }
             foreach (var n in KpNames) Kill(n);
             if (WaitGone(4000) && !Running(Helper)) { Log.Write("KP Dental ended to hand the sensor to Elhattab X-Ray"); return null; }
 
