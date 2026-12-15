@@ -89,6 +89,38 @@ jobs:
           Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in '.NET Runtime','Application Error' } | ForEach-Object { $_.Message } | Write-Host
           $bad = (Test-Path "$data\log.txt") -and (Select-String -Path "$data\log.txt" -Pattern 'Unexpected error|Fatal error' -Quiet)
           if (-not $alive -or $bad) { throw "The app did not start cleanly" }
+      - name: Diagnostic (clinic-like PC on 2.63.0 updating itself)
+        if: startsWith(github.ref, 'refs/heads/xray-diag')
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'ElhattabXRay'
+          dotnet build XRay/XRay.csproj -c Release -o xrold -p:Version=2.63.0 | Select-Object -Last 3
+          Copy-Item xrdist\ElhattabSensor.exe xrold\
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+          Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force 'C:\KP Dental\KP Dental-Client' | Out-Null
+          Copy-Item xrdist\QRCoder.dll 'C:\KP Dental\KP Dental-Client\FpdSys.dll'
+          $p = Start-Process -FilePath "xrold\ElhattabXRay.exe" -PassThru
+          Start-Sleep -Seconds 2
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          New-Item -ItemType Directory -Force "$data\capture" | Out-Null
+          Get-ChildItem capturetest -Filter *.png -Recurse | Copy-Item -Destination "$data\capture\" -ErrorAction SilentlyContinue
+          Remove-Item "$data\capture\*.tsv","$data\capture\ledger*" -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "xrold\ElhattabXRay.exe" -PassThru
+          for ($i = 0; $i -lt 26; $i++) {
+            Start-Sleep -Seconds 10
+            $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion
+            $procs = (Get-Process ElhattabXRay -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) -join ','
+            Write-Host "t=$(($i+1)*10)s exe=$v running=[$procs]"
+          }
+          Write-Host '----- log -----'
+          if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" | Write-Host }
+          Write-Host '----- update / rollback folders -----'
+          Get-ChildItem "$data\update","$data\rollback" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+          Get-ChildItem "$data\update\*.cmd","$data\rollback\*.txt" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_ | Write-Host }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-6)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in '.NET Runtime','Application Error' } | ForEach-Object { $_.Message } | Write-Host
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Check output
         shell: pwsh
         run: |
