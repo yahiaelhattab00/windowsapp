@@ -62,7 +62,7 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-capture', "$pwd\capturetest" -Wait -PassThru
           Get-Content capturetest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "capture self-test failed ($($p.ExitCode))" }
-      - name: Self-test (compare view: Link, fit, dates)
+      - name: Self-test (compare view - Link, fit, dates)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force comparetest | Out-Null
