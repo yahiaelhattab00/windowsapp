@@ -38,6 +38,7 @@ namespace ElhattabXRay
         public bool AutoFile { get; set; }               // file new X-rays into the open patient automatically
         public bool ShowNewBig { get; set; }             // open each new X-ray in the viewer
         public bool BringToFront { get; set; }           // come to the front when an X-ray arrives
+        public bool CaptureProgress { get; set; }        // small window that shows each X-ray from the sensor until it is in the patient's file
         public bool AutoRotate { get; set; }             // turn new X-rays by where the tooth is
 
         // orientation (degrees clockwise, applied to new X-rays by where the tooth is)
@@ -253,7 +254,7 @@ namespace ElhattabXRay
             StartKpIfClosed = true;
             SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
             SensorOpenName = "Open"; SensorClosedName = "Close";
-            AutoFile = true; ShowNewBig = true; BringToFront = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true;
+            AutoFile = true; ShowNewBig = true; BringToFront = true; CaptureProgress = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;

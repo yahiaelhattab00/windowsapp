@@ -121,8 +121,8 @@ namespace ElhattabXRay
                 if (Store.HasSource(p)) continue;
                 files.Add(fi);
             }
-            var ok = files.Where(f => ImageLoader.Supported(f.FullName)).OrderBy(f => Rank(f.FullName)).ThenByDescending(f => f.Length).ToList();
-            if (ok.Count == 0)
+            var all = files.Where(f => ImageLoader.Supported(f.FullName)).ToList();
+            if (all.Count == 0)
             {
                 if (files.Count > 0 && !warnedUnsupported)
                 {
@@ -132,6 +132,17 @@ namespace ElhattabXRay
                 }
                 return;
             }
+            // Two X-rays taken quickly land in one batch: each keeps its own name, while the copies of one X-ray
+            // (tif + jpg + bmp…) share it. Before, only one file of the whole batch was taken and the other X-ray was lost.
+            foreach (var g in all.GroupBy(f => (f.DirectoryName + "\\" + Path.GetFileNameWithoutExtension(f.Name)).ToLowerInvariant()).OrderBy(g => g.Min(f => f.LastWriteTime)))
+            {
+                var ok = g.OrderBy(f => Rank(f.FullName)).ThenByDescending(f => f.Length).ToList();
+                try { Take(ok); } catch (Exception ex) { Log.Write("Could not take the new X-ray " + ok[0].FullName, ex); }
+            }
+        }
+
+        void Take(List<FileInfo> ok)
+        {
             var best = ok[0];
             Log.Write("New X-ray: " + best.FullName + (ok.Count > 1 ? " (" + ok.Count + " files saved together)" : ""));
             capturedAt = DateTime.Now;
