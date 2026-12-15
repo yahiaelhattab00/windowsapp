@@ -24,7 +24,7 @@ namespace ElhattabXRay
         public static Action OpenTeaching, OpenTurning;
         /// <summary>Opens the app's Settings at Hataba's card (set by the main window).</summary>
         public static Action OpenSettings;
-        public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn; } }
+        public static bool On { get { var s = Settings.Current; return s != null && s.AssistantOn && !SafeStart.On; } }
 
         public static void Set(bool on)
         {

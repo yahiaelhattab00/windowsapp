@@ -361,6 +361,19 @@ namespace ElhattabXRay
         static readonly object L = new object();
         public static string FilePath { get { return Path.Combine(Settings.Dir, "log.txt"); } }
 
+        /// <summary>Where it went wrong: the first lines of the stack, so a crash on a clinic PC can be traced from the log alone.</summary>
+        static string Where(Exception ex)
+        {
+            try
+            {
+                var e = ex; while (e.InnerException != null) e = e.InnerException;
+                string st = e.StackTrace ?? ""; if (st == "") return "";
+                var lines = st.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                return (e != ex ? " (inner " + e.GetType().Name + ": " + e.Message + ")" : "") + " @ " + string.Join(" | ", lines, 0, Math.Min(4, lines.Length)).Replace("   at ", "");
+            }
+            catch { return ""; }
+        }
+
         public static void Write(string msg, Exception ex = null)
         {
             try
@@ -374,7 +387,7 @@ namespace ElhattabXRay
                         string o = f + ".old"; if (File.Exists(o)) File.Delete(o); File.Move(f, o);
                     }
                     File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [v" + Updater.CurrentText + "] " + msg +
-                        (ex != null ? " :: " + ex.GetType().Name + ": " + ex.Message : "") + "\r\n");
+                        (ex != null ? " :: " + ex.GetType().Name + ": " + ex.Message + Where(ex) : "") + "\r\n");
                 }
             }
             catch { }

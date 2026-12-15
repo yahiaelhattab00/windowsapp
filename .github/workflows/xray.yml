@@ -75,20 +75,52 @@ jobs:
           name: compare-selftest
           path: comparetest
           if-no-files-found: ignore
-      - name: Smoke test (the app opens and keeps running)
+      - name: Smoke test (the app opens, keeps running, and opens in safe mode after two crashes)
         shell: pwsh
         run: |
           $data = Join-Path $env:ProgramData 'ElhattabXRay'
-          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -PassThru
-          Start-Sleep -Seconds 45
-          $alive = -not $p.HasExited
-          Write-Host "Still running after 45 s: $alive"
+          function Run-App($label) {
+            $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -PassThru
+            Start-Sleep -Seconds 40
+            $alive = -not $p.HasExited
+            Write-Host "$label - still running after 40 s: $alive"
+            Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            return $alive
+          }
+          $ok1 = Run-App 'normal start'
+          $v = (Get-Item xrdist\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
+          Set-Content -Path "$data\starting.txt" -Value "$v|2|0" -NoNewline
+          $ok2 = Run-App 'after two early crashes'
+          Write-Host '----- log -----'
           if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" | Write-Host }
-          Get-ChildItem $data -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-          if ($alive) { Stop-Process -Id $p.Id -Force } else { Write-Host "Exit code: $($p.ExitCode)" }
+          if (Test-Path "$data\crash.txt") { Write-Host '----- crash.txt -----'; Get-Content "$data\crash.txt" | Write-Host }
           Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in '.NET Runtime','Application Error' } | ForEach-Object { $_.Message } | Write-Host
-          $bad = (Test-Path "$data\log.txt") -and (Select-String -Path "$data\log.txt" -Pattern 'Unexpected error|Fatal error' -Quiet)
-          if (-not $alive -or $bad) { throw "The app did not start cleanly" }
+          if (-not $ok1 -or -not $ok2) { throw "The app did not keep running" }
+          if (Select-String -Path "$data\log.txt" -Pattern 'Unexpected error|Fatal error|could not start' -Quiet) { throw "The app logged an error while starting" }
+          if (-not (Select-String -Path "$data\log.txt" -Pattern 'App started in safe mode 1' -Quiet)) { throw "Safe mode did not start after two early crashes" }
+          Remove-Item "$data\starting.txt","$data\crashes.txt" -ErrorAction SilentlyContinue
+
+      - name: Update test (an old copy updates itself to the newest release)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'ElhattabXRay'
+          dotnet build XRay/XRay.csproj -c Release -o xrold -p:Version=2.0.0 | Select-Object -Last 2
+          Copy-Item xrdist\ElhattabSensor.exe xrold\
+          Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "xrold\ElhattabXRay.exe" -PassThru
+          $done = $false
+          for ($i = 0; $i -lt 18 -and -not $done; $i++) {
+            Start-Sleep -Seconds 10
+            $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
+            $running = @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count
+            Write-Host "t=$(($i+1)*10)s version=$v running=$running"
+            if ($v -ne '2.0.0' -and $running -gt 0) { $done = $true }
+          }
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Content "$data\log.txt" -Tail 25 -ErrorAction SilentlyContinue | Write-Host
+          if (-not $done) { Write-Host "::warning::The old copy did not update itself within 3 minutes (GitHub may have limited the check)" }
+
       - name: Check output
         shell: pwsh
         run: |
