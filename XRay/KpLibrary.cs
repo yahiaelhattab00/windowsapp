@@ -84,6 +84,11 @@ namespace ElhattabXRay
             LoadExtras();
             using (var c = Conn()) { }       // fails early if the database can't be opened
             Log.Write("Using KP Dental data folder " + root);
+            // a fresh copy of KP's database two minutes after opening, in the background (before the day's first X-ray, usually)
+            lock (backupGate)
+            {
+                backupTimer = new System.Threading.Timer(_ => { try { if ((DateTime.Now - lastBackup).TotalMinutes >= 20) BackupNow(); } catch (Exception ex) { Log.Write("KP database backup", ex); } }, null, 120000, System.Threading.Timeout.Infinite);
+            }
         }
 
         public void Dispose() { }
@@ -121,21 +126,39 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ backup
+        /// <summary>Keeps a recent copy of KP's database. Copying it took seconds and used to run just before a new X-ray was written,
+        /// so the first X-ray after a quiet spell appeared late. Now only a forced backup runs at once; the regular one runs in the
+        /// background once things are quiet (a minute after the last write), at most every 20 minutes.</summary>
         void BeforeWrite(bool force = false)
         {
-            if (!force && (DateTime.Now - lastBackup).TotalMinutes < 20) return;
-            string dir = Path.Combine(Store.DataDir, "kp-backup");
-            Directory.CreateDirectory(dir);
-            string dest = Path.Combine(dir, "ypb-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".db");
-            using (var c = Conn())
-            using (var d = new SqliteConnection("Data Source=" + dest + ";Pooling=False"))
+            if (force) { BackupNow(); return; }
+            if ((DateTime.Now - lastBackup).TotalMinutes < 20) return;
+            lock (backupGate)
             {
-                d.Open();
-                c.BackupDatabase(d);
+                if (backupTimer == null) backupTimer = new System.Threading.Timer(_ => { try { if ((DateTime.Now - lastBackup).TotalMinutes >= 20) BackupNow(); } catch (Exception ex) { Log.Write("KP database backup", ex); } }, null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                backupTimer.Change(60000, System.Threading.Timeout.Infinite);
             }
-            lastBackup = DateTime.Now;
-            Log.Write("Backed up KP database to " + dest);
-            try { foreach (var old in new DirectoryInfo(dir).GetFiles("ypb-*.db").OrderByDescending(f => f.Name).Skip(80)) old.Delete(); } catch { }
+        }
+        readonly object backupGate = new object();
+        System.Threading.Timer backupTimer;
+
+        void BackupNow()
+        {
+            lock (backupGate)
+            {
+                string dir = Path.Combine(Store.DataDir, "kp-backup");
+                Directory.CreateDirectory(dir);
+                string dest = Path.Combine(dir, "ypb-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".db");
+                using (var c = Conn())
+                using (var d = new SqliteConnection("Data Source=" + dest + ";Pooling=False"))
+                {
+                    d.Open();
+                    c.BackupDatabase(d);
+                }
+                lastBackup = DateTime.Now;
+                Log.Write("Backed up KP database to " + dest);
+                try { foreach (var old in new DirectoryInfo(dir).GetFiles("ypb-*.db").OrderByDescending(f => f.Name).Skip(80)) old.Delete(); } catch { }
+            }
         }
 
         // ------------------------------------------------------------------ extras kept by this app (display settings, marks, series)
