@@ -75,6 +75,20 @@ jobs:
           name: compare-selftest
           path: comparetest
           if-no-files-found: ignore
+      - name: Smoke test (the app opens and keeps running)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'ElhattabXRay'
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -PassThru
+          Start-Sleep -Seconds 45
+          $alive = -not $p.HasExited
+          Write-Host "Still running after 45 s: $alive"
+          if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" | Write-Host }
+          Get-ChildItem $data -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          if ($alive) { Stop-Process -Id $p.Id -Force } else { Write-Host "Exit code: $($p.ExitCode)" }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in '.NET Runtime','Application Error' } | ForEach-Object { $_.Message } | Write-Host
+          $bad = (Test-Path "$data\log.txt") -and (Select-String -Path "$data\log.txt" -Pattern 'Unexpected error|Fatal error' -Quiet)
+          if (-not $alive -or $bad) { throw "The app did not start cleanly" }
       - name: Check output
         shell: pwsh
         run: |
