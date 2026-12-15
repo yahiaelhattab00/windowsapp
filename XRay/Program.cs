@@ -23,8 +23,12 @@ namespace ElhattabXRay
             if (args.Length >= 2 && args[0] == "--selftest-capture") { Environment.Exit(CaptureLog.SelfTest(args[1])); return; }
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-            Application.ThreadException += (s, e) => { Log.Write("Unexpected error", e.Exception); MessageBox.Show("Something went wrong: " + e.Exception.Message + "\n\nYour X-rays are safe. Details are in " + Log.FilePath, "Elhattab X-Ray"); };
-            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("Fatal error", e.ExceptionObject as Exception);
+            Application.ThreadException += (s, e) => UiError(e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                if (e.IsTerminating) Fatal("Fatal error", e.ExceptionObject as Exception);
+                else { Log.Write("Error on a helper thread (the app went on)", e.ExceptionObject as Exception); SafeStart.Crashed("Error on a helper thread (the app went on)", e.ExceptionObject as Exception, false); }
+            };
 
             // already open: ask it to come to the front
             if (OtherInstance())
@@ -47,12 +51,54 @@ namespace ElhattabXRay
                 if (!created) return;
                 if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
-                Install.EnsureStartup();
-                var ti = new Thread(Install.RefreshIcon) { IsBackground = true }; ti.SetApartmentState(ApartmentState.STA); ti.Start();
+                SafeStart.Begin();                                              // two crashes in a row: open with the extras paused
+                Updater.CheckEarly();                                           // look for a fixed version even if the window never opens
+                try { Install.EnsureStartup(); } catch (Exception ex) { Log.Write("Start-up entry", ex); }
+                try { var ti = new Thread(Install.RefreshIcon) { IsBackground = true }; ti.SetApartmentState(ApartmentState.STA); ti.Start(); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm());
+                try
+                {
+                    Application.Run(new MainForm());
+                }
+                catch (Exception ex)
+                {
+                    // the window itself failed to open: note it, install a downloaded fix if there is one, else open again (safer)
+                    Fatal("The window could not open", ex);
+                    if (Updater.PendingVersion() == null && SafeStart.Level < 2)
+                    {
+                        Log.Write("Opening again" + (SafeStart.Level == 0 ? "" : " in safe mode") + " in a moment");
+                        try { Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & start \"\" \"" + Application.ExecutablePath + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden }); } catch { }
+                    }
+                    else if (Updater.PendingVersion() == null)
+                        MessageBox.Show("Elhattab X-Ray could not open: " + ex.Message + "\n\nYour X-rays are safe. Details are in " + SafeStart.CrashLog, "Elhattab X-Ray");
+                }
             }
+        }
+
+        static bool fatalDone;
+        /// <summary>Something the app can't go on from: write it all down, and if a newer version is already downloaded, install it.</summary>
+        static void Fatal(string what, Exception ex)
+        {
+            Log.Write(what, ex);
+            SafeStart.Crashed(what, ex);
+            if (fatalDone) return;
+            fatalDone = true;
+            try { if (Updater.PendingVersion() != null) Updater.ApplyPending(); } catch { }
+        }
+
+        static string lastUiError; static DateTime lastUiShown = DateTime.MinValue; static int uiErrors;
+        /// <summary>An error on the window's thread: the app goes on. Shown once (not again for 10 minutes), every one is logged in full.</summary>
+        static void UiError(Exception ex)
+        {
+            Log.Write("Unexpected error", ex);
+            uiErrors++;
+            if (uiErrors <= 20) SafeStart.Crashed("Unexpected error (the app went on)", ex, false);
+            string msg = ex != null ? ex.Message : "";
+            if (msg == lastUiError && (DateTime.Now - lastUiShown).TotalMinutes < 10) return;
+            if ((DateTime.Now - lastUiShown).TotalSeconds < 20) return;
+            lastUiError = msg; lastUiShown = DateTime.Now;
+            try { MessageBox.Show("Something went wrong: " + msg + "\n\nYour X-rays are safe and the app keeps running. Details are in " + SafeStart.CrashLog, "Elhattab X-Ray"); } catch { }
         }
 
         /// <summary>True when the app is already open (its mutex exists, even if this copy isn't allowed to open it).</summary>

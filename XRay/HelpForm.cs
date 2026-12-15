@@ -290,7 +290,7 @@ namespace ElhattabXRay
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
             {
                 Put(zip, "report.txt", sb.ToString());
-                foreach (var f in new[] { Log.FilePath + ".old", Log.FilePath })
+                foreach (var f in new[] { Log.FilePath + ".old", Log.FilePath, SafeStart.CrashLog })
                 {
                     if (!File.Exists(f)) continue;
                     string text;

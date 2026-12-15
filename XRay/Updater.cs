@@ -64,16 +64,17 @@ namespace ElhattabXRay
                 try { if (File.Exists(RBTries)) int.TryParse(File.ReadAllText(RBTries).Trim(), out tries); } catch { }
                 tries++;
                 File.WriteAllText(RBTries, tries.ToString());
-                if (tries < 3) return false;
+                if (tries < 4) return false;          // 2 normal starts, then a safe start (extras paused), then go back
                 if (!File.Exists(Path.Combine(RBBackup, "ElhattabXRay.exe"))) { File.Delete(RBPending); return false; }
                 File.WriteAllText(RBBlocked, pv.ToString());
                 File.Delete(RBPending); File.Delete(RBTries);
                 try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
                 Log.Write("Version " + pv + " kept failing to start: going back to the previous version");
+                try { File.WriteAllText(Path.Combine(RB, "went-back.txt"), pv.ToString()); } catch { }
                 string bat = Path.Combine(RB, "rollback.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
                 File.WriteAllText(bat,
-                    "@echo off\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
+                    "@echo off\r\ntaskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
                     "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
                     "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
                     "start \"\" \"" + exe + "\"\r\n");
@@ -81,6 +82,19 @@ namespace ElhattabXRay
                 return true;
             }
             catch { return false; }
+        }
+
+        /// <summary>The version that was put back after a newer one kept failing to start, once (then forgotten).</summary>
+        public static string WentBackFrom()
+        {
+            try
+            {
+                string f = Path.Combine(RB, "went-back.txt");
+                if (!File.Exists(f)) return null;
+                string v = File.ReadAllText(f).Trim(); File.Delete(f);
+                return v;
+            }
+            catch { return null; }
         }
 
         /// <summary>The new version started fine: stop counting.</summary>
@@ -105,11 +119,27 @@ namespace ElhattabXRay
             return Version.TryParse(tag.Substring(TagPrefix.Length), out v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : null;
         }
 
+        static string FailedFile { get { return Path.Combine(Root, "failed.txt"); } }
+        /// <summary>How often copying the downloaded update in failed, and when last.</summary>
+        static int Failures(out DateTime last)
+        {
+            last = DateTime.MinValue;
+            try
+            {
+                if (!File.Exists(FailedFile)) return 0;
+                last = File.GetLastWriteTime(FailedFile);
+                return File.ReadAllLines(FailedFile).Length;
+            }
+            catch { return 0; }
+        }
+
         public static string PendingVersion()
         {
             try
             {
                 if (!File.Exists(Marker) || !Directory.Exists(NewDir)) return null;
+                DateTime last; int failed = Failures(out last);
+                if (failed >= 3 && (DateTime.Now - last).TotalHours < 6) return null;     // copying failed 3 times: rest a while, don't restart over and over
                 Version v; if (!Version.TryParse(File.ReadAllText(Marker).Trim(), out v)) return null;
                 return v > Current ? v.ToString() : null;
             }
@@ -134,7 +164,32 @@ namespace ElhattabXRay
 
         public class Result { public string State; public string Version; public string Msg; }   // none | ready | error
 
+        static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(1, 1);
+
+        /// <summary>Right at start, before the window: looks for a newer version in the background, so a version that
+        /// crashes still downloads its fix (it is installed at the next start, or straight away if this one crashes).</summary>
+        public static void CheckEarly()
+        {
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var r = await CheckAndDownload().ConfigureAwait(false);
+                    if (r.State == "ready") Log.Write("Update " + r.Version + " downloaded at start");
+                    else if (r.State == "error") Log.Write(r.Msg);
+                }
+                catch (Exception ex) { Log.Write("Early update check", ex); }
+            });
+        }
+
         public static async Task<Result> CheckAndDownload()
+        {
+            if (!await gate.WaitAsync(TimeSpan.FromMinutes(6)).ConfigureAwait(false)) return new Result { State = "none", Msg = "An update check is already running." };
+            try { return await CheckAndDownloadNow().ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
+
+        static async Task<Result> CheckAndDownloadNow()
         {
             try
             {
@@ -150,6 +205,9 @@ namespace ElhattabXRay
                     if (v != null && (bestV == null || v > bestV)) { bestV = v; best = rel; }
                 }
                 if (pending != null && (best == null || bestV <= Version.Parse(pending))) return new Result { State = "ready", Version = pending };   // already downloaded, nothing newer
+                DateTime lastFail;
+                if (pending == null && Failures(out lastFail) >= 3 && (DateTime.Now - lastFail).TotalHours < 6 && File.Exists(Marker) && bestV != null && bestV.ToString() == File.ReadAllText(Marker).Trim())
+                    return new Result { State = "error", Msg = "Update " + bestV + " is downloaded but its files couldn't be copied in. It is tried again later." };
                 if (best == null || bestV <= Current) return new Result { State = "none", Msg = "You have the latest version (" + CurrentText + ")." };
                 var blocked = ReadVer(RBBlocked);
                 if (blocked != null && bestV <= blocked) return new Result { State = "none", Msg = "Version " + bestV + " failed to start on this PC and was skipped." };
@@ -195,25 +253,40 @@ namespace ElhattabXRay
                 if (PendingVersion() == null) return false;
                 try
                 {
-                    if (Directory.Exists(RB)) Directory.Delete(RB, true);       // keep a copy of the working version for rollback
-                    CopyDir(AppDir, RBBackup);
-                    File.WriteAllText(RBPending, File.ReadAllText(Marker).Trim());
+                    // keep a copy of the working version for rollback (a second try of the same update keeps the first, clean copy)
+                    string want = File.ReadAllText(Marker).Trim();
+                    bool again = File.Exists(FailedFile) && File.Exists(Path.Combine(RBBackup, "ElhattabXRay.exe"));
+                    if (!again)
+                    {
+                        if (Directory.Exists(RB)) Directory.Delete(RB, true);
+                        CopyDir(AppDir, RBBackup);
+                    }
+                    File.WriteAllText(RBPending, want);
                     File.WriteAllText(RBTries, "0");
                 }
                 catch (Exception ex) { Log.Write("No rollback copy made", ex); }
                 Log.Write("Installing update " + PendingVersion());
                 string bat = Path.Combine(Root, "apply.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
+                // the sensor service runs from the app's folder: stop it so its file can be replaced. If the files still
+                // can't be copied in, the download is kept (failed.txt) and tried again later, instead of being thrown away.
                 string script =
                     "@echo off\r\n" +
+                    "taskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\n" +
                     "set tries=0\r\n" +
                     ":wait\r\n" +
                     "ping 127.0.0.1 -n 2 >nul\r\n" +
                     "set /a tries+=1\r\n" +
                     "xcopy \"" + NewDir + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
-                    "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
+                    "if not errorlevel 1 goto copied\r\n" +
+                    "if %tries% LSS 30 goto wait\r\n" +
+                    "echo %date% %time% >> \"" + FailedFile + "\"\r\n" +
+                    "goto open\r\n" +
+                    ":copied\r\n" +
                     "rd /s /q \"" + NewDir + "\" >nul 2>&1\r\n" +
                     "del \"" + Marker + "\" >nul 2>&1\r\n" +
+                    "del \"" + FailedFile + "\" >nul 2>&1\r\n" +
+                    ":open\r\n" +
                     "start \"\" \"" + exe + "\"\r\n";
                 File.WriteAllText(bat, script);
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });

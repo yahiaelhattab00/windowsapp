@@ -72,7 +72,7 @@ namespace ElhattabXRay
         static bool backupAsked;
         static void MaybeBackup(Settings s)
         {
-            if (backupAsked) return;
+            if (backupAsked || SafeStart.On) return;
             backupAsked = true;
             // a minute after start, when the app is quiet; copies only what changed
             var t = new System.Threading.Timer(_ => { try { DriverBackup.BackupAsync(s, false, null); } catch { } }, null, 180000, System.Threading.Timeout.Infinite);

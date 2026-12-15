@@ -110,22 +110,26 @@ namespace ElhattabXRay
             kp.NewXray += path => OnUi(() => OnNewXray(path));
             kp.NewKpXray += x => OnUi(() => OnKpXray(x));
             kp.StateChanged += st => OnUi(() => { if (sensor == null) ShowState(st); });
-            MakeSensor();
+            Guarded("Sensor", () => MakeSensor());
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
-            CloudCopy.Start();
-            ClinicSync.Start();
-            UsbBackup.Start();
+            // the extras: paused in safe mode (after the app closed by itself twice), so the X-rays always keep working
+            if (!SafeStart.On)
+            {
+                Guarded("Cloud copy", CloudCopy.Start);
+                Guarded("Clinic app sync", ClinicSync.Start);
+                Guarded("Backup", UsbBackup.Start);
+            }
             UsbBackup.Notice += msg => OnUi(() => Balloon(msg));
             // the recycle bin lets go of what has been there 30 days: shortly after start, then once a day
             var binSweep = new Timer { Interval = 45000 };
-            binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => RecycleBin.Sweep()); };
+            binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => { try { RecycleBin.Sweep(); } catch (Exception ex) { Log.Write("Recycle bin sweep", ex); } }); };
             binSweep.Start();
             // versions before 2.53.0 saved the sensor's raw levels, which look almost white in Windows and KP Dental: make those clear once
-            if (S.FaintFix < 100)
+            if (S.FaintFix < 100 && !SafeStart.On)
             {
                 var faint = new Timer { Interval = 60000 };
-                faint.Tick += (s, e) => { faint.Stop(); faint.Dispose(); FixFaint(); };
+                faint.Tick += (s, e) => { faint.Stop(); faint.Dispose(); Guarded("Faint X-ray fix", FixFaint); };
                 faint.Start();
             }
             ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } });
@@ -133,6 +137,7 @@ namespace ElhattabXRay
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
             var tm = new ContextMenuStrip();
             tm.Items.Add("Open Elhattab X-Ray", null, (s, e) => ShowMe());
+            if (SafeStart.On) tm.Items.Add("Safe mode: turn everything back on", null, (s, e) => LeaveSafeMode());
             tm.Items.Add("Exit", null, (s, e) => { reallyExit = true; Close(); });
             tray.ContextMenuStrip = tm;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMe(); };
@@ -233,16 +238,39 @@ namespace ElhattabXRay
             finally { studying = 0; Assistant.StudyFast = false; }
         }
 
+        /// <summary>Runs one part of the start; if it fails, the rest of the app still opens (and the details are kept in crash.txt).</summary>
+        static void Guarded(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception ex) { Log.Write(what + " could not start", ex); SafeStart.Crashed(what + " could not start (the app went on)", ex, false); }
+        }
+
+        void LeaveSafeMode()
+        {
+            SafeStart.Reset();
+            Balloon("Everything is back on from the next start. Close Elhattab X-Ray (right-click the icon → Exit) and open it again.");
+        }
+
         void Started()
         {
-            kp.Start();
-            if (sensor != null) sensor.Start();
-            if (S.ScreenOn && Screen.AllScreens.Length > 1) { try { Chairside.Welcome(); } catch (Exception ex) { Log.Write("Chairside screen could not open", ex); } }
-            ShowHome();
-            ShowState(kp.State);
-            Log.Write("App started");
-            StudyLater();
-            try
+            // updates first: whatever fails below, the app still finds and installs a fixed version
+            Guarded("Updates", StartUpdates);
+            Guarded("KP Dental link", () => kp.Start());
+            if (sensor != null) Guarded("Sensor service", () => sensor.Start());
+            if (S.ScreenOn && Screen.AllScreens.Length > 1 && !SafeStart.On) { try { Chairside.Welcome(); } catch (Exception ex) { Log.Write("Chairside screen could not open", ex); } }
+            Guarded("Home page", ShowHome);
+            Guarded("Sensor status", () => ShowState(kp.State));
+            Log.Write("App started" + (SafeStart.On ? " in safe mode " + SafeStart.Level : ""));
+            if (SafeStart.On)
+            {
+                Text += "  —  safe mode";
+                Balloon(SafeStart.Why + ", so it opened in safe mode: X-rays work, the extras (Hataba, clinic app sync, cloud copy, backups" +
+                        (SafeStart.Level >= 2 ? ", and the sensor, which KP Dental drives for now" : "") + ") are paused. A fixed version installs by itself. Right-click the icon → \"Safe mode: turn everything back on\" to try them again.");
+            }
+            var back = Updater.WentBackFrom();
+            if (back != null) Balloon("Version " + back + " kept closing while opening on this PC, so the previous version was put back. A fixed version installs by itself.");
+            if (!SafeStart.On) Guarded("Hataba's study", StudyLater);
+            if (!SafeStart.On) try
             {
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
                 Hataba.OpenTurning = () => BeginInvoke((Action)OpenTurning);
@@ -268,6 +296,11 @@ namespace ElhattabXRay
             }
             catch (Exception ex) { Log.Write("Hataba could not start", ex); }
 
+            Guarded("Start", StartRest);
+        }
+
+        void StartRest()
+        {
             if (File.Exists(StartHiddenFile)) { try { File.Delete(StartHiddenFile); } catch { } }   // older versions restarted hidden after an update
 
             if (S.LastVersion != Updater.CurrentText)
@@ -293,12 +326,15 @@ namespace ElhattabXRay
             kpTimer.Start();
             if (Store.OpenError != null) { Balloon("KP Dental's data folder can't be used: " + Store.OpenError); Store.OpenError = null; }
             else if (Store.Lib.IsKp && !S.KpRecoveryAsked) BeginInvoke((Action)(() => AskRecovery(false)));
+        }
 
+        void StartUpdates()
+        {
             updTimer.Tick += (s, e) => CheckUpdate(false);
             Activated += (s, e) => { if ((DateTime.Now - lastCheck).TotalSeconds > 60) CheckUpdate(false); };
             updTimer.Start();
             var healthy = new Timer { Interval = 8000 };
-            healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); };   // still running after 8 seconds = the update is good
+            healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); SafeStart.Healthy(); };   // still running after 8 seconds = the update is good
             healthy.Start();
             var first = new Timer { Interval = 3000 };
             first.Tick += (s, e) => { first.Stop(); first.Dispose(); CheckUpdate(false); };
@@ -1176,6 +1212,7 @@ namespace ElhattabXRay
         bool MakeSensor()
         {
             if (sensor != null) return true;
+            if (SafeStart.Level >= 2) { Log.Write("Safe mode: the sensor is left to KP Dental"); return false; }      // the app kept closing even with the extras paused
             if (S.DirectSensor && SensorHost.Available(S))
             {
                 S.StartKpIfClosed = false;
