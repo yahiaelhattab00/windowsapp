@@ -17,7 +17,10 @@ namespace ElhattabSensor
     /// capture folder; Elhattab X-Ray picks it up from there. KP Dental doesn't need to be open.
     ///
     /// Usage: ElhattabSensor.exe "&lt;KP client folder&gt;" "&lt;sensor work folder or 'auto'&gt;" "&lt;capture folder&gt;" &lt;parent pid&gt; &lt;invert 0|1&gt;
-    /// State is written to &lt;capture folder&gt;\state.txt: state|message|time   (state: connecting, ready, busy, captured, nosensor, inuse, error)
+    /// State is written to &lt;capture folder&gt;\state.txt: state|message|time|file   (state: connecting, ready, busy, saving, captured, noimage, savefailed, nosensor, inuse, error)
+    /// Every exposure is first written as raw pixels (&lt;name&gt;.raw16) straight from the driver's callback, then turned into the PNG
+    /// on a writer thread; if the PNG can't be written the .raw16 stays and Elhattab X-Ray turns it into an X-ray itself, so no shot is lost.
+    /// ElhattabSensor.exe --selftest &lt;folder&gt; runs the save path on a made-up image (no sensor needed).
     /// </summary>
     static class Program
     {
@@ -32,6 +35,7 @@ namespace ElhattabSensor
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length >= 2 && args[0] == "--selftest") return SelfTest(args[1]);
             if (args.Length < 4) return 2;
             kpDir = args[0].TrimEnd('\\'); workArg = args[1]; outDir = args[2]; int.TryParse(args[3], out parentPid);
             if (args.Length > 4) invert = args[4] != "0";
@@ -43,7 +47,11 @@ namespace ElhattabSensor
                 if (!created) { Log("Another sensor service is already running"); return 3; }
                 try { Run(); }
                 catch (Exception ex) { Log("Fatal: " + ex); State("error", ex.Message); }
-                finally { try { if (detId >= 0) { Fpd.Invoke(detId, Cmd.Disconnect, IntPtr.Zero, 0); Thread.Sleep(500); Fpd.Destroy(detId); } } catch { } }
+                finally
+                {
+                    for (int i = 0; i < 50; i++) { lock (queue) if (queue.Count == 0) break; Thread.Sleep(100); }    // pictures still being written
+                    try { if (detId >= 0) { Fpd.Invoke(detId, Cmd.Disconnect, IntPtr.Zero, 0); Thread.Sleep(500); Fpd.Destroy(detId); } } catch { }
+                }
             }
             return 0;
         }
@@ -84,6 +92,7 @@ namespace ElhattabSensor
                     WaitWhileKp();
                     return;                       // exit; Elhattab X-Ray starts a fresh service once KP Dental closes
                 }
+                CheckBusy();
                 Sleep(1000);
             }
             if (!connected) Log("Sensor lost: restarting the service");
@@ -225,8 +234,8 @@ namespace ElhattabSensor
                 if (evt == Evt.TaskSucceed && p1 == taskCmd) { taskResult = 0; taskDone.Set(); }
                 else if (evt == Evt.TaskFailed && p1 == taskCmd) { taskResult = p2 == 0 ? 1 : p2; taskDone.Set(); }
                 else if (evt == Evt.TaskCanceled && p1 == taskCmd) { taskResult = 2; taskDone.Set(); }
-                if (evt == Evt.AutoTaskStarted || (evt == Evt.TaskSucceed && p1 == 1004)) { }
-                if (evt == Evt.AutoTaskStarted) State("busy", "Receiving X-ray…");
+                if (connected && (evt == Evt.AutoTaskStarted || (level != 2 && m.IndexOf("expos", StringComparison.OrdinalIgnoreCase) >= 0 && m.IndexOf("start", StringComparison.OrdinalIgnoreCase) >= 0)))
+                    Busy(evt == Evt.AutoTaskStarted ? "auto task started" : m);
                 if (level == 2 && connected && (m.IndexOf("break", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("disconnect", StringComparison.OrdinalIgnoreCase) >= 0 || evt == Evt.CommFailure))
                 {
                     Log("Sensor lost: the service restarts");
@@ -246,36 +255,171 @@ namespace ElhattabSensor
             var px = new short[w * h];
             Marshal.Copy(data, px, 0, px.Length);
             Log("Image event " + evt + ": " + w + "x" + h);
-            lock (L)
-            {
-                var now = DateTime.Now;
-                string name = now.ToString("yyyyMMdd-HHmmss-fff") + ".png";
-                string tmp = Path.Combine(outDir, name + ".part"), final = Path.Combine(outDir, name);
-                var u = new ushort[px.Length];
-                for (int i = 0; i < u.Length; i++) { ushort v = unchecked((ushort)px[i]); u[i] = invert ? (ushort)(65535 - v) : v; }
-                var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Gray16, null, u, w * 2);
-                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
-                using (var fs = File.Create(tmp)) enc.Save(fs);
-                File.Move(tmp, final);
-                lastImage = now;
-                Log("Saved " + final);
-            }
-            State("captured", "X-ray received");
-            ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(2500); if (connected) State("ready", "Sensor ready"); });
+            Received(px, w, h);
             return true;
         }
 
-        // ------------------------------------------------------------------ state + log
-        static void State(string state, string msg)
+        /// <summary>The driver's thread only copies the pixels and writes them raw (a few milliseconds), so it is free for the next
+        /// exposure at once; the PNG is made on the writer thread.</summary>
+        static void Received(short[] px, int w, int h)
+        {
+            var now = DateTime.Now;
+            lock (L)
+            {
+                if (now <= lastImage) now = lastImage.AddMilliseconds(1);    // two shots in the same millisecond keep both
+                lastImage = now;
+            }
+            busySince = DateTime.MinValue;
+            string name = now.ToString("yyyyMMdd-HHmmss-fff");
+            string raw = Path.Combine(outDir, name + ".raw16");
+            try { WriteRaw(raw, px, w, h); }
+            catch (Exception ex) { Log("Raw copy failed (" + ex.Message + "); the PNG is still made"); raw = null; }
+            State("saving", "Saving X-ray…", name + ".png");
+            lock (queue) { queue.Enqueue(new Shot { Name = name, Px = px, W = w, H = h, Raw = raw }); Monitor.Pulse(queue); }
+            EnsureWriter();
+        }
+
+        class Shot { public string Name, Raw; public short[] Px; public int W, H; }
+        static readonly Queue<Shot> queue = new Queue<Shot>();
+        static Thread writer;
+        static void EnsureWriter()
+        {
+            lock (queue)
+            {
+                if (writer != null) return;
+                writer = new Thread(WriterLoop) { IsBackground = true, Name = "X-ray writer" };
+                writer.Start();
+            }
+        }
+
+        static void WriterLoop()
+        {
+            while (true)
+            {
+                Shot s;
+                lock (queue) { while (queue.Count == 0) Monitor.Wait(queue); s = queue.Peek(); }
+                Save(s);
+                lock (queue) queue.Dequeue();
+            }
+        }
+
+        /// <summary>Writes the PNG (three tries); then the raw copy is no longer needed. If all tries fail the raw copy stays.</summary>
+        static void Save(Shot s)
+        {
+            string final = Path.Combine(outDir, s.Name + ".png"), tmp = final + ".part";
+            Exception last = null;
+            for (int t = 0; t < 3; t++)
+            {
+                try
+                {
+                    WritePng(tmp, s.Px, s.W, s.H, invert);
+                    if (File.Exists(final)) File.Delete(final);
+                    File.Move(tmp, final);
+                    if (s.Raw != null) try { File.Delete(s.Raw); } catch { }
+                    Log("Saved " + final);
+                    State("captured", "X-ray received", s.Name + ".png");
+                    ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(2500); if (connected && (DateTime.Now - lastImage).TotalSeconds >= 2.4) State("ready", "Sensor ready"); });
+                    return;
+                }
+                catch (Exception ex) { last = ex; Log("PNG save try " + (t + 1) + " failed: " + ex.Message); try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } Thread.Sleep(400); }
+            }
+            State("savefailed", s.Raw != null ? "X-ray kept as a raw file; Elhattab X-Ray adds it" : "The X-ray could not be saved: " + (last != null ? last.Message : "unknown"), s.Raw != null ? Path.GetFileName(s.Raw) : "");
+        }
+
+        public static void WritePng(string path, short[] px, int w, int h, bool inv)
+        {
+            var u = new ushort[px.Length];
+            for (int i = 0; i < u.Length; i++) { ushort v = unchecked((ushort)px[i]); u[i] = inv ? (ushort)(65535 - v) : v; }
+            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Gray16, null, u, w * 2);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var fs = File.Create(path)) enc.Save(fs);
+        }
+
+        /// <summary>Raw pixels as the driver gave them: "EXR16" + width + height + invert flag, then width*height 16-bit values.</summary>
+        static void WriteRaw(string path, short[] px, int w, int h)
+        {
+            string tmp = path + ".part";
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            using (var bw = new BinaryWriter(fs))
+            {
+                bw.Write(Encoding.ASCII.GetBytes("EXR16")); bw.Write(w); bw.Write(h); bw.Write(invert ? 1 : 0);
+                var b = new byte[px.Length * 2]; Buffer.BlockCopy(px, 0, b, 0, b.Length); bw.Write(b);
+            }
+            File.Move(tmp, path);
+        }
+
+        // after "receiving" with no picture for this long, say so instead of waiting forever
+        static DateTime busySince = DateTime.MinValue;
+        static void Busy(string why)
+        {
+            if ((DateTime.Now - lastImage).TotalSeconds < 3) return;      // the driver's own messages right after a picture
+            if (busySince == DateTime.MinValue) busySince = DateTime.Now;
+            State("busy", "Receiving X-ray…");
+            Log("Receiving (" + why + ")");
+        }
+        static void CheckBusy()
+        {
+            if (busySince == DateTime.MinValue || (DateTime.Now - busySince).TotalSeconds < 20) return;
+            busySince = DateTime.MinValue;
+            Log("No picture came 20 s after the sensor started receiving");
+            State("noimage", "No picture came from the sensor");
+            ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(4000); if (connected && busySince == DateTime.MinValue) State("ready", "Sensor ready"); });
+        }
+
+        /// <summary>Saves a made-up image the way a real exposure is saved and checks the files and states.</summary>
+        static int SelfTest(string dir)
         {
             try
             {
-                string t = state + "|" + msg + "|" + DateTime.Now.ToString("o");
-                File.WriteAllText(stateFile + ".tmp", t, Encoding.UTF8);
-                if (File.Exists(stateFile)) File.Delete(stateFile);
-                File.Move(stateFile + ".tmp", stateFile);
+                outDir = dir; Directory.CreateDirectory(dir);
+                foreach (var f in Directory.GetFiles(dir)) File.Delete(f);
+                stateFile = Path.Combine(dir, "state.txt"); logFile = Path.Combine(dir, "sensor-log.txt");
+                int w = 300, h = 220; var px = new short[w * h];
+                for (int i = 0; i < px.Length; i++) px[i] = unchecked((short)(50000 + (i % w) * 40));
+                connected = true;
+                Received(px, w, h); Received(px, w, h);           // two at once: both must be kept
+                for (int i = 0; i < 100 && (Directory.GetFiles(dir, "*.png").Length < 2 || Directory.GetFiles(dir, "*.raw16").Length > 0); i++) Thread.Sleep(100);
+                var pngs = Directory.GetFiles(dir, "*.png"); var raws = Directory.GetFiles(dir, "*.raw16");
+                var st = File.ReadAllText(stateFile);
+                var report = new StringBuilder();
+                report.AppendLine("pngs " + pngs.Length + ", raws left " + raws.Length + ", state " + st);
+                bool ok = pngs.Length == 2 && raws.Length == 0 && st.StartsWith("captured|");
+                if (ok)
+                {
+                    using (var fs = File.OpenRead(pngs[0]))
+                    {
+                        var fr = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                        ok = fr.Format == PixelFormats.Gray16 && fr.PixelWidth == w && fr.PixelHeight == h;
+                        report.AppendLine("png " + fr.PixelWidth + "x" + fr.PixelHeight + " " + fr.Format);
+                    }
+                }
+                // a raw copy written as the driver would leave it when the PNG fails
+                short[] small = new short[w * h]; WriteRaw(Path.Combine(dir, "raw-test.raw16"), small, w, h);
+                ok &= new FileInfo(Path.Combine(dir, "raw-test.raw16")).Length == 17 + w * h * 2;
+                report.AppendLine(ok ? "PASS" : "FAIL");
+                File.WriteAllText(Path.Combine(dir, "report.txt"), report.ToString());
+                return ok ? 0 : 1;
             }
-            catch { }
+            catch (Exception ex) { try { File.WriteAllText(Path.Combine(dir, "report.txt"), "FAIL " + ex); } catch { } return 1; }
+        }
+
+        // ------------------------------------------------------------------ state + log
+        static readonly object stateLock = new object();
+        static void State(string state, string msg, string file = "")
+        {
+            lock (stateLock)
+                for (int t = 0; t < 5; t++)
+                {
+                    try
+                    {
+                        string text = state + "|" + msg + "|" + DateTime.Now.ToString("o") + "|" + file;
+                        File.WriteAllText(stateFile + ".tmp", text, Encoding.UTF8);
+                        if (File.Exists(stateFile)) File.Replace(stateFile + ".tmp", stateFile, null);     // never a moment with no state file
+                        else File.Move(stateFile + ".tmp", stateFile);
+                        return;
+                    }
+                    catch { Thread.Sleep(30); }       // the app was reading it
+                }
         }
 
         static void Log(string s)

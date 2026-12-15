@@ -17,6 +17,8 @@ namespace ElhattabXRay
         {
             // build check: ElhattabXRay.exe --selftest-levels <folder>  (writes report.txt there, exit code 0 = passed)
             if (args.Length >= 2 && args[0] == "--selftest-levels") { Environment.Exit(Levels.SelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)
+            if (args.Length >= 2 && args[0] == "--selftest-capture") { Environment.Exit(CaptureLog.SelfTest(args[1])); return; }
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => { Log.Write("Unexpected error", e.Exception); MessageBox.Show("Something went wrong: " + e.Exception.Message + "\n\nYour X-rays are safe. Details are in " + Log.FilePath, "Elhattab X-Ray"); };

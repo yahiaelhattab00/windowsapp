@@ -21,7 +21,7 @@ namespace ElhattabXRay
         // what the main window does when something here changes
         public Action ScreenChanged, ScreenOpen;
         public Action<string> MoveProgram;
-        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
+        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, OpenShots, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
         Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
@@ -273,7 +273,10 @@ namespace ElhattabXRay
             var sen = Add("Sensor");
             var tDirect = Tg(S.DirectSensor, v => S.DirectSensor = v, false);
             tDirect.Changed += () => { S.Save(); MessageBox.Show(this, "Close and open Elhattab X-Ray for this to take effect.", "Sensor"); };
-            sen.Row("Sensor driver backup", "A copy of KP's sensor driver, kept here and used automatically if KP's folder loses it", null, Buttons(Btn("Back up now", BackupDriver, "")));
+            lDriver = sen.Row("Sensor driver", "Checking…", null, Buttons(Btn("Check now", () => CheckDriver(true), ""), Btn("Back up now", BackupDriver, ""), Btn("Restore…", RestoreDriver, ""))).Desc;
+            CheckDriver(false);
+            sen.Row("Show capture progress", "A small window shows each X-ray from the moment the sensor starts sending it until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
+            sen.Row("Sensor shots", "Every picture the sensor sent in the last 60 days, kept even if it never reached a patient. Put any of them into the open patient or the Inbox.", null, Buttons(Btn("Open…", () => { var o = OpenShots; if (o != null) o(); }, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
             sen.Row("Use the sensor directly", "Always ready: KP Dental doesn't need to be open. Uses KP's driver files, so keep KP installed.", tDirect);
             tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
@@ -804,9 +807,43 @@ namespace ElhattabXRay
             SetFolders(p, S.KpFolder, S.KpDataDir, false);
         }
 
+        Label lDriver;
         void BackupDriver()
         {
-            DriverBackup.BackupAsync(S, true, msg => { try { BeginInvoke((Action)(() => MessageBox.Show(FindForm(), msg, "Sensor driver backup"))); } catch { } });
+            lDriver.Text = "Backing up the driver…";
+            DriverBackup.BackupAsync(S, true, msg => { try { BeginInvoke((Action)(() => { MessageBox.Show(FindForm(), msg + "\n\n" + DriverBackup.Describe(S), "Sensor driver backup"); CheckDriver(false); })); } catch { } });
+        }
+
+        void CheckDriver(bool show)
+        {
+            System.Threading.Tasks.Task.Run(() => DriverCheck.Run(S)).ContinueWith(t =>
+            {
+                try
+                {
+                    if (!IsHandleCreated) return;
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (t.IsFaulted) { lDriver.Text = "The check failed: " + t.Exception.GetBaseException().Message; return; }
+                        lDriver.Text = t.Result.Short + "\n" + t.Result.BackupLine;
+                        if (show) MessageBox.Show(FindForm(), t.Result.Text, "Sensor driver");
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        void RestoreDriver()
+        {
+            var all = DriverBackup.All(S);
+            if (all.Count == 0) { MessageBox.Show(FindForm(), "There is no driver backup yet. Press Back up now while the sensor works.", "Restore the sensor driver"); return; }
+            string from = all[0];
+            var t = DriverBackup.MadeAt(from);
+            if (MessageBox.Show(FindForm(), "Put the sensor driver back from the backup made " + (t > DateTime.MinValue ? t.ToString("d MMM yyyy") : "") + " in\n" + from + " ?\n\n"
+                    + "KP's driver files that are missing are copied back (files that are there are left as they are), and the Windows USB driver in the backup is installed again.\n\n"
+                    + "Windows asks for permission first. Use this only when the sensor stopped working.", "Restore the sensor driver", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            try { string err = DriverBackup.Restore(S, from); if (err != null) MessageBox.Show(FindForm(), err, "Restore the sensor driver"); }
+            catch (System.ComponentModel.Win32Exception) { MessageBox.Show(FindForm(), "Nothing was changed: Windows' permission was not given.", "Restore the sensor driver"); }
+            catch (Exception ex) { MessageBox.Show(FindForm(), "The restore couldn't start: " + ex.Message, "Restore the sensor driver"); }
         }
 
         void MoveProgramTo()

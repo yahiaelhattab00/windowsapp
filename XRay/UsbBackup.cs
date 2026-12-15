@@ -193,13 +193,17 @@ namespace ElhattabXRay
                     catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup photo", ex); } }
             }
 
+            // the sensor driver goes along, so a new or repaired PC can get the sensor working again from this backup
+            try { string d = DriverBackup.CopyTo(Path.Combine(root, "sensor driver")); if (d != null) Log.Write("Sensor driver copied to the backup: " + d); }
+            catch (Exception ex) { Log.Write("USB backup: sensor driver", ex); }
+
             string name = "backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
             string path = Path.Combine(root, "snapshots", name);
             File.WriteAllText(path + ".part", Js().Serialize(snap));
             File.Move(path + ".part", path);
             var olds = Directory.GetFiles(Path.Combine(root, "snapshots"), "backup-*.json").OrderByDescending(f => f).Skip(KeepSnapshots).ToList();
             foreach (var o in olds) try { File.Delete(o); } catch { }
-            try { File.WriteAllText(Path.Combine(root, "READ ME.txt"), "Backup made by Elhattab X-Ray. To bring patients back: Elhattab X-Ray > Settings > Backup > Restore…\r\nfiles = the X-rays, photos = photos and panoramas, snapshots = the list of patients and X-rays at each backup.\r\nKeep this drive private: it holds patient records.\r\n"); } catch { }
+            try { File.WriteAllText(Path.Combine(root, "READ ME.txt"), "Backup made by Elhattab X-Ray. To bring patients back: Elhattab X-Ray > Settings > Backup > Restore…\r\nfiles = the X-rays, photos = photos and panoramas, snapshots = the list of patients and X-rays at each backup, sensor driver = the KP sensor driver (Settings > Sensor > Restore driver).\r\nKeep this drive private: it holds patient records.\r\n"); } catch { }
 
             string note = snap.Patients.Count + " patients, " + snap.Images.Count + " X-rays (" + copied + " new files, " + (bytes / 1048576.0).ToString("0.#") + " MB)";
             if (failed > 0) note += ". " + failed + " couldn't be copied: " + firstError;

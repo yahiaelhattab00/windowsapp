@@ -13,8 +13,12 @@ namespace ElhattabXRay
     public class SensorHost
     {
         readonly Settings S;
-        public event Action<string> NewXray;              // full path of a captured PNG (background thread)
+        public event Action<string, bool> NewXray;        // full path of a captured PNG, true when it is an older shot found later (background thread)
         public event Action<SensorState, string> StateChanged;
+        /// <summary>Each step of a shot as the sensor service reports it: busy, saving, captured, noimage, savefailed (background thread).</summary>
+        public event Action<string, string> Progress;
+        /// <summary>Raised once, after the first start of this version, with how many older shots never reached a patient.</summary>
+        public event Action<int> OldUnfiled;
         public static string CaptureDir { get { return Path.Combine(Settings.Dir, "capture"); } }
         string StateFile { get { return Path.Combine(CaptureDir, "state.txt"); } }
         Process proc;
@@ -136,12 +140,26 @@ namespace ElhattabXRay
             lastStart = DateTime.MinValue;
             lastStateText = "";
             Directory.CreateDirectory(CaptureDir);
-            watcher = new FileSystemWatcher(CaptureDir, "*.png") { NotifyFilter = NotifyFilters.FileName };
-            watcher.Renamed += (s, e) => Arrived(e.FullPath);
-            watcher.Created += (s, e) => Arrived(e.FullPath);
-            watcher.EnableRaisingEvents = true;
+            CaptureLog.Dir = CaptureDir;
+            if (!CaptureLog.Exists && firstRunBefore == DateTime.MinValue) firstRunBefore = DateTime.Now;     // shots from before this version
+            StartWatcher();
             new Thread(Loop) { IsBackground = true, Name = "Sensor host" }.Start();
         }
+
+        void StartWatcher()
+        {
+            try { if (watcher != null) watcher.Dispose(); } catch { }
+            try
+            {
+                watcher = new FileSystemWatcher(CaptureDir, "*.png") { NotifyFilter = NotifyFilters.FileName, InternalBufferSize = 65536 };
+                watcher.Renamed += (s, e) => Arrived(e.FullPath, false);
+                watcher.Created += (s, e) => Arrived(e.FullPath, false);
+                watcher.Error += (s, e) => { Log.Write("Capture folder watch error; the sweep picks up anything missed", e.GetException()); restartWatcher = true; };
+                watcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex) { Log.Write("Cannot watch the capture folder; the sweep picks up new X-rays instead", ex); }
+        }
+        volatile bool restartWatcher;
 
         public void Stop()
         {
@@ -152,24 +170,89 @@ namespace ElhattabXRay
             proc = null;
         }
 
-        readonly System.Collections.Generic.HashSet<string> seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Arrived(string path)
+        // shots handed to the app and not yet confirmed, and how often each one failed
+        readonly System.Collections.Generic.HashSet<string> inFlight = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly System.Collections.Generic.Dictionary<string, int> fails = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        readonly System.Collections.Generic.Dictionary<string, DateTime> retryAt = new System.Collections.Generic.Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        public const int MaxTries = 3;
+
+        void Arrived(string path, bool older)
         {
             if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return;
-            lock (seen) { if (!seen.Add(path)) return; }
-            Thread.Sleep(300);
-            Log.Write("Sensor captured " + path);
-            var h = NewXray; if (h != null) h(path);
+            if (!string.Equals(Path.GetDirectoryName(path).TrimEnd('\\'), CaptureDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+            if (CaptureLog.Known(path)) return;
+            lock (inFlight)
+            {
+                if (inFlight.Contains(path)) return;
+                int n; if (fails.TryGetValue(path, out n) && n >= MaxTries) return;
+                DateTime at; if (retryAt.TryGetValue(path, out at) && DateTime.Now < at) return;
+                inFlight.Add(path);
+            }
+            Log.Write((older ? "Sensor shot found that hadn't arrived: " : "Sensor captured ") + path);
+            var h = NewXray;
+            if (h != null) h(path, older);
+            else lock (inFlight) inFlight.Remove(path);
+        }
+
+        /// <summary>The app tells the host how the shot went. A failed one is tried again (after 10 s, then 1 minute),
+        /// then left in the capture folder for the Sensor shots window. Returns how many tries failed so far.</summary>
+        public int Done(string path, bool ok)
+        {
+            lock (inFlight)
+            {
+                inFlight.Remove(path);
+                if (ok) { fails.Remove(path); retryAt.Remove(path); return 0; }
+                int n; fails.TryGetValue(path, out n); n++; fails[path] = n;
+                retryAt[path] = DateTime.Now.AddSeconds(n == 1 ? 10 : 60);
+                return n;
+            }
+        }
+
+        /// <summary>Anything in the capture folder that isn't in a patient's file yet: a shot the folder watch missed, one that
+        /// failed and waits for another try, one saved while this app was closed, or a raw copy the service couldn't finish.</summary>
+        void Sweep()
+        {
+            if (restartWatcher) { restartWatcher = false; StartWatcher(); }
+            foreach (var f in CaptureLog.Files(2))
+            {
+                if (stop) return;
+                if (CaptureLog.Known(f)) continue;
+                var age = DateTime.Now - CaptureLog.TimeOf(f);
+                string path = f;
+                if (f.EndsWith(".raw16", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (age.TotalSeconds < 15) continue;            // the service may still be writing its PNG
+                    try { path = CaptureLog.RawToPng(f); }
+                    catch (Exception ex) { Log.Write("A raw sensor shot could not be read: " + f, ex); CaptureLog.Mark(f, "old-unfiled", ""); continue; }
+                }
+                else if (age.TotalSeconds < 3) continue;           // the folder watch hands it over
+                Arrived(path, age.TotalSeconds > 90);
+            }
+        }
+
+        DateTime firstRunBefore = DateTime.MinValue;
+        bool firstRunDone;
+        void FirstRun()
+        {
+            if (firstRunDone) return;
+            firstRunDone = true;
+            if (firstRunBefore == DateTime.MinValue) return;
+            int n = 0;
+            try { n = CaptureLog.FirstRun(firstRunBefore); } catch (Exception ex) { Log.Write("Sensor shots: first look failed", ex); }
+            var h = OldUnfiled; if (n > 0 && h != null) h(n);
         }
 
         void Loop()
         {
+            DateTime started = DateTime.Now, lastSweep = DateTime.MinValue;
             while (!stop)
             {
                 try
                 {
                     if ((proc == null || proc.HasExited) && (DateTime.Now - lastStart).TotalSeconds > relaunchGap) Launch();
                     ReadState();
+                    if (!firstRunDone && (firstRunBefore == DateTime.MinValue || (DateTime.Now - started).TotalSeconds > 20)) FirstRun();
+                    if (firstRunDone && (DateTime.Now - lastSweep).TotalSeconds >= 5) { lastSweep = DateTime.Now; Sweep(); }
                 }
                 catch (Exception ex) { Log.Write("Sensor host", ex); }
                 Thread.Sleep(700);
@@ -201,11 +284,18 @@ namespace ElhattabXRay
             lastStateText = t;
             var parts = t.Split('|');
             string st = parts[0].Trim(), msg = parts.Length > 1 ? parts[1] : "";
+            if (st == "busy" || st == "saving" || st == "captured" || st == "noimage" || st == "savefailed")
+            {
+                var pr = Progress; if (pr != null) try { pr(st, msg); } catch { }
+            }
             switch (st)
             {
                 case "ready": Set(SensorState.Ready, "Sensor ready"); break;
                 case "busy": Set(SensorState.Preparing, "Receiving X-ray…"); break;
+                case "saving": Set(SensorState.Captured, "Saving X-ray…"); break;
                 case "captured": Set(SensorState.Captured, "X-ray received"); break;
+                case "noimage": Set(SensorState.Ready, "No picture came from the sensor"); break;
+                case "savefailed": Set(SensorState.Captured, msg); break;
                 case "connecting": Set(SensorState.Preparing, "Connecting to the sensor"); break;
                 case "inuse": Set(SensorState.KpClosed, "KP Dental is using the sensor"); break;
                 case "nosensor": Set(SensorState.Unknown, "Plug in the sensor"); break;

@@ -1178,8 +1178,10 @@ namespace ElhattabXRay
                 S.StartKpIfClosed = false;
                 driverProblem = null;
                 sensor = new SensorHost(S);
-                sensor.NewXray += path => OnUi(() => OnNewXray(path));
+                sensor.NewXray += (path, older) => OnUi(() => OnSensorShot(path, older));
                 sensor.StateChanged += (st, msg) => OnUi(() => ShowState(st, msg));
+                sensor.Progress += (st, msg) => OnUi(() => SensorProgress(st, msg));
+                sensor.OldUnfiled += n => OnUi(() => Balloon(n + " X-ray" + (n == 1 ? "" : "s") + " from the sensor in the last 60 days never reached a patient. They are kept: Settings → Sensor → Sensor shots."));
                 return true;
             }
             if (S.DirectSensor) driverProblem = SensorHost.DriverMissing;
@@ -1313,73 +1315,190 @@ namespace ElhattabXRay
             else if (tpl != null) teeth = "";
         }
 
-        void OnNewXray(string path)
+        // ------------------------------------------------------------------ new X-rays, one at a time, off the window's thread
+        // Hataba's check, writing KP's files and database (and its backup) used to run on the window's thread and froze the app
+        // for seconds after every shot. Now the window only plans the shot and shows the result; the rest runs here, in order.
+        readonly System.Collections.Concurrent.BlockingCollection<Action> shotQueue = new System.Collections.Concurrent.BlockingCollection<Action>();
+        System.Threading.Thread shotThread;
+        void QueueShot(Action work)
         {
-            lastXray = DateTime.Now;
-            CountShot();
-            Patient p = S.AutoFile && !inboxSelected ? current : null;
-            string teeth, seriesId; int slot; bool bw;
-            PlanCapture(p, out teeth, out bw, out seriesId, out slot);
-            int rot; bool flip;
-            SmartOrient(path, teeth, bw, out rot, out flip, p != null ? p.Id : null);
-            if (p != null) Session.Xray(p.Id);
-            int keepRot = OrientAsking ? orientBaseRot : rot; bool keepFlip = OrientAsking ? orientBaseFlip : flip;
+            if (shotThread == null)
+            {
+                shotThread = new System.Threading.Thread(() =>
+                {
+                    foreach (var a in shotQueue.GetConsumingEnumerable())
+                        try { a(); } catch (Exception ex) { Log.Write("New X-ray", ex); }
+                }) { IsBackground = true, Name = "New X-rays" };
+                shotThread.Start();
+            }
+            shotQueue.Add(work);
+        }
+        void Ui(Action a) { if (IsDisposed) throw new ObjectDisposedException("MainForm"); if (InvokeRequired) Invoke(a); else a(); }
+
+        /// <summary>A new X-ray file from KP's folder (KP Dental drives the sensor and saves plain files).</summary>
+        void OnNewXray(string path) { QueueShot(() => FileShot(path, false, false)); }
+
+        /// <summary>A picture from the sensor service. Older = found later (taken while the app was closed, or missed): it goes to the Inbox.</summary>
+        void OnSensorShot(string path, bool older)
+        {
+            if (!older) ShowToast(CaptureToast.Step.Filing, "X-ray received", ForWhom());
+            QueueShot(() => FileShot(path, older, true));
+        }
+
+        string ForWhom()
+        {
+            var p = S.AutoFile && !inboxSelected ? current : null;
+            return p != null ? "Putting it in " + p.Name + "'s file…" : "No patient open: it goes to the Inbox.";
+        }
+
+        void FileShot(string path, bool older, bool fromSensor)
+        {
+            Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false;
+            Ui(() =>
+            {
+                lastXray = DateTime.Now;
+                if (!older)
+                {
+                    CountShot();
+                    p = S.AutoFile && !inboxSelected ? current : null;
+                    PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                    if (p != null) Session.Xray(p.Id);
+                }
+            });
+            var o = older ? new OrientPlan() : Orient(path, teeth, bw, p != null ? p.Id : null);
             XImage x;
+            var taken = older ? CaptureLog.TimeOf(path) : DateTime.Now;
+            if (taken == DateTime.MinValue) taken = DateTime.Now;
             try
             {
-                x = Store.AddImage(path, p != null ? p.Id : "", DateTime.Now, i => { i.Teeth = teeth; i.SeriesId = seriesId; i.Slot = slot; i.Rotation = keepRot; i.FlipH = keepFlip; });
-                OrientDone(x, rot, flip);
+                x = Store.AddImage(path, p != null ? p.Id : "", taken, i => { i.Teeth = teeth; i.SeriesId = seriesId; i.Slot = slot; i.Rotation = o.Asking ? o.BaseRot : o.Rot; i.FlipH = o.Asking ? o.BaseFlip : o.Flip; });
+                OrientDone(x, o);
             }
             catch (Exception ex)
             {
                 Log.Write("Could not save the new X-ray " + path, ex);
-                Balloon("A new X-ray could not be saved: " + ex.Message + ". It is still in KP Dental.");
+                int tries = fromSensor && sensor != null ? sensor.Done(path, false) : 0;
+                string where = p != null ? p.Name + "'s file" : "the Inbox";
+                Ui(() =>
+                {
+                    if (!fromSensor) { Balloon("A new X-ray could not be saved: " + ex.Message + ". It is still in KP Dental's folder."); return; }
+                    ShowToast(CaptureToast.Step.Failed, "The X-ray couldn't go into " + where,
+                        ex.Message + (tries < SensorHost.MaxTries ? " The picture is kept and I'll try again in a moment." : " The picture is kept: open Sensor shots to put it in a file."));
+                });
                 return;
             }
-            if (p == null)
+            if (fromSensor) { CaptureLog.Mark(path, p != null ? p.Id : "inbox", x.Id); if (sensor != null) sensor.Done(path, true); }
+            Bitmap pic = S.CaptureProgress ? CaptureLog.Preview(x.FullPath, 200) : null;
+            int today = 0;
+            if (p != null) try { string d = DateTime.Now.ToString("yyyy-MM-dd"); today = Store.ImagesOf(p.Id).Count(i => (i.Taken ?? "").StartsWith(d)); } catch { }
+            Ui(() =>
             {
-                Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Automatic is off).");
-            }
-            else CaseXray(p.Id);
-            Arrived(x, p, slot);
+                if (older)
+                {
+                    QueueRefresh();
+                    Balloon("An X-ray taken at " + taken.ToString(Settings.TimeFormat) + " had not reached a patient: it is now in the Inbox.");
+                    ShowToast(CaptureToast.Step.Done, "Found an X-ray from " + taken.ToString("ddd " + Settings.TimeFormat), "It had not reached a patient, so it is in the Inbox now.", pic);
+                    return;
+                }
+                if (p == null)
+                    Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Automatic is off).");
+                else CaseXray(p.Id);
+                Arrived(x, p, slot);
+                ShowToast(CaptureToast.Step.Done, p != null ? "Saved to " + p.Name + " ✓" : "Saved to the Inbox ✓",
+                    p != null ? (today <= 1 ? "First X-ray for this patient today." : "X-ray number " + today + " for this patient today.") + (x.Teeth != "" ? " Tooth " + x.Teeth + "." : "")
+                              : "No patient was open. Move it from the Inbox to the right patient.", pic);
+            });
         }
 
         /// <summary>KP Dental saved an X-ray into its own folder (KP keeps driving the sensor).
         /// It goes to the patient open here; if none is open here, the patient KP chose is opened.</summary>
-        void OnKpXray(XImage x)
+        void OnKpXray(XImage x) { QueueShot(() => FileKpShot(x)); }
+
+        void FileKpShot(XImage x)
         {
-            lastXray = DateTime.Now;
-            CountShot();
-            Patient p = S.AutoFile && !inboxSelected ? current : null;
-            if (p == null)
+            Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false;
+            Ui(() =>
             {
-                p = Store.GetPatient(x.PatientId);
-                if (p != null) OpenPatient(p);
-            }
-            else if (x.PatientId != p.Id && !x.Id.StartsWith("kpf:"))
-            {
-                var from = Store.GetPatient(x.PatientId);
-                Log.Write("KP saved X-ray " + x.Id + " to patient " + x.PatientId + "; moving it to the patient open here (" + p.Id + ")");
-                Balloon("X-ray moved from KP's patient \"" + (from != null ? from.Name : x.PatientId) + "\" to " + p.Name + ".");
-                x.PatientId = p.Id;
-            }
-            string teeth, seriesId; int slot; bool bw;
-            PlanCapture(p, out teeth, out bw, out seriesId, out slot);
-            if (p != null) Session.Xray(p.Id);
+                lastXray = DateTime.Now;
+                CountShot();
+                p = S.AutoFile && !inboxSelected ? current : null;
+                if (p == null)
+                {
+                    p = Store.GetPatient(x.PatientId);
+                    if (p != null) OpenPatient(p);
+                }
+                else if (x.PatientId != p.Id && !x.Id.StartsWith("kpf:"))
+                {
+                    var from = Store.GetPatient(x.PatientId);
+                    Log.Write("KP saved X-ray " + x.Id + " to patient " + x.PatientId + "; moving it to the patient open here (" + p.Id + ")");
+                    Balloon("X-ray moved from KP's patient \"" + (from != null ? from.Name : x.PatientId) + "\" to " + p.Name + ".");
+                    x.PatientId = p.Id;
+                }
+                PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                if (p != null) Session.Xray(p.Id);
+                ShowToast(CaptureToast.Step.Filing, "X-ray received from KP Dental", p != null ? "Putting it in " + p.Name + "'s file…" : "Saving it…");
+            });
             bool untouched = x.Rotation == 0 && !x.FlipH;
             if (teeth != "" || untouched)
             {
                 // no tooth chosen (no mount): Hataba still looks which way it goes
-                int rot; bool flip;
-                SmartOrient(x.FullPath, teeth, bw, out rot, out flip, p != null ? p.Id : x.PatientId);
+                var o = Orient(x.FullPath, teeth, bw, p != null ? p.Id : x.PatientId);
                 if (teeth != "") x.Teeth = teeth;
-                if (S.AutoRotate && (teeth != "" || orientWhy != "")) ApplyOrient(x, rot, flip);
+                if (S.AutoRotate && (teeth != "" || o.Why != "")) ApplyOrient(x, o);
             }
             x.SeriesId = seriesId; x.Slot = slot;
+            string err = null;
             try { Store.Update(x); }
-            catch (Exception ex) { Log.Write("Could not label the new KP X-ray", ex); Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + ex.Message); }
-            if (!string.IsNullOrEmpty(x.PatientId)) CaseXray(x.PatientId);
-            Arrived(x, p, slot);
+            catch (Exception ex) { Log.Write("Could not label the new KP X-ray", ex); err = ex.Message; }
+            Bitmap pic = S.CaptureProgress ? CaptureLog.Preview(x.FullPath, 200) : null;
+            Ui(() =>
+            {
+                if (err != null) Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + err);
+                if (!string.IsNullOrEmpty(x.PatientId)) CaseXray(x.PatientId);
+                Arrived(x, p, slot);
+                ShowToast(CaptureToast.Step.Done, p != null ? "Saved to " + p.Name + " ✓" : "Saved in KP Dental ✓", err != null ? "Its tooth label couldn't be saved." : "It is in KP Dental and here.", pic);
+            });
+        }
+
+        // ------------------------------------------------------------------ the capture window
+        CaptureToast toast;
+        void ShowToast(CaptureToast.Step step, string title, string detail, Bitmap pic = null)
+        {
+            if (!S.CaptureProgress) { if (pic != null) pic.Dispose(); return; }
+            try
+            {
+                if (toast == null || toast.IsDisposed) { toast = new CaptureToast(); toast.OnAction = OpenSensorShots; }
+                toast.Set(step, title, detail, pic, this);
+            }
+            catch (Exception ex) { Log.Write("Capture window", ex); }
+        }
+
+        /// <summary>What the sensor service says about the shot under way.</summary>
+        void SensorProgress(string st, string msg)
+        {
+            switch (st)
+            {
+                case "busy": ShowToast(CaptureToast.Step.Receiving, "Receiving the X-ray…", ForWhom().Replace("Putting it in", "It goes into")); break;
+                case "saving": ShowToast(CaptureToast.Step.Saving, "Picture received, saving…", ForWhom().Replace("Putting it in", "It goes into")); break;
+                case "noimage": ShowToast(CaptureToast.Step.NoImage, "No picture came from the sensor", "If you took an X-ray, take it again. If this keeps happening, press Reconnect in Settings → Sensor."); break;
+                case "savefailed": ShowToast(CaptureToast.Step.Saving, "Saving the picture another way…", "The sensor service couldn't write it normally; its raw copy is added in a few seconds."); break;
+            }
+        }
+
+        public void OpenSensorShots()
+        {
+            using (var f = new SensorShotsForm(() => inboxSelected ? null : current, (path, p) =>
+            {
+                try
+                {
+                    var x = Store.AddImage(path, p != null ? p.Id : "", CaptureLog.TimeOf(path) == DateTime.MinValue ? DateTime.Now : CaptureLog.TimeOf(path), i => { });
+                    CaptureLog.Mark(path, p != null ? p.Id : "inbox", x.Id);
+                    Log.Write("Sensor shot " + path + " put into " + (p != null ? p.Id : "the Inbox") + " by hand");
+                }
+                catch (Exception ex) { Log.Write("Could not file sensor shot " + path, ex); MessageBox.Show(this, "That shot couldn't be saved: " + ex.Message, "Sensor shots"); }
+            }))
+                f.ShowDialog(this);
+            QueueRefresh();
         }
 
         void Arrived(XImage x, Patient p, int slot)
@@ -1760,28 +1879,60 @@ namespace ElhattabXRay
         DateTime lastHatabaTurn = DateTime.MinValue;
         /// <summary>What Hataba changed in the last SmartOrient (empty: only the turn from Settings), and the turn from Settings, for Undo.</summary>
         string orientWhy = ""; int orientBaseRot; bool orientBaseFlip;
-        void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip, string pid = null)
+
+        /// <summary>Which way a new X-ray goes: the turn from Settings (Base) and Hataba's answer (Rot/Flip, Why when he changed it).</summary>
+        class OrientPlan
         {
-            Teeth.Orientation(teeth, bitewing, S, out rot, out flip);
-            orientWhy = ""; orientBaseRot = rot; orientBaseFlip = flip;
+            public int Rot, BaseRot; public bool Flip, BaseFlip; public string Why = "";
+            public bool Asking { get { return Why != "" && OrientFix.AsksAbout(Why); } }
+        }
+
+        /// <summary>Works out the turn without touching the window, so it can run on the new X-ray thread.</summary>
+        OrientPlan Orient(string file, string teeth, bool bitewing, string pid)
+        {
+            var o = new OrientPlan();
+            Teeth.Orientation(teeth, bitewing, S, out o.Rot, out o.Flip);
+            o.BaseRot = o.Rot; o.BaseFlip = o.Flip;
             // same visit, same tooth: the doctor's own turn from the X-ray before beats any guess
             int sr; bool sf; string same;
             if (S.AutoRotate && !bitewing && Session.Repeat(pid, teeth, out sr, out sf, out same))
             {
-                rot = sr; flip = sf;
-                if (rot != orientBaseRot || flip != orientBaseFlip) { orientWhy = OrientFix.Again + same; lastHatabaTurn = DateTime.Now; }
-                Log.Write("Visit memory: " + same + " (" + rot + "°" + (flip ? ", mirrored" : "") + ")");
-                return;
+                o.Rot = sr; o.Flip = sf;
+                if (o.Rot != o.BaseRot || o.Flip != o.BaseFlip) { o.Why = OrientFix.Again + same; lastHatabaTurn = DateTime.Now; }
+                Log.Write("Visit memory: " + same + " (" + o.Rot + "°" + (o.Flip ? ", mirrored" : "") + ")");
+                return o;
             }
-            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file) || !OrientFix.On) return;
+            if (!S.AutoRotate || bitewing || string.IsNullOrEmpty(file) || !OrientFix.On) return o;
             try
             {
                 var raw = ImageLoader.Load(file);
-                string why, unsure;
+                string why, unsure; int rot; bool flip;
                 OrientFix.Decide(raw, teeth, bitewing, S, out rot, out flip, out why, out unsure);
-                if (rot != orientBaseRot || flip != orientBaseFlip) { orientWhy = why == "" ? "crowns turned to face the bite" : why; lastHatabaTurn = DateTime.Now; }
+                o.Rot = rot; o.Flip = flip;
+                if (o.Rot != o.BaseRot || o.Flip != o.BaseFlip) { o.Why = why == "" ? "crowns turned to face the bite" : why; lastHatabaTurn = DateTime.Now; }
             }
-            catch (Exception ex) { rot = orientBaseRot; flip = orientBaseFlip; Log.Write("Hataba could not check which way the X-ray goes", ex); }
+            catch (Exception ex) { o.Rot = o.BaseRot; o.Flip = o.BaseFlip; o.Why = ""; Log.Write("Hataba could not check which way the X-ray goes", ex); }
+            return o;
+        }
+
+        void SmartOrient(string file, string teeth, bool bitewing, out int rot, out bool flip, string pid = null)
+        {
+            var o = Orient(file, teeth, bitewing, pid);
+            rot = o.Rot; flip = o.Flip; orientWhy = o.Why; orientBaseRot = o.BaseRot; orientBaseFlip = o.BaseFlip;
+        }
+
+        static void OrientDone(XImage x, OrientPlan o)
+        {
+            if (o.Why == "") return;
+            if (o.Asking) OrientFix.Suggest(x, o.Rot, o.Flip, o.Why);
+            else OrientFix.Did(x, o.BaseRot, o.BaseFlip, o.Why);
+        }
+
+        static void ApplyOrient(XImage x, OrientPlan o)
+        {
+            if (o.Asking) { x.Rotation = o.BaseRot; x.FlipH = o.BaseFlip; }
+            else { x.Rotation = o.Rot; x.FlipH = o.Flip; }
+            OrientDone(x, o);
         }
 
         /// <summary>Hataba found a turn and asks before turning (Settings → Hataba): the X-ray keeps the turn from Settings for now.</summary>
@@ -2027,6 +2178,7 @@ namespace ElhattabXRay
             setPage.StudyNow = () => new System.Threading.Thread(Study) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
             setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
             setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); Theme.SetZoom(S.UiZoom == 0 ? 100 : S.UiZoom); RebuildUi(); };
+            setPage.OpenShots = OpenSensorShots;
             setPage.Reconnect = () =>
             {
                 if (sensor == null && MakeSensor()) { sensor.Start(); Balloon("Sensor driver found: connecting…"); }
