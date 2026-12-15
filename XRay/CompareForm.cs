@@ -190,6 +190,7 @@ namespace ElhattabXRay
 
         internal readonly List<Pane> panes = new List<Pane>();
         internal Pane active;
+        internal string lastError = "";
         internal bool Linked = lastLinked;
         internal readonly ToolTip tips = new ToolTip();
         readonly TableLayoutPanel grid;
@@ -311,7 +312,7 @@ namespace ElhattabXRay
                 p.Invalidate();
                 return true;
             }
-            catch (Exception ex) { Log.Write("Compare could not open " + x.Id, ex); bar.Text = "Couldn't open that X-ray."; return false; }
+            catch (Exception ex) { lastError = ex.Message; Log.Write("Compare could not open " + x.Id, ex); bar.Text = "Couldn't open that X-ray."; return false; }
         }
 
         /// <summary>Adds an X-ray beside the others. Dropped on a card when all six are full, it takes that card's place.</summary>
@@ -534,15 +535,15 @@ namespace ElhattabXRay
             {
                 Directory.CreateDirectory(folder);
                 Func<int, GrayImage> pic = seed => { var g = new GrayImage(300, 200); for (int i = 0; i < g.Px.Length; i++) g.Px[i] = (byte)((i * seed) % 255); return g; };
-                var a = new XImage { Id = "a", PatientId = "", Taken = "2025-11-30 22:12:00", Teeth = "36" };
-                var b = new XImage { Id = "b", PatientId = "", Taken = "2026-07-17 15:28:00", Teeth = "" };
-                var c2 = new XImage { Id = "c", PatientId = "", Taken = "2026-08-03 20:47:00", Teeth = "" };
+                var a = new XImage { Id = "a", File = Path.Combine(folder, "a.png"), Style = Settings.OriginalStyle, PatientId = "", Taken = "2025-11-30 22:12:00", Teeth = "36" };
+                var b = new XImage { Id = "b", File = Path.Combine(folder, "b.png"), Style = Settings.OriginalStyle, PatientId = "", Taken = "2026-07-17 15:28:00", Teeth = "" };
+                var c2 = new XImage { Id = "c", File = Path.Combine(folder, "c.png"), Style = Settings.OriginalStyle, PatientId = "", Taken = "2026-08-03 20:47:00", Teeth = "" };
                 lastLinked = true;
                 using (var f = new CompareForm(c2, pic(3)))
                 {
                     f.WindowState = FormWindowState.Normal; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-5000, -5000); f.Size = new Size(1600, 900);
                     f.CreateControl(); f.PerformLayout();
-                    check(f.panes.Count == 1, "opens with the X-ray from the viewer");
+                    check(f.panes.Count == 1, "opens with the X-ray from the viewer" + (f.lastError != "" ? " (" + f.lastError + ")" : ""));
                     var pa = f.AddPane(a, pic(5), false); var pb = f.AddPane(b, pic(7), false);
                     check(f.panes.Count == 3 && pa != null && pb != null, "three X-rays side by side");
                     check(f.panes[0].Img.Id == "a" && f.panes[2].Img.Id == "c", "oldest on the left, newest on the right");
