@@ -108,7 +108,7 @@ namespace ElhattabXRay
         static bool gpuFailed;
         static string gpuName;
 
-        static bool WantGpu { get { var S = Settings.Current; return S == null || !S.HatabaCpuOnly; } }
+        static bool WantGpu { get { var S = Settings.Current; return (S == null || !S.HatabaCpuOnly) && !Light.On; } }   // light mode: no graphics-card start-up
 
         /// <summary>Opens the brain on the graphics card (DirectML: any DirectX 12 card, Nvidia, AMD or Intel) when allowed, else on the processor.</summary>
         static InferenceSession Open(byte[] bytes, out string dev)
@@ -124,7 +124,7 @@ namespace ElhattabXRay
                 }
                 catch (Exception ex) { gpuFailed = true; Log.Write("Hataba's brain can't use the graphics card here, so he uses the processor", ex); }
             }
-            var c = new SessionOptions { IntraOpNumThreads = 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+            var c = new SessionOptions { IntraOpNumThreads = Light.On ? 1 : 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
             dev = "cpu"; return new InferenceSession(bytes, c);
         }
 

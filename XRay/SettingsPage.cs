@@ -382,6 +382,10 @@ namespace ElhattabXRay
             size.SetQuiet(Math.Max(0, Array.IndexOf(Theme.ZoomSteps, S.UiZoom == 0 ? 100 : S.UiZoom)));
             size.Changed += () => { S.UiZoom = Theme.ZoomSteps[size.Index]; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
             ap.Row("UI size", "Makes the text and the boxes of this window bigger or smaller. Prints and the patient screen stay the same.", size);
+            var light = new Segmented("Auto", "On", "Off");
+            light.SetQuiet(Math.Max(0, Math.Min(2, S.LightMode)));
+            light.Changed += () => { S.LightMode = light.Index; S.Save(); };
+            ap.Row("Light mode for slower PCs", "Hataba moves and redraws less and thinks on the processor, his study runs slowly and later, fire and screen cleaning stay off, and the clinic sync, cloud copy and backups start a minute after the window. X-rays and the sensor work the same. Auto turns it on by itself on a slower PC. " + Light.PcLine + (Light.On ? " It is on now." : " It is off now.") + " Changes take full effect at the next start.", null, light);
             var clock = new Segmented("12-hour (AM/PM)", "24-hour");
             clock.SetQuiet(S.Clock24 ? 1 : 0);
             var lNow = ap.Row("Time", "It's " + DateTime.Now.ToString(Settings.TimeFormat) + " now", clock).Desc;
@@ -394,7 +398,7 @@ namespace ElhattabXRay
 
             // ---------- About
             var ab = Add("About");
-            ab.Row("Version", "Elhattab X-Ray v" + Updater.CurrentText + " · updates install by themselves");
+            ab.Row("Version", "Elhattab X-Ray v" + Updater.CurrentText + " · updates install by themselves when the PC is free, or at the next start");
             ab.Row("Settings and logs", Settings.Dir);
             ab.Row("Passcode for Settings", "Settings open only with your passcode (they stay open 10 minutes after). Each PC keeps its own passcode.", Tg(!S.SettingsUnlocked, v => S.SettingsUnlocked = !v));
             ab.Row("", null, null, Buttons(Btn("Change passcode", () => Passcode.Change(FindForm()), "\uE72E")));

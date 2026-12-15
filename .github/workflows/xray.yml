@@ -75,12 +75,13 @@ jobs:
           name: compare-selftest
           path: comparetest
           if-no-files-found: ignore
-      - name: Smoke test (the app opens, keeps running, and opens in safe mode after two crashes)
+      - name: Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
         shell: pwsh
         run: |
           $data = Join-Path $env:ProgramData 'ElhattabXRay'
-          function Run-App($label) {
+          function Run-App($label, [switch]$OneCore) {
             $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -PassThru
+            if ($OneCore) { Start-Sleep -Milliseconds 300; try { $p.ProcessorAffinity = 1 } catch { Write-Host "could not limit to one core: $_" } }
             Start-Sleep -Seconds 40
             $alive = -not $p.HasExited
             Write-Host "$label - still running after 40 s: $alive"
@@ -92,34 +93,47 @@ jobs:
           $v = (Get-Item xrdist\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
           Set-Content -Path "$data\starting.txt" -Value "$v|2|0" -NoNewline
           $ok2 = Run-App 'after two early crashes'
+          Remove-Item "$data\starting.txt","$data\crashes.txt" -ErrorAction SilentlyContinue
+          $env:ELHATTAB_WEAK_PC = '1'
+          $ok3 = Run-App 'slow PC (light mode, one processor core)' -OneCore
+          Remove-Item Env:ELHATTAB_WEAK_PC
           Write-Host '----- log -----'
           if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" | Write-Host }
           if (Test-Path "$data\crash.txt") { Write-Host '----- crash.txt -----'; Get-Content "$data\crash.txt" | Write-Host }
           Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in '.NET Runtime','Application Error' } | ForEach-Object { $_.Message } | Write-Host
-          if (-not $ok1 -or -not $ok2) { throw "The app did not keep running" }
+          if (-not $ok1 -or -not $ok2 -or -not $ok3) { throw "The app did not keep running" }
           if (Select-String -Path "$data\log.txt" -Pattern 'Unexpected error|Fatal error|could not start' -Quiet) { throw "The app logged an error while starting" }
           if (-not (Select-String -Path "$data\log.txt" -Pattern 'App started in safe mode 1' -Quiet)) { throw "Safe mode did not start after two early crashes" }
+          if (-not (Select-String -Path "$data\log.txt" -Pattern 'Light mode on' -Quiet)) { throw "Light mode did not turn on for a slow PC" }
           Remove-Item "$data\starting.txt","$data\crashes.txt" -ErrorAction SilentlyContinue
 
-      - name: Update test (an old copy updates itself to the newest release)
+      - name: Update test (an old copy downloads the newest release and installs it at its next start)
         shell: pwsh
         run: |
           $data = Join-Path $env:ProgramData 'ElhattabXRay'
           dotnet build XRay/XRay.csproj -c Release -o xrold -p:Version=2.0.0 | Select-Object -Last 2
           Copy-Item xrdist\ElhattabSensor.exe xrold\
-          Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "$data\update","$data\rollback","$data\update-auto.txt" -Recurse -Force -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath "xrold\ElhattabXRay.exe" -PassThru
+          $got = $false
+          for ($i = 0; $i -lt 12 -and -not $got; $i++) { Start-Sleep -Seconds 10; $got = Test-Path "$data\update\ready.txt" }
+          Write-Host "downloaded: $got"
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
           $done = $false
-          for ($i = 0; $i -lt 18 -and -not $done; $i++) {
-            Start-Sleep -Seconds 10
-            $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
-            $running = @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count
-            Write-Host "t=$(($i+1)*10)s version=$v running=$running"
-            if ($v -ne '2.0.0' -and $running -gt 0) { $done = $true }
+          if ($got) {
+            Start-Process -FilePath "xrold\ElhattabXRay.exe" | Out-Null
+            for ($i = 0; $i -lt 9 -and -not $done; $i++) {
+              Start-Sleep -Seconds 10
+              $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
+              $running = @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count
+              Write-Host "after restart t=$(($i+1)*10)s version=$v running=$running"
+              if ($v -ne '2.0.0' -and $running -gt 0) { $done = $true }
+            }
           }
           Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-Content "$data\log.txt" -Tail 25 -ErrorAction SilentlyContinue | Write-Host
-          if (-not $done) { Write-Host "::warning::The old copy did not update itself within 3 minutes (GitHub may have limited the check)" }
+          if (-not $done) { Write-Host "::warning::The old copy did not update itself at its next start (GitHub may have limited the check)" }
 
       - name: Check output
         shell: pwsh
