@@ -20,6 +20,8 @@ namespace ElhattabSensor
     /// State is written to &lt;capture folder&gt;\state.txt: state|message|time|file   (state: connecting, ready, busy, saving, captured, noimage, savefailed, nosensor, inuse, error)
     /// Every exposure is first written as raw pixels (&lt;name&gt;.raw16) straight from the driver's callback, then turned into the PNG
     /// on a writer thread; if the PNG can't be written the .raw16 stays and Elhattab X-Ray turns it into an X-ray itself, so no shot is lost.
+    /// While &lt;capture folder&gt;\kp-turn.flag exists (Elhattab X-Ray's "Give the sensor back to KP Dental"), the service lets go of
+    /// the sensor and waits, exactly as it does while KP Dental is open.
     /// ElhattabSensor.exe --selftest &lt;folder&gt; runs the save path on a made-up image (no sensor needed).
     /// </summary>
     static class Program
@@ -66,13 +68,13 @@ namespace ElhattabSensor
 
             // KP Dental and this service can't share the sensor: while KP Dental is open it gets the sensor and this
             // service doesn't touch it (trying to connect while KP holds it knocked the sensor off for both).
-            if (KpHoldsSensor()) { WaitWhileKp(); return; }
+            if (Yield()) { WaitWhileKp(); return; }
 
             bool any = false;
             foreach (var dir in WorkDirs())
             {
                 any = true;
-                if (KpHoldsSensor()) { WaitWhileKp(); return; }
+                if (Yield()) { WaitWhileKp(); return; }
                 if (TryConnect(dir)) break;
                 if (wantStop || !ParentAlive()) return;
             }
@@ -85,9 +87,9 @@ namespace ElhattabSensor
             }
             while (!wantStop && ParentAlive() && connected)
             {
-                if (KpHoldsSensor())
+                if (Yield())
                 {
-                    Log("KP Dental opened: handing the sensor to it");
+                    Log(KpTurn() ? "Asked to give the sensor back to KP Dental: letting go of it" : "KP Dental opened: handing the sensor to it");
                     Release();
                     WaitWhileKp();
                     return;                       // exit; Elhattab X-Ray starts a fresh service once KP Dental closes
@@ -107,10 +109,20 @@ namespace ElhattabSensor
 
         static void WaitWhileKp()
         {
-            State("inuse", "KP Dental is using the sensor");
-            while (!wantStop && ParentAlive() && KpHoldsSensor()) Thread.Sleep(1500);
+            State("inuse", KpHoldsSensor() ? "KP Dental is using the sensor" : "The sensor is with KP Dental");
+            bool wasKp = KpHoldsSensor();
+            while (!wantStop && ParentAlive() && Yield())
+            {
+                bool k = KpHoldsSensor();
+                if (k != wasKp) { wasKp = k; State("inuse", k ? "KP Dental is using the sensor" : "The sensor is with KP Dental"); }
+                Thread.Sleep(1500);
+            }
             Thread.Sleep(3000);                   // let KP Dental let go of the sensor
         }
+
+        /// <summary>Elhattab X-Ray asked to leave the sensor to KP Dental (Give the sensor back).</summary>
+        static bool KpTurn() { try { return File.Exists(Path.Combine(outDir, "kp-turn.flag")); } catch { return false; } }
+        static bool Yield() { return KpTurn() || KpHoldsSensor(); }
 
         static bool ParentAlive()
         {
@@ -396,6 +408,13 @@ namespace ElhattabSensor
                 // a raw copy written as the driver would leave it when the PNG fails
                 short[] small = new short[w * h]; WriteRaw(Path.Combine(dir, "raw-test.raw16"), small, w, h);
                 ok &= new FileInfo(Path.Combine(dir, "raw-test.raw16")).Length == 17 + w * h * 2;
+                // "Give the sensor back to KP Dental": the flag makes the service step aside, and only while it is there
+                File.WriteAllText(Path.Combine(dir, "kp-turn.flag"), "test");
+                bool turnOn = KpTurn() && Yield();
+                File.Delete(Path.Combine(dir, "kp-turn.flag"));
+                bool turnOff = !KpTurn();
+                report.AppendLine("kp turn: on " + turnOn + ", off " + turnOff);
+                ok &= turnOn && turnOff;
                 report.AppendLine(ok ? "PASS" : "FAIL");
                 File.WriteAllText(Path.Combine(dir, "report.txt"), report.ToString());
                 return ok ? 0 : 1;

@@ -21,6 +21,10 @@ namespace ElhattabXRay
         // what the main window does when something here changes
         public Action ScreenChanged, ScreenOpen;
         public Action<string> MoveProgram;
+        public Action TakeSensor, GiveSensor;
+        Label lOwner;
+        /// <summary>Who has the sensor now, under Settings → Sensor → Who uses the sensor.</summary>
+        public void SetOwner(string t) { if (lOwner != null && lOwner.Text != t) lOwner.Text = t; }
         public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, OpenShots, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
@@ -278,6 +282,9 @@ namespace ElhattabXRay
             sen.Row("Show capture progress", "A small window shows each X-ray from the moment the sensor starts sending it until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
             sen.Row("Sensor shots", "Every picture the sensor sent in the last 60 days, kept even if it never reached a patient. Put any of them into the open patient or the Inbox.", null, Buttons(Btn("Open…", () => { var o = OpenShots; if (o != null) o(); }, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
+            lOwner = sen.Row("Who uses the sensor", "Checking…", null, Buttons(
+                Btn("Use it here", () => { var a = TakeSensor; if (a != null) a(); }, ""),
+                Btn("Give it back to KP Dental", () => { var a = GiveSensor; if (a != null) a(); }, ""))).Desc;
             sen.Row("Use the sensor directly", "Always ready: KP Dental doesn't need to be open. Uses KP's driver files, so keep KP installed.", tDirect);
             tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
             sen.Row("Automatic mode", "While a patient's file is open, each new X-ray goes straight into that patient. When off it goes to the Inbox.", tAuto);
