@@ -318,7 +318,7 @@ namespace ElhattabXRay
             MouseWheel += (s, e) =>
             {
                 if (img == null) return;
-                float z0 = Zoom(); float z1 = Math.Max(0.05f, Math.Min(12f, z0 * (e.Delta > 0 ? 1.2f : 1 / 1.2f)));
+                float z0 = Zoom(); float z1 = Math.Max(0.05f, Math.Min(12f, z0 * ZoomFeel.Wheel(e.Delta)));
                 var c = Center(z0);
                 float ix = (e.X - c.X) / z0, iy = (e.Y - c.Y) / z0;
                 zoom = z1;

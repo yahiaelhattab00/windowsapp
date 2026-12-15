@@ -108,7 +108,7 @@ namespace ElhattabXRay
             }
 
             int hoverBtn = -1; bool dropHere;
-            protected override void OnMouseWheel(MouseEventArgs e) { Owner_.ZoomAt(this, e.Location, e.Delta > 0 ? 1.2f : 1 / 1.2f); }
+            protected override void OnMouseWheel(MouseEventArgs e) { Owner_.ZoomAt(this, e.Location, ZoomFeel.Wheel(e.Delta)); }
             Point down; PointF panAt; bool drag;
             protected override void OnMouseDown(MouseEventArgs e)
             {
@@ -275,8 +275,8 @@ namespace ElhattabXRay
                 else if (e.KeyCode == Keys.A) AddFromPicker();
                 else if (e.KeyCode == Keys.F || e.KeyCode == Keys.F11) FullScreen(!full);
                 else if (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0) FitAll();
-                else if (p != null && (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add)) ZoomAt(p, Centre(p), 1.2f);
-                else if (p != null && (e.KeyCode == Keys.OemMinus || e.KeyCode == Keys.Subtract)) ZoomAt(p, Centre(p), 1 / 1.2f);
+                else if (p != null && (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add)) ZoomAt(p, Centre(p), ZoomFeel.Step);
+                else if (p != null && (e.KeyCode == Keys.OemMinus || e.KeyCode == Keys.Subtract)) ZoomAt(p, Centre(p), 1f / ZoomFeel.Step);
             };
         }
 
@@ -490,7 +490,7 @@ namespace ElhattabXRay
         internal void ZoomAt(Pane p, Point at_, float k)
         {
             var r = p.PicR;
-            float nz = Math.Max(0.5f, Math.Min(12f, p.Zoom * k)); k = nz / p.Zoom;
+            float nz = Math.Max(0.5f, Math.Min(8f, p.Zoom * k)); k = nz / p.Zoom;
             float cx = (at_.X - r.X) / (float)r.Width - 0.5f, cy = (at_.Y - r.Y) / (float)r.Height - 0.5f;
             p.Pan = new PointF(cx - (cx - p.Pan.X) * k, cy - (cy - p.Pan.Y) * k);
             p.Zoom = nz;
@@ -571,6 +571,29 @@ namespace ElhattabXRay
                     f.RemovePane(f.panes[0]); f.RemovePane(f.panes[0]);
                     check(f.panes.Count == 1, "the last X-ray can't be taken off");
                     check(Initials("ahmed  el sayed") == "AE" && Initials("") == "", "patient initials");
+                }
+                // gentle zoom: a wheel step follows the size of the scroll, so trackpads don't race in
+                float one = ZoomFeel.Wheel(120, 0), tenSmall = 1f;
+                for (int i = 0; i < 10; i++) tenSmall *= ZoomFeel.Wheel(12, 0);
+                check(Math.Abs(one - 1.08f) < 0.001f, "Gentle: one wheel notch zooms 8% (" + one + ")");
+                check(Math.Abs(tenSmall - one) < 0.001f, "ten small trackpad scrolls zoom the same as one notch (" + tenSmall + ")");
+                check(Math.Abs(ZoomFeel.Wheel(-120, 0) * one - 1f) < 0.001f, "one notch back undoes one notch in");
+                check(Math.Abs(ZoomFeel.Wheel(100000, 2) - (float)Math.Pow(1.2, 3)) < 0.001f, "a huge scroll counts as 3 notches at most");
+                check(Math.Abs(ZoomFeel.Wheel(120, 2) - 1.2f) < 0.001f, "Fast is the old 20% per notch");
+                using (var cv = new ImageCanvas { Size = new Size(800, 600) })
+                {
+                    cv.SetImage(new Bitmap(1500, 1000), false);
+                    float fit = cv.Zoom;
+                    check(Math.Abs(fit - Math.Min(780f / 1500, 580f / 1000)) < 0.001f, "a new X-ray opens fitted to the window (" + Math.Round(fit * 100) + "%)");
+                    for (int i = 0; i < 200; i++) cv.ZoomAt(ZoomFeel.Wheel(120, 2), new PointF(400, 300));
+                    check(cv.Zoom <= 8.001f, "zooming in stops at 8× the X-ray's own pixels (" + Math.Round(cv.Zoom * 100) + "%)");
+                    for (int i = 0; i < 400; i++) cv.ZoomAt(ZoomFeel.Wheel(-120, 2), new PointF(400, 300));
+                    check(cv.Zoom >= fit * 0.5f - 0.001f, "zooming out stops at half the fitted size (" + Math.Round(cv.Zoom * 100) + "%)");
+                    cv.ZoomAt(1.5f, new PointF(100, 100));
+                    var b0 = cv.ImageBounds; float z0 = cv.Zoom;
+                    cv.ZoomAt(ZoomFeel.Wheel(120, 0), new PointF(250, 200));
+                    float ix0 = (250 - b0.X) / z0, ix1 = (250 - cv.ImageBounds.X) / cv.Zoom;
+                    check(Math.Abs(ix0 - ix1) < 2f, "zoom stays around the mouse pointer");
                 }
             }
             catch (Exception ex) { check(false, "crashed: " + ex); }
