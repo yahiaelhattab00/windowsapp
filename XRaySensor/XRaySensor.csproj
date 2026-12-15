@@ -7,7 +7,7 @@
     <AssemblyName>ElhattabSensor</AssemblyName>
     <RootNamespace>ElhattabSensor</RootNamespace>
     <Product>Elhattab X-Ray sensor service</Product>
-    <Version>2.4.0</Version>
+    <Version>2.5.0</Version>
     <DebugType>none</DebugType>
     <PlatformTarget>x86</PlatformTarget>
     <Prefer32Bit>true</Prefer32Bit>

@@ -21,6 +21,21 @@ namespace ElhattabXRay
         public event Action<int> OldUnfiled;
         public static string CaptureDir { get { return Path.Combine(Settings.Dir, "capture"); } }
         string StateFile { get { return Path.Combine(CaptureDir, "state.txt"); } }
+        /// <summary>While this file exists the sensor service leaves the sensor to KP Dental ("Give the sensor back to KP Dental").</summary>
+        public static string KpTurnFile { get { return Path.Combine(CaptureDir, "kp-turn.flag"); } }
+        public static void SetKpTurn(bool on)
+        {
+            try
+            {
+                Directory.CreateDirectory(CaptureDir);
+                if (on) File.WriteAllText(KpTurnFile, DateTime.Now.ToString("o"));
+                else if (File.Exists(KpTurnFile)) File.Delete(KpTurnFile);
+            }
+            catch (Exception ex) { Log.Write("Could not " + (on ? "set" : "clear") + " the KP Dental turn", ex); }
+        }
+        /// <summary>The service's own word for its state: connecting, ready, busy, saving, captured, noimage, savefailed, nosensor, inuse, error.</summary>
+        public string Raw { get; private set; }
+        public bool Running { get { try { return Process.GetProcessesByName("ElhattabSensor").Length > 0; } catch { return false; } } }
         Process proc;
         FileSystemWatcher watcher;
         volatile bool stop;
@@ -140,6 +155,7 @@ namespace ElhattabXRay
             lastStart = DateTime.MinValue;
             lastStateText = "";
             Directory.CreateDirectory(CaptureDir);
+            SetKpTurn(S.SensorToKp);
             CaptureLog.Dir = CaptureDir;
             if (!CaptureLog.Exists && firstRunBefore == DateTime.MinValue) firstRunBefore = DateTime.Now;     // shots from before this version
             StartWatcher();
@@ -284,6 +300,7 @@ namespace ElhattabXRay
             lastStateText = t;
             var parts = t.Split('|');
             string st = parts[0].Trim(), msg = parts.Length > 1 ? parts[1] : "";
+            Raw = st;
             if (st == "busy" || st == "saving" || st == "captured" || st == "noimage" || st == "savefailed")
             {
                 var pr = Progress; if (pr != null) try { pr(st, msg); } catch { }
@@ -297,7 +314,7 @@ namespace ElhattabXRay
                 case "noimage": Set(SensorState.Ready, "No picture came from the sensor"); break;
                 case "savefailed": Set(SensorState.Captured, msg); break;
                 case "connecting": Set(SensorState.Preparing, "Connecting to the sensor"); break;
-                case "inuse": Set(SensorState.KpClosed, "KP Dental is using the sensor"); break;
+                case "inuse": Set(SensorState.KpClosed, msg == "" ? "KP Dental is using the sensor" : msg); break;
                 case "nosensor": Set(SensorState.Unknown, "Plug in the sensor"); break;
                 default: Set(SensorState.Unknown, msg == "" ? "Sensor problem" : msg); break;
             }
