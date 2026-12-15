@@ -67,6 +67,7 @@ namespace ElhattabXRay
                 case "quiz": return QuizKey(k, p);
                 case "react": if (p >= 0) { ReactKey(p); return true; } return false;
                 case "says": if (p >= 0) { SaysKey(p); return true; } return false;
+                case "xo": return XOKey(k);
                 case "c4":
                     { int c = k >= Keys.D1 && k <= Keys.D7 ? k - Keys.D1 : k >= Keys.NumPad1 && k <= Keys.NumPad7 ? k - Keys.NumPad1 : -1; if (c >= 0) { Drop(c); return true; } return false; }
             }
@@ -86,6 +87,7 @@ namespace ElhattabXRay
         {
             if (game == "quiz") { QuizClick(p); return true; }
             if (game == "c4") { C4Click(p); return true; }
+            if (game == "xo") { XOClick(p); return true; }
             if (game == "draw") { DrawDown(p); return true; }
             return false;
         }
@@ -93,6 +95,7 @@ namespace ElhattabXRay
         bool PartyPaint(Graphics g)
         {
             string gm = game.Replace("-end", "");
+            if (gm.StartsWith("xo")) { PaintXO(g); return true; }
             switch (gm)
             {
                 case "quiz": PaintQuiz(g); break;

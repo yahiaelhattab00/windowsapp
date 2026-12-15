@@ -10,7 +10,7 @@ namespace ElhattabXRay
     /// <summary>
     /// Little games to play with Hataba between patients:
     /// Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock-paper-scissors, dental style),
-    /// Which way up? (you and Hataba race to put your own X-rays the right way up), and Super Hataba (HatabaRun.cs).
+    /// Which way up? (you and Hataba race to put your own X-rays the right way up), X O (HatabaXO.cs) and Super Hataba (HatabaRun.cs).
     /// Opened from his right-click menu, or by telling him "let's play".
     /// </summary>
     public partial class HatabaGames : Form
@@ -19,7 +19,7 @@ namespace ElhattabXRay
         /// <summary>Opens the games window (or brings it forward). Safe to call from any thread.</summary>
         public static void Open() { Open(null); }
 
-        /// <summary>Opens the games window; start = "run" goes straight into Super Hataba.</summary>
+        /// <summary>Opens the games window; start = "run" goes straight into Super Hataba, "xo" into X O.</summary>
         public static void Open(string start)
         {
             var host = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f is MainForm) ?? Application.OpenForms.Cast<Form>().FirstOrDefault();
@@ -29,6 +29,7 @@ namespace ElhattabXRay
                 if (open != null && !open.IsDisposed) open.Activate();
                 else { open = new HatabaGames(); open.Show(); }
                 if (start == "run") open.StartRun();
+                else if (start == "xo") open.StartXO();
             };
             if (host.InvokeRequired) host.BeginInvoke(go); else go();
         }
@@ -73,8 +74,9 @@ namespace ElhattabXRay
             AddGame(220, 200, "🦠  Cavity bugs", "Zap the bugs before they eat the tooth. 30 seconds." + (S != null && S.HatabaBestZap > 0 ? "  Your best: " + S.HatabaBestZap : ""), StartZap);
             AddGame(220, 300, "🪥  Brush · Floss · Bug", "Rock, paper, scissors, dental style. Best of 5 against Hataba." + (S != null && (S.HatabaRpsYou + S.HatabaRpsHim) > 0 ? "  Matches: you " + S.HatabaRpsYou + ", Hataba " + S.HatabaRpsHim : ""), StartRps);
             AddGame(220, 400, "🦷  Which way up?", "Your own labelled X-rays, turned around. You and Hataba race to put each one the right way up. 10 rounds.", StartTurn);
-            PartyMenu(500);
-            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 960) });
+            AddGame(220, 500, "❌⭕  X O", "Tic-tac-toe. Play Hataba (easy or hard) or two players on this PC. Click a square or press 1 to 9.", StartXO);
+            PartyMenu(600);
+            menu.Controls.Add(new Label { Text = "Esc goes back. Hataba keeps working while you play.", ForeColor = Theme.VDim, AutoSize = true, Location = new Point(220, 1060) });
         }
 
         void AddGame(int x, int y, string name, string about, Action start, bool ar = false)
