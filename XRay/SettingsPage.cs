@@ -309,6 +309,10 @@ namespace ElhattabXRay
             Label lFaint = null;
             lFaint = im.Row("Faint X-rays", "X-rays saved before version 2.53.0 looked almost white in Windows and KP Dental (this app stretched them only on screen). They are made clear automatically; each old file is kept first.", null,
                 Buttons(Btn("Fix now", () => FaintRun(lFaint, false), ""), Btn("Put old files back", () => FaintRun(lFaint, true), ""), Btn("Open old files", () => { System.IO.Directory.CreateDirectory(Levels.BackupDir); OpenFolder(Levels.BackupDir); }, ""))).Desc;
+            var zs = new Segmented(ZoomFeel.Names);
+            zs.SetQuiet(Math.Max(0, Math.Min(2, S.ZoomSpeed)));
+            zs.Changed += () => { S.ZoomSpeed = zs.Index; S.Save(); };
+            im.Row("Zoom speed", "How far the mouse wheel, a trackpad and the + / − keys zoom an X-ray each time. Gentle is the default; Fast is how it zoomed before 2.66.0.", null, zs);
             im.Row("Open new X-rays right away", "Show each X-ray in the viewer as soon as it is saved.", Tg(S.ShowNewBig, v => S.ShowNewBig = v));
             im.Row("Several in a row by default", "When you open a patient, keep the tooth for each X-ray until you change it.", Tg(S.SeveralByDefault, v => S.SeveralByDefault = v));
             im.Row("Sounds", "A tone when the sensor is ready and when an X-ray is saved.", Tg(S.Sounds, v => S.Sounds = v));

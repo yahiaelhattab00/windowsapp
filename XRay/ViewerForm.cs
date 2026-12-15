@@ -12,6 +12,26 @@ namespace ElhattabXRay
 {
     public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density, Teach }
 
+    /// <summary>How far one wheel notch, one + / − press or one trackpad swipe zooms an X-ray (Settings → Images → Zoom speed).
+    /// A wheel step follows the size of the scroll, so a trackpad or a smooth-scrolling mouse that sends many small
+    /// scrolls no longer zooms a whole notch for each of them.</summary>
+    public static class ZoomFeel
+    {
+        public static readonly string[] Names = { "Gentle", "Normal", "Fast" };
+        static readonly float[] Notch = { 1.08f, 1.12f, 1.2f };     // one wheel notch (120)
+        static readonly float[] Press = { 1.15f, 1.2f, 1.25f };     // one + / − press or button
+        public static int Speed { get { var s = Settings.Current; int v = s == null ? 0 : s.ZoomSpeed; return v < 0 || v > 2 ? 0 : v; } }
+        /// <summary>Zoom factor for one mouse-wheel event (delta 120 = one notch; at most 3 notches at a time).</summary>
+        public static float Wheel(int delta) { return Wheel(delta, Speed); }
+        public static float Wheel(int delta, int speed)
+        {
+            if (delta == 0) return 1f;
+            double notches = Math.Max(-3.0, Math.Min(3.0, delta / 120.0));
+            return (float)Math.Pow(Notch[Math.Max(0, Math.Min(2, speed))], notches);
+        }
+        public static float Step { get { return Press[Speed]; } }
+    }
+
     /// <summary>Zoom / pan / measure / mark surface for one X-ray. Marks are kept in the original file's pixels,
     /// so they stay on the right spot when the X-ray is turned or mirrored.</summary>
     public class ImageCanvas : Control
@@ -75,7 +95,12 @@ namespace ElhattabXRay
         {
             if (bmp == null) return;
             fitMode = false;
-            float nz = Math.Max(0.05f, Math.Min(16f, zoom * factor));
+            // no further out than half the fitted size, no closer than 8× the file's own pixels (or 3× fitted for tiny X-rays)
+            float fit = Math.Min((Width - 20f) / bmp.Width, (Height - 20f) / bmp.Height);
+            if (fit <= 0) fit = zoom;
+            float lo = Math.Min(fit * 0.5f, 1f), hi = Math.Max(8f, fit * 3f);
+            float nz = Math.Max(lo, Math.Min(hi, zoom * factor));
+            if (Math.Abs(nz - zoom) < 0.0001f) return;
             origin = new PointF(at.X - (at.X - origin.X) * nz / zoom, at.Y - (at.Y - origin.Y) * nz / zoom);
             zoom = nz;
             Invalidate(); var z = ZoomChanged; if (z != null) z();
@@ -164,7 +189,7 @@ namespace ElhattabXRay
         /// <summary>Esc while measuring: throws away the measurement being drawn.</summary>
         public void CancelDrawing() { drawing = null; Invalidate(); }
 
-        protected override void OnMouseWheel(MouseEventArgs e) { ZoomAt(e.Delta > 0 ? 1.2f : 1 / 1.2f, e.Location); }
+        protected override void OnMouseWheel(MouseEventArgs e) { ZoomAt(ZoomFeel.Wheel(e.Delta), e.Location); }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -555,9 +580,9 @@ namespace ElhattabXRay
 
             put(caps("VIEW"), 22);
             var r2 = row();
-            r2.Controls.Add(new ToolBtn("−", "Zoom out (−)", tips, (a, b) => canvas.ZoomAt(0.8f, Mid()), 34));
+            r2.Controls.Add(new ToolBtn("−", "Zoom out (−)", tips, (a, b) => canvas.ZoomAt(1f / ZoomFeel.Step, Mid()), 34));
             r2.Controls.Add(lZoom); lZoom.BackColor = Theme.VPanel;
-            r2.Controls.Add(new ToolBtn("+", "Zoom in (+)", tips, (a, b) => canvas.ZoomAt(1.25f, Mid()), 34));
+            r2.Controls.Add(new ToolBtn("+", "Zoom in (+)", tips, (a, b) => canvas.ZoomAt(ZoomFeel.Step, Mid()), 34));
             r2.Controls.Add(new ToolBtn("⛶", "Fit to window (0)", tips, (a, b) => canvas.Fit(), 36));
             r2.Controls.Add(new ToolBtn("1:1", "Actual size", tips, (a, b) => canvas.Actual(), 38));
             r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
@@ -1650,8 +1675,8 @@ namespace ElhattabXRay
                     return true;
                 case Keys.F11: ToggleFull(); return true;
                 case Keys.D0: case Keys.NumPad0: canvas.Fit(); return true;
-                case Keys.Oemplus: case Keys.Add: canvas.ZoomAt(1.25f, Mid()); return true;
-                case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(0.8f, Mid()); return true;
+                case Keys.Oemplus: case Keys.Add: canvas.ZoomAt(ZoomFeel.Step, Mid()); return true;
+                case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(1f / ZoomFeel.Step, Mid()); return true;
                 case Keys.R: Turn(90); return true;
                 case Keys.I: img.Invert = !img.Invert; Changed(true); return true;
                 case Keys.E: SetFilter(1); return true;
