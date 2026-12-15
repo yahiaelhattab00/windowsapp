@@ -26,6 +26,9 @@ namespace ElhattabXRay
                 "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "G|Teach Hataba (draw around something)", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
                 "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
                 "Right-click / Menu key|All options", "Right-drag|Brightness and contrast" },
+            new[] { "Compare",
+                "Wheel · drag · double-click|Zoom · move · fit", "L|Link on / off (zoom and move all together)", "0|Fit all", "A|Add an X-ray of this patient",
+                "← →|Another earlier X-ray (with two shown)", "F or F11|Full screen", "Esc|Close" },
         };
 
         /// <summary>True while a text box has the focus, so typing "?" there stays a question mark.</summary>

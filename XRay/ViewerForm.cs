@@ -785,6 +785,22 @@ namespace ElhattabXRay
 
         public string ShownId { get { return img == null ? null : img.Id; } }
 
+        /// <summary>From Compare (↗ under an X-ray): show that X-ray here.</summary>
+        public void ShowById(string id)
+        {
+            if (string.IsNullOrEmpty(id) || IsDisposed) return;
+            int i = list == null ? -1 : list.FindIndex(x => x.Id == id);
+            if (i >= 0) { index = i; LoadImage(); }
+            else
+            {
+                var x = Store.GetImage(id); if (x == null) return;
+                var l = Store.ImagesOf(x.PatientId); int k = l.FindIndex(q => q.Id == id); if (k < 0) return;
+                Show(l, k);
+            }
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
         public void Show(List<XImage> images, int at)
         {
             list = images; index = Math.Max(0, Math.Min(at, images.Count - 1));
@@ -1314,7 +1330,7 @@ namespace ElhattabXRay
         {
             if (img == null || src == null) return;
             if (string.IsNullOrEmpty(img.PatientId)) { info.Text = "File this X-ray to a patient first to compare it, or drag a thumbnail onto it."; return; }
-            compare = new CompareForm(img, src); compare.Show(this);
+            compare = new CompareForm(img, src) { OpenInViewer = ShowById }; compare.Show(this);
         }
 
         // ---------------------------------------------------------- drag a thumbnail onto the X-ray to compare them
@@ -1323,7 +1339,7 @@ namespace ElhattabXRay
         {
             if (img == null || src == null || string.IsNullOrEmpty(id) || id == img.Id) return;
             if (compare != null && !compare.IsDisposed) { compare.AddById(id); return; }
-            compare = new CompareForm(img, src, new[] { id }); compare.Show(this);
+            compare = new CompareForm(img, src, new[] { id }) { OpenInViewer = ShowById }; compare.Show(this);
         }
 
         // ---------------------------------------------------------- Hataba's suggested turn: the doctor says right or wrong
