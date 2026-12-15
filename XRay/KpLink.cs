@@ -88,11 +88,11 @@ namespace ElhattabXRay
         {
             while (!stop)
             {
-                Thread.Sleep(500);
+                Thread.Sleep(200);
                 List<string> batch = null;
                 lock (gate)
                 {
-                    if (pending.Count > 0 && (DateTime.Now - lastEvent).TotalSeconds >= 2.5) { batch = pending.ToList(); pending.Clear(); }
+                    if (pending.Count > 0 && (DateTime.Now - lastEvent).TotalSeconds >= 1.0) { batch = pending.ToList(); pending.Clear(); }
                 }
                 if (batch == null) continue;
                 try { Pick(batch); } catch (Exception ex) { Log.Write("Could not take the new X-ray", ex); }
@@ -152,10 +152,10 @@ namespace ElhattabXRay
             {
                 // KP writes the file first and its database record a moment later
                 XImage x = null;
-                for (int i = 0; i < 30 && x == null; i++)
+                for (int i = 0; i < 75 && x == null; i++)
                 {
                     try { x = kp.FindByFile(best.FullName); } catch (Exception ex) { Log.Write("KP record lookup failed", ex); }
-                    if (x == null) Thread.Sleep(500);
+                    if (x == null) Thread.Sleep(200);
                 }
                 if (x == null)
                 {

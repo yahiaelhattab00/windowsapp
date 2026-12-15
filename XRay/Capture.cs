@@ -244,7 +244,8 @@ namespace ElhattabXRay
         public void Set(Step s, string t, string d, Bitmap picture, Form near)
         {
             step = s; title = t ?? ""; detail = d ?? "";
-            if (picture != null || s != Step.Done) { var old = thumb; thumb = picture; if (old != null && old != picture) old.Dispose(); }
+            // a new shot starting clears the old picture; later steps keep the picture already shown when they bring none
+            if (picture != null || s == Step.Receiving || s == Step.Saving || s == Step.NoImage) { var old = thumb; thumb = picture; if (old != null && old != picture) old.Dispose(); }
             action.Visible = s == Step.Failed;
             bool busy = s == Step.Receiving || s == Step.Saving || s == Step.Filing;
             if (busy) spin.Start(); else spin.Stop();
