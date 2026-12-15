@@ -107,25 +107,33 @@ jobs:
           if (-not (Select-String -Path "$data\log.txt" -Pattern 'Light mode on' -Quiet)) { throw "Light mode did not turn on for a slow PC" }
           Remove-Item "$data\starting.txt","$data\crashes.txt" -ErrorAction SilentlyContinue
 
-      - name: Update test (an old copy updates itself to the newest release)
+      - name: Update test (an old copy downloads the newest release and installs it at its next start)
         shell: pwsh
         run: |
           $data = Join-Path $env:ProgramData 'ElhattabXRay'
           dotnet build XRay/XRay.csproj -c Release -o xrold -p:Version=2.0.0 | Select-Object -Last 2
           Copy-Item xrdist\ElhattabSensor.exe xrold\
-          Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "$data\update","$data\rollback","$data\update-auto.txt" -Recurse -Force -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath "xrold\ElhattabXRay.exe" -PassThru
+          $got = $false
+          for ($i = 0; $i -lt 12 -and -not $got; $i++) { Start-Sleep -Seconds 10; $got = Test-Path "$data\update\ready.txt" }
+          Write-Host "downloaded: $got"
+          Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
           $done = $false
-          for ($i = 0; $i -lt 18 -and -not $done; $i++) {
-            Start-Sleep -Seconds 10
-            $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
-            $running = @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count
-            Write-Host "t=$(($i+1)*10)s version=$v running=$running"
-            if ($v -ne '2.0.0' -and $running -gt 0) { $done = $true }
+          if ($got) {
+            Start-Process -FilePath "xrold\ElhattabXRay.exe" | Out-Null
+            for ($i = 0; $i -lt 9 -and -not $done; $i++) {
+              Start-Sleep -Seconds 10
+              $v = (Get-Item xrold\ElhattabXRay.exe).VersionInfo.ProductVersion.Split('+')[0]
+              $running = @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count
+              Write-Host "after restart t=$(($i+1)*10)s version=$v running=$running"
+              if ($v -ne '2.0.0' -and $running -gt 0) { $done = $true }
+            }
           }
           Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-Content "$data\log.txt" -Tail 25 -ErrorAction SilentlyContinue | Write-Host
-          if (-not $done) { Write-Host "::warning::The old copy did not update itself within 3 minutes (GitHub may have limited the check)" }
+          if (-not $done) { Write-Host "::warning::The old copy did not update itself at its next start (GitHub may have limited the check)" }
 
       - name: Check output
         shell: pwsh
