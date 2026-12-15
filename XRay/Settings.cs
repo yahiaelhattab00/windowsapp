@@ -118,6 +118,7 @@ namespace ElhattabXRay
         public double WeatherLon { get; set; }           // for Hataba's weather clothes (0 = Damietta)               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips
         public bool AssistantOverlay { get; set; }       // draw its findings on the X-ray
         public int ImageTuning { get; set; }             // version of the image look the default style was last set for
+        public int LightMode { get; set; }               // light mode for slower PCs: 0 Auto (on by itself on a slow PC), 1 On, 2 Off (this PC)
         public int ZoomSpeed { get; set; }               // X-ray zoom per wheel notch: 0 Gentle (default), 1 Normal, 2 Fast (the old feel)
         public int UiZoom { get; set; }                  // UI size in percent: 90, 100 (0 = 100), 110, 120
         public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue

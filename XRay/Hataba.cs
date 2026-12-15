@@ -1084,7 +1084,7 @@ namespace ElhattabXRay
                 {
                     nextClean = DateTime.Now.AddMinutes(45 + rnd.Next(60));
                     var st = Settings.Current;
-                    if (st != null && st.HatabaWipe && rnd.Next(2) == 0) { CleanScreen(false); return; }
+                    if (st != null && st.HatabaWipe && !Light.On && rnd.Next(2) == 0) { CleanScreen(false); return; }
                 }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible && rnd.Next(2) == 0) { nextMove = DateTime.Now.AddSeconds(40 + rnd.Next(60)); StartScene(null); return; }
                 if (DateTime.Now >= nextMove && !dragging && !bubble.Visible)
@@ -1485,7 +1485,8 @@ namespace ElhattabXRay
             // Hidden or minimised: no drawing. Standing still: about 5 times a second. Moving, talking, blinking: full speed.
             if (Host.WindowState == FormWindowState.Minimized) return;
             bool lively = walking || dragging || mood != restMood || now < blinkEnd || (bubble != null && bubble.Visible);
-            if (!lively && t % 4 != 0) return;
+            if (!lively && t % (Light.On ? 20 : 4) != 0) return;     // light mode (slower PC): about once a second
+            if (lively && Light.On && t % 2 != 0) return;              // … and 10 times a second while he moves
             Render();
         }
 

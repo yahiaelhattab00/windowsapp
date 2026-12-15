@@ -19,7 +19,7 @@ namespace ElhattabXRay
         {
             try
             {
-                var s = Settings.Current; if (s != null && !s.HatabaFire) return;
+                var s = Settings.Current; if ((s != null && !s.HatabaFire) || Light.On) return;
                 if (host == null || host.IsDisposed || !host.Visible || host.WindowState == FormWindowState.Minimized) return;
                 if (current != null && !current.IsDisposed) { current.fuelUntil = DateTime.Now.AddSeconds(Seconds); return; }
                 current = new HatabaFire(host, above);

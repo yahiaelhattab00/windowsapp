@@ -133,6 +133,18 @@ namespace ElhattabXRay
             catch { return 0; }
         }
 
+        static string AutoFile { get { return Path.Combine(Settings.Dir, "update-auto.txt"); } }
+        /// <summary>Installing by itself (not at a start, not on a click) at most once every 6 hours.</summary>
+        public static bool AutoInstallAllowed()
+        {
+            try { return !File.Exists(AutoFile) || (DateTime.Now - File.GetLastWriteTime(AutoFile)).TotalHours >= 6; }
+            catch { return true; }
+        }
+        public static void NoteAutoInstall()
+        {
+            try { File.WriteAllText(AutoFile, DateTime.Now.ToString("o")); } catch { }
+        }
+
         public static string PendingVersion()
         {
             try
@@ -160,6 +172,18 @@ namespace ElhattabXRay
                 etag = resp.Headers.ETag != null ? resp.Headers.ETag.ToString() : null;
                 return lastJson;
             }
+        }
+
+        /// <summary>Runs work on its own thread at the lowest priority.</summary>
+        static Task<T> Low<T>(Func<T> work)
+        {
+            var tcs = new TaskCompletionSource<T>();
+            var t = new System.Threading.Thread(() =>
+            {
+                try { tcs.SetResult(work()); } catch (Exception ex) { tcs.SetException(ex); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "Update unpack" };
+            t.Start();
+            return tcs.Task;
         }
 
         public class Result { public string State; public string Version; public string Msg; }   // none | ready | error
@@ -226,14 +250,20 @@ namespace ElhattabXRay
                 Directory.CreateDirectory(Root);
                 byte[] data = await Http.GetByteArrayAsync(zipUrl).ConfigureAwait(false);
                 string expected = (await Http.GetStringAsync(shaUrl).ConfigureAwait(false)).Trim().Split(' ', '\t', '\r', '\n')[0].ToLowerInvariant();
-                string actual;
-                using (var sha = SHA256.Create()) actual = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
-                if (actual != expected) { Directory.Delete(Root, true); return new Result { State = "error", Msg = "The downloaded update was damaged and was ignored." }; }
-
-                string zip = Path.Combine(Root, "update.zip");
-                File.WriteAllBytes(zip, data);
-                ZipFile.ExtractToDirectory(zip, NewDir);
-                File.Delete(zip);
+                // checking and unpacking run at the lowest priority, so a slower PC doesn't lag while an update arrives
+                bool good = await Low(() =>
+                {
+                    string actual;
+                    using (var sha = SHA256.Create()) actual = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                    if (actual != expected) return false;
+                    string zip = Path.Combine(Root, "update.zip");
+                    File.WriteAllBytes(zip, data);
+                    ZipFile.ExtractToDirectory(zip, NewDir);
+                    File.Delete(zip);
+                    return true;
+                }).ConfigureAwait(false);
+                data = null;
+                if (!good) { Directory.Delete(Root, true); return new Result { State = "error", Msg = "The downloaded update was damaged and was ignored." }; }
                 if (!File.Exists(Path.Combine(NewDir, "ElhattabXRay.exe"))) { Directory.Delete(Root, true); return new Result { State = "error", Msg = "The update file was incomplete and was ignored." }; }
                 File.WriteAllText(Marker, bestV.ToString());
                 return new Result { State = "ready", Version = bestV.ToString() };

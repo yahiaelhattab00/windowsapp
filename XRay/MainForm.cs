@@ -116,9 +116,20 @@ namespace ElhattabXRay
             // the extras: paused in safe mode (after the app closed by itself twice), so the X-rays always keep working
             if (!SafeStart.On)
             {
-                Guarded("Cloud copy", CloudCopy.Start);
-                Guarded("Clinic app sync", ClinicSync.Start);
-                Guarded("Backup", UsbBackup.Start);
+                Action extras = () =>
+                {
+                    Guarded("Cloud copy", CloudCopy.Start);
+                    Guarded("Clinic app sync", ClinicSync.Start);
+                    Guarded("Backup", UsbBackup.Start);
+                };
+                if (!Light.On) extras();
+                else
+                {
+                    // light mode (slower PC): the window and the sensor first, these a minute later
+                    var later = new Timer { Interval = 60000 };
+                    later.Tick += (s, e) => { later.Stop(); later.Dispose(); extras(); };
+                    later.Start();
+                }
             }
             UsbBackup.Notice += msg => OnUi(() => Balloon(msg));
             // the recycle bin lets go of what has been there 30 days: shortly after start, then once a day
@@ -199,7 +210,7 @@ namespace ElhattabXRay
                     keepStudy = new System.Threading.Timer(_ => Study(), null, 3 * 3600000, 3 * 3600000);   // a little more study every 3 hours
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
                     keepBrain = new System.Threading.Timer(_ => Brain.Tick((m, ok) => Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12)), null, 30000, 600000);   // Colab brain arriving, night training
-                    System.Threading.Thread.Sleep(300000);        // 5 minutes after start: not while the doctor is opening the first patients
+                    System.Threading.Thread.Sleep(Light.On ? 1500000 : 300000);   // 5 minutes after start (25 on a slower PC): not while the doctor is opening the first patients
                     Study();
                 }
                 catch (Exception ex) { Log.Write("Assistant study stopped", ex); }
@@ -212,8 +223,10 @@ namespace ElhattabXRay
         static void Study()
         {
             if (System.Threading.Interlocked.Exchange(ref studying, 1) == 1) return;
+            var th = System.Threading.Thread.CurrentThread; var pri = th.Priority;
             try
             {
+                th.Priority = System.Threading.ThreadPriority.Lowest;      // never slows the window or the sensor
                 var full = Store.AllImagesFull();
                 var todo = full.Where(x => !x.Hidden && (!string.IsNullOrEmpty(x.Teeth) || x.Rotation != 0 || x.FlipH)).OrderByDescending(x => x.Taken).Take(1500).ToList();
                 int n = 0;
@@ -222,7 +235,7 @@ namespace ElhattabXRay
                     if (Assistant.UpToDate(x)) continue;
                     if (!File.Exists(x.FullPath)) continue;
                     try { var g = ImageLoader.Load(x.FullPath); Assistant.Learn(x, g); n++; } catch { }
-                    System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : 600);
+                    System.Threading.Thread.Sleep(Assistant.StudyFast ? 60 : Light.On ? 2500 : 600);
                 }
                 Assistant.Flush();
                 // KP's picture processing: learn from KP's own processed copies (40 per run, newest first)
@@ -235,7 +248,7 @@ namespace ElhattabXRay
                 catch (Exception ex) { Log.Write("KP learning stopped", ex); }
                 if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8); }
             }
-            finally { studying = 0; Assistant.StudyFast = false; }
+            finally { studying = 0; Assistant.StudyFast = false; try { th.Priority = pri; } catch { } }
         }
 
         /// <summary>Runs one part of the start; if it fails, the rest of the app still opens (and the details are kept in crash.txt).</summary>
@@ -261,6 +274,7 @@ namespace ElhattabXRay
             Guarded("Home page", ShowHome);
             Guarded("Sensor status", () => ShowState(kp.State));
             Log.Write("App started" + (SafeStart.On ? " in safe mode " + SafeStart.Level : ""));
+            if (Light.On) Log.Write("Light mode on. " + Light.PcLine);
             if (SafeStart.On)
             {
                 Text += "  —  safe mode";
@@ -341,13 +355,17 @@ namespace ElhattabXRay
             first.Start();
             applyTimer.Tick += (s, e) =>
             {
-                // install by itself as soon as it won't interrupt: no X-ray in the last 3 minutes, and either
-                // the window is closed to the tray, nobody has clicked or typed for a minute, or another program
-                // has been in use (not this app) for 2 minutes
+                // a downloaded update installs at the next start, when you click it, or by itself only when nobody has
+                // touched the PC for 10 minutes and no X-ray came in the last 10 minutes, and at most once every 6 hours,
+                // so a busy day with several new versions doesn't restart the app again and again
                 if (OursInFront()) lastUsed = DateTime.Now;
-                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 2) return;
-                if (viewer != null && !viewer.IsDisposed && viewer.Visible && OursInFront()) return;      // never while you're reading an X-ray
-                if (!Visible || Idle.Seconds() >= 20 || (DateTime.Now - lastUsed).TotalSeconds >= 30) InstallUpdate(false);
+                if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 10) return;
+                if (Idle.Seconds() < 600) return;
+                if (Capturing()) return;
+                if (!Updater.AutoInstallAllowed()) return;
+                Updater.NoteAutoInstall();
+                Log.Write("Installing the update while the PC is free");
+                InstallUpdate(false);
             };
             applyTimer.Start();
         }
@@ -2601,7 +2619,7 @@ namespace ElhattabXRay
             if (r.State == "ready")
             {
                 if (!updateReady) Log.Write("Update " + r.Version + " downloaded; installing as soon as nobody is using the app");
-                updateReady = true; updateText = "Update " + r.Version + " ready – installing in a moment (click to install now)";
+                updateReady = true; updateText = "Update " + r.Version + " ready – installs when the PC is free or at the next start (click to install now)";
                 foreach (var l in new[] { updateLink, updateLink2 }) if (l != null) { l.Text = updateText; l.Visible = true; l.BringToFront(); }
                 PlaceUpdateLinks();
             }
@@ -2631,6 +2649,17 @@ namespace ElhattabXRay
             tray.Visible = false;
             try { Assistant.Flush(); } catch { }
             Log.Write("App closed");
+        }
+
+        /// <summary>The sensor is getting ready or an X-ray is on its way in: never restart for an update now.</summary>
+        bool Capturing()
+        {
+            try
+            {
+                if (sensor != null && (sensor.State == SensorState.Preparing || sensor.State == SensorState.Captured)) return true;
+                return Application.OpenForms.OfType<CaptureToast>().Any(f => f.Visible);
+            }
+            catch { return true; }
         }
 
         static class Idle

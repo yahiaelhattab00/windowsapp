@@ -82,7 +82,7 @@ namespace ElhattabXRay
         static InferenceSession Open(byte[] bytes)
         {
             var S = Settings.Current;
-            if (!cpuOnly && (S == null || !S.HatabaCpuOnly))
+            if (!cpuOnly && (S == null || !S.HatabaCpuOnly) && !Light.On)
             {
                 try
                 {
@@ -92,7 +92,7 @@ namespace ElhattabXRay
                 }
                 catch (Exception ex) { cpuOnly = true; Log.Write("The trained eye can't use the graphics card here; using the processor", ex); }
             }
-            return new InferenceSession(bytes, new SessionOptions { IntraOpNumThreads = 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
+            return new InferenceSession(bytes, new SessionOptions { IntraOpNumThreads = Light.On ? 1 : 2, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
         }
 
         public static void Reload() { cpuOnly = false; lastLook = DateTime.MinValue; loadedStamp = default(DateTime); Look(); }
