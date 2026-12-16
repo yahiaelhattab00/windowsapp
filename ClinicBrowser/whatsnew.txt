@@ -1,1 +1,1 @@
-When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When the clinic server reaches its free daily limit, you see the server's own message with the time it comes back.
+One sign-in now covers every section: patient entry, the dashboard, inventory and Messages no longer ask again after you sign in on the main page. Closing the app still signs you out.
