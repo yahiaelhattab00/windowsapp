@@ -96,7 +96,10 @@ namespace ElhattabXRay
                 var inf = new JavaScriptSerializer().Deserialize<Info>(File.ReadAllText(InfoFile));
                 var bytes = File.ReadAllBytes(ModelFile);
                 string dev; var s = Open(bytes, out dev);
-                lock (gate) { if (session != null) session.Dispose(); session = s; info = inf; loadedStamp = stamp; Device = dev; State = ""; }
+                InferenceSession old;
+                lock (gate) { old = session; session = s; info = inf; loadedStamp = stamp; Device = dev; State = ""; }
+                // the old brain may be busy on another thread (turn check, study): it is closed only once that is done
+                if (old != null) lock (old) old.Dispose();
                 Log.Write("Hataba's brain loaded: " + inf.examples + " X-rays, score " + inf.score.ToString("0.000") + ", on the " + (dev == "gpu" ? "graphics card" : "processor"));
             }
             catch (Exception ex) { State = "Couldn't load the brain: " + ex.Message; Log.Write("Brain could not load", ex); }
@@ -228,11 +231,17 @@ namespace ElhattabXRay
             int S = inf.size;
             var tensor = new DenseTensor<float>(Input(g, inf), new[] { 1, 1, S, S });
             var res = new Dictionary<string, float[]>();
+            bool replaced = false;
             try
             {
                 lock (s)
-                    using (var r = s.Run(new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor("image", tensor) }))
-                        foreach (var v in r) res[v.Name] = v.AsEnumerable<float>().ToArray();
+                {
+                    // a newer brain arrived meanwhile and this one is being closed: never run a closed one (that ends the app)
+                    lock (gate) replaced = !ReferenceEquals(s, session);
+                    if (!replaced)
+                        using (var r = s.Run(new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor("image", tensor) }))
+                            foreach (var v in r) res[v.Name] = v.AsEnumerable<float>().ToArray();
+                }
             }
             catch (Exception ex) when (retry && dev == "gpu")
             {
@@ -241,6 +250,7 @@ namespace ElhattabXRay
                 Reload(false);
                 return Run(g, false);
             }
+            if (replaced) return Run(g, retry);
             return res;
         }
 

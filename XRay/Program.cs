@@ -21,6 +21,8 @@ namespace ElhattabXRay
             if (args.Length >= 2 && args[0] == "--selftest-compare") { Environment.Exit(CompareForm.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-xo <folder>  (X O: Hataba on Hard never loses)
             if (args.Length >= 2 && args[0] == "--selftest-xo") { Environment.Exit(HatabaGames.XoSelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-safety <folder>  (folder move, data file copies, clinic sync never wipes)
+            if (args.Length >= 2 && args[0] == "--selftest-safety") { Environment.Exit(SafetyTest.Run(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)
             if (args.Length >= 2 && args[0] == "--selftest-capture") { Environment.Exit(CaptureLog.SelfTest(args[1])); return; }
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2

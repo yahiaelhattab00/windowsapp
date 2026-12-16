@@ -14,6 +14,13 @@ namespace ElhattabXRay
     {
         public class Fix { public string Id; public int OldRot, NewRot; public bool OldFlip, NewFlip; public string What = ""; public DateTime At; }
 
+        // new X-rays whose turn check is already queued on the "Hataba turns" thread: the viewer doesn't run the same
+        // (slow) check again on the window's thread while it waits, so a new X-ray opens at once
+        static readonly HashSet<string> late = new HashSet<string>();
+        public static void LateStart(string id) { if (id != null) lock (late) late.Add(id); }
+        public static void LateEnd(string id) { if (id != null) lock (late) late.Remove(id); }
+        public static bool LatePending(string id) { if (id == null) return false; lock (late) return late.Contains(id); }
+
         static readonly object gate = new object();
         static readonly Dictionary<string, Fix> fixes = new Dictionary<string, Fix>();
         static Fix last;

@@ -74,9 +74,23 @@ namespace ElhattabXRay
         }
 
         /// <summary>Removes each old file whose checked copy is in the new folder. Returns how many stayed (in use or not copied).</summary>
+        /// <summary>True when folder a is folder b, or inside it (full paths, case ignored).</summary>
+        public static bool SameOrInside(string a, string b)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+                string fa = Path.GetFullPath(a).TrimEnd('\\') + "\\", fb = Path.GetFullPath(b).TrimEnd('\\') + "\\";
+                return fa.StartsWith(fb, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return true; }      // can't tell: treat as the same (never delete)
+        }
+
         public static int FreeOld(string from, string to)
         {
             int kept = 0;
+            // never remove anything when the two folders are the same or one holds the other: the "copies" would be the files themselves
+            if (SameOrInside(from, to) || SameOrInside(to, from)) { Log.Write("Not freeing the old folder: it is the same as (or holds) the new one"); return 0; }
             try
             {
                 foreach (var f in new DirectoryInfo(from).EnumerateFiles("*", SearchOption.AllDirectories).ToList())

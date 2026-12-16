@@ -119,7 +119,7 @@ namespace ElhattabXRay
             var src = BitmapSource.Create(w, h, dpiX, dpiY, PixelFormats.Gray16, null, px, w * 2);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(src));
             string tmp = path + ".part";
-            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) enc.Save(fs);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { enc.Save(fs); fs.Flush(true); }
             if (File.Exists(path)) { if (!overwrite) { File.Delete(tmp); throw new IOException("The file '" + path + "' already exists."); } File.Delete(path); }
             File.Move(tmp, path);
         }

@@ -14,7 +14,9 @@ namespace ElhattabXRay
     {
         static readonly ConcurrentDictionary<string, GrayImage> small = new ConcurrentDictionary<string, GrayImage>();
         static readonly ConcurrentDictionary<string, Bitmap> pics = new ConcurrentDictionary<string, Bitmap>();
-        static readonly ConcurrentDictionary<string, bool> failed = new ConcurrentDictionary<string, bool>();
+        // when a preview couldn't be made (file still being written, network folder asleep) it is tried again 30 s later, not never
+        static readonly ConcurrentDictionary<string, DateTime> failed = new ConcurrentDictionary<string, DateTime>();
+        static bool FailedNow(string id) { DateTime t; return failed.TryGetValue(id, out t) && (DateTime.Now - t).TotalSeconds < 30; }
         static readonly ConcurrentDictionary<string, List<Action>> busy = new ConcurrentDictionary<string, List<Action>>();
         static readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(3);   // KP's X-rays are 4 MB each, often on a network drive
 
@@ -26,7 +28,7 @@ namespace ElhattabXRay
         {
             Bitmap b;
             if (pics.TryGetValue(Key(x), out b)) return b;
-            if (failed.ContainsKey(x.Id)) return null;
+            if (FailedNow(x.Id)) return null;
             var copy = x;
             string job = Key(x);
             Action callback = () => { try { if (ui.IsHandleCreated && !ui.IsDisposed) ui.BeginInvoke(done); } catch { } };
@@ -48,9 +50,12 @@ namespace ElhattabXRay
                     }
                     var adj = new XImage { Rotation = copy.Rotation, FlipH = copy.FlipH, Brightness = copy.Brightness, Contrast = copy.Contrast, Gamma = copy.Gamma, Invert = copy.Invert, Sharpen = copy.Sharpen, Style = copy.Style, Filter = copy.Filter };
                     double sc; if (!scales.TryGetValue(copy.Id, out sc)) sc = 1.0;
-                    pics[Key(copy)] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter);
+                    string key = Key(copy);
+                    pics[key] = ImageOps.ToBitmap(ImageOps.Render(g, adj, sc), copy.Filter);
+                    DateTime gone; failed.TryRemove(copy.Id, out gone);
+                    Trim(copy.Id, key);
                 }
-                catch (Exception ex) { failed[copy.Id] = true; Log.Write("No preview for " + copy.FullPath, ex); }
+                catch (Exception ex) { failed[copy.Id] = DateTime.Now; Log.Write("No preview for " + copy.FullPath, ex); }
                 finally { gate.Release(); }
                 List<Action> w; busy.TryRemove(job, out w);
                 if (w != null) { List<Action> all; lock (w) all = w.ToList(); foreach (var a in all) a(); }
@@ -58,7 +63,22 @@ namespace ElhattabXRay
             return null;
         }
 
-        public static bool Failed(XImage x) { return failed.ContainsKey(x.Id); }
+        public static bool Failed(XImage x) { return FailedNow(x.Id); }
+
+        /// <summary>Keeps memory in check while the app runs all day: an X-ray's older previews (before a brightness or turn
+        /// change) are let go, and past a few hundred previews the oldest are dropped and made again when needed.
+        /// Nothing is disposed here (a preview may be on screen); the memory is freed once nothing shows it.</summary>
+        static void Trim(string id, string keep)
+        {
+            try
+            {
+                Bitmap b;
+                foreach (var k in pics.Keys) if (k != keep && k.StartsWith(id + "|", StringComparison.Ordinal)) pics.TryRemove(k, out b);
+                if (pics.Count > 600) foreach (var k in pics.Keys.Take(pics.Count - 450).ToList()) if (k != keep) pics.TryRemove(k, out b);
+                if (small.Count > 600) { GrayImage g; double d; foreach (var k in small.Keys.Take(small.Count - 450).ToList()) if (k != id) { small.TryRemove(k, out g); scales.TryRemove(k, out d); } }
+            }
+            catch { }
+        }
 
         public static void Draw(Graphics g, Bitmap pic, Rectangle box)
         {

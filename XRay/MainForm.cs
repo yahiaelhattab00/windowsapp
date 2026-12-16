@@ -248,6 +248,7 @@ namespace ElhattabXRay
                 catch (Exception ex) { Log.Write("KP learning stopped", ex); }
                 if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8); }
             }
+            catch (Exception ex) { Log.Write("Hataba's study stopped", ex); }      // runs on a helper thread: an error ends the study, never the app
             finally { studying = 0; Assistant.StudyFast = false; try { th.Priority = pri; } catch { } }
         }
 
@@ -1602,19 +1603,26 @@ namespace ElhattabXRay
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long tPlan = 0, tSave = 0;
             Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false;
-            Ui(() =>
+            // planning (series slot, tooth, turn) must never stop the picture being saved: if it fails, the X-ray is still filed
+            try
             {
-                lastXray = DateTime.Now;
-                if (!older)
+                Ui(() =>
                 {
-                    CountShot();
-                    p = S.AutoFile && !inboxSelected ? current : null;
-                    PlanCapture(p, out teeth, out bw, out seriesId, out slot);
-                    if (p != null) Session.Xray(p.Id);
-                }
-            });
+                    lastXray = DateTime.Now;
+                    if (!older)
+                    {
+                        CountShot();
+                        p = S.AutoFile && !inboxSelected ? current : null;
+                        PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                        if (p != null) Session.Xray(p.Id);
+                    }
+                });
+            }
+            catch (Exception ex) { Log.Write("Planning the new X-ray failed (it is still saved)", ex); seriesId = ""; slot = -1; }
             // only the turn known at once; Hataba's own check comes after the X-ray is shown
-            var o = older ? new OrientPlan { Done = true } : QuickOrient(teeth, bw, p != null ? p.Id : null);
+            OrientPlan o;
+            try { o = older ? new OrientPlan { Done = true } : QuickOrient(teeth, bw, p != null ? p.Id : null); }
+            catch (Exception ex) { Log.Write("Quick turn check failed (the X-ray is still saved)", ex); o = new OrientPlan { Done = true }; }
             tPlan = clock.ElapsedMilliseconds;
             XImage x;
             var taken = older ? CaptureLog.TimeOf(path) : DateTime.Now;
@@ -1640,6 +1648,8 @@ namespace ElhattabXRay
             }
             tSave = clock.ElapsedMilliseconds;
             if (fromSensor) { CaptureLog.Mark(path, p != null ? p.Id : "inbox", x.Id); if (sensor != null) sensor.Done(path, true); }
+            bool late = !older && !o.Done;
+            if (late) OrientFix.LateStart(x.Id);       // before the viewer opens, so it doesn't run the same check on the window's thread
             Bitmap pic = S.CaptureProgress && (older || !fromSensor) ? CaptureLog.Preview(x.FullPath, 200) : null;
             int today = 0;
             if (p != null) try { string d = DateTime.Now.ToString("yyyy-MM-dd"); today = Store.ImagesOf(p.Id).Count(i => (i.Taken ?? "").StartsWith(d)); } catch { }
@@ -1662,7 +1672,7 @@ namespace ElhattabXRay
                               : "No patient was open. Move it from the Inbox to the right patient.", pic);
             });
             Log.Write("New X-ray on screen in " + clock.ElapsedMilliseconds + " ms (plan " + tPlan + ", save " + (tSave - tPlan) + ")" + (fromSensor ? ", " + ShotAge(path) : ""));
-            if (!older && !o.Done) { var xx = x; QueueTurn(() => LateTurn(xx, path, teeth, bw, o)); }
+            if (late) { var xx = x; QueueTurn(() => { try { LateTurn(xx, path, teeth, bw, o); } finally { OrientFix.LateEnd(xx.Id); } }); }
         }
 
         /// <summary>How long ago the sensor service wrote the picture, from its file name (taken time), for the log.</summary>
@@ -1715,6 +1725,8 @@ namespace ElhattabXRay
             try { Store.Update(x); }
             catch (Exception ex) { Log.Write("Could not label the new KP X-ray", ex); err = ex.Message; }
             Bitmap pic = S.CaptureProgress ? CaptureLog.Preview(x.FullPath, 200) : null;
+            bool late = o != null && !o.Done && err == null;
+            if (late) OrientFix.LateStart(x.Id);
             Ui(() =>
             {
                 if (err != null) Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + err);
@@ -1723,7 +1735,7 @@ namespace ElhattabXRay
                 ShowToast(CaptureToast.Step.Done, p != null ? "Saved to " + p.Name + " ✓" : "Saved in KP Dental ✓", err != null ? "Its tooth label couldn't be saved." : "It is in KP Dental and here.", pic);
             });
             Log.Write("New KP X-ray on screen in " + clock.ElapsedMilliseconds + " ms");
-            if (o != null && !o.Done && err == null) QueueTurn(() => LateTurn(x, x.FullPath, teeth, bw, o));
+            if (late) QueueTurn(() => { try { LateTurn(x, x.FullPath, teeth, bw, o); } finally { OrientFix.LateEnd(x.Id); } });
         }
 
         // ------------------------------------------------------------------ the capture window
@@ -2332,7 +2344,8 @@ namespace ElhattabXRay
                 {
                     Store.Update(x);
                     var now = Store.GetImage(x.Id);
-                    if (now != null && now.PatientId != to.Id) { failed++; continue; }   // e.g. a loose file KP Dental keeps in the patient's folder
+                    // (in KP mode a filed Inbox X-ray is copied into KP and its Inbox copy is marked "filed-to-kp": that worked)
+                    if (now != null && now.PatientId != to.Id && !(Store.Lib.IsKp && now.PatientId == "filed-to-kp")) { failed++; continue; }   // e.g. a loose file KP Dental keeps in the patient's folder
                     rec.Add(m);
                 }
                 catch (Exception ex) { failed++; Log.Write("Move of X-ray " + x.Id + " failed", ex); }

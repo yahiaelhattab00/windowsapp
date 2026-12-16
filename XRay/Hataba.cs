@@ -60,6 +60,8 @@ namespace ElhattabXRay
         public static void Say(string text, HatabaMood mood = HatabaMood.Idle, int seconds = 8, Form only = null)
         {
             if (!On || string.IsNullOrEmpty(text)) return;
+            // called from helper threads too (study, training, the brain timer): the bubble is a window, so it is shown on the window's thread
+            if (OnUiThread(() => Say(text, mood, seconds, only))) return;
             foreach (var b in buddies.ToList())
             {
                 if (only != null && b.Host != only) continue;
@@ -68,8 +70,22 @@ namespace ElhattabXRay
             }
         }
 
+        /// <summary>From a helper thread: hands the work to the window's thread and returns true (the caller stops there).</summary>
+        static bool OnUiThread(Action work)
+        {
+            try
+            {
+                var first = buddies.ToList().FirstOrDefault(b => b.IsHandleCreated && !b.IsDisposed);
+                if (first == null || !first.InvokeRequired) return false;
+                first.BeginInvoke(work);
+                return true;
+            }
+            catch { return true; }      // closing: nothing to show
+        }
+
         public static void Mood(HatabaMood mood, Form only = null)
         {
+            if (OnUiThread(() => Mood(mood, only))) return;
             foreach (var b in buddies.ToList()) if (only == null || b.Host == only) b.SetMood(mood);
         }
 

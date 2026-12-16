@@ -122,7 +122,7 @@ namespace ElhattabXRay
         /// <summary>True when KP Dental (or anyone) changed the database since it was last read.</summary>
         public bool ChangedOnDisk()
         {
-            try { return File.GetLastWriteTime(dbPath) != cacheStamp; } catch { return false; }
+            return DbStamp() != cacheStamp;      // the -wal file too: KP's newest patients may only be there yet
         }
 
         // ------------------------------------------------------------------ backup
@@ -167,14 +167,28 @@ namespace ElhattabXRay
         void LoadExtras()
         {
             extras = new Extras();
-            try { if (File.Exists(ExtrasPath)) extras = Json().Deserialize<Extras>(File.ReadAllText(ExtrasPath, Encoding.UTF8)) ?? new Extras(); }
-            catch (Exception ex) { Log.Write("Could not read " + ExtrasPath, ex); }
+            // the file, else the copy being written, else the last good copy (.bak): a damaged file never empties the removed X-rays, turns and marks
+            bool damaged = false;
+            foreach (var f in new[] { ExtrasPath, ExtrasPath + ".tmp", ExtrasPath + ".bak" })
+            {
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    var e = Json().Deserialize<Extras>(File.ReadAllText(f, Encoding.UTF8));
+                    if (e != null) { extras = e; if (f != ExtrasPath) Log.Write("kp-extras.json couldn't be read: using " + Path.GetFileName(f)); break; }
+                    if (f == ExtrasPath) damaged = true;
+                }
+                catch (Exception ex) { Log.Write("Could not read " + f, ex); if (f == ExtrasPath) damaged = true; }
+            }
+            if (damaged) Store.KeepDamaged(ExtrasPath);
             if (extras.Images == null) extras.Images = new Dictionary<string, Extra>();
             if (extras.Series == null) extras.Series = new List<Series>();
         }
+        readonly object extrasSave = new object();
         void SaveExtras()
         {
-            try { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(ExtrasPath, t); }
+            // one save at a time, so the same .tmp file isn't written by two threads and an older copy can't land after a newer one
+            try { lock (extrasSave) { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(ExtrasPath, t, true); } }
             catch (Exception ex) { Log.Write("Could not save " + ExtrasPath, ex); }
         }
 
@@ -183,7 +197,7 @@ namespace ElhattabXRay
         {
             lock (L)
             {
-                var stamp = File.GetLastWriteTime(dbPath);
+                var stamp = DbStamp();
                 if (cache != null && stamp == cacheStamp) return cache.Select(p => p.Copy()).ToList();
                 var list = new List<Patient>();
                 using (var c = Conn())
@@ -433,6 +447,11 @@ namespace ElhattabXRay
             string uuid = Guid.NewGuid().ToString("N");
             string main = uuid + ".png", zoom = uuid + "-zoom.png", small = uuid + "-small.png";
             MarkMine(Path.Combine(dir, main));
+            // if KP's database can't take the new row (busy, locked), the files just written are taken away again,
+            // so a retry doesn't leave a loose duplicate copy in the patient's folder each time
+            bool inKp = false;
+            try
+            {
             WriteKpFiles(sourceFile, Path.Combine(dir, main), Path.Combine(dir, zoom), Path.Combine(dir, small));
             long len = new FileInfo(Path.Combine(dir, main)).Length;
             string t = x.Taken, now = Store.Now();
@@ -463,8 +482,17 @@ namespace ElhattabXRay
                     pc.Transaction = tr; pc.ExecuteNonQuery();
                 }
                 tr.Commit();
+                inKp = true;
                 x.Id = "kp" + id;
                 }
+            }
+            }
+            catch
+            {
+                if (!inKp)
+                    foreach (var f in new[] { main, zoom, small })
+                        try { string fp = Path.Combine(dir, f); if (File.Exists(fp)) File.Delete(fp); } catch { }
+                throw;
             }
             x.File = Path.Combine(dir, main);
             if (x.MmPerPixel <= 0) x.MmPerPixel = 0.02;

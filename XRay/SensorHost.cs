@@ -159,8 +159,10 @@ namespace ElhattabXRay
             CaptureLog.Dir = CaptureDir;
             if (!CaptureLog.Exists && firstRunBefore == DateTime.MinValue) firstRunBefore = DateTime.Now;     // shots from before this version
             StartWatcher();
-            new Thread(Loop) { IsBackground = true, Name = "Sensor host" }.Start();
+            int mine = ++loopGen;                 // an older loop (from before a Reconnect) sees the new number and ends
+            new Thread(() => Loop(mine)) { IsBackground = true, Name = "Sensor host" }.Start();
         }
+        volatile int loopGen;
 
         void StartWatcher()
         {
@@ -258,10 +260,10 @@ namespace ElhattabXRay
             var h = OldUnfiled; if (n > 0 && h != null) h(n);
         }
 
-        void Loop()
+        void Loop(int mine)
         {
             DateTime started = DateTime.Now, lastSweep = DateTime.MinValue;
-            while (!stop)
+            while (!stop && mine == loopGen)
             {
                 try
                 {
