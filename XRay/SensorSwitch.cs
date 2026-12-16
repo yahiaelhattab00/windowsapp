@@ -17,6 +17,40 @@ namespace ElhattabXRay
 
         public static bool KpRunning() { return KpNames.Any(Running); }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+
+        /// <summary>When Windows started.</summary>
+        public static DateTime BootTime { get { return DateTime.Now - TimeSpan.FromMilliseconds(GetTickCount64()); } }
+
+        /// <summary>When the KP Dental program that is open now was started (works although KP Dental runs as administrator), or null.</summary>
+        public static DateTime? KpStartedAt()
+        {
+            DateTime? first = null;
+            foreach (var n in KpNames)
+                foreach (var p in Procs(n))
+                {
+                    IntPtr h = OpenProcess(0x1000, false, p.Id);       // PROCESS_QUERY_LIMITED_INFORMATION
+                    if (h == IntPtr.Zero) continue;
+                    try
+                    {
+                        long c, e, k, u;
+                        if (GetProcessTimes(h, out c, out e, out k, out u)) { var t = DateTime.FromFileTime(c); if (first == null || t < first) first = t; }
+                    }
+                    catch { }
+                    finally { CloseHandle(h); }
+                }
+            return first;
+        }
+
+        /// <summary>KP Dental opened by itself with Windows (its own start-up or KP Sensor Helper), not by the doctor later in the day.</summary>
+        public static bool KpOpenedWithWindows()
+        {
+            try { var t = KpStartedAt(); return t != null && (t.Value - BootTime).TotalMinutes <= 10; } catch { return false; }
+        }
+
         static bool Running(string name) { try { return Process.GetProcessesByName(name).Length > 0; } catch { return false; } }
 
         /// <summary>Closes KP Dental (and KP Sensor Helper). Asks it nicely first, then ends it; KP Dental runs as administrator,

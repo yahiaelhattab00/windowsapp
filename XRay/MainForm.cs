@@ -270,7 +270,17 @@ namespace ElhattabXRay
             // updates first: whatever fails below, the app still finds and installs a fixed version
             Guarded("Updates", StartUpdates);
             Guarded("KP Dental link", () => kp.Start());
+            if (!S.SensorChoiceReset272)
+            {
+                // older versions gave the sensor to KP Dental by themselves after a slow connect and kept it that way, so the doctor
+                // had to take it back every day: clear that once
+                S.SensorChoiceReset272 = true;
+                if (S.SensorToKp) { S.SensorToKp = false; Log.Write("Sensor: the saved \"KP Dental has it\" choice was cleared (2.72)"); }
+                S.Save();
+            }
             if (sensor != null) Guarded("Sensor service", () => sensor.Start());
+            ownerTimer.Tick += (s, e) => { try { AutoOwner(); } catch (Exception ex) { Log.Write("Sensor owner check", ex); } };
+            ownerTimer.Start();
             if (S.ScreenOn && Screen.AllScreens.Length > 1 && !SafeStart.On) { try { Chairside.Welcome(); } catch (Exception ex) { Log.Write("Chairside screen could not open", ex); } }
             Guarded("Home page", ShowHome);
             Guarded("Sensor status", () => ShowState(kp.State));
@@ -1279,15 +1289,45 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ who uses the sensor: KP Dental or this app
         bool switching;
+        bool kpForNow;                 // KP Dental has the sensor until it closes (the sensor couldn't connect here); not kept after a restart
+        bool autoTried;                // KP Dental opened with Windows: taken once by itself this session
+        DateTime kpGoneSince = DateTime.MinValue;
+        readonly Timer ownerTimer = new Timer { Interval = 3000 };
 
         /// <summary>True when the sensor is with KP Dental (given back, or KP Dental is open and holds it).</summary>
-        bool SensorWithKp { get { return sensor == null || S.SensorToKp || lastState == SensorState.KpClosed; } }
+        bool SensorWithKp { get { return sensor == null || S.SensorToKp || kpForNow || lastState == SensorState.KpClosed; } }
+
+        /// <summary>Keeps the sensor with Elhattab X-Ray without a click: KP Dental that opened by itself with Windows is closed,
+        /// and once KP Dental closes after the sensor was given to it, the sensor comes back here by itself.</summary>
+        void AutoOwner()
+        {
+            if (sensor == null || switching || !S.DirectSensor) return;
+            if (S.SensorToKp || kpForNow)
+            {
+                if (SensorSwitch.KpRunning()) { kpGoneSince = DateTime.MinValue; return; }
+                if (kpGoneSince == DateTime.MinValue) { kpGoneSince = DateTime.Now; return; }
+                if ((DateTime.Now - kpGoneSince).TotalSeconds < 15) return;
+                kpGoneSince = DateTime.MinValue;
+                Log.Write("KP Dental is closed: Elhattab X-Ray takes the sensor back by itself");
+                S.SensorToKp = false; kpForNow = false; S.Save();
+                SensorHost.SetKpTurn(false);
+                sensor.Stop(); sensor.Start();             // connect now instead of after the service's back-off
+                ShowState(lastState);
+                return;
+            }
+            if (autoTried || lastState != SensorState.KpClosed) return;       // KpClosed here: the service says KP Dental holds the sensor
+            if (!SensorSwitch.KpRunning() || !SensorSwitch.KpOpenedWithWindows()) return;   // opened by the doctor later: leave it until it closes
+            autoTried = true;
+            Log.Write("KP Dental opened by itself with Windows and holds the sensor: taking it without asking");
+            TakeSensor(true);
+        }
 
         string OwnerText()
         {
             if (switching) return "Switching…";
             if (sensor == null) return S.DirectSensor ? "KP Dental (Elhattab X-Ray can't find the sensor driver)" : "KP Dental (Use the sensor directly is off)";
-            if (S.SensorToKp) return "KP Dental: you gave it the sensor. X-rays come in through KP Dental.";
+            if (S.SensorToKp) return "KP Dental: you gave it the sensor. X-rays come in through KP Dental. When KP Dental closes, Elhattab X-Ray takes it back by itself.";
+            if (kpForNow) return "KP Dental for now: the sensor didn't connect here. When KP Dental closes, Elhattab X-Ray tries again by itself.";
             if (lastState == SensorState.KpClosed) return "KP Dental, because it is open. Press Use it here to close KP Dental and take the sensor.";
             return "Elhattab X-Ray: it drives the sensor itself, KP Dental isn't needed.";
         }
@@ -1320,7 +1360,10 @@ namespace ElhattabXRay
 
         /// <summary>Closes KP Dental so the sensor service can take the sensor. If it can't connect within a minute,
         /// the sensor goes back to KP Dental by itself so the clinic is never left without X-rays.</summary>
-        void TakeSensor()
+        void TakeSensor() { TakeSensor(false); }
+
+        /// <summary>auto: KP Dental opened by itself with Windows, so it is closed without asking.</summary>
+        void TakeSensor(bool auto)
         {
             if (switching) return;
             if (!S.DirectSensor) { S.DirectSensor = true; S.Save(); }
@@ -1328,17 +1371,17 @@ namespace ElhattabXRay
             {
                 if (!MakeSensor())
                 {
-                    MessageBox.Show(this, "Elhattab X-Ray can't use the sensor on this PC because KP's sensor driver (FpdSys.dll) wasn't found. KP Dental keeps the sensor.\n\nSettings → Sensor driver → Check now shows what is missing.", "Use the sensor here", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    if (!auto) MessageBox.Show(this, "Elhattab X-Ray can't use the sensor on this PC because KP's sensor driver (FpdSys.dll) wasn't found. KP Dental keeps the sensor.\n\nSettings → Sensor driver → Check now shows what is missing.", "Use the sensor here", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 sensor.Start();
             }
             bool kpOpen = SensorSwitch.KpRunning();
-            if (kpOpen && MessageBox.Show(this, "KP Dental will close so Elhattab X-Ray can use the sensor. Anything not saved in KP Dental is lost. KP Dental's server and its patients are not touched.\n\nWindows may ask for permission, because KP Dental runs as administrator.\n\nIf Elhattab X-Ray can't connect to the sensor within a minute, KP Dental opens again and keeps the sensor.\n\nClose KP Dental now?",
+            if (kpOpen && !auto && MessageBox.Show(this, "KP Dental will close so Elhattab X-Ray can use the sensor. Anything not saved in KP Dental is lost. KP Dental's server and its patients are not touched.\n\nWindows may ask for permission, because KP Dental runs as administrator.\n\nIf Elhattab X-Ray can't connect to the sensor within a minute, KP Dental opens again and keeps the sensor.\n\nClose KP Dental now?",
                 "Use the sensor in Elhattab X-Ray", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             switching = true;
             bool wasToKp = S.SensorToKp;
-            S.SensorToKp = false; S.Save();
+            S.SensorToKp = false; kpForNow = false; S.Save();
             SensorHost.SetKpTurn(false);
             SwitchStatus(kpOpen ? "Closing KP Dental…" : "Taking the sensor…");
             Log.Write("Taking the sensor from KP Dental");
@@ -1352,18 +1395,20 @@ namespace ElhattabXRay
                         switching = false;
                         S.SensorToKp = wasToKp; S.Save(); SensorHost.SetKpTurn(wasToKp);
                         ShowState(lastState);
-                        MessageBox.Show(this, err + "\n\nX-rays still come in through KP Dental.", "Use the sensor in Elhattab X-Ray", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        if (auto) Balloon("KP Dental opened with Windows and keeps the sensor: " + err + " Click the sensor status to take it.");
+                        else MessageBox.Show(this, err + "\n\nX-rays still come in through KP Dental.", "Use the sensor in Elhattab X-Ray", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
                     SwitchStatus("Connecting to the sensor…");
                     sensor.Stop(); sensor.Start();                 // start the service now instead of after its back-off
-                    WatchTake(DateTime.Now);
+                    WatchTake(DateTime.Now, auto);
                 });
             });
         }
 
-        void WatchTake(DateTime started)
+        void WatchTake(DateTime started, bool auto)
         {
+            int limit = Light.On ? 90 : 60;           // a slower PC takes longer to connect
             var timer = new System.Windows.Forms.Timer { Interval = 1000 };
             timer.Tick += (s, e) =>
             {
@@ -1377,7 +1422,7 @@ namespace ElhattabXRay
                     switching = false;
                     Log.Write("Elhattab X-Ray has the sensor");
                     ShowState(lastState);
-                    Balloon("Elhattab X-Ray has the sensor now. Take X-rays as usual; KP Dental isn't needed.");
+                    Balloon(auto ? "KP Dental had opened with Windows, so Elhattab X-Ray closed it and has the sensor. Take X-rays as usual." : "Elhattab X-Ray has the sensor now. Take X-rays as usual; KP Dental isn't needed.");
                     return;
                 }
                 if (raw == "inuse" && secs > 10 && SensorSwitch.KpRunning())
@@ -1387,23 +1432,27 @@ namespace ElhattabXRay
                     Balloon("KP Dental opened again, so it has the sensor. Close KP Dental's start-up or KP Sensor Helper, then try again.");
                     return;
                 }
-                if (secs >= 60 || (raw == "error" && secs > 5))
+                if (secs >= limit || (raw == "error" && secs > 5))
                 {
                     timer.Stop(); timer.Dispose();
                     switching = false;
-                    Log.Write("Elhattab X-Ray couldn't connect to the sensor (" + (raw ?? "no state") + "): giving it back to KP Dental");
-                    GiveSensorBack("Elhattab X-Ray couldn't connect to the sensor, so KP Dental has it again and X-rays come in through KP Dental. Check the cable, then try again, or press Reconnect in Settings → Sensor.");
+                    Log.Write("Elhattab X-Ray couldn't connect to the sensor (" + (raw ?? "no state") + "): KP Dental has it until KP Dental closes");
+                    // only until KP Dental closes: then this app tries again by itself (before, this was kept and needed a click every day)
+                    GiveSensorBack("Elhattab X-Ray couldn't connect to the sensor, so KP Dental has it for now and X-rays come in through KP Dental. When KP Dental closes, Elhattab X-Ray tries again by itself. Check the sensor's cable.", false);
                 }
             };
             timer.Start();
         }
 
         /// <summary>The sensor service lets go of the sensor and KP Dental opens. why: the message to show (null = the usual one).</summary>
-        void GiveSensorBack(string why)
+        void GiveSensorBack(string why) { GiveSensorBack(why, true); }
+
+        /// <summary>keep: the doctor chose KP Dental (kept, until KP Dental closes). Otherwise only for now.</summary>
+        void GiveSensorBack(string why, bool keep)
         {
             if (switching) return;
             switching = true;
-            S.SensorToKp = true; S.Save();
+            if (keep) { S.SensorToKp = true; S.Save(); } else kpForNow = true;
             SensorHost.SetKpTurn(true);
             SwitchStatus("Giving the sensor to KP Dental…");
             Log.Write("Giving the sensor back to KP Dental");

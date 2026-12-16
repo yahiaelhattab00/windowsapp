@@ -281,7 +281,8 @@ namespace ElhattabXRay
         double relaunchGap = 5;
         void Launch()
         {
-            if ((DateTime.Now - lastStart).TotalSeconds < 60) relaunchGap = Math.Min(120, relaunchGap * 2); else relaunchGap = 5;
+            // at most 45 s apart (was 2 minutes): a sensor plugged back in, or KP Dental closed, is ready again sooner
+            if ((DateTime.Now - lastStart).TotalSeconds < 60) relaunchGap = Math.Min(45, relaunchGap * 2); else relaunchGap = 5;
             lastStart = DateTime.Now;
             string exe = Path.Combine(Updater.AppDir, "ElhattabSensor.exe");
             if (!File.Exists(exe)) { Set(SensorState.Unknown, "Sensor service missing"); return; }
