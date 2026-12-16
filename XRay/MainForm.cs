@@ -270,14 +270,11 @@ namespace ElhattabXRay
             // updates first: whatever fails below, the app still finds and installs a fixed version
             Guarded("Updates", StartUpdates);
             Guarded("KP Dental link", () => kp.Start());
-            if (!S.SensorChoiceReset272)
-            {
-                // older versions gave the sensor to KP Dental by themselves after a slow connect and kept it that way, so the doctor
-                // had to take it back every day: clear that once
-                S.SensorChoiceReset272 = true;
-                if (S.SensorToKp) { S.SensorToKp = false; Log.Write("Sensor: the saved \"KP Dental has it\" choice was cleared (2.72)"); }
-                S.Save();
-            }
+            // every time Elhattab X-Ray opens it takes the sensor, also from KP Dental: an earlier "give it to KP Dental" lasts
+            // only until KP Dental closes or Elhattab X-Ray is opened again (2.73)
+            S.SensorChoiceReset272 = true;
+            if (S.SensorToKp) { S.SensorToKp = false; Log.Write("Sensor: Elhattab X-Ray opened, so it takes the sensor back from KP Dental"); }
+            S.Save();
             if (sensor != null) Guarded("Sensor service", () => sensor.Start());
             ownerTimer.Tick += (s, e) => { try { AutoOwner(); } catch (Exception ex) { Log.Write("Sensor owner check", ex); } };
             ownerTimer.Start();
@@ -1290,9 +1287,10 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ who uses the sensor: KP Dental or this app
         bool switching;
         bool kpForNow;                 // KP Dental has the sensor until it closes (the sensor couldn't connect here); not kept after a restart
-        bool autoTried;                // KP Dental opened with Windows: taken once by itself this session
+        bool autoTried;                // KP Dental was open when Elhattab X-Ray opened: taken once by itself this session
         DateTime kpGoneSince = DateTime.MinValue;
         readonly Timer ownerTimer = new Timer { Interval = 3000 };
+        readonly DateTime appStarted = DateTime.Now;
 
         /// <summary>True when the sensor is with KP Dental (given back, or KP Dental is open and holds it).</summary>
         bool SensorWithKp { get { return sensor == null || S.SensorToKp || kpForNow || lastState == SensorState.KpClosed; } }
@@ -1316,17 +1314,28 @@ namespace ElhattabXRay
                 return;
             }
             if (autoTried || lastState != SensorState.KpClosed) return;       // KpClosed here: the service says KP Dental holds the sensor
-            if (!SensorSwitch.KpRunning() || !SensorSwitch.KpOpenedWithWindows()) return;   // opened by the doctor later: leave it until it closes
+            if (!SensorSwitch.KpRunning() || !KpWasOpenFirst()) return;   // KP Dental opened while Elhattab X-Ray was already open: leave it until it closes
             autoTried = true;
-            Log.Write("KP Dental opened by itself with Windows and holds the sensor: taking it without asking");
+            Log.Write("Elhattab X-Ray opened while KP Dental holds the sensor: taking it without asking");
             TakeSensor(true);
+        }
+
+        /// <summary>True when KP Dental was already open when Elhattab X-Ray opened (with Windows or by hand), so opening
+        /// Elhattab X-Ray takes the sensor from it. KP Dental opened later, while Elhattab X-Ray was open, keeps it until it closes.</summary>
+        bool KpWasOpenFirst()
+        {
+            if (SensorSwitch.KpOpenedWithWindows()) return true;
+            DateTime? kpAt = null;
+            try { kpAt = SensorSwitch.KpStartedAt(); } catch { }
+            if (kpAt != null) return kpAt.Value <= appStarted.AddSeconds(60);
+            return (DateTime.Now - appStarted).TotalMinutes <= 3;      // can't read when KP Dental started: take it only just after opening
         }
 
         string OwnerText()
         {
             if (switching) return "Switching…";
             if (sensor == null) return S.DirectSensor ? "KP Dental (Elhattab X-Ray can't find the sensor driver)" : "KP Dental (Use the sensor directly is off)";
-            if (S.SensorToKp) return "KP Dental: you gave it the sensor. X-rays come in through KP Dental. When KP Dental closes, Elhattab X-Ray takes it back by itself.";
+            if (S.SensorToKp) return "KP Dental: you gave it the sensor. X-rays come in through KP Dental. When KP Dental closes, or Elhattab X-Ray is opened again, Elhattab X-Ray takes it back by itself.";
             if (kpForNow) return "KP Dental for now: the sensor didn't connect here. When KP Dental closes, Elhattab X-Ray tries again by itself.";
             if (lastState == SensorState.KpClosed) return "KP Dental, because it is open. Press Use it here to close KP Dental and take the sensor.";
             return "Elhattab X-Ray: it drives the sensor itself, KP Dental isn't needed.";
