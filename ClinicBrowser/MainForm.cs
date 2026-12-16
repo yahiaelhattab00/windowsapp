@@ -257,7 +257,7 @@ namespace ElhattabPortals
                 HookZoom(t.View);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
-                await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId));
+                await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId).Replace("{{HOSTS}}", ClinicHostsJs));
                 cw.DocumentTitleChanged += (s, e) => PushTab(t);
                 cw.ProcessFailed += (s, e) => OnProcessFailed(t, e);
                 SetupAutoRefresh(t);
@@ -1025,9 +1025,11 @@ namespace ElhattabPortals
         }
 
         // runs in every frame of the portal page. Top frame: passes the page's messages to the app.
-        // Page frame: clears the saved sign-in once per app launch (so closing the app signs you out) and reports sign-in / sign-out.
+        // Page frame (or the top page on the clinic's own site): clears the saved sign-in once per app launch (so closing the app signs you out)
+        // and reports sign-in / sign-out. The clear happens once per launch only, so the One App's section tabs keep the one sign-in.
+        static readonly string ClinicHostsJs = "['" + AppConfig.OneAppHost.ToLowerInvariant() + "','" + AppConfig.OneAppOldHost.ToLowerInvariant() + "']";
         const string AuthJs = @"(function(){try{
-var LID='{{LID}}';
+var LID='{{LID}}',HOSTS={{HOSTS}};
 function sendKey(a){try{if(window.top===window)window.chrome.webview.postMessage('clinicKey:'+a);else window.top.postMessage({clinicKey:a},'*');}catch(x){}}
 window.addEventListener('keydown',function(e){
   if(e.repeat)return; var k=e.key,a=null;
@@ -1042,11 +1044,14 @@ window.addEventListener('keydown',function(e){
 window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object'||!d.clinicOut)return;
   try{['app_nm','app_tk','nm','tk','inv2_nm','inv2_tk'].forEach(function(k){window.localStorage.removeItem(k);});}catch(x){}
   try{var f=document.getElementsByTagName('iframe');for(var i=0;i<f.length;i++)f[i].contentWindow.postMessage({clinicOut:1},'*');}catch(x){}});
-if(window.top===window){
+var isTop=window.top===window;
+if(isTop){
   window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object')return;
     if(typeof d.clinicKey==='string'){try{window.chrome.webview.postMessage('clinicKey:'+d.clinicKey);}catch(x){}return;}
     if(typeof d.clinicAuth!=='undefined'){try{window.chrome.webview.postMessage('clinicAuth:'+JSON.stringify(d.clinicAuth));}catch(x){}}});
-  return;
+  // On the clinic's own site the One App is the top page and its sections (patient entry, inventory) are frames of the SAME site,
+  // so they share one saved sign-in. Clear it here, before the page reads it, so a frame opened later never wipes it again.
+  if(HOSTS.indexOf(String(location.hostname).toLowerCase())<0)return;
 }
 var ls; try{ls=window.localStorage;ls.getItem('x');}catch(e){return;}
 if(ls.getItem('clinic_launch')!==LID){['app_nm','app_tk','nm','tk','inv2_nm','inv2_tk'].forEach(function(k){ls.removeItem(k);});ls.setItem('clinic_launch',LID);}
@@ -1055,7 +1060,8 @@ function tick(){
   if(!document.getElementById('outb'))return;
   var n=ls.getItem('app_nm')||'',t=ls.getItem('tk')||ls.getItem('app_tk')||'',k=(n&&t)?n+'|'+t:'';
   if(k===last)return; last=k;
-  try{window.top.postMessage({clinicAuth:k?{name:n,tk:t}:null},'*');}catch(e){}
+  var a=k?{name:n,tk:t}:null;
+  try{if(isTop)window.chrome.webview.postMessage('clinicAuth:'+JSON.stringify(a));else window.top.postMessage({clinicAuth:a},'*');}catch(e){}
 }
 setInterval(tick,1500);tick();
 }catch(e){}})();";
