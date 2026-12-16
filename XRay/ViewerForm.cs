@@ -903,35 +903,77 @@ namespace ElhattabXRay
             index = n; LoadImage();
         }
 
+        // Opening an X-ray (reading the file from KP's folder, Hataba's brain and the Natural look's filter) used to run on the
+        // window's thread and froze the viewer for a second or more on the clinic PC. Now it runs in the background; the window
+        // shows "Opening…" and stays free. Only the newest request counts, so paging quickly through X-rays never piles up.
+        int loadRun;
         void LoadImage()
         {
             if (list == null || list.Count == 0) return;
             if (saveTimer.Enabled) { saveTimer.Stop(); SaveNow(); }
             if (canvas.Mode == Tool.Poly) canvas.FinishPoly();
+            if (turnImg != null && turnImg != list[index]) TurnLearnNow();
             img = list[index];
             canvas.Marks = (img.Marks ?? new List<Mark>()).ToList();
+            var x = img; int run = ++loadRun;
+            ++aiRun;                                   // a reading of the previous X-ray no longer applies
+            src = null; canvas.Ai = null; aiReport = null;
+            checkNote = "";
+            LoadSliders();
+            MarkStrip();
             UseWaitCursor = true;
-            try { src = ImageLoader.Load(img.FullPath); }
-            catch (Exception ex)
+            info.Text = "Opening the X-ray…";
+            string key = RenderKey(x);
+            System.Threading.Tasks.Task.Run(() =>
             {
+                GrayImage g = null; Bitmap bmp = null; Exception err = null;
+                try
+                {
+                    g = ImageLoader.Load(x.FullPath);
+                    if (run == loadRun) bmp = ImageOps.ToBitmap(ImageOps.Render(g, x), x.Filter);
+                }
+                catch (Exception ex) { err = ex; }
+                try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => Loaded(x, run, key, g, bmp, err))); else if (bmp != null) bmp.Dispose(); }
+                catch { if (bmp != null) bmp.Dispose(); }
+            });
+        }
+
+        /// <summary>What the first picture of an X-ray depends on; if any of it changed while it was opening, it is drawn again.</summary>
+        static string RenderKey(XImage x)
+        {
+            return string.Join("|", x.Rotation, x.FlipH, ImageOps.StyleOf(x), x.Brightness, x.Contrast, x.Gamma, x.Invert, x.Sharpen, x.Filter);
+        }
+
+        void Loaded(XImage x, int run, string key, GrayImage g, Bitmap bmp, Exception err)
+        {
+            // the list can be refreshed while it opens (a new X-ray, a label): same X-ray, newer copy of its details
+            if (IsDisposed || run != loadRun || img == null || img.Id != x.Id) { if (bmp != null) bmp.Dispose(); return; }
+            x = img;
+            UseWaitCursor = false;
+            if (err != null || g == null)
+            {
+                if (bmp != null) bmp.Dispose();
                 src = null; canvas.SetImage(null, false);
-                info.Text = "Can't open this X-ray: " + ex.Message;
-                Log.Write("Can't open " + img.FullPath, ex);
-                MarkStrip(); UseWaitCursor = false;
+                info.Text = "Can't open this X-ray: " + (err != null ? err.Message : "no picture");
+                if (err != null) Log.Write("Can't open " + x.FullPath, err); else Log.Write("Can't open " + x.FullPath);
                 return;
             }
-            LoadSliders();
-            if (turnImg != null && turnImg != img) TurnLearnNow();
-            checkNote = ""; CheckTurn();
-            canvas.Ai = null; aiReport = null;
-            Render(false);
-            MarkStrip();
-            UseWaitCursor = false;
+            src = g;
+            if (bmp != null && RenderKey(x) == key)
+            {
+                canvas.SrcW = src.W; canvas.SrcH = src.H; canvas.Rotation = x.Rotation; canvas.Flip = x.FlipH;
+                canvas.MmPerPixel = S.MmPerPixel > 0 ? S.MmPerPixel : x.MmPerPixel;
+                canvas.SetImage(bmp, false);
+                bInvert.Checked = x.Invert; bInvert.Invalidate();
+                lZoom.Text = Math.Round(canvas.Zoom * 100) + "%";
+                UpdateInfo();
+            }
+            else { if (bmp != null) bmp.Dispose(); Render(false); }
             var fix = OrientFix.Pending(img);
             if (fix != null) info.Text = "Hataba " + fix.What + ". Press Ctrl+Z to put it back. Ctrl+Shift+F stops him fixing X-rays.";
-            else if (checkNote != "") info.Text = checkNote;
             ShowAsk();
             Analyze();
+            CheckTurn();
         }
 
         /// <summary>The assistant reads the X-ray in the background (it never slows the viewer down).</summary>
@@ -1430,27 +1472,51 @@ namespace ElhattabXRay
 
         /// <summary>An X-ray still as it came in, opened for the first time since this version: Hataba looks which way it goes,
         /// then asks (or, when he may turn without asking, turns it with Ctrl+Z to undo). He looks at each X-ray once.</summary>
+        /// <summary>Hataba looks which way an X-ray he hasn't checked yet goes. The looking runs in the background; the answer
+        /// is used only if the same X-ray is still open and nobody turned it meanwhile.</summary>
         void CheckTurn()
         {
-            var x = img; if (x == null || src == null) return;
+            var x = img; var g = src; if (x == null || g == null) return;
             if (!S.AutoRotate || !OrientFix.On || OrientFix.LatePending(x.Id) || OrientFix.Pending(x) != null || OrientFix.SuggestionFor(x) != null || OrientFix.WasChecked(x.Id)) return;
             int br; bool bf; Teeth.Orientation(x.Teeth, false, S, out br, out bf);
             bool asCameIn = (x.Rotation == 0 && !x.FlipH) || (Settings.Norm(x.Rotation) == Settings.Norm(br) && x.FlipH == bf);
             if (!asCameIn) return;
-            try
+            int run = loadRun, r0 = x.Rotation; bool f0 = x.FlipH; string teeth = x.Teeth;
+            System.Threading.Tasks.Task.Run(() =>
             {
-                int rot; bool flip; string why, unsure;
-                OrientFix.Decide(src, x.Teeth, false, S, out rot, out flip, out why, out unsure, x.Id);
-                if (why == "" || (Settings.Norm(rot) == Settings.Norm(x.Rotation) && flip == x.FlipH))
+                int rot = 0; bool flip = false; string why = "", unsure = ""; Exception err = null;
+                try { OrientFix.Decide(g, teeth, false, S, out rot, out flip, out why, out unsure, x.Id); }
+                catch (Exception ex) { err = ex; }
+                try
                 {
-                    if (unsure == "") OrientFix.MarkChecked(x.Id);   // he thinks it's already the right way
-                    else checkNote = "Hataba: " + unsure + ". Choose the tooth and he'll suggest a turn.";
-                    return;
+                    if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() =>
+                    {
+                        if (err != null) { Log.Write("Hataba could not check which way this X-ray goes", err); return; }
+                        if (run != loadRun || img == null || img.Id != x.Id || src != g) return;
+                        x = img;
+                        if (x.Rotation != r0 || x.FlipH != f0 || x.Teeth != teeth) return;
+                        try
+                        {
+                            if (why == "" || (Settings.Norm(rot) == Settings.Norm(x.Rotation) && flip == x.FlipH))
+                            {
+                                if (unsure == "") OrientFix.MarkChecked(x.Id);   // he thinks it's already the right way
+                                else { checkNote = "Hataba: " + unsure + ". Choose the tooth and he'll suggest a turn."; info.Text = checkNote; }
+                                return;
+                            }
+                            if (OrientFix.AsksAbout(why)) { OrientFix.Suggest(x, rot, flip, why); ShowAsk(); }
+                            else
+                            {
+                                x.Rotation = Settings.Norm(rot); x.FlipH = flip; OrientFix.Did(x, r0, f0, why); SaveNow();
+                                Render(true);
+                                var fix = OrientFix.Pending(x);
+                                if (fix != null) info.Text = "Hataba " + fix.What + ". Press Ctrl+Z to put it back. Ctrl+Shift+F stops him fixing X-rays.";
+                            }
+                        }
+                        catch (Exception ex) { Log.Write("Hataba could not turn this X-ray", ex); }
+                    }));
                 }
-                if (OrientFix.AsksAbout(why)) OrientFix.Suggest(x, rot, flip, why);
-                else { int r0 = x.Rotation; bool f0 = x.FlipH; x.Rotation = Settings.Norm(rot); x.FlipH = flip; OrientFix.Did(x, r0, f0, why); SaveNow(); }
-            }
-            catch (Exception ex) { Log.Write("Hataba could not check which way this X-ray goes", ex); }
+                catch { }
+            });
         }
         string checkNote = "";
 

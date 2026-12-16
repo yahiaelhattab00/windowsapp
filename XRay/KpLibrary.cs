@@ -574,24 +574,52 @@ namespace ElhattabXRay
             }
             BeforeWrite();
             string now = Store.Now(); bool ownTurn = false;
+            // A move to another patient is all-or-nothing: the files are copied to the new patient's folder first, KP's records
+            // change in one step, and only then are the old files removed. If anything fails, the copies are taken away again and
+            // KP's records stay as they were, so the X-ray is never left pointing at a folder that doesn't have it.
+            var copied = new List<string>(); var oldFiles = new List<string>();
             using (var c = Conn())
             {
-                string oldPid = Str(Cmd(c, "select patientId from image where id=@p0", n).ExecuteScalar());
-                if (oldPid != "" && img.PatientId != "" && oldPid != img.PatientId) MoveFiles(c, n, oldPid, img.PatientId);
-                Cmd(c, "update image set toothType='FDI', toothLocation=@p0, annotation=@p1, modifyTime=@p2, updatetime=@p2, updateby=@p3 where id=@p4",
-                    Teeth.ToKp(img.Teeth, S.KpMirrorTeeth), img.Note ?? "", now, Doctor(c), n).ExecuteNonQuery();
-                int rows = Cmd(c, "update processing set rotate=@p0, flip=@p1, updatetime=@p2, updateby=@p3 where id=(select max(id) from processing where imageId=@p4 and hd=1 and prehandle=1)",
-                    Settings.Norm(img.Rotation).ToString(), img.FlipH ? "1" : "2", now, Doctor(c), n).ExecuteNonQuery();
-                if (rows == 0) Log.Write("No KP turn record for image " + n + "; turn kept by this app (shared with the other PCs)");
-                ownTurn = rows == 0;
+                string doc = Doctor(c);
+                using (var tr = c.BeginTransaction())
+                {
+                    try
+                    {
+                        string oldPid = Str(CmdT(c, tr, "select patientId from image where id=@p0", n).ExecuteScalar());
+                        if (oldPid != "" && img.PatientId != "" && oldPid != img.PatientId) MoveFiles(c, tr, n, oldPid, img.PatientId, copied, oldFiles);
+                        CmdT(c, tr, "update image set toothType='FDI', toothLocation=@p0, annotation=@p1, modifyTime=@p2, updatetime=@p2, updateby=@p3 where id=@p4",
+                            Teeth.ToKp(img.Teeth, S.KpMirrorTeeth), img.Note ?? "", now, doc, n).ExecuteNonQuery();
+                        int rows = CmdT(c, tr, "update processing set rotate=@p0, flip=@p1, updatetime=@p2, updateby=@p3 where id=(select max(id) from processing where imageId=@p4 and hd=1 and prehandle=1)",
+                            Settings.Norm(img.Rotation).ToString(), img.FlipH ? "1" : "2", now, doc, n).ExecuteNonQuery();
+                        if (rows == 0) Log.Write("No KP turn record for image " + n + "; turn kept by this app (shared with the other PCs)");
+                        ownTurn = rows == 0;
+                        tr.Commit();
+                    }
+                    catch
+                    {
+                        foreach (var f in copied) try { File.Delete(f); } catch (Exception ex) { Log.Write("Could not take back a copy after a failed move: " + f, ex); }
+                        oldFiles.Clear();
+                        throw;
+                    }
+                }
             }
+            foreach (var f in oldFiles)
+                try { File.Delete(f); }
+                catch (Exception ex) { Log.Write("The old copy of a moved KP X-ray stays (KP Dental may have it open): " + f, ex); }
             SaveExtra(img, false, ownTurn);
         }
 
-        void MoveFiles(SqliteConnection c, long id, string fromPid, string toPid)
+        static SqliteCommand CmdT(SqliteConnection c, SqliteTransaction tr, string sql, params object[] args)
+        {
+            var cmd = Cmd(c, sql, args); cmd.Transaction = tr; return cmd;
+        }
+
+        /// <summary>Copies the X-ray's files into the new patient's folder and changes KP's records, inside the caller's transaction.
+        /// The copies made are listed (taken away if the move fails); the old files are listed for removal once it has worked.</summary>
+        void MoveFiles(SqliteConnection c, SqliteTransaction tr, long id, string fromPid, string toPid, List<string> copied, List<string> oldFiles)
         {
             string orig, zoom, small;
-            using (var r = Cmd(c, "select originalImage, zoomImage, smallImage from image where id=@p0", id).ExecuteReader())
+            using (var r = CmdT(c, tr, "select originalImage, zoomImage, smallImage from image where id=@p0", id).ExecuteReader())
             {
                 if (!r.Read()) return;
                 orig = Str(r[0]); zoom = Str(r[1]); small = Str(r[2]);
@@ -599,10 +627,22 @@ namespace ElhattabXRay
             string from = Path.Combine(patientsDir, fromPid), to = Path.Combine(patientsDir, toPid);
             Directory.CreateDirectory(to);
             foreach (var f in new[] { orig, zoom, small })
-                if (f != "" && File.Exists(Path.Combine(from, f)) && !File.Exists(Path.Combine(to, f))) { MarkMine(Path.Combine(to, f)); File.Move(Path.Combine(from, f), Path.Combine(to, f)); }
+            {
+                if (f == "") continue;
+                string a = Path.Combine(from, f), b = Path.Combine(to, f);
+                if (!File.Exists(a)) continue;
+                if (!File.Exists(b))
+                {
+                    MarkMine(b);
+                    try { File.Copy(a, b); }
+                    catch { try { if (File.Exists(b)) File.Delete(b); } catch { } throw; }
+                    copied.Add(b);
+                    oldFiles.Add(a);       // a file already in the new folder is left alone, and so is the old one
+                }
+            }
             long pid; long.TryParse(toPid, out pid);
-            Cmd(c, "update image set patientId=@p0 where id=@p1", toPid, id).ExecuteNonQuery();
-            Cmd(c, "update processing set patientId=@p0 where imageId=@p1", pid, id).ExecuteNonQuery();
+            CmdT(c, tr, "update image set patientId=@p0 where id=@p1", toPid, id).ExecuteNonQuery();
+            CmdT(c, tr, "update processing set patientId=@p0 where imageId=@p1", pid, id).ExecuteNonQuery();
             Log.Write("Moved KP image " + id + " from patient " + fromPid + " to " + toPid);
         }
 

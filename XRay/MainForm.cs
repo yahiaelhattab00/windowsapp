@@ -1552,13 +1552,24 @@ namespace ElhattabXRay
         void Ui(Action a) { if (IsDisposed) throw new ObjectDisposedException("MainForm"); if (InvokeRequired) Invoke(a); else a(); }
 
         /// <summary>A new X-ray file from KP's folder (KP Dental drives the sensor and saves plain files).</summary>
-        void OnNewXray(string path) { QueueShot(() => FileShot(path, false, false)); }
+        void OnNewXray(string path) { NoteShotFor(path); QueueShot(() => FileShot(path, false, false)); }
+
+        // The patient open when the X-ray arrived. Filing can wait behind a slow save or a retry; by then the assistant may
+        // have opened the next patient, and the X-ray must not follow her there. Kept per picture until it is filed.
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> shotFor = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void NoteShotFor(string path)
+        {
+            var p = S.AutoFile && !inboxSelected ? current : null;
+            shotFor.TryAdd(path, p != null ? p.Id : "");
+        }
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> shotCounted = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>A picture from the sensor service. Older = found later (taken while the app was closed, or missed): it goes to the Inbox.</summary>
         void OnSensorShot(string path, bool older)
         {
             if (!older)
             {
+                NoteShotFor(path);
                 // show the picture at once, before it is filed, so it is clear the X-ray was taken (no retakes while it saves)
                 filingShot = path;
                 ShowToast(CaptureToast.Step.Filing, "X-ray received ✓", ForWhom());
@@ -1603,6 +1614,10 @@ namespace ElhattabXRay
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long tPlan = 0, tSave = 0;
             Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false;
+            // a shot seen when it arrived (or on an earlier try) goes to the patient open at that moment, even when it is retried later
+            string forId; bool known = shotFor.TryGetValue(path, out forId);
+            if (known) older = false;
+            bool otherPatient = false;
             // planning (series slot, tooth, turn) must never stop the picture being saved: if it fails, the X-ray is still filed
             try
             {
@@ -1611,9 +1626,19 @@ namespace ElhattabXRay
                     lastXray = DateTime.Now;
                     if (!older)
                     {
-                        CountShot();
-                        p = S.AutoFile && !inboxSelected ? current : null;
-                        PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                        if (shotCounted.TryAdd(path, 0)) CountShot();
+                        var now = S.AutoFile && !inboxSelected ? current : null;
+                        p = known ? (forId == "" ? null : Store.GetPatient(forId)) : now;
+                        if (known && forId != "" && p == null) Log.Write("The patient open when X-ray " + path + " arrived is gone; it goes to the Inbox");
+                        bool same = p == null ? now == null : now != null && now.Id == p.Id;
+                        if (!known || same) PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                        else
+                        {
+                            // the assistant opened another patient meanwhile: no series box or pending tooth from the new one
+                            otherPatient = true;
+                            teeth = p != null ? Session.WorkingOn(p.Id) : "";
+                            Log.Write("X-ray " + path + " stays with the patient open when it arrived, not the one open now");
+                        }
                         if (p != null) Session.Xray(p.Id);
                     }
                 });
@@ -1625,7 +1650,7 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Quick turn check failed (the X-ray is still saved)", ex); o = new OrientPlan { Done = true }; }
             tPlan = clock.ElapsedMilliseconds;
             XImage x;
-            var taken = older ? CaptureLog.TimeOf(path) : DateTime.Now;
+            var taken = older || known ? CaptureLog.TimeOf(path) : DateTime.Now;
             if (taken == DateTime.MinValue) taken = DateTime.Now;
             try
             {
@@ -1636,6 +1661,7 @@ namespace ElhattabXRay
             {
                 Log.Write("Could not save the new X-ray " + path, ex);
                 int tries = fromSensor && sensor != null ? sensor.Done(path, false) : 0;
+                if (!fromSensor || tries >= SensorHost.MaxTries) { string _; shotFor.TryRemove(path, out _); }
                 string where = p != null ? p.Name + "'s file" : "the Inbox";
                 Ui(() =>
                 {
@@ -1647,6 +1673,7 @@ namespace ElhattabXRay
                 return;
             }
             tSave = clock.ElapsedMilliseconds;
+            { string _; shotFor.TryRemove(path, out _); byte __; shotCounted.TryRemove(path, out __); }
             if (fromSensor) { CaptureLog.Mark(path, p != null ? p.Id : "inbox", x.Id); if (sensor != null) sensor.Done(path, true); }
             bool late = !older && !o.Done;
             if (late) OrientFix.LateStart(x.Id);       // before the viewer opens, so it doesn't run the same check on the window's thread
@@ -1666,8 +1693,9 @@ namespace ElhattabXRay
                 if (p == null)
                     Balloon(current == null || inboxSelected ? "New X-ray put in the Inbox (no patient open)." : "New X-ray put in the Inbox (Automatic is off).");
                 else CaseXray(p.Id);
-                Arrived(x, p, slot);
+                Arrived(x, p, slot, otherPatient);
                 ShowToast(CaptureToast.Step.Done, p != null ? "Saved to " + p.Name + " ✓" : "Saved to the Inbox ✓",
+                    otherPatient && p != null ? "It went to " + p.Name + ", who was open when the X-ray was taken." :
                     p != null ? (today <= 1 ? "First X-ray for this patient today." : "X-ray number " + today + " for this patient today.") + (x.Teeth != "" ? " Tooth " + x.Teeth + "." : "")
                               : "No patient was open. Move it from the Inbox to the right patient.", pic);
             });
@@ -1684,21 +1712,27 @@ namespace ElhattabXRay
 
         /// <summary>KP Dental saved an X-ray into its own folder (KP keeps driving the sensor).
         /// It goes to the patient open here; if none is open here, the patient KP chose is opened.</summary>
-        void OnKpXray(XImage x) { QueueShot(() => FileKpShot(x)); }
+        void OnKpXray(XImage x)
+        {
+            var at = S.AutoFile && !inboxSelected ? current : null;       // the patient open when it arrived, not when its turn comes
+            QueueShot(() => FileKpShot(x, at != null ? at.Id : null));
+        }
 
-        void FileKpShot(XImage x)
+        void FileKpShot(XImage x, string openId = null)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false;
+            Patient p = null; string teeth = "", seriesId = ""; int slot = -1; bool bw = false; bool otherPatient = false;
             Ui(() =>
             {
                 lastXray = DateTime.Now;
                 CountShot();
-                p = S.AutoFile && !inboxSelected ? current : null;
+                var now = S.AutoFile && !inboxSelected ? current : null;
+                p = openId == null ? null : (now != null && now.Id == openId ? now : Store.GetPatient(openId));
+                if (p != null && (now == null || now.Id != p.Id)) Log.Write("KP X-ray " + x.Id + " stays with the patient open when it arrived (" + p.Id + "), not the one open now");
                 if (p == null)
                 {
                     p = Store.GetPatient(x.PatientId);
-                    if (p != null) OpenPatient(p);
+                    if (p != null && now == null) OpenPatient(p);        // don't pull the window away from a patient opened since
                 }
                 else if (x.PatientId != p.Id && !x.Id.StartsWith("kpf:"))
                 {
@@ -1707,7 +1741,8 @@ namespace ElhattabXRay
                     Balloon("X-ray moved from KP's patient \"" + (from != null ? from.Name : x.PatientId) + "\" to " + p.Name + ".");
                     x.PatientId = p.Id;
                 }
-                PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                if (p == null || now == null || now.Id == p.Id) PlanCapture(p, out teeth, out bw, out seriesId, out slot);
+                else { otherPatient = true; teeth = Session.WorkingOn(p.Id); }
                 if (p != null) Session.Xray(p.Id);
                 ShowToast(CaptureToast.Step.Filing, "X-ray received from KP Dental ✓", p != null ? "Putting it in " + p.Name + "'s file…" : "Saving it…");
             });
@@ -1731,7 +1766,7 @@ namespace ElhattabXRay
             {
                 if (err != null) Balloon("The new X-ray is in KP Dental, but its tooth label couldn't be saved: " + err);
                 if (!string.IsNullOrEmpty(x.PatientId)) CaseXray(x.PatientId);
-                Arrived(x, p, slot);
+                Arrived(x, p, slot, otherPatient);
                 ShowToast(CaptureToast.Step.Done, p != null ? "Saved to " + p.Name + " ✓" : "Saved in KP Dental ✓", err != null ? "Its tooth label couldn't be saved." : "It is in KP Dental and here.", pic);
             });
             Log.Write("New KP X-ray on screen in " + clock.ElapsedMilliseconds + " ms");
@@ -1780,13 +1815,16 @@ namespace ElhattabXRay
             QueueRefresh();
         }
 
-        void Arrived(XImage x, Patient p, int slot)
+        void Arrived(XImage x, Patient p, int slot, bool otherPatient = false)
         {
-            if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
-            else if (modeIndex == 0) pendingTeeth = p != null ? Session.WorkingOn(p.Id) : "";   // same tooth stays for the next X-ray of the visit
-            UpdateToothButton();
-            if (slot >= 0) FillMount();
-            if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
+            if (!otherPatient)
+            {
+                if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
+                else if (modeIndex == 0) pendingTeeth = p != null ? Session.WorkingOn(p.Id) : "";   // same tooth stays for the next X-ray of the visit
+                UpdateToothButton();
+                if (slot >= 0) FillMount();
+                if (slot >= 0 && nextSlot < 0) Balloon("Series complete.");
+            }
             QueueRefresh();
             Chairside.NewXray(x, p);
             var fix = OrientFix.Pending(x); var sug = fix == null ? OrientFix.SuggestionFor(x) : null;
