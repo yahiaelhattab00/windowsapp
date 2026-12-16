@@ -298,8 +298,39 @@ namespace ElhattabXRay
                     using (var r = new StreamReader(fs, Encoding.UTF8)) text = r.ReadToEnd();
                     Put(zip, Path.GetFileName(f), scrub(text));
                 }
+                // the sensor: this app's sensor service log, and the end of KP Dental's own sensor log, so the two can be compared
+                foreach (var f in new[] { Path.Combine(SensorHost.CaptureDir, "sensor-log.txt.old"), Path.Combine(SensorHost.CaptureDir, "sensor-log.txt") })
+                    try { if (File.Exists(f)) Put(zip, Path.GetFileName(f), scrub(Tail(f, 600000))); } catch { }
+                try
+                {
+                    var logs = new List<FileInfo>();
+                    var roots = new List<string> { Settings.Current != null ? Settings.Current.KpClientDir : null };
+                    if (Settings.Current != null) roots.AddRange(DriverBackup.Folders(Settings.Current));
+                    foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r)))
+                    {
+                        string dir = Path.Combine(root, "sensorConfig", "Sensor");
+                        if (Directory.Exists(dir)) foreach (var d in Directory.GetDirectories(dir)) { var fi = new FileInfo(Path.Combine(d, "Detector.log")); if (fi.Exists) logs.Add(fi); }
+                    }
+                    int i = 0;
+                    foreach (var fi in logs.OrderByDescending(x => x.LastWriteTimeUtc).Take(3))
+                        Put(zip, "kp-detector-" + (++i) + " " + Path.GetFileName(fi.DirectoryName) + ".log", scrub(Tail(fi.FullName, 400000)));
+                }
+                catch { }
             }
             return path;
+        }
+
+        /// <summary>The last bytes of a log that may be large or still being written.</summary>
+        static string Tail(string f, long bytes)
+        {
+            using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                long keep = Math.Min(fs.Length, bytes);
+                fs.Seek(fs.Length - keep, SeekOrigin.Begin);
+                var buf = new byte[keep]; int got = 0, n;
+                while (got < keep && (n = fs.Read(buf, got, (int)keep - got)) > 0) got += n;
+                return Encoding.Default.GetString(buf, 0, got);
+            }
         }
 
         static void Put(ZipArchive zip, string name, string text)
