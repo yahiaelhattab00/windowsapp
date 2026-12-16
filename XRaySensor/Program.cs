@@ -344,7 +344,7 @@ namespace ElhattabSensor
             for (int i = 0; i < u.Length; i++) { ushort v = unchecked((ushort)px[i]); u[i] = inv ? (ushort)(65535 - v) : v; }
             var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Gray16, null, u, w * 2);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
-            using (var fs = File.Create(path)) enc.Save(fs);
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)) { enc.Save(fs); fs.Flush(true); }   // on the disk before the raw copy goes
         }
 
         /// <summary>Raw pixels as the driver gave them: "EXR16" + width + height + invert flag, then width*height 16-bit values.</summary>
@@ -356,6 +356,7 @@ namespace ElhattabSensor
             {
                 bw.Write(Encoding.ASCII.GetBytes("EXR16")); bw.Write(w); bw.Write(h); bw.Write(invert ? 1 : 0);
                 var b = new byte[px.Length * 2]; Buffer.BlockCopy(px, 0, b, 0, b.Length); bw.Write(b);
+                bw.Flush(); fs.Flush(true);     // a power cut right after a shot still leaves the whole picture
             }
             File.Move(tmp, path);
         }

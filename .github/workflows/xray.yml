@@ -62,6 +62,13 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-capture', "$pwd\capturetest" -Wait -PassThru
           Get-Content capturetest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "capture self-test failed ($($p.ExitCode))" }
+      - name: Self-test (audit fixes - folder move, data file copies, sync never wipes)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force safetytest | Out-Null
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-safety', "$pwd\safetytest" -Wait -PassThru
+          Get-Content safetytest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "safety self-test failed ($($p.ExitCode))" }
       - name: Self-test (X O - Hataba on Hard never loses)
         shell: pwsh
         run: |

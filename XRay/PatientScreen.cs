@@ -67,6 +67,8 @@ namespace ElhattabXRay
             PlaceOnScreen();
             tick.Tick += (a, b) =>
             {
+                // on a slower PC (Light mode) the welcome moves 5 times a second instead of 20: the whole second screen is redrawn each time
+                int every = Light.On ? 200 : 50; if (tick.Interval != every) tick.Interval = every;
                 if (xray != null)
                 {
                     if (DateTime.Now > xrayUntil) { ClearXray(); return; }

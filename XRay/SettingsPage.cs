@@ -799,11 +799,11 @@ namespace ElhattabXRay
             if (p == null) return;
             if ((S.KpFolder != "" && p.StartsWith(S.KpFolder, StringComparison.OrdinalIgnoreCase)) || (!string.IsNullOrEmpty(S.KpDataDir) && p.StartsWith(S.KpDataDir, StringComparison.OrdinalIgnoreCase)))
             { MessageBox.Show(this, "This app's folder can't be inside KP Dental's folder.", "Settings"); return; }
-            if (string.Equals(p.TrimEnd('\\'), (old ?? "").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
-            if (size > 0 && (p + "\\").StartsWith(old.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
-            { MessageBox.Show(this, "Choose a folder outside the current one.", "Settings"); return; }
-            // a whole drive (D:\) gets its own folder on it
+            // a whole drive (D:\) gets its own folder on it (worked out first, so the same-folder checks below see the real target)
             if (p.Length <= 3) p = Path.Combine(p, "Elhattab X-Ray Data");
+            if (DataMove.SameOrInside(p, old)) return;
+            if (size > 0 && DataMove.SameOrInside(old, p))
+            { MessageBox.Show(this, "Choose a folder outside the current one.", "Settings"); return; }
             try { Directory.CreateDirectory(p); } catch (Exception ex) { MessageBox.Show(this, "Can't use that folder: " + ex.Message, "Settings"); return; }
             if (size > 0)
             {

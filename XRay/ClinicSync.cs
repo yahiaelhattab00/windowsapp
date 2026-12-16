@@ -23,6 +23,10 @@ namespace ElhattabXRay
         static Timer timer;
         static int running, applying;
         static DateTime nextAt = DateTime.MinValue, soonAt = DateTime.MaxValue;
+        // after a failed sync the PC waits 5, 10, 20, 40, then 60 minutes (an edit here no longer cuts the wait short),
+        // so a clinic app that is down or over its free daily limit isn't asked again every minute
+        static DateTime failUntil = DateTime.MinValue;
+        static int fails, quick;
         public static string Status = "";
         public static event Action Changed;
         static void Say(string s) { Status = s; var c = Changed; if (c != null) try { c(); } catch { } }
@@ -80,25 +84,59 @@ namespace ElhattabXRay
             nextAt = DateTime.Now.AddSeconds(30);
             timer = new Timer(_ =>
             {
-                if (!Linked) return;
-                if (DateTime.Now >= nextAt || DateTime.Now >= soonAt) { soonAt = DateTime.MaxValue; RunNow(); }
+                try
+                {
+                    if (!Linked) return;
+                    var now = DateTime.Now;
+                    if (now >= nextAt) { soonAt = DateTime.MaxValue; RunNow(); }
+                    // a minute after a change here: only when a patient's details really changed (not an X-ray's brightness or turn)
+                    else if (now >= soonAt && now >= failUntil) { soonAt = DateTime.MaxValue; if (Dirty()) RunNow(); }
+                }
+                catch (Exception ex) { Log.Write("Clinic sync clock", ex); }
             }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
             Store.Changed += () => { if (applying == 0 && soonAt == DateTime.MaxValue) soonAt = DateTime.Now.AddMinutes(1); };
         }
 
         public static bool Running { get { return running == 1; } }
 
+        /// <summary>True when something here is waiting for the clinic app: a patient's details changed since the last sync,
+        /// or a new patient, a merge or an answer is queued.</summary>
+        static bool Dirty()
+        {
+            try
+            {
+                var st = St();
+                lock (L) if (st.AskAdd.Count > 0 || st.Merged.Count > 0 || st.Unmerged.Count > 0 || st.Acks.Count > 0 || st.Pending.Count > 0) return true;
+                var all = Store.Patients.Select(p => { p.Removed = false; return p; }).Concat(Store.RemovedPatients().Select(p => { p.Removed = true; return p; }))
+                    .Where(p => !string.IsNullOrEmpty(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).ToList();
+                lock (L)
+                {
+                    foreach (var p in all)
+                    {
+                        string old;
+                        if (!st.Hash.TryGetValue(p.Id, out old)) return true;
+                        int bar = old.IndexOf('|');
+                        if (bar <= 0 || old.Substring(0, bar) != HashOf(p)) return true;
+                    }
+                    if (st.Hash.Count > all.Count) return true;      // a patient was taken away completely
+                }
+                return false;
+            }
+            catch { return true; }
+        }
+
         public static Task<string> RunNow()
         {
             if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A sync is already running.");
             return Task.Run(() =>
             {
-                try { return Run(); }
+                try { var res = Run(); if (res == null) { fails = 0; failUntil = DateTime.MinValue; } return res; }
                 catch (Exception ex)
                 {
                     Log.Write("Clinic sync failed", ex);
                     var S = Settings.Current; if (S != null) { S.ClinicNote = "Failed " + Store.Now() + ": " + ex.Message; S.Save(); }
-                    nextAt = DateTime.Now.AddMinutes(5);
+                    fails = Math.Min(fails + 1, 10);
+                    nextAt = failUntil = DateTime.Now.AddMinutes(Math.Min(60, 5 << Math.Min(fails - 1, 4)));
                     Say("Failed: " + ex.Message); return "The sync failed: " + ex.Message;
                 }
                 finally { Interlocked.Exchange(ref running, 0); }
@@ -440,7 +478,9 @@ namespace ElhattabXRay
                 int every; if (r.ContainsKey("every") && int.TryParse(Convert.ToString(r["every"]), out every) && every >= 30) st.Every = every;
                 SaveState();
             }
-            nextAt = DateTime.Now.AddSeconds(added > 0 || merges > 0 ? 5 : st.Every);   // right away again while patients come in, or to tell the clinic app a merge is done
+            // right away again while patients come in, or to tell the clinic app a merge is done (at most 5 quick ones in a row)
+            quick = added > 0 || merges > 0 ? quick + 1 : 0;
+            nextAt = DateTime.Now.AddSeconds(quick > 0 && quick <= 5 ? 5 : st.Every);
             if (added + updated + removed > 0)
             {
                 Interlocked.Increment(ref applying);
@@ -454,18 +494,19 @@ namespace ElhattabXRay
             return null;
         }
 
-        static void Fill(Patient p, Dictionary<string, object> f)
+        internal static void Fill(Patient p, Dictionary<string, object> f)
         {
             if (f.ContainsKey("n") && Str(f, "n") != "") p.Name = Str(f, "n");
-            if (f.ContainsKey("p1")) p.Phone1 = Str(f, "p1");
+            // empty never wipes: a field the clinic app sends blank doesn't erase what this PC (and KP Dental) has
+            if (f.ContainsKey("p1") && Str(f, "p1") != "") p.Phone1 = Str(f, "p1");
             if (f.ContainsKey("dob")) { string d = Str(f, "dob"); DateTime b; if (Store.TryDate(d, out b)) { p.BirthDate = d; p.AgeYears = 0; p.AgeOn = ""; } }
             if (f.ContainsKey("g"))
             {
                 string g = Str(f, "g");
                 if (g == "Male" || g == "Female") { p.Gender = g; if (!string.IsNullOrEmpty(p.Id)) Genders.Confirm(p.Id, g); }
             }
-            if (f.ContainsKey("a")) p.Address = Str(f, "a");
-            if (f.ContainsKey("m")) p.MedicalHistory = Str(f, "m");
+            if (f.ContainsKey("a") && Str(f, "a") != "") p.Address = Str(f, "a");
+            if (f.ContainsKey("m") && Str(f, "m") != "") p.MedicalHistory = Str(f, "m");
             if (p.Phone2 == null) p.Phone2 = "";
         }
 

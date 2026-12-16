@@ -1433,7 +1433,7 @@ namespace ElhattabXRay
         void CheckTurn()
         {
             var x = img; if (x == null || src == null) return;
-            if (!S.AutoRotate || !OrientFix.On || OrientFix.Pending(x) != null || OrientFix.SuggestionFor(x) != null || OrientFix.WasChecked(x.Id)) return;
+            if (!S.AutoRotate || !OrientFix.On || OrientFix.LatePending(x.Id) || OrientFix.Pending(x) != null || OrientFix.SuggestionFor(x) != null || OrientFix.WasChecked(x.Id)) return;
             int br; bool bf; Teeth.Orientation(x.Teeth, false, S, out br, out bf);
             bool asCameIn = (x.Rotation == 0 && !x.FlipH) || (Settings.Norm(x.Rotation) == Settings.Norm(br) && x.FlipH == bf);
             if (!asCameIn) return;

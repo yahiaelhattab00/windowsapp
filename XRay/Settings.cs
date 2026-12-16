@@ -287,12 +287,18 @@ namespace ElhattabXRay
 
         public static Settings Load()
         {
+            // settings.json, else the copy being written, else the last good copy: a damaged file never sends the app back to
+            // its default folders (which would make the library look empty and file new X-rays in a fresh one)
+            bool damaged = false;
+            foreach (var file in new[] { FilePath, FilePath + ".tmp", FilePath + ".bak" })
             try
             {
-                if (File.Exists(FilePath))
+                if (File.Exists(file))
                 {
-                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath));
-                    if (s != null) { if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0;
+                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(file));
+                    if (s == null && file == FilePath) damaged = true;
+                    if (s != null) { if (file != FilePath) Log.Write("settings.json couldn't be read: using " + Path.GetFileName(file));
+                        if (damaged) Store.KeepDamaged(FilePath); if (s.Pinned == null) s.Pinned = new System.Collections.Generic.List<string>(); if (s.ThemeMode < 0) s.ThemeMode = s.DarkTheme ? 1 : 0;
                         if (s.ImageTuning < 214) { s.DefaultStyle = 1; s.ImageTuning = 214; }   // 2.14: the new Natural is the tuned look
                         if (s.ImageTuning < 244) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 244; }   // 2.44: X-rays open exactly as their file, like Windows Photos
                         if (s.ImageTuning < 2452) { s.DefaultStyle = KpStyle; s.ImageTuning = 2452; }   // 2.45.2: X-rays open with KP Dental's look
@@ -300,7 +306,8 @@ namespace ElhattabXRay
                         return s; }
                 }
             }
-            catch (Exception ex) { Log.Write("Settings could not be read, using defaults", ex); }
+            catch (Exception ex) { Log.Write("Settings could not be read (" + Path.GetFileName(file) + ")", ex); if (file == FilePath) damaged = true; }
+            if (damaged) Store.KeepDamaged(FilePath);
             return new Settings { ThemeMode = 0, ImageTuning = 2452 };
         }
 
@@ -349,7 +356,7 @@ namespace ElhattabXRay
                 if (sharedSig != null && sig != sharedSig) SharedStamp = DateTime.UtcNow.Ticks;
                 sharedSig = sig;
                 Directory.CreateDirectory(Dir);
-                Store.WriteAtomic(FilePath, new JavaScriptSerializer().Serialize(this));
+                Store.WriteAtomic(FilePath, new JavaScriptSerializer().Serialize(this), true);
             }
             catch (Exception ex) { Log.Write("Settings could not be saved", ex); }
         }

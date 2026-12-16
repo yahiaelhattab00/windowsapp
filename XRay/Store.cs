@@ -151,12 +151,40 @@ namespace ElhattabXRay
             return DateTime.TryParseExact((s ?? "").Trim(), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
         }
 
-        public static void WriteAtomic(string path, string text)
+        /// <summary>Writes a file so a crash or power cut never leaves it half written: the text goes to a .tmp file that is
+        /// forced onto the disk, then swapped in. With keepPrevious the last good copy stays as .bak (read back if the file is damaged).</summary>
+        public static void WriteAtomic(string path, string text, bool keepPrevious = false)
         {
             string tmp = path + ".tmp";
-            System.IO.File.WriteAllText(tmp, text, Encoding.UTF8);
-            if (System.IO.File.Exists(path)) System.IO.File.Replace(tmp, path, null);
+            var bytes = new UTF8Encoding(true).GetBytes(text);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(true);
+            }
+            if (System.IO.File.Exists(path))
+            {
+                if (keepPrevious)
+                {
+                    try { System.IO.File.Replace(tmp, path, path + ".bak"); return; }
+                    catch (IOException) { }         // some folders can't keep a .bak: swap without one
+                }
+                System.IO.File.Replace(tmp, path, null);
+            }
             else System.IO.File.Move(tmp, path);
+        }
+
+        /// <summary>A data file that exists but can't be read is kept as .bad-(time) before anything can write over it.</summary>
+        public static void KeepDamaged(string path)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(path)) return;
+                string bad = path + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                System.IO.File.Copy(path, bad, false);
+                Log.Write("Kept a damaged copy of " + Path.GetFileName(path) + " as " + Path.GetFileName(bad));
+            }
+            catch (Exception ex) { Log.Write("Could not keep a damaged copy of " + path, ex); }
         }
 
         /// <summary>Opens the app's own folder, and KP Dental's data folder when one is set.</summary>
@@ -360,7 +388,8 @@ namespace ElhattabXRay
         {
             dir = dataDir;
             string p = DbPath;
-            foreach (var f in new[] { p, p + ".tmp" })
+            bool damaged = false;
+            foreach (var f in new[] { p, p + ".tmp", p + ".bak" })
             {
                 try
                 {
@@ -374,12 +403,17 @@ namespace ElhattabXRay
                         if (db.Series == null) db.Series = new List<Series>();
                         foreach (var i in db.Images) if (i.Marks == null) i.Marks = new List<Mark>();
                         if (db.NextCode < 1) db.NextCode = 1;
+                        if (f != p) Log.Write("The data file couldn't be read: using " + Path.GetFileName(f));
                         break;
                     }
+                    if (f == p) damaged = true;     // empty or blank file
                 }
-                catch (Exception ex) { Log.Write("Could not read " + f, ex); }
+                catch (Exception ex) { Log.Write("Could not read " + f, ex); if (f == p) damaged = true; }
             }
+            if (damaged) Store.KeepDamaged(p);
         }
+
+        readonly object saveGate = new object();
 
         public string Title { get { return "This PC"; } }
         public bool IsKp { get { return false; } }
@@ -391,10 +425,10 @@ namespace ElhattabXRay
             try
             {
                 string text;
-                lock (L) text = Json().Serialize(db);
-                lock (L)
+                lock (saveGate)     // one save at a time, each writing the newest copy (an older copy can't land after a newer one)
                 {
-                    Store.WriteAtomic(DbPath, text);
+                    lock (L) text = Json().Serialize(db);
+                    Store.WriteAtomic(DbPath, text, true);
                     string bdir = Path.Combine(dir, "backup");
                     Directory.CreateDirectory(bdir);
                     string today = Path.Combine(bdir, "xray-data-" + DateTime.Today.ToString("yyyyMMdd") + ".json");
