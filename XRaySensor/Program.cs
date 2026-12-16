@@ -61,6 +61,8 @@ namespace ElhattabSensor
         static void Run()
         {
             if (!File.Exists(Path.Combine(kpDir, "FpdSys.dll"))) { State("error", "KP Dental's sensor driver (FpdSys.dll) was not found in " + kpDir); WaitParent(); return; }
+            // above the other programs, so the driver gets the picture off the sensor at once even on a slow, busy PC
+            try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
             Native.SetDllDirectory(kpDir);
             Directory.SetCurrentDirectory(kpDir);
             Log("Sensor service started (driver folder " + kpDir + ")");

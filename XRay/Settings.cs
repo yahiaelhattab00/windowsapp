@@ -22,6 +22,7 @@ namespace ElhattabXRay
         public string KpClientDir { get; set; }
         public string SensorWorkDir { get; set; }        // "" = find it
         public bool SensorInvert { get; set; }
+        public bool SensorChoiceReset272 { get; set; }   // 2.72: a "give it to KP" that older versions saved by themselves is cleared once
         public bool SensorToKp { get; set; }             // "Give the sensor back to KP Dental": the sensor service leaves it alone until "Use the sensor here"
 
         // KP Dental (keeps driving the sensor in the background)
