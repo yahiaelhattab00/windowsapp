@@ -447,8 +447,20 @@ namespace ElhattabXRay
 
             // ---------- AI assistant
             var ai = hatabaCard = Add("Hataba · حطبة — your AI assistant");
-            ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. Click him to hear what he sees, drag him anywhere, Ctrl+J (or J in the viewer) hides him.";
+            ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. He stays quiet: click him for his card (what he kept for you, today's X-rays, Quiz me). A small gold dot on him means he has a note. Drag him onto an X-ray to ask about that spot. Ctrl+J (or J in the viewer) hides him.";
             ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
+            ai.Row("Talks by himself", "Off (new in 2.76): he only speaks when you click or ask him, or when something needs you (an X-ray went to the Inbox, he turned one, the sensor isn't connected). Everything else waits as a gold dot. On: greetings, comments and chit-chat like before.",
+                Tg(S.HatabaTalks, v => Hataba.SetTalks(v)));
+            ai.Row("Nap while an X-ray is being taken", "He sleeps from the moment the sensor fires until you close the new X-ray (at most 15 minutes), then wakes up. Right-click him → Do Not Disturb to make him nap for an hour or until you wake him.",
+                Tg(S.HatabaAutoNap, v => { S.HatabaAutoNap = v; S.Save(); }));
+            {
+                var votes = S.HatabaVotes ?? new Dictionary<string, int>();
+                var liked = votes.Where(kv => kv.Value > 0).Select(kv => Hataba.KindName(kv.Key)).ToList();
+                var hid = votes.Where(kv => kv.Value < 0).Select(kv => Hataba.KindName(kv.Key)).ToList();
+                string what = liked.Count + hid.Count == 0 ? "Press 👍 or 👎 on one of his notes and he'll show that kind more, or never again."
+                    : (liked.Count > 0 ? "👍 always shows: " + string.Join(", ", liked) + ". " : "") + (hid.Count > 0 ? "👎 hidden: " + string.Join(", ", hid) + "." : "");
+                ai.Row("Notes you liked or hid", what, null, Buttons(Btn("Reset 👍 / 👎", () => { S.HatabaVotes = new Dictionary<string, int>(); S.Save(); Refresh_(); }, "")));
+            }
             ai.Row("Fix turned and mirrored X-rays", "Hataba turns new X-rays so the crowns face the bite, and mirrors them back when the tooth you chose is on the other side from what the picture shows. Ctrl+Z in the viewer undoes a fix. Off: X-rays keep only the turn from \"Turning new X-rays\"."
                 + (S.HatabaFixUndos > 0 ? " You've undone " + S.HatabaFixUndos + " of his fixes on this PC." : ""), Tg(S.HatabaFixesXrays, v => OrientFix.Set(v)));
             ai.Row("Ask me before turning", "On: Hataba shows the turn he suggests above the X-ray, with a small picture, and turns it only when you press Right. Wrong leaves it as it is. Off: he turns it himself and Ctrl+Z undoes it."
