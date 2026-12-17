@@ -1431,7 +1431,7 @@ namespace ElhattabXRay
                     switching = false;
                     Log.Write("Elhattab X-Ray has the sensor");
                     ShowState(lastState);
-                    Balloon(auto ? "KP Dental had opened with Windows, so Elhattab X-Ray closed it and has the sensor. Take X-rays as usual." : "Elhattab X-Ray has the sensor now. Take X-rays as usual; KP Dental isn't needed.");
+                    Balloon(auto ? "KP Dental was open, so Elhattab X-Ray closed it and has the sensor. Take X-rays as usual." : "Elhattab X-Ray has the sensor now. Take X-rays as usual; KP Dental isn't needed.");
                     return;
                 }
                 if (raw == "inuse" && secs > 10 && SensorSwitch.KpRunning())
@@ -1445,9 +1445,10 @@ namespace ElhattabXRay
                 {
                     timer.Stop(); timer.Dispose();
                     switching = false;
-                    Log.Write("Elhattab X-Ray couldn't connect to the sensor (" + (raw ?? "no state") + "): KP Dental has it until KP Dental closes");
-                    // only until KP Dental closes: then this app tries again by itself (before, this was kept and needed a click every day)
-                    GiveSensorBack("Elhattab X-Ray couldn't connect to the sensor, so KP Dental has it for now and X-rays come in through KP Dental. When KP Dental closes, Elhattab X-Ray tries again by itself. Check the sensor's cable.", false);
+                    // 2.74: keep trying here instead of handing the sensor to KP Dental (that made it switch back and forth on a slow PC)
+                    Log.Write("Elhattab X-Ray hasn't connected to the sensor yet (" + (raw ?? "no state") + "): it keeps trying by itself");
+                    ShowState(lastState);
+                    Balloon("The sensor hasn't connected yet. Elhattab X-Ray keeps trying by itself every few seconds; check the sensor's cable.");
                 }
             };
             timer.Start();

@@ -68,45 +68,65 @@ namespace ElhattabSensor
             Log("Sensor service started (driver folder " + kpDir + ")");
             callbackKeepAlive = OnEvent;
 
-            // KP Dental and this service can't share the sensor: while KP Dental is open it gets the sensor and this
-            // service doesn't touch it (trying to connect while KP holds it knocked the sensor off for both).
-            if (Yield()) { WaitWhileKp(); return; }
-
-            bool any = false;
-            foreach (var dir in WorkDirs())
-            {
-                any = true;
-                if (Yield()) { WaitWhileKp(); return; }
-                if (TryConnect(dir)) break;
-                if (wantStop || !ParentAlive()) return;
-            }
-            if (!connected)
-            {
-                // a failed connect can leave the driver stuck inside this process: report, then exit so a fresh copy tries again
-                State("nosensor", any ? "Sensor not found: check the cable, then press Reconnect" : "No sensor settings found in KP Dental's folder");
-                Sleep(6000);
-                return;
-            }
-            while (!wantStop && ParentAlive() && connected)
+            // Stays running all day, as the early versions did: after a failed connect or a dropped sensor it tries again in a few
+            // seconds inside this same process, instead of exiting and waiting for Elhattab X-Ray to start a fresh copy (that wait
+            // grew to 45 s and every fresh copy loaded the driver from scratch, so X-rays in the gap were slow or missed).
+            // KP Dental and this service can't share the sensor: while KP Dental is open it gets the sensor and this service
+            // doesn't touch it (trying to connect while KP holds it knocked the sensor off for both).
+            int fails = 0;
+            bool wasConnected = false;
+            while (!wantStop && ParentAlive())
             {
                 if (Yield())
                 {
-                    Log(KpTurn() ? "Asked to give the sensor back to KP Dental: letting go of it" : "KP Dental opened: handing the sensor to it");
+                    if (connected) Log(KpTurn() ? "Asked to give the sensor back to KP Dental: letting go of it" : "KP Dental opened: handing the sensor to it");
                     Release();
                     WaitWhileKp();
-                    return;                       // exit; Elhattab X-Ray starts a fresh service once KP Dental closes
+                    wasConnected = false; fails = 0;
+                    continue;                     // KP Dental closed: take the sensor again at once
                 }
-                CheckBusy();
-                Sleep(1000);
+                if (connected) { wasConnected = true; fails = 0; CheckBusy(); Sleep(1000); continue; }
+                if (wasConnected)
+                {
+                    // the sensor dropped (unplugged, cable, USB power saving): let go of the old connection, then reconnect
+                    wasConnected = false;
+                    Log("Sensor lost: reconnecting");
+                    if (!DestroyQuietly()) { Log("The driver didn't let go of the lost sensor: starting a fresh service"); return; }
+                    Sleep(1500);
+                }
+                bool any = false;
+                foreach (var dir in WorkDirs())
+                {
+                    any = true;
+                    if (Yield() || wantStop || !ParentAlive()) break;
+                    if (TryConnect(dir)) break;
+                }
+                if (connected) { Log("Sensor connected" + (fails > 0 ? " after " + fails + " failed tries" : "")); continue; }
+                if (Yield()) continue;
+                fails++;
+                State("nosensor", any ? "Sensor not found: check the cable. Trying again by itself" : "No sensor settings found in KP Dental's folder");
+                // a failed connect can now and then leave the driver stuck inside this process: after a few tries in a row, a
+                // fresh copy of the service (started again by Elhattab X-Ray within seconds) loads the driver anew
+                if (fails >= 6) { Log("6 connect tries failed: starting a fresh service"); return; }
+                Sleep(fails <= 2 ? 2000 : 4000);
             }
-            if (!connected) Log("Sensor lost: restarting the service");
+        }
+
+        /// <summary>Destroys the detector of a lost sensor; false when the driver hangs (then the process exits and a fresh one starts).</summary>
+        static bool DestroyQuietly()
+        {
+            int id = detId; detId = -1;
+            if (id < 0) return true;
+            var t = new Thread(() => { try { Fpd.Destroy(id); } catch { } }) { IsBackground = true };
+            t.Start();
+            return t.Join(8000);
         }
 
         static void Release()
         {
             connected = false;
-            try { if (detId >= 0) { Fpd.Invoke(detId, Cmd.Disconnect, IntPtr.Zero, 0); Thread.Sleep(800); Fpd.Destroy(detId); } } catch { }
-            detId = -1;
+            try { if (detId >= 0) { Fpd.Invoke(detId, Cmd.Disconnect, IntPtr.Zero, 0); Thread.Sleep(800); } } catch { }
+            DestroyQuietly();
         }
 
         static void WaitWhileKp()
@@ -252,8 +272,8 @@ namespace ElhattabSensor
                     Busy(evt == Evt.AutoTaskStarted ? "auto task started" : m);
                 if (level == 2 && connected && (m.IndexOf("break", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("disconnect", StringComparison.OrdinalIgnoreCase) >= 0 || evt == Evt.CommFailure))
                 {
-                    Log("Sensor lost: the service restarts");
-                    connected = false;             // Run() returns and the process exits; Elhattab X-Ray starts a fresh one
+                    Log("Sensor lost: the service reconnects");
+                    connected = false;             // Run() lets go of the old connection and connects again in a few seconds
                     State("nosensor", "Sensor unplugged");
                 }
             }

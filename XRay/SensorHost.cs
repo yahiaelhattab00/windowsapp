@@ -150,7 +150,7 @@ namespace ElhattabXRay
 
         public void Start()
         {
-            relaunchGap = 5;
+            relaunchGap = 3;
             stop = false;                         // Reconnect calls Stop() then Start(): without this the loop never ran again
             lastStart = DateTime.MinValue;
             lastStateText = "";
@@ -278,11 +278,12 @@ namespace ElhattabXRay
         }
 
         // the service exits when there's no sensor or KP holds it; starting it again every few seconds made the PC slow, so wait longer each time
-        double relaunchGap = 5;
+        double relaunchGap = 3;
         void Launch()
         {
-            // at most 45 s apart (was 2 minutes): a sensor plugged back in, or KP Dental closed, is ready again sooner
-            if ((DateTime.Now - lastStart).TotalSeconds < 60) relaunchGap = Math.Min(45, relaunchGap * 2); else relaunchGap = 5;
+            // the service now reconnects by itself and only exits after several failed tries in a row, so start it again soon:
+            // at most 10 s apart (was 45 s)
+            if ((DateTime.Now - lastStart).TotalSeconds < 60) relaunchGap = Math.Min(10, relaunchGap * 2); else relaunchGap = 3;
             lastStart = DateTime.Now;
             string exe = Path.Combine(Updater.AppDir, "ElhattabSensor.exe");
             if (!File.Exists(exe)) { Set(SensorState.Unknown, "Sensor service missing"); return; }
