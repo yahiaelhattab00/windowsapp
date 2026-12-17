@@ -119,6 +119,9 @@ namespace ElhattabXRay
         }
         static string Str(object o) { return o == null || o is DBNull ? "" : Convert.ToString(o, CultureInfo.InvariantCulture); }
 
+        /// <summary>Drops what was read, so the next look reads KP's database again.</summary>
+        public void Forget() { lock (L) { cache = null; sqlStats = null; cacheStamp = DateTime.MinValue; } }
+
         /// <summary>True when KP Dental (or anyone) changed the database since it was last read.</summary>
         public bool ChangedOnDisk()
         {

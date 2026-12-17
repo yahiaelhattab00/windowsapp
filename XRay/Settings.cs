@@ -125,6 +125,7 @@ namespace ElhattabXRay
         public double WeatherLat { get; set; }
         public double WeatherLon { get; set; }           // for Hataba's weather clothes (0 = Damietta)               // Hataba's look (Classic, Golden, Game Boy…)        // dark areas at root tips
         public bool AssistantOverlay { get; set; }       // draw its findings on the X-ray
+        public int SortTuning { get; set; }              // version the patient order was last reset for
         public int ImageTuning { get; set; }             // version of the image look the default style was last set for
         public int LightMode { get; set; }               // light mode for slower PCs: 0 Auto (on by itself on a slow PC), 1 On, 2 Off (this PC)
         public int ZoomSpeed { get; set; }               // X-ray zoom per wheel notch: 0 Gentle (default), 1 Normal, 2 Fast (the old feel)
@@ -348,13 +349,14 @@ namespace ElhattabXRay
                         if (s.ImageTuning < 2452) { s.DefaultStyle = KpStyle; s.ImageTuning = 2452; }   // 2.45.2: X-rays open with KP Dental's look
                         if (s.ImageTuning < 2770) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 2770; }   // 2.77.0: X-rays open exactly as the file does in Windows
                         if (s.ImageTuning < 2800) { s.DefaultStyle = 1; s.ImageTuning = 2800; }   // 2.80.0: X-rays open with the new Natural, matched to Victor Ray
+                        if (s.SortTuning < 2820) { s.PatientSort = null; s.SortTuning = 2820; }        // 2.82.0: patients sorted by last X-ray by default
                         s.sharedSig = s.SharedSig();
                         return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read (" + Path.GetFileName(file) + ")", ex); if (file == FilePath) damaged = true; }
             if (damaged) Store.KeepDamaged(FilePath);
-            return new Settings { ThemeMode = 0, ImageTuning = 2800, DefaultStyle = 1 };
+            return new Settings { ThemeMode = 0, ImageTuning = 2800, DefaultStyle = 1, SortTuning = 2820 };
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
