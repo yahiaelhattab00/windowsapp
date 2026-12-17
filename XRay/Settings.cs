@@ -40,6 +40,7 @@ namespace ElhattabXRay
         public bool AutoFile { get; set; }               // file new X-rays into the open patient automatically
         public bool ShowNewBig { get; set; }             // open each new X-ray in the viewer
         public bool BringToFront { get; set; }           // come to the front when an X-ray arrives
+        public bool CaptureSmall { get; set; }           // 2.75: the capture window as the old small strip instead of the big loading screen
         public bool CaptureProgress { get; set; }        // small window that shows each X-ray from the sensor until it is in the patient's file
         public bool AutoRotate { get; set; }             // turn new X-rays by where the tooth is
 

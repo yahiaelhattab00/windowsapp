@@ -215,6 +215,7 @@ namespace ElhattabXRay
         Step step; string title = "", detail = ""; Bitmap thumb;
         readonly Timer hide = new Timer(), spin = new Timer { Interval = 60 };
         int phase;
+        bool big;
         readonly Pill action, close;
         public Action OnAction;
 
@@ -224,14 +225,14 @@ namespace ElhattabXRay
             Size = new Size(Theme.Z(470), Theme.Z(112)); BackColor = Color.FromArgb(24, 28, 30);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             hide.Tick += (s, e) => { hide.Stop(); Hide(); };
-            spin.Tick += (s, e) => { phase++; Invalidate(new Rectangle(0, Height - 8, Width, 8)); };
+            spin.Tick += (s, e) => { phase++; if (big) Invalidate(); else Invalidate(new Rectangle(0, Height - 8, Width, 8)); };
             action = Theme.Btn("Sensor shots…", (s, e) => { var a = OnAction; if (a != null) a(); }, Theme.Z(130));
             close = Theme.Btn("✕", (s, e) => Hide(), Theme.Z(40));
             Controls.Add(action); Controls.Add(close);
             Layout += (s, e) =>
             {
                 close.Location = new Point(Width - close.Width - 8, 8);
-                action.Location = new Point(Width - action.Width - 12, Height - action.Height - 14);
+                action.Location = big ? new Point(12, 12) : new Point(Width - action.Width - 12, Height - action.Height - 14);
             };
         }
 
@@ -241,23 +242,27 @@ namespace ElhattabXRay
             get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x80; return cp; }     // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
         }
 
-        public void Set(Step s, string t, string d, Bitmap picture, Form near)
+        /// <summary>Big: a large loading card in the middle of the screen, so it is plain that the X-ray is being taken.</summary>
+        public void Set(Step s, string t, string d, Bitmap picture, Form near, bool large = false)
         {
             step = s; title = t ?? ""; detail = d ?? "";
+            if (large != big) { big = large; Size = big ? new Size(Theme.Z(580), Theme.Z(340)) : new Size(Theme.Z(470), Theme.Z(112)); }
+            spin.Interval = big && Light.On ? 120 : 60;
             // a new shot starting clears the old picture; later steps keep the picture already shown when they bring none
             if (picture != null || s == Step.Receiving || s == Step.Saving || s == Step.NoImage) { var old = thumb; thumb = picture; if (old != null && old != picture) old.Dispose(); }
             action.Visible = s == Step.Failed;
             bool busy = s == Step.Receiving || s == Step.Saving || s == Step.Filing;
             if (busy) spin.Start(); else spin.Stop();
             hide.Stop();
-            if (s == Step.Done) { hide.Interval = 4500; hide.Start(); }
+            if (s == Step.Done) { hide.Interval = big ? 2000 : 4500; hide.Start(); }
             else if (s == Step.NoImage) { hide.Interval = 9000; hide.Start(); }
             else if (busy) { hide.Interval = 60000; hide.Start(); }        // never stuck on the screen
             try
             {
                 var scr = near != null && near.IsHandleCreated ? Screen.FromControl(near) : Screen.PrimaryScreen;
                 var wa = scr.WorkingArea;
-                Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Bottom - Height - Theme.Z(24));
+                Location = big ? new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2)
+                               : new Point(wa.Left + (wa.Width - Width) / 2, wa.Bottom - Height - Theme.Z(24));
             }
             catch { }
             if (!Visible) Show();
@@ -270,6 +275,7 @@ namespace ElhattabXRay
             var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             Color accent = step == Step.Done ? Theme.Green : step == Step.Failed ? Theme.Red : Theme.Orange;
             g.Clear(BackColor);
+            if (big) { PaintBig(g, accent); return; }
             using (var p = new Pen(accent, 3)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
             int x = 14;
             if (thumb != null)
@@ -299,6 +305,57 @@ namespace ElhattabXRay
             {
                 int bw = Width / 4, pos = (phase * 14) % (Width + bw) - bw;
                 using (var b = new SolidBrush(accent)) g.FillRectangle(b, Math.Max(3, pos), Height - 7, Math.Min(bw, Width - 3 - Math.Max(3, pos)), 4);
+            }
+        }
+
+        void PaintBig(Graphics g, Color accent)
+        {
+            using (var p = new Pen(accent, 4)) g.DrawRectangle(p, 2, 2, Width - 5, Height - 5);
+            int pad = Theme.Z(24), top = Theme.Z(26), area = Theme.Z(150);
+            var box = new Rectangle((Width - area) / 2, top, area, area);
+            bool busy = spin.Enabled;
+            if (thumb != null)
+            {
+                float sc = Math.Min((float)box.Width / thumb.Width, (float)box.Height / thumb.Height);
+                int tw = (int)(thumb.Width * sc), th = (int)(thumb.Height * sc);
+                g.DrawImage(thumb, box.X + (box.Width - tw) / 2, box.Y + (box.Height - th) / 2, tw, th);
+            }
+            else
+            {
+                var ring = Rectangle.Inflate(box, -Theme.Z(22), -Theme.Z(22));
+                int w = Math.Max(6, Theme.Z(10));
+                using (var p = new Pen(Color.FromArgb(60, 66, 70), w)) g.DrawEllipse(p, ring);
+                using (var p = new Pen(accent, w) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                {
+                    if (busy) g.DrawArc(p, ring, (phase * (spin.Interval > 60 ? 24 : 12)) % 360, 100);
+                    else g.DrawEllipse(p, ring);
+                }
+                string mark = step == Step.Done ? "✓" : step == Step.Failed || step == Step.NoImage ? "!" : "";
+                if (mark != "") TextRenderer.DrawText(g, mark, Theme.Huge, ring, accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            int y = box.Bottom + Theme.Z(12);
+            TextRenderer.DrawText(g, title, Theme.Big, new Rectangle(pad, y, Width - 2 * pad, Theme.Z(40)), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            y += Theme.Z(40);
+            int detailH = Height - y - Theme.Z(50);
+            int detailW = Width - 2 * pad;
+            TextRenderer.DrawText(g, detail, Theme.UiFont, new Rectangle(pad, y, detailW, Math.Max(10, detailH)), Color.FromArgb(200, 206, 210), TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+            // the four steps along the bottom
+            string[] names = { "Receiving", "Saving", "Into the file", "Done" };
+            int at = step == Step.Receiving ? 0 : step == Step.Saving ? 1 : step == Step.Filing ? 2 : step == Step.Done ? 3 : -1;
+            int total = 0; var sizes = new Size[names.Length];
+            for (int i = 0; i < names.Length; i++) { sizes[i] = TextRenderer.MeasureText(names[i], Theme.UiFont); total += 16 + sizes[i].Width + 14; }
+            int sx = Math.Max(pad, (Width - total) / 2), sy = Height - Theme.Z(36);
+            for (int i = 0; i < names.Length; i++)
+            {
+                Color c = at < 0 ? Theme.Grey : i < at || step == Step.Done ? Theme.Green : i == at ? accent : Color.FromArgb(90, 96, 100);
+                using (var b = new SolidBrush(c)) g.FillEllipse(b, sx, sy + sizes[i].Height / 2 - 5, 11, 11);
+                TextRenderer.DrawText(g, names[i], Theme.UiFont, new Point(sx + 16, sy), c);
+                sx += 16 + sizes[i].Width + 14;
+            }
+            if (busy)
+            {
+                int bw = Width / 4, pos = (phase * 14) % (Width + bw) - bw;
+                using (var b = new SolidBrush(accent)) g.FillRectangle(b, Math.Max(4, pos), Height - 9, Math.Min(bw, Width - 4 - Math.Max(4, pos)), 5);
             }
         }
 
