@@ -352,6 +352,25 @@ namespace ElhattabXRay
             return list.Where(x => includeHidden || !x.Hidden).OrderByDescending(x => x.Taken).ToList();
         }
 
+        /// <summary>How KP Dental shows this X-ray: {prehandle, hd, nbegin, nend} from its newest processing row; null if none.</summary>
+        public int[] ViewOf(XImage x)
+        {
+            if (x == null || x.Id == null || !x.Id.StartsWith("kp")) return null;
+            try
+            {
+                using (var c = Conn())
+                using (var r = Cmd(c, "select prehandle, hd, nbegin, nend from processing where imageId=@p0 and ifnull(deleteflag,'0')='0' order by id desc limit 1", x.Id.Substring(2)).ExecuteReader())
+                {
+                    if (!r.Read()) return null;
+                    Func<int, int, int> num = (i, d) => { int n; return int.TryParse(Str(r[i]), NumberStyles.Integer, CultureInfo.InvariantCulture, out n) ? n : d; };
+                    int pre = num(0, 1), hd = num(1, 1), nb = num(2, 1), ne = num(3, 254);
+                    if (nb < 0 || ne > 255 || nb >= ne) { nb = 1; ne = 254; }
+                    return new[] { pre == 0 ? 0 : 1, hd == 0 ? 0 : 1, nb, ne };
+                }
+            }
+            catch (Exception ex) { Log.Write("KP's view settings can't be read for " + x.Id, ex); return null; }
+        }
+
         /// <summary>KP's current rotation / mirror for each image (processing row hd=1, prehandle=1).</summary>
         static Dictionary<string, string[]> Turns(SqliteConnection c, string where, object arg)
         {
