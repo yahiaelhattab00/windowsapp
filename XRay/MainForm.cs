@@ -691,7 +691,7 @@ namespace ElhattabXRay
             dNotes = new Label { Dock = DockStyle.Fill, Font = Theme.UiFont, ForeColor = Theme.Orange, AutoEllipsis = true };
             details.Controls.Add(dNotes); details.Controls.Add(dInfo); details.Controls.Add(ministats); details.Controls.Add(dHead);
 
-            take = new Card { Dock = DockStyle.Top, Height = 380 };
+            take = new Card { Dock = DockStyle.Top, Height = 438 };
             capSeg = new Segmented("Single", "Series");
             capSeg.Changed += () => SetMode();
             var takeHead = Row("Take an X-ray", null, capSeg, 46);
@@ -714,7 +714,10 @@ namespace ElhattabXRay
             sensorLine = new Label { Dock = DockStyle.Top, Height = 40, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
             HookSensorPill(sensorLine);
             var hint = new Label { Dock = DockStyle.Top, Height = 44, Font = Theme.Small, ForeColor = Theme.Dim, Text = "Take the X-ray with the sensor as usual; it appears here by itself." };
-            take.Controls.Add(hint); take.Controls.Add(sensorLine); take.Controls.Add(autoRow); take.Controls.Add(severalRow); take.Controls.Add(toothRow); take.Controls.Add(seriesRow); take.Controls.Add(takeHead);
+            var kpBtn = Theme.Btn("Open KP acquisition", (s, e) => OpenKpAcquisition()); kpBtn.AutoWidth();
+            var kpRow = Row("KP Dental", "Take it in KP Dental instead", kpBtn);
+            tips.SetToolTip(kpBtn, "Gives KP Dental the sensor, opens KP Dental and goes to its Acquisition screen.\nWhen KP Dental closes, Elhattab X-Ray takes the sensor back by itself.");
+            take.Controls.Add(hint); take.Controls.Add(kpRow); take.Controls.Add(sensorLine); take.Controls.Add(autoRow); take.Controls.Add(severalRow); take.Controls.Add(toothRow); take.Controls.Add(seriesRow); take.Controls.Add(takeHead);
 
             inboxCard = new Card { Dock = DockStyle.Top, Height = 200, Visible = false };
             inboxNote = new Label { Dock = DockStyle.Top, Height = 92, Font = Theme.UiFont, ForeColor = Theme.Dim, Text = "X-rays land here when no patient is open or Automatic is off. Right-click an X-ray to file it to a patient." };
@@ -1185,7 +1188,7 @@ namespace ElhattabXRay
             seriesRow.Visible = series;
             toothRow.Visible = !series;
             severalRow.Visible = !series;
-            take.Height = Theme.Z(series ? 330 : 388);
+            take.Height = Theme.Z(series ? 388 : 446);
         }
 
         void SetSeriesTemplate(int templateIndex)
@@ -1336,7 +1339,7 @@ namespace ElhattabXRay
             if (switching) return "Switching…";
             if (sensor == null) return S.DirectSensor ? "KP Dental (Elhattab X-Ray can't find the sensor driver)" : "KP Dental (Use the sensor directly is off)";
             if (S.SensorToKp) return "KP Dental: you gave it the sensor. X-rays come in through KP Dental. When KP Dental closes, or Elhattab X-Ray is opened again, Elhattab X-Ray takes it back by itself.";
-            if (kpForNow) return "KP Dental for now: the sensor didn't connect here. When KP Dental closes, Elhattab X-Ray tries again by itself.";
+            if (kpForNow) return "KP Dental for now. When KP Dental closes, Elhattab X-Ray takes the sensor back by itself.";
             if (lastState == SensorState.KpClosed) return "KP Dental, because it is open. Press Use it here to close KP Dental and take the sensor.";
             return "Elhattab X-Ray: it drives the sensor itself, KP Dental isn't needed.";
         }
@@ -1354,6 +1357,7 @@ namespace ElhattabXRay
             if (switching) m.Items.Add("Switching the sensor…").Enabled = false;
             else if (SensorWithKp) m.Items.Add("Use the sensor in Elhattab X-Ray (closes KP Dental)", null, (s, e) => TakeSensor());
             else m.Items.Add("Give the sensor back to KP Dental", null, (s, e) => GiveSensorBack(null));
+            m.Items.Add("Open KP Dental's acquisition", null, (s, e) => OpenKpAcquisition());
             m.Items.Add("Reconnect the sensor", null, (s, e) => { var r = setPage != null ? setPage.Reconnect : null; if (r != null) r(); });
             m.Show(at, where);
         }
@@ -1488,6 +1492,42 @@ namespace ElhattabXRay
                     if (err != null) msg += "\n\n" + err;
                     if (why != null || err != null) MessageBox.Show(this, msg, "Sensor", MessageBoxButtons.OK, why != null ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
                     else Balloon(msg);
+                });
+            });
+        }
+
+        bool openingKp;
+
+        /// <summary>The KP acquisition button: KP Dental gets the sensor (until it closes), opens if it isn't open, comes to the
+        /// front and goes to its Acquisition screen. KP Dental runs as administrator, so Windows may not let this click inside
+        /// it; then the doctor is told to click Acquisition.</summary>
+        void OpenKpAcquisition()
+        {
+            if (openingKp) return;
+            if (switching) { Balloon("Switching the sensor… try again in a moment."); return; }
+            openingKp = true; autoTried = true;
+            bool kpUp = SensorSwitch.KpRunning();
+            bool handOver = sensor != null && S.DirectSensor && !S.SensorToKp && !kpForNow;
+            Log.Write("KP acquisition button" + (handOver ? ": giving KP Dental the sensor" : "") + (kpUp ? " (KP Dental already open)" : ""));
+            if (handOver) GiveSensorBack(null, false);          // also opens KP Dental
+            else if (!kpUp) System.Threading.Tasks.Task.Run(() => SensorSwitch.StartKp(S));
+            if (!kpUp) SwitchStatus("Opening KP Dental…");
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var h = KpAcquisition.WaitForWindow(kpUp ? 3 : 120);
+                if (h == IntPtr.Zero) return 0;
+                if (!kpUp) System.Threading.Thread.Sleep(4000);    // let KP Dental finish drawing its screen
+                return KpAcquisition.Open(h) ? 2 : 1;
+            }).ContinueWith(t =>
+            {
+                int r = t.IsFaulted ? 1 : t.Result;
+                OnUi(() =>
+                {
+                    openingKp = false;
+                    ShowState(lastState);
+                    if (r == 2) Log.Write("KP acquisition is open");
+                    else if (r == 1) Balloon("KP Dental is open: click Acquisition in it. Windows didn't let Elhattab X-Ray click inside KP Dental.");
+                    else Balloon("KP Dental didn't open. Open it from its icon; it has the sensor until it closes.");
                 });
             });
         }
@@ -1840,7 +1880,7 @@ namespace ElhattabXRay
             try
             {
                 if (toast == null || toast.IsDisposed) { toast = new CaptureToast(); toast.OnAction = OpenSensorShots; }
-                toast.Set(step, title, detail, pic, this);
+                toast.Set(step, title, detail, pic, this, !S.CaptureSmall);
             }
             catch (Exception ex) { Log.Write("Capture window", ex); }
         }
@@ -1850,7 +1890,7 @@ namespace ElhattabXRay
         {
             switch (st)
             {
-                case "busy": ShowToast(CaptureToast.Step.Receiving, "Receiving the X-ray…", ForWhom().Replace("Putting it in", "It goes into")); break;
+                case "busy": ShowToast(CaptureToast.Step.Receiving, "Taking the X-ray…", "Keep the sensor still. " + ForWhom().Replace("Putting it in", "It goes into")); break;
                 case "saving": if (filingShot != null) break;     // the picture is already shown
                     ShowToast(CaptureToast.Step.Saving, "Picture received, saving…", ForWhom().Replace("Putting it in", "It goes into")); break;
                 case "noimage": ShowToast(CaptureToast.Step.NoImage, "No picture came from the sensor", "If you took an X-ray, take it again. If this keeps happening, press Reconnect in Settings → Sensor."); break;
