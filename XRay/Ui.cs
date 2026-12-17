@@ -801,6 +801,8 @@ namespace ElhattabXRay
         readonly Timer t = new Timer { Interval = 1000 };
         string last = "";
         public bool Compact;
+        /// <summary>Width of the compact pill (it is drawn at the right of the control).</summary>
+        public int PillWidth() { var now = DateTime.Now; return TextRenderer.MeasureText(now.ToString(Settings.TimeFormat) + "  ·  " + now.ToString("ddd d MMM"), Theme.Bold).Width + 30; }
         public ClockCard()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

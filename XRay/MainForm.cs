@@ -523,8 +523,10 @@ namespace ElhattabXRay
                 clock.Location = wide ? new Point(homeStatus.Left - clock.Width - 6, 6) : new Point(chairPill.Left - clock.Width - 10, 50);
                 clock.Visible = wide || clock.Left > greetSub.Right + 16;
                 // check for updates and refresh, just left of the clock (or of the sensor when the clock is hidden)
-                int bx = clock.Visible ? clock.Left : homeStatus.Left, by = clock.Visible ? clock.Top : homeStatus.Top;
-                homeUpd.Location = new Point(bx - homeUpd.Width - 4, by); homeRef.Location = new Point(homeUpd.Left - homeRef.Width - 4, by);
+                // (2.82.0 put them under the clock's wide box, where they couldn't be seen: measured from the drawn pill now)
+                int bx = clock.Visible ? clock.Right - clock.PillWidth() : homeStatus.Left, by = clock.Visible ? clock.Top : homeStatus.Top;
+                homeUpd.Location = new Point(bx - homeUpd.Width - 6, by); homeRef.Location = new Point(homeUpd.Left - homeRef.Width - 4, by);
+                homeUpd.BringToFront(); homeRef.BringToFront();
                 PlaceUpdateLinks();
             };
 
@@ -649,7 +651,7 @@ namespace ElhattabXRay
             if (listHeader != null && listHeader.RowWidth != w) { listHeader.RowWidth = w; listHeader.Invalidate(); }
         }
 
-        Pill homeUpd, homeRef, pageUpd, pageRef;
+        Pill homeUpd, homeRef, pageUpd, pageRef, pageGo, pagePause, pageEnd;
         /// <summary>A small round button with only an icon (beside the clock).</summary>
         Pill SmallBtn(string glyph, string tip, Action click)
         {
@@ -702,15 +704,22 @@ namespace ElhattabXRay
             header.Controls.Add(headFace);
             pageUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
             pageRef = SmallBtn("\uE72C", "Refresh: read this patient's X-rays again (F5)", RefreshNow);
-            header.Controls.Add(pageUpd); header.Controls.Add(pageRef);
+            pageGo = SmallBtn("\uE768", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6)", () => CaseKey(Keys.F6));
+            pagePause = SmallBtn("\uE769", "Case timer: pause / carry on (F7)", () => CaseKey(Keys.F7));
+            pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8)", () => CaseKey(Keys.F8));
+            header.Controls.Add(pageUpd); header.Controls.Add(pageRef); header.Controls.Add(pageGo); header.Controls.Add(pagePause); header.Controls.Add(pageEnd);
             header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
             {
                 pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
                 clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
-                pageUpd.Location = new Point(clockSmall.Left - pageUpd.Width - 4, 12);
+                pageUpd.Location = new Point(clockSmall.Right - clockSmall.PillWidth() - pageUpd.Width - 6, 12);
                 pageRef.Location = new Point(pageUpd.Left - pageRef.Width - 4, 12);
-                casePill.Location = new Point(pageRef.Left - casePill.Width - 4, 12);
+                pageEnd.Location = new Point(pageRef.Left - pageEnd.Width - 14, 12);
+                pagePause.Location = new Point(pageEnd.Left - pagePause.Width - 4, 12);
+                pageGo.Location = new Point(pagePause.Left - pageGo.Width - 4, 12);
+                casePill.Location = new Point(pageGo.Left - casePill.Width - 4, 12);
+                foreach (var c in new Control[] { pageUpd, pageRef, pageEnd, pagePause, pageGo }) c.BringToFront();
                 chairPill2.Location = new Point(casePill.Left - chairPill2.Width - 8, 12);
                 PlaceUpdateLinks();
             };
