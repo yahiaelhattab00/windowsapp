@@ -589,6 +589,58 @@ namespace ElhattabXRay
         }
     }
 
+    /// <summary>One patient in the "Recently opened" row of the patients page: picture, name and when it was opened.</summary>
+    public class RecentChip : Control
+    {
+        public readonly Patient P; public readonly DateTime When; bool hover;
+        static Font nameFont; static float nameZoom;
+        static Font NameFont { get { if (nameFont == null || nameZoom != Theme.Zoom) { nameFont = Theme.F("Segoe UI Semibold", 10f); nameZoom = Theme.Zoom; } return nameFont; } }
+
+        public RecentChip(Patient p, DateTime when)
+        {
+            P = p; When = when;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            Height = Theme.Z(46);
+            int text = Math.Max(TextRenderer.MeasureText(p.Name ?? "", NameFont).Width, TextRenderer.MeasureText(Opened(when), Theme.Small).Width);
+            Width = Theme.Z(54) + Math.Min(Theme.Z(170), text) + Theme.Z(14);
+        }
+
+        /// <summary>"just now", "12 min ago", "today 3:40 PM", "yesterday", "Monday", "05/12".</summary>
+        public static string Opened(DateTime d)
+        {
+            if (d == DateTime.MinValue) return "opened before";
+            var span = DateTime.Now - d;
+            if (span.TotalMinutes < 1) return "just now";
+            if (span.TotalMinutes < 60) return (int)span.TotalMinutes + " min ago";
+            if (d.Date == DateTime.Today) return "today " + d.ToString(Settings.TimeFormat);
+            if (d.Date == DateTime.Today.AddDays(-1)) return "yesterday " + d.ToString(Settings.TimeFormat);
+            if (span.TotalDays < 7) return d.ToString("dddd");
+            return d.ToString("dd/MM/yyyy");
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+            {
+                using (var b = new SolidBrush(hover ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, path);
+                using (var pen = new Pen(hover ? Theme.Accent : Theme.Border)) g.DrawPath(pen, path);
+            }
+            int a = Theme.Z(32);
+            Avatar.Draw(g, new RectangleF(Theme.Z(8), (Height - a) / 2f, a, a), P);
+            var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.Bottom;
+            int x = Theme.Z(48), w = Width - x - Theme.Z(12);
+            TextRenderer.DrawText(g, P.Name, NameFont, new Rectangle(x, 0, w, Height / 2 + Theme.Z(2)), Theme.Text, flags);
+            TextRenderer.DrawText(g, Opened(When), Theme.Small, new Rectangle(x, Height / 2 + Theme.Z(1), w, Height / 2 - Theme.Z(2)), Theme.Dim,
+                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.Top);
+        }
+    }
+
     /// <summary>Column names above the List view of patients. Clicking Name, Code, X-rays or Last X-ray sorts by it.</summary>
     public class PatientListHeader : Control
     {

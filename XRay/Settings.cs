@@ -160,6 +160,7 @@ namespace ElhattabXRay
         public bool HideEmptyPatients { get; set; }       // hide patients with no X-rays (not while searching, not pinned or added today)
         public int PatientSeenDays { get; set; }          // only patients with an X-ray in the last N days (0 = any time)
         public bool PatientPinnedOnly { get; set; }
+        public System.Collections.Generic.List<string> RecentOpened { get; set; }   // patients opened lately on this PC, newest first: "id|yyyy-MM-ddTHH:mm:ss"
         public string LessonsDone { get; set; }           // ids of the short lessons in Help the doctor finished, comma separated
         public string BackupDir { get; set; }             // USB backup: the drive or folder it goes to ("" = off)
         public int BackupEvery { get; set; }              // days between USB backups: 0 off, 1 daily, 7 weekly
@@ -184,6 +185,40 @@ namespace ElhattabXRay
         {
             if (Pinned == null) Pinned = new System.Collections.Generic.List<string>();
             Pinned.Remove(id); if (on) Pinned.Insert(0, id);
+            Save();
+        }
+
+        /// <summary>Patients opened lately on this PC, newest first, with when (kept to the last 12).</summary>
+        public System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, DateTime>> Recent()
+        {
+            var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, DateTime>>();
+            if (RecentOpened == null) return list;
+            foreach (var e in RecentOpened)
+            {
+                if (string.IsNullOrEmpty(e)) continue;
+                int bar = e.IndexOf('|');
+                string id = bar < 0 ? e : e.Substring(0, bar);
+                DateTime when;
+                if (bar < 0 || !DateTime.TryParseExact(e.Substring(bar + 1), "yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out when)) when = DateTime.MinValue;
+                if (id != "" && !list.Exists(x => x.Key == id)) list.Add(new System.Collections.Generic.KeyValuePair<string, DateTime>(id, when));
+            }
+            return list;
+        }
+        /// <summary>A patient was just opened: to the front of the recent list (saved a moment later).</summary>
+        public void NoteOpened(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            if (RecentOpened == null) RecentOpened = new System.Collections.Generic.List<string>();
+            RecentOpened.RemoveAll(e => e == id || (e != null && e.StartsWith(id + "|", StringComparison.Ordinal)));
+            RecentOpened.Insert(0, id + "|" + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+            if (RecentOpened.Count > 12) RecentOpened.RemoveRange(12, RecentOpened.Count - 12);
+        }
+        /// <summary>Takes one patient off the recent list, or all of them (id null).</summary>
+        public void ForgetOpened(string id)
+        {
+            if (RecentOpened == null) return;
+            if (id == null) RecentOpened.Clear();
+            else RecentOpened.RemoveAll(e => e == id || (e != null && e.StartsWith(id + "|", StringComparison.Ordinal)));
             Save();
         }
 

@@ -65,6 +65,20 @@ namespace ElhattabXRay
                 // 6. moving a KP X-ray to another patient is all-or-nothing
                 KpMove(Path.Combine(root, "kp"), check);
 
+                // 7. recently opened patients: newest first, no repeats, last 12 kept, a JSON round trip keeps them
+                var st = new Settings();
+                for (int i = 1; i <= 14; i++) st.NoteOpened("r" + i);
+                st.NoteOpened("r5");
+                var rec = st.Recent();
+                check(rec.Count == 12 && rec[0].Key == "r5" && rec[1].Key == "r14", "the patient opened last is first in Recently opened, and only the last 12 are kept");
+                check(rec.Count(x => x.Key == "r5") == 1, "a patient opened twice shows once in Recently opened");
+                check(rec[0].Value > DateTime.Now.AddMinutes(-1), "Recently opened keeps when each patient was opened");
+                var back = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(st));
+                check(back.Recent().Select(x => x.Key).SequenceEqual(rec.Select(x => x.Key)), "Recently opened survives saving the settings");
+                st.RecentOpened.Add("bad"); st.RecentOpened.Add("r3|not a date"); st.RecentOpened.Add(null);
+                var odd = st.Recent();
+                check(odd.Count == 13 && odd.Count(x => x.Key == "r3") == 1 && odd.Last().Key == "bad", "odd lines in Recently opened don't break it");
+
                 try { Directory.Delete(root, true); } catch { }
             }
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }
