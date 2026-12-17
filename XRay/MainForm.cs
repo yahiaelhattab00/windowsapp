@@ -42,6 +42,7 @@ namespace ElhattabXRay
         PatientListHeader listHeader;
         FlowLayoutPanel grid;
         Label gridNote;
+        Panel recentRow;            // "Recently opened": the last patients opened on this PC, one click to get back to them
         LinkLabel updateLink, updateLink2;
         // patient page
         Pill codeChip, editBtn, notesBtn, pinBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
@@ -573,13 +574,17 @@ namespace ElhattabXRay
                 gridNote.Width = Math.Max(60, dupLink.Left - 16);
             };
 
+            // recently opened patients on this PC (under the search box, hidden while searching)
+            recentRow = new Panel { Dock = DockStyle.Top, Height = Theme.Z(80), BackColor = Theme.Back, Visible = false };
+            recentRow.Resize += (s, e) => LayoutRecent();
+
             listHeader = new PatientListHeader { Dock = DockStyle.Top, Visible = false, BackColor = Theme.Back, Sort = sort };
             listHeader.SortClicked += k => SetSort(k);
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
             grid.Resize += (s, e) => SizeRows();
 
-            home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(searchRow); home.Controls.Add(hello);
+            home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(recentRow); home.Controls.Add(searchRow); home.Controls.Add(hello);
         }
 
         static readonly string[] SortKeys = { "recent", "az", "code", "count" };
@@ -832,6 +837,7 @@ namespace ElhattabXRay
             if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = Session.WorkingOn(current.Id); showRemoved = false; }
             if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); thumbSel = -1; Chairside.Greet(current); }
             onHome = false; LeaveSettings();
+            try { S.NoteOpened(current.Id); S.SaveSoon(); homeDirty = true; } catch (Exception ex) { Log.Write("Recent patients", ex); }
             home.Visible = false; page.Visible = true;
             rbPatients.Active = true; rbInbox.Active = false; rbPatients.Invalidate(); rbInbox.Invalidate();
             ShowPatient();
@@ -888,8 +894,10 @@ namespace ElhattabXRay
                 var pins = S.Pinned;
                 list = list.Where(p => pins.Contains(p.Id)).OrderBy(p => pins.IndexOf(p.Id)).Concat(list.Where(p => !pins.Contains(p.Id))).ToList();
             }
+            var everyone = Store.Patients;
+            FillRecent(searching, counts, everyone);
             UpdateGreeting();
-            int total = Store.Patients.Count;
+            int total = everyone.Count;
             stPatients.Value = total.ToString("N0"); stPatients.Invalidate();
             stXrays.Value = counts.Where(kv => kv.Key != "").Sum(kv => kv.Value).ToString("N0"); stXrays.Invalidate();
             int inbox; counts.TryGetValue("", out inbox);
@@ -936,6 +944,71 @@ namespace ElhattabXRay
             else if (inbox > 0) gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : "") + "   ·   " + inbox + " X-ray(s) waiting in the Inbox";
             else gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : searching ? "" : "   ·   type to search, arrow keys to move, Enter to open, right-click for options");
             gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
+        }
+
+        /// <summary>The "Recently opened" row: patients opened lately on this PC, newest first (removed ones left out).</summary>
+        void FillRecent(bool searching, Dictionary<string, int> counts, List<Patient> everyone)
+        {
+            if (recentRow == null) return;
+            recentRow.SuspendLayout();
+            foreach (Control c in recentRow.Controls.Cast<Control>().ToList()) c.Dispose();
+            recentRow.Controls.Clear();
+            int n = 0;
+            var recent = searching ? null : S.Recent();
+            var byId = new Dictionary<string, Patient>();
+            if (recent != null && recent.Count > 0) foreach (var p in everyone) if (p.Id != null) byId[p.Id] = p;   // one read of the list (KP mode reads its database each time)
+            if (recent != null)
+                foreach (var r in recent)
+                {
+                    Patient p;
+                    if (!byId.TryGetValue(r.Key, out p) || p.Removed) continue;
+                    var chip = new RecentChip(p, r.Value);
+                    int x; counts.TryGetValue(p.Id, out x);
+                    tips.SetToolTip(chip, p.Name + (string.IsNullOrEmpty(p.Code) ? "" : "  ·  #" + p.Code) + "\n" + x + (x == 1 ? " X-ray" : " X-rays") + "  ·  opened " + RecentChip.Opened(r.Value) + "\nClick to open, right-click for options");
+                    chip.MouseUp += (s, e) =>
+                    {
+                        var rc = (RecentChip)s;
+                        if (e.Button == MouseButtons.Left) OpenPatient(rc.P);
+                        else if (e.Button == MouseButtons.Right) RecentMenu(rc.P).Show(rc, e.Location);
+                    };
+                    recentRow.Controls.Add(chip);
+                    if (++n >= 10) break;
+                }
+            if (n > 0)
+            {
+                var title = new Label { Text = "Recently opened", AutoSize = true, Font = Theme.Bold, ForeColor = Theme.Dim, BackColor = Theme.Back, Location = new Point(2, Theme.Z(2)), Tag = "title" };
+                var clear = new LinkLabel { Text = "Clear", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Dim, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Tag = "clear" };
+                clear.LinkClicked += (s, e) => { S.ForgetOpened(null); FillPatients(); };
+                tips.SetToolTip(clear, "Empty the Recently opened row on this PC (no patient is removed)");
+                recentRow.Controls.Add(title); recentRow.Controls.Add(clear);
+            }
+            recentRow.Visible = n > 0;
+            recentRow.ResumeLayout();
+            LayoutRecent();
+        }
+
+        /// <summary>Chips in one line under the title; ones that don't fit wait until the window is wider.</summary>
+        void LayoutRecent()
+        {
+            if (recentRow == null || recentRow.Controls.Count == 0) return;
+            var clear = recentRow.Controls.OfType<LinkLabel>().FirstOrDefault();
+            if (clear != null) clear.Location = new Point(recentRow.Width - clear.Width - 4, Theme.Z(4));
+            int x = 0, y = Theme.Z(26);
+            foreach (var chip in recentRow.Controls.OfType<RecentChip>())
+            {
+                chip.Location = new Point(x, y);
+                chip.Visible = x + chip.Width <= recentRow.Width || x == 0;
+                x += chip.Width + Theme.Z(10);
+            }
+        }
+
+        ContextMenuStrip RecentMenu(Patient p)
+        {
+            var m = new ContextMenuStrip();
+            m.Items.Add("Open", null, (s, e) => OpenPatient(p));
+            m.Items.Add("Remove from Recently opened", null, (s, e) => { S.ForgetOpened(p.Id); FillPatients(); });
+            m.Items.Add("Clear Recently opened", null, (s, e) => { S.ForgetOpened(null); FillPatients(); });
+            return m;
         }
 
         void UpdateGreeting()
