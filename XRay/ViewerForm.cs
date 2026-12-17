@@ -610,12 +610,19 @@ namespace ElhattabXRay
             var del = new ToolBtn("🗑", "Remove this X-ray from the list (Delete)… the file is kept", tips, (a, b) => RemoveThis(), 36);
             del.Location = new Point(232, 2); headBox.Controls.Add(del);
             // case timer (same timer as the patients page)
-            caseTimer = new CasePill { OnDark = true, Width = 268, Height = 34, Location = new Point(0, 54), CurrentPatientId = () => img != null && img.PatientId != "" ? img.PatientId : null };
+            caseTimer = new CasePill { OnDark = true, Width = 154, Height = 34, Location = new Point(0, 54), CurrentPatientId = () => img != null && img.PatientId != "" ? img.PatientId : null };
             caseTimer.BackColor = Theme.VPanel;
             tips.SetToolTip(caseTimer, "Case timer: click to start or stop it for this patient");
             caseTimer.Click += (a, b) => { var me = b as MouseEventArgs; if (me == null || me.Button == MouseButtons.Left) CaseClick(); };
             caseTimer.StartHere = () => { var p = img != null && img.PatientId != "" ? Store.GetPatient(img.PatientId) : null; if (p != null) Cases.Start(p, false); };
             headBox.Controls.Add(caseTimer);
+            // timer buttons: start / lap / carry on (F6), pause (F7), end (F8)
+            int tbx = 158;
+            foreach (var tb in new[] {
+                new ToolBtn("\u25B6", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6)", tips, (a, b) => CaseKey(Keys.F6), 36),
+                new ToolBtn("\u23F8", "Case timer: pause / carry on (F7)", tips, (a, b) => CaseKey(Keys.F7), 36),
+                new ToolBtn("\u25A0", "Case timer: end the case (F8)", tips, (a, b) => CaseKey(Keys.F8), 36) })
+            { tb.Height = 34; tb.Location = new Point(tbx, 54); tb.BackColor = Theme.VPanel; headBox.Controls.Add(tb); tbx += 38; }
             y = 0;
             // sensor state and Take X-ray (like Victor Ray)
             sensorPill.SetBounds(0, y, 268, 36); sensorPill.BackColor = Theme.VPanel; stack.Controls.Add(sensorPill); y += 42;
