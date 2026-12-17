@@ -327,7 +327,7 @@ namespace ElhattabXRay
             var g = e.Graphics;
             g.Clear(BackColor);
             if (bmp == null) return;
-            g.InterpolationMode = zoom < 1 ? InterpolationMode.HighQualityBicubic : InterpolationMode.Bilinear;
+            g.InterpolationMode = zoom >= 3 ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBicubic;   // bicubic up to 300% (sharper than bilinear), bilinear beyond for speed
             g.PixelOffsetMode = PixelOffsetMode.Half;
             g.DrawImage(bmp, new RectangleF(origin.X, origin.Y, bmp.Width * zoom, bmp.Height * zoom));
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -740,8 +740,8 @@ namespace ElhattabXRay
             sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
             styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true);
-                if (img.Style == 4) info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray (it's small, so it's a bit soft when zoomed in)." : "KP hasn't made its own copy of this X-ray, so this is the closest look (Natural, matched to KP).";
-                else if (img.Style == 3) info.Text = "Original: the X-ray exactly as the file looks when you open it in Windows."; };
+                if (img.Style == 4) info.Text = "KP: KP Dental's look, learned from KP's own pictures, at full sharpness.";
+                else if (img.Style == 3) info.Text = "Original: the X-ray file as it is, with no processing (as Windows shows it)."; };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
@@ -1855,8 +1855,8 @@ namespace ElhattabXRay
                 case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
                 case Keys.D2: img.Style = 1; LoadSliders(); Changed(true); return true;
                 case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
-                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Original: the X-ray exactly as the file looks when you open it in Windows."; return true;
-                case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray." : "KP hasn't made its own copy of this X-ray, so this is the closest look (Natural, matched to KP)."; return true;
+                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Original: the X-ray file as it is, with no processing (as Windows shows it)."; return true;
+                case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = "KP: KP Dental's look, learned from KP's own pictures, at full sharpness."; return true;
                 case Keys.Control | Keys.Z:
                     if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this, "thanks"); }
                     else canvas.UndoMark();

@@ -312,7 +312,7 @@ namespace ElhattabXRay
             var style = new Segmented("Soft", "Natural", "Crisp", "Original", "KP");
             style.SetQuiet(Math.Max(0, Math.Min(4, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };
-            im.Row("Default style for X-rays", "KP (the default) shows each X-ray the way KP Dental does. Original shows the file with no processing. These are display looks; the file is never changed.", null, style);
+            im.Row("Default style for X-rays", "Natural (the default) is matched to Victor Ray: the sensor's blur partly undone and each size of detail lifted. Soft is smoother, Crisp sharper. KP is KP Dental's look; Original is the file with no processing. Display only: the file is never changed.", null, style);
             Label lFaint = null;
             lFaint = im.Row("Faint X-rays", "X-rays saved before version 2.53.0 looked almost white in Windows and KP Dental (this app stretched them only on screen). They are made clear automatically; each old file is kept first.", null,
                 Buttons(Btn("Fix now", () => FaintRun(lFaint, false), ""), Btn("Put old files back", () => FaintRun(lFaint, true), ""), Btn("Open old files", () => { System.IO.Directory.CreateDirectory(Levels.BackupDir); OpenFolder(Levels.BackupDir); }, ""))).Desc;
