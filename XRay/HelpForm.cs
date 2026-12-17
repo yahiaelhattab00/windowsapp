@@ -108,6 +108,7 @@ namespace ElhattabXRay
             new[] { "Hataba",
                 "Hataba (حطبة) is the assistant. He suggests which teeth an X-ray shows and turns X-rays the right way. Turn him on or off with the button on the left or Ctrl+J.",
                 "He learns from the X-rays you name yourself. His settings are in Settings → Hataba.",
+                "He stays quiet unless something needs you. Click him for his card: what he kept for you (a gold dot on him means a note), today's X-rays and retakes, how often he's right, Quiz me and Do Not Disturb. 👍 / 👎 on a note teaches him what to show. Drag him onto a spot on the X-ray to measure from there, see earlier X-rays of that tooth, or hear what he marked there. He naps while an X-ray is being taken.",
                 "He has an X-ray book (right-click him → My X-ray book). Draw around findings with the teach pen (G), then Settings → Hataba → Prepare his study session and run it in Google Colab: he comes back with a trained eye that boxes findings for you to confirm with ✓ or ✗." },
             new[] { "Keyboard shortcuts",
                 "Press F1 (or ?) anywhere for the full list of shortcuts. Ctrl+F1 opens this help." },

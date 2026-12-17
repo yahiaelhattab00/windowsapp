@@ -111,6 +111,24 @@ namespace ElhattabXRay
 
         // screen <-> shown image <-> original file
         PointF ToShown(Point p) { return new PointF((p.X - origin.X) / zoom, (p.Y - origin.Y) / zoom); }
+
+        /// <summary>The original-file pixel under a screen point (false when it's off the X-ray).</summary>
+        public bool SrcAtScreen(Point screen, out double x, out double y)
+        {
+            x = y = -1;
+            if (bmp == null) return false;
+            SrcFromShown(ToShown(PointToClient(screen)), out x, out y);
+            return x >= 0 && y >= 0 && x < SrcW && y < SrcH;
+        }
+
+        /// <summary>Hataba was dropped here: a measuring line starts at this point and ends where you click next.</summary>
+        public void StartLineAt(Point screen)
+        {
+            if (bmp == null) return;
+            var p = ToShown(PointToClient(screen));
+            drawing = new List<PointF> { p, p }; seeded = true; Focus(); Invalidate();
+        }
+        bool seeded;
         PointF ToScreen(PointF p) { return new PointF(origin.X + p.X * zoom, origin.Y + p.Y * zoom); }
 
         PointF ShownFromSrc(double x, double y)
@@ -206,7 +224,8 @@ namespace ElhattabXRay
                 switch (Mode)
                 {
                     case Tool.Line: case Tool.Arrow: case Tool.Calibrate: case Tool.Density:
-                        drawing = new List<PointF> { p, p }; return;
+                        if (seeded && drawing != null && drawing.Count == 2) { seeded = false; drawing[1] = p; return; }   // the line Hataba started: this click ends it
+                        seeded = false; drawing = new List<PointF> { p, p }; return;
                     case Tool.Poly:
                         if (drawing == null) drawing = new List<PointF> { p, p }; else drawing.Add(p);
                         if (e.Clicks >= 2) { drawing.RemoveAt(drawing.Count - 1); FinishPoly(); }
@@ -690,6 +709,7 @@ namespace ElhattabXRay
                 vbuddy = Hataba.Attach(this, "viewer", () => RectangleToClient(canvas.RectangleToScreen(canvas.ClientRectangle)));
                 if (vbuddy != null) vbuddy.Avoid = () => RectangleToClient(canvas.RectangleToScreen(canvas.ImageBounds));
                 vbuddy.WhatNow = HatabaSummary;
+                vbuddy.DroppedAt = at => { BeginInvoke((Action)(() => HatabaDropped(at))); return true; };
                 canvas.MouseDown += (a1, b1) => vbuddy.Hush();          // you're working on the X-ray: his bubble gets out of the way
                 canvas.MouseWheel += (a1, b1) => vbuddy.Hush();
                 vbuddy.Context = () => new HatabaContext
@@ -1011,7 +1031,7 @@ namespace ElhattabXRay
                         HatabaMood mood; string said = HatabaSays(rep, out mood);
                         mood = HatabaBrain.Reaction(rep);
                         Hataba.Mood(mood == HatabaMood.Sweat || mood == HatabaMood.Shock || mood == HatabaMood.Alert ? HatabaMood.Alert : HatabaMood.Idle, this);
-                        if (said != null) Hataba.Say(said, mood, 10, this);
+                        if (said != null) Hataba.Say(said, mood, 10, this, "findings");
                         if (rep != null && rep.MainTooth == 0 && rep.Tooth != "") { int mt; if (int.TryParse(rep.Tooth.Split(' ')[0], out mt)) rep.MainTooth = mt; }
                         if (string.IsNullOrEmpty(x.Teeth) && (rep == null || rep.Trained == null || rep.Trained.Fdi == 0)) LocateOnline(x, g, run);   // his own brain unsure: ask online      // not labelled yet: check with the online brain
                         else if (vbuddy != null) vbuddy.React(mood);
@@ -1078,12 +1098,12 @@ namespace ElhattabXRay
                         if (p.Main > 0) aiReport.MainTooth = p.Main;
                         aiPanel.Report = aiReport; aiPanel.Invalidate(); LayoutAi();
                         string where = ((p.Jaw + " " + p.Side).Trim().ToLower() + (p.Main > 0 ? ", tooth " + p.Main : "")).Trim(' ', ',');
-                        if (where == "" && p.Turn == 0) { if (Hataba.On) Hataba.Say("My online brain isn't sure where this X-ray is. Label it and I'll learn it.", HatabaMood.Think, 8, this); return; }
+                        if (where == "" && p.Turn == 0) { if (Hataba.On) Hataba.Say("My online brain isn't sure where this X-ray is. Label it and I'll learn it.", HatabaMood.Think, 8, this, "online"); return; }
                         string say = where == "" ? "My online brain isn't sure of the tooth." : "My online brain says: " + where + (p.Why != "" ? " — " + p.Why.TrimEnd('.') : "") + ".";
                         if (p.Turn != 0) say += " It also thinks the X-ray should be turned " + p.Turn + "° clockwise.";
                         if (p.Mirrored) say += " It may be mirrored (H).";
                         say += " Press ✓ if right, ✗ if wrong — either way I learn.";
-                        if (Hataba.On) Hataba.Say(say, HatabaMood.Think, 12, this);
+                        if (Hataba.On) Hataba.Say(say, HatabaMood.Think, 12, this, "online");
                     }));
                 }
                 catch { }
@@ -1118,6 +1138,83 @@ namespace ElhattabXRay
             if (parts.Count == 0) return null;
             parts.Add("(✓/✗ on the left teaches me.)");
             return string.Join(" ", parts);
+        }
+
+        // ---------------------------------------------------------- Hataba dropped on the X-ray: what he can honestly do at that spot
+        void HatabaDropped(Point at)
+        {
+            if (img == null || src == null || vbuddy == null) return;
+            double sx, sy;
+            if (!canvas.SrcAtScreen(at, out sx, out sy)) return;
+            var m = new ContextMenuStrip { Font = Theme.UiFont, ShowImageMargin = false };
+            m.Items.Add("What's here?", null, (a, b) => vbuddy.Speak(WhatsHere(sx, sy), HatabaMood.Think, 16));
+            m.Items.Add("Measure from here", null, (a, b) =>
+            {
+                SetTool(Tool.Line); canvas.StartLineAt(at);
+                vbuddy.Speak("Click where the line should end. " + (canvas.MmPerPixel > 0 ? "I'll show it in mm." : "Calibrate once for mm (the ruler tool)."), HatabaMood.Think, 6);
+            });
+            m.Items.Add("Earlier X-rays of this tooth", null, (a, b) => EarlierOfTooth());
+            m.Items.Add("My X-ray book 📖", null, (a, b) => HatabaBook.Open());
+            m.Show(canvas, canvas.PointToClient(at));
+        }
+
+        string WhatsHere(double sx, double sy)
+        {
+            double mmpp = canvas.MmPerPixel;
+            double half = mmpp > 0 ? Math.Max(6, 1.5 / mmpp) : 20, near = mmpp > 0 ? 3 / mmpp : 60;
+            var parts = new List<string>();
+            try
+            {
+                int c; string d = Density.Box(src, sx - half, sy - half, sx + half, sy + half, out c);
+                if (!string.IsNullOrEmpty(d)) parts.Add("This spot: " + d + ".");
+            }
+            catch (Exception ex) { Log.Write("Hataba: density at spot", ex); }
+            var mine = new List<string>();
+            if (aiReport != null)
+                foreach (var f in aiReport.Findings)
+                {
+                    double dist = double.MaxValue;
+                    Func<PointF, double> D = q => q.IsEmpty ? double.MaxValue : Math.Sqrt((q.X - sx) * (q.X - sx) + (q.Y - sy) * (q.Y - sy));
+                    if (!f.Box.IsEmpty) { var r = f.Box; r.Inflate((float)near / 2, (float)near / 2); if (r.Contains((float)sx, (float)sy)) dist = 0; }
+                    if (f.Radius > 0) dist = Math.Min(dist, Math.Max(0, D(f.Center) - f.Radius));
+                    dist = Math.Min(dist, Math.Min(D(f.Tip), Math.Min(D(f.Crown), f.HasApex ? D(f.Apex) : double.MaxValue)));
+                    if (dist <= near) mine.Add((f.Text ?? f.Label ?? "").Trim() + (string.IsNullOrEmpty(f.Note) ? "" : " — " + f.Note.Trim()));
+                }
+            mine = mine.Where(t => t != "").Distinct().Take(3).ToList();
+            if (mine.Count > 0) parts.Add("Near here I marked: " + string.Join("; ", mine) + ".");
+            else parts.Add(aiReport == null ? "I haven't read this X-ray yet." : "I didn't mark anything right here.");
+            if (!string.IsNullOrEmpty(img.Teeth)) parts.Add("This X-ray is labelled " + img.Teeth + ".");
+            parts.Add("I can't diagnose a single spot — that's your call. I can measure from here or show earlier X-rays of this tooth.");
+            return string.Join(" ", parts);
+        }
+
+        void EarlierOfTooth()
+        {
+            if (string.IsNullOrEmpty(img.PatientId)) { vbuddy.Speak("File this X-ray to a patient first, then I can find the earlier ones.", HatabaMood.Think, 6); return; }
+            var mine = ElhattabXRay.Teeth.Parse(img.Teeth);
+            if (mine.Count == 0) { vbuddy.Speak("Label which tooth this is first (the tooth button), then I can find its earlier X-rays.", HatabaMood.Think, 6); return; }
+            var cur = img;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                List<string> ids = null;
+                try
+                {
+                    ids = Store.ImagesOf(cur.PatientId).Where(q => q.Id != cur.Id && !q.Hidden && q.TakenAt < cur.TakenAt && ElhattabXRay.Teeth.Parse(q.Teeth).Intersect(mine).Any())
+                        .OrderByDescending(q => q.TakenAt).Take(3).Select(q => q.Id).ToList();
+                }
+                catch (Exception ex) { Log.Write("Hataba: earlier X-rays", ex); }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (IsDisposed || img != cur) return;
+                        if (ids == null || ids.Count == 0) { vbuddy.Speak("No earlier X-rays of " + cur.Teeth + " for this patient.", HatabaMood.Think, 6); return; }
+                        if (compare != null && !compare.IsDisposed) compare.Close();
+                        compare = new CompareForm(img, src, ids) { OpenInViewer = ShowById }; compare.Show(this);
+                    }));
+                }
+                catch { }
+            });
         }
 
         string HatabaSummary()
@@ -1464,8 +1561,8 @@ namespace ElhattabXRay
                               : "Okay, left as it is. Turn it the right way and Hataba will learn from you.";
             if (vbuddy != null && Hataba.On)
             {
-                if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); Hataba.Say(Hataba.Pick("Yes! Got it.", "Knew it!", "Thanks, doc!"), HatabaMood.Happy, 3, this); }
-                else { vbuddy.Sad(); Hataba.Say(Hataba.Pick("Oops. Show me how it goes?", "Sorry! I'll learn."), HatabaMood.Sweat, 4, this); }
+                if (right) { vbuddy.StartScene("love"); HatabaSound.Mood(HatabaMood.Love); Hataba.Say(Hataba.Pick("Yes! Got it.", "Knew it!", "Thanks, doc!"), HatabaMood.Happy, 3, this, "thanks"); }
+                else { vbuddy.Sad(); Hataba.Say(Hataba.Pick("Oops. Show me how it goes?", "Sorry! I'll learn."), HatabaMood.Sweat, 4, this, "thanks"); }
             }
             canvas.Focus();
         }
@@ -1567,7 +1664,7 @@ namespace ElhattabXRay
             System.Threading.Tasks.Task.Run(() => { try { Brain.NoteHandTurn(x); Assistant.Learn(x, g, true); } catch (Exception ex) { Log.Write("Hataba could not learn the turn", ex); } });
             turnsTaught++;
             if (vbuddy != null && Hataba.On && (turnsTaught <= 3 || turnsTaught % 10 == 0))
-                Hataba.Say(Hataba.Pick("Got it — I'll turn X-rays like this one the same way.", "Noted! Turning lesson learned.", "Thanks, now I know how this one goes."), HatabaMood.Happy, 4, this);
+                Hataba.Say(Hataba.Pick("Got it — I'll turn X-rays like this one the same way.", "Noted! Turning lesson learned.", "Thanks, now I know how this one goes."), HatabaMood.Happy, 4, this, "thanks");
         }
 
         void ToggleLoupe() { canvas.Loupe = !canvas.Loupe; bLoupe.Checked = canvas.Loupe; bLoupe.Invalidate(); canvas.Invalidate(); }
@@ -1761,7 +1858,7 @@ namespace ElhattabXRay
                 case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Original: the X-ray exactly as the file looks when you open it in Windows."; return true;
                 case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = ImageOps.HasKpCopy(img) ? "KP: exactly the picture KP Dental made for this X-ray." : "KP hasn't made its own copy of this X-ray, so this is the closest look (Natural, matched to KP)."; return true;
                 case Keys.Control | Keys.Z:
-                    if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this); }
+                    if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this, "thanks"); }
                     else canvas.UndoMark();
                     return true;
                 case Keys.Control | Keys.C: CopyPic(); return true;

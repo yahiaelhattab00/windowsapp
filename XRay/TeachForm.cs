@@ -25,9 +25,18 @@ namespace ElhattabXRay
         readonly ToothChart chart;
         readonly LabelProgress progress;
 
-        public TeachForm()
+        // Quiz (2.76): 5 X-rays, Hataba keeps his guess hidden, you label it, then you see if you agreed. Your label is a lesson.
+        readonly bool quiz;
+        int quizGuess, quizAsked, quizMatched;
+        string lastResult;
+        const int QuizSize = 5;
+
+        public TeachForm() : this(false) { }
+
+        public TeachForm(bool quiz)
         {
-            Text = "Teaching Hataba"; StartPosition = FormStartPosition.CenterScreen; WindowState = FormWindowState.Maximized;
+            this.quiz = quiz;
+            Text = quiz ? "Quiz with Hataba" : "Teaching Hataba"; StartPosition = FormStartPosition.CenterScreen; WindowState = FormWindowState.Maximized;
             BackColor = Color.Black; ForeColor = Color.White; KeyPreview = true; Font = Theme.UiFont;
             Icon = MainForm.AppIcon;
 
@@ -35,7 +44,7 @@ namespace ElhattabXRay
             pic = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
             Controls.Add(pic); Controls.Add(side);
 
-            title = new Label { Dock = DockStyle.Top, Height = 56, Font = Theme.Big, ForeColor = Theme.VText, Text = "Teach Hataba" };
+            title = new Label { Dock = DockStyle.Top, Height = 56, Font = Theme.Big, ForeColor = Theme.VText, Text = quiz ? "Quiz with Hataba" : "Teach Hataba" };
             count = new Label { Dock = DockStyle.Top, Height = 46, ForeColor = Theme.VDim };
             var tl = new Label { Dock = DockStyle.Top, Height = 28, Text = "MAIN TOOTH (FDI) — e.g. 46, or 16 17", ForeColor = Theme.VDim, Font = Theme.Caps };
             teeth = new TextBox { Dock = DockStyle.Top, Font = new Font("Segoe UI Semibold", 26f), BackColor = Theme.VField, ForeColor = Theme.VText, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center };
@@ -68,10 +77,20 @@ namespace ElhattabXRay
             var all = Store.AllImagesFull().Where(i => !i.Hidden).ToList();
             queue = all.Where(i => string.IsNullOrEmpty(i.Teeth)).OrderByDescending(i => i.Taken)
                 .Concat(all.Where(i => !string.IsNullOrEmpty(i.Teeth)).OrderByDescending(i => i.Taken)).ToList();
+            if (quiz)
+            {
+                // five: unlabelled first (so each answer is a new lesson), then random labelled ones
+                var rnd = new Random();
+                queue = all.Where(i => string.IsNullOrEmpty(i.Teeth)).OrderByDescending(i => i.Taken).Take(40).OrderBy(i => rnd.Next())
+                    .Concat(all.Where(i => !string.IsNullOrEmpty(i.Teeth)).OrderBy(i => rnd.Next())).Take(QuizSize * 3).ToList();
+                help.Text = "Hataba has made his guess and hidden it. Type the main tooth (or click it on the chart) and press Enter — then you'll see if you agreed.\n\n"
+                          + "←  →   turn 90°   (or Q / E)\nH   mirror\nEnter   answer and next\nS   skip\nEsc   stop\n\n"
+                          + "Your answer is saved as the X-ray's label and becomes one of his lessons.";
+            }
             unlabelled = all.Count(i => string.IsNullOrEmpty(i.Teeth));
             baseLabels = Brain.LabelledCount;
             Shown += (s, e) => Next();
-            FormClosed += (s, e) => { if (shown != null) shown.Dispose(); if (saved > 0) Hataba.Say("Thanks for teaching me " + saved + " X-rays! Train my brain in Settings → Hataba when you have enough.", HatabaMood.Love, 10); };
+            FormClosed += (s, e) => { if (shown != null) shown.Dispose(); if (quiz) { QuizDone(); return; } if (saved > 0) Hataba.Say("Thanks for teaching me " + saved + " X-rays! Train my brain in Settings → Hataba when you have enough.", HatabaMood.Love, 10, null, "thanks"); };
         }
 
         Button Btn(string t, Action a)
@@ -93,12 +112,19 @@ namespace ElhattabXRay
                 if (g == null) continue;
                 x = c; break;
             }
+            if (quiz && saved >= QuizSize) x = null;
+            if (x == null && quiz) { Close(); return; }
             if (x == null) { MessageBox.Show(this, saved > 0 ? "That's all of them — you taught Hataba " + saved + " X-rays." : queue.Count == 0 ? "I couldn't find any X-rays. Is KP Dental's data folder reachable?" : "That's all the X-rays.", "Teaching Hataba"); Close(); return; }
             var p = Store.GetPatient(x.PatientId);
             bool review = !string.IsNullOrEmpty(x.Teeth);
             title.Text = (p != null ? p.Name : "Inbox");
             count.Text = (review ? "CHECKING A LABELLED ONE" : "NEW — not labelled yet") + "   ·   " + (ix + 1) + " of " + queue.Count + " (" + unlabelled + " unlabelled)\nTaught now: " + saved;
             progress.Set(baseLabels + newLabels);
+            if (quiz)
+            {
+                count.Text = "QUIZ   ·   X-ray " + (saved + 1) + " of " + QuizSize + (lastResult != null ? "\n" + lastResult : "");
+                QuizGuess(); Draw(); teeth.Focus(); return;
+            }
             if (!review) Suggest();
             else { teeth.Text = x.Teeth; teeth.SelectAll(); guess.Text = "Labelled " + x.Teeth + ". Enter if right, or type the right tooth and turn it if needed. (S skips.)"; }
             Draw();
@@ -135,6 +161,29 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Teaching: no suggestion", ex); }
         }
 
+        void QuizGuess()
+        {
+            teeth.Text = ""; quizGuess = 0;
+            guess.Text = "Hataba has his guess. What tooth is it?";
+            try { var b = Brain.Look(g, x.Rotation, x.FlipH); quizGuess = b.Fdi; }
+            catch (Exception ex) { Log.Write("Quiz: no guess", ex); }
+            if (quizGuess == 0) guess.Text = "Hataba isn't sure about this one — your answer teaches him.";
+        }
+
+        void QuizDone()
+        {
+            var s = Settings.Current;
+            if (s != null)
+            {
+                s.HatabaQuizAsked += quizAsked; s.HatabaQuizMatched += quizMatched; s.HatabaQuizDay = DateTime.Today.ToString("yyyy-MM-dd");
+                try { s.Save(); } catch { }
+            }
+            if (saved == 0) return;
+            Hataba.Say(quizAsked == 0 ? "Thanks — " + saved + " new lessons for me. I wasn't sure about any of them yet."
+                : quizMatched == quizAsked ? "We agreed on all " + quizAsked + "! Thanks for the quiz. 🎉"
+                : "We agreed on " + quizMatched + " of " + quizAsked + ". I'll learn the ones I missed — thanks!", quizMatched == quizAsked && quizAsked > 0 ? HatabaMood.Party : HatabaMood.Love, 8);
+        }
+
         void Draw()
         {
             if (x == null || g == null) return;
@@ -157,6 +206,15 @@ namespace ElhattabXRay
             var xi = x; var gi = g;
             System.Threading.Tasks.Task.Run(() => { try { Assistant.Learn(xi, gi, true); } catch { } });
             saved++;
+            if (quiz)
+            {
+                if (quizGuess > 0)
+                {
+                    quizAsked++; bool same = nums.Contains(quizGuess); if (same) quizMatched++;
+                    lastResult = "Last one: you " + x.Teeth + ", Hataba " + quizGuess + (same ? " — agreed ✓" : " — he'll learn yours");
+                }
+                else lastResult = "Last one: you " + x.Teeth + " — a new lesson for him";
+            }
             Next();
         }
 

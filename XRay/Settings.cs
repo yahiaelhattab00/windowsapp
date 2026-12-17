@@ -89,6 +89,12 @@ namespace ElhattabXRay
         public bool HatabaWipe { get; set; }              // he wipes the screen clean now and then, or when asked (this PC)
         public bool HatabaFire { get; set; }              // flames on the window when you keep clicking him (this PC)
         public int HatabaSoundLevel { get; set; }        // Hataba's sounds: 0 normal, 1 soft, 2 off (this PC only)
+        public bool HatabaTalks { get; set; }             // false (2.76+): he stays quiet unless called or something needs the doctor
+        public bool HatabaAutoNap { get; set; }           // he naps (Do Not Disturb) while an X-ray is being taken, until it's closed
+        public Dictionary<string, int> HatabaVotes { get; set; }   // 👍 (+1) / 👎 (-1) per kind of note he shows
+        public int HatabaQuizAsked { get; set; }          // quiz X-rays where Hataba had a guess (this PC)
+        public int HatabaQuizMatched { get; set; }        // … and agreed with the doctor
+        public string HatabaQuizDay { get; set; }         // the last day he offered a quiz
         public bool OnlineOn { get; set; }                // Hataba's online brain (Claude), off by default
         public string OnlineKey { get; set; }             // the doctor's Anthropic API key, encrypted for this Windows user
         public int OnlineModel { get; set; }              // 0 Sonnet, 1 Opus, 2 Haiku
@@ -295,7 +301,7 @@ namespace ElhattabXRay
             StartKpIfClosed = true;
             SensorButtonId = "MainInterface.widget_maininterface_interface.PatientInterface.PatientInterfaceAcquisition.widget_9.pushButton_collection_2";
             SensorOpenName = "Open"; SensorClosedName = "Close";
-            AutoFile = true; ShowNewBig = true; BringToFront = true; CaptureProgress = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true;
+            AutoFile = true; ShowNewBig = true; BringToFront = true; CaptureProgress = true; AutoRotate = true; HatabaFixesXrays = true; HatabaAsksFirst = true; HatabaFire = true; HatabaWipe = true; HatabaAutoNap = true;
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;

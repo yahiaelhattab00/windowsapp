@@ -169,6 +169,12 @@ namespace ElhattabXRay
 
         static System.Threading.Timer keepSync, keepStudy, keepBrain;
 
+        void OpenQuiz()
+        {
+            try { using (var f = new TeachForm(true)) f.ShowDialog(this); }
+            catch (Exception ex) { Log.Write("Hataba's quiz", ex); }
+        }
+
         void OpenTeaching()
         {
             try { using (var f = new TeachForm()) f.ShowDialog(this); }
@@ -211,7 +217,7 @@ namespace ElhattabXRay
                     var syncTimer = new System.Threading.Timer(_ => Assistant.Sync(), null, 600000, 600000);
                     keepStudy = new System.Threading.Timer(_ => Study(), null, 3 * 3600000, 3 * 3600000);   // a little more study every 3 hours
                     GC.KeepAlive(syncTimer); keepSync = syncTimer;
-                    keepBrain = new System.Threading.Timer(_ => Brain.Tick((m, ok) => Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12)), null, 30000, 600000);   // Colab brain arriving, night training
+                    keepBrain = new System.Threading.Timer(_ => Brain.Tick((m, ok) => Hataba.Say(m, ok ? HatabaMood.Party : HatabaMood.Think, 12, null, "study")), null, 30000, 600000);   // Colab brain arriving, night training
                     System.Threading.Thread.Sleep(Light.On ? 1500000 : 300000);   // 5 minutes after start (25 on a slower PC): not while the doctor is opening the first patients
                     Study();
                 }
@@ -248,7 +254,7 @@ namespace ElhattabXRay
                     if (k > 0) Log.Write("Hataba learned KP's picture from " + k + " more X-rays");
                 }
                 catch (Exception ex) { Log.Write("KP learning stopped", ex); }
-                if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8); }
+                if (n > 0) { Log.Write("Hataba studied " + n + " X-rays"); if (Assistant.StudyFast) Hataba.Say("Done studying! I learned from " + n + " X-rays. Ask me \"report card\" to see how I'm doing.", HatabaMood.Party, 8, null, "study"); }
             }
             catch (Exception ex) { Log.Write("Hataba's study stopped", ex); }      // runs on a helper thread: an error ends the study, never the app
             finally { studying = 0; Assistant.StudyFast = false; try { th.Priority = pri; } catch { } }
@@ -297,6 +303,7 @@ namespace ElhattabXRay
             if (!SafeStart.On) try
             {
                 Hataba.OpenTeaching = () => BeginInvoke((Action)OpenTeaching);
+                Hataba.OpenQuiz = () => BeginInvoke((Action)OpenQuiz);
                 Hataba.OpenTurning = () => BeginInvoke((Action)OpenTurning);
                 Hataba.OpenSettings = () => BeginInvoke((Action)(() => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); OpenSettings(); if (onSettings && setPage != null) setPage.ShowHataba(); }));
                 Settings.SharedChanged += () => { try { BeginInvoke((Action)(() => { try { Hataba.Restyle(); } catch { } })); } catch { } };
@@ -315,8 +322,8 @@ namespace ElhattabXRay
                 };
                 Hataba.Switched += OnHatabaSwitched;
                 if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
-                    Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14);
-                else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9);
+                    Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14, null, "greeting");
+                else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9, null, "greeting");
             }
             catch (Exception ex) { Log.Write("Hataba could not start", ex); }
 
@@ -1950,6 +1957,7 @@ namespace ElhattabXRay
         CaptureToast toast;
         void ShowToast(CaptureToast.Step step, string title, string detail, Bitmap pic = null)
         {
+            if (step == CaptureToast.Step.Receiving || step == CaptureToast.Step.Saving) Hataba.PatientInChair();   // he naps while the X-ray is taken
             if (!S.CaptureProgress) { if (pic != null) pic.Dispose(); return; }
             try
             {
@@ -2001,10 +2009,12 @@ namespace ElhattabXRay
             QueueRefresh();
             Chairside.NewXray(x, p);
             var fix = OrientFix.Pending(x); var sug = fix == null ? OrientFix.SuggestionFor(x) : null;
+            Hataba.PatientInChair();
             Hataba.Say("New X-ray" + (p != null ? " for " + (p.Name ?? "").Trim().Split(' ')[0] : "") + "! "
                 + (fix != null ? "I " + fix.What + " so it reads the right way. Ctrl+Z puts it back."
                    : sug != null ? "I think it should be " + sug.What.Replace("turned it", "turned").Replace("mirrored it", "mirrored") + ". Open it and tell me if I'm right."
-                   : "Let me have a look…"), HatabaMood.Think, fix != null || sug != null ? 8 : 5);
+                   : p == null ? "It went to the Inbox — pick the patient for it." : "Let me have a look…"), HatabaMood.Think, fix != null || sug != null ? 8 : 5,
+                null, fix != null ? "autofix" : p == null ? "unfiled" : "newxray");
             if (S.ShowNewBig) OpenViewer(x.Id);
             if (S.BringToFront)
             {
@@ -2097,7 +2107,7 @@ namespace ElhattabXRay
             if (viewer == null || viewer.IsDisposed)
             {
                 viewer = new ViewerForm(S);
-                viewer.FormClosed += (s, e) => { viewer = null; };
+                viewer.FormClosed += (s, e) => { viewer = null; Hataba.PatientDone(); };
                 viewer.TakeXray = pid =>
                 {
                     var p = Store.GetPatient(pid);
@@ -2439,8 +2449,8 @@ namespace ElhattabXRay
             Ui(() =>
             {
                 var fix = OrientFix.Pending(cur); var sug = fix == null ? OrientFix.SuggestionFor(cur) : null;
-                if (fix != null) Hataba.Say("I " + fix.What + " so it reads the right way. Ctrl+Z puts it back.", HatabaMood.Think, 8);
-                else if (sug != null) Hataba.Say("I think it should be " + sug.What.Replace("turned it", "turned").Replace("mirrored it", "mirrored") + ". Open it and tell me if I'm right.", HatabaMood.Think, 8);
+                if (fix != null) Hataba.Say("I " + fix.What + " so it reads the right way. Ctrl+Z puts it back.", HatabaMood.Think, 8, null, "autofix");
+                else if (sug != null) Hataba.Say("I think it should be " + sug.What.Replace("turned it", "turned").Replace("mirrored it", "mirrored") + ". Open it and tell me if I'm right.", HatabaMood.Think, 8, null, "turnask");
             });
         }
 

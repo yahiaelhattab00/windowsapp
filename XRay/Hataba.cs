@@ -31,7 +31,7 @@ namespace ElhattabXRay
             var s = Settings.Current; if (s == null || s.AssistantOn == on) return;
             s.AssistantOn = on; s.Save();
             foreach (var b in buddies.ToList()) b.UpdateShown();
-            if (on) Say(Pick("I'm back! I'll read your X-rays with you.", "Hataba here — ready when you are.", "Back at work, doctor!"), HatabaMood.Wave, 6);
+            if (on) Say(Talks ? Pick("I'm back! I'll read your X-rays with you.", "Hataba here — ready when you are.", "Back at work, doctor!") : "I'm back. I'll stay quiet — click me when you want me.", HatabaMood.Wave, 6);
             var c = Switched; if (c != null) c();
         }
         public static void Toggle() { Set(!On); }
@@ -56,19 +56,143 @@ namespace ElhattabXRay
             return front == host;
         }
 
-        /// <summary>Hataba says something (in the window the doctor is using).</summary>
-        public static void Say(string text, HatabaMood mood = HatabaMood.Idle, int seconds = 8, Form only = null)
+        /// <summary>Hataba says something (in the window the doctor is using).
+        /// kind: null when the doctor asked (always said); otherwise what sort of note it is ("findings", "newxray"…), which
+        /// decides whether he says it now, keeps it for when you click him (a gold dot on him), or keeps it to himself.</summary>
+        public static void Say(string text, HatabaMood mood = HatabaMood.Idle, int seconds = 8, Form only = null, string kind = null)
         {
             if (!On || string.IsNullOrEmpty(text)) return;
             // called from helper threads too (study, training, the brain timer): the bubble is a window, so it is shown on the window's thread
-            if (OnUiThread(() => Say(text, mood, seconds, only))) return;
+            if (OnUiThread(() => Say(text, mood, seconds, only, kind))) return;
+            string how = Decide(kind);
+            if (how == "drop") return;
             foreach (var b in buddies.ToList())
             {
                 if (only != null && b.Host != only) continue;
+                if (how == "wait") { if (only != null || IsFront(b.Host)) b.Wait(text, mood, kind); continue; }
                 if (only == null && !IsFront(b.Host)) { b.Remember(text, mood); continue; }
-                b.Speak(text, mood, seconds);
+                b.Speak(text, mood, seconds, kind);
             }
         }
+
+        // ================================================================ quiet by default (2.76)
+        /// <summary>True: he chats by himself as before (greetings, comments, weather…). False (the default): he only speaks
+        /// when you click or call him, or when something needs you.</summary>
+        public static bool Talks { get { var s = Settings.Current; return s != null && s.HatabaTalks; } }
+        public static void SetTalks(bool on)
+        {
+            var s = Settings.Current; if (s == null) return;
+            s.HatabaTalks = on; s.Save();
+        }
+
+        /// <summary>The kinds of note he makes by himself, as the doctor would call them (for 👍/👎 and Settings).</summary>
+        public static readonly Dictionary<string, string> KindNames = new Dictionary<string, string>
+        {
+            { "findings", "what he sees on an X-ray" }, { "online", "his online brain's reading" }, { "newxray", "comments on new X-rays" },
+            { "unfiled", "X-rays that went to the Inbox" }, { "autofix", "when he turns an X-ray" }, { "turnask", "his turn suggestions" },
+            { "study", "study and training news" }, { "quiz", "quiz invitations" }, { "sensor", "the sensor not connected" },
+            { "sensorok", "the sensor coming back" }, { "greeting", "hello when the app opens" }, { "thanks", "thank-yous" }, { "chitchat", "chit-chat" },
+        };
+        /// <summary>When he's quiet: show (it needs you), wait (a gold dot until you click him) or drop.</summary>
+        static readonly Dictionary<string, string> quietRule = new Dictionary<string, string>
+        {
+            { "unfiled", "show" }, { "autofix", "show" }, { "sensor", "show" },
+            { "findings", "wait" }, { "online", "wait" }, { "turnask", "wait" }, { "newxray", "wait" }, { "study", "wait" }, { "quiz", "wait" },
+            { "sensorok", "drop" }, { "greeting", "drop" }, { "thanks", "drop" }, { "chitchat", "drop" },
+        };
+
+        public static int Vote(string kind)
+        {
+            var s = Settings.Current; int v;
+            return kind != null && s != null && s.HatabaVotes != null && s.HatabaVotes.TryGetValue(kind, out v) ? v : 0;
+        }
+        /// <summary>👍 (+1), 👎 (-1) or forget (0) for one kind of note.</summary>
+        public static void SetVote(string kind, int v)
+        {
+            var s = Settings.Current; if (s == null || string.IsNullOrEmpty(kind)) return;
+            if (s.HatabaVotes == null) s.HatabaVotes = new Dictionary<string, int>();
+            if (v == 0) s.HatabaVotes.Remove(kind); else s.HatabaVotes[kind] = v;
+            s.Save();
+        }
+        public static string KindName(string kind) { string n; return kind != null && KindNames.TryGetValue(kind, out n) ? n : kind ?? ""; }
+
+        /// <summary>"show", "wait" or "drop" for a note of this kind, right now.</summary>
+        public static string Decide(string kind) { return kind == null ? "show" : Decide(kind, Vote(kind), NapAsked, Dnd, Talks); }
+        internal static string Decide(string kind, int v, bool napAsked, bool dnd, bool talks)
+        {
+            if (kind == null) return "show";                       // the doctor asked
+            if (v < 0) return "drop";                              // 👎: never again
+            string rule; if (!quietRule.TryGetValue(kind, out rule)) rule = "wait";
+            if (napAsked) return rule == "drop" ? "drop" : "wait"; // Do Not Disturb: nothing out loud
+            if (dnd) return rule;                                  // X-ray being taken: only what needs you now
+            if (talks || v > 0) return "show";                     // chatty, or 👍 on this kind
+            return rule;
+        }
+
+        /// <summary>Build check: ElhattabXRay.exe --selftest-quiet folder (quiet rules, Do Not Disturb, retake count).</summary>
+        public static int QuietSelfTest(string folder)
+        {
+            var log = new List<string>(); int fails = 0;
+            Action<bool, string> ok = (c, what) => { log.Add((c ? "ok   " : "FAIL ") + what); if (!c) fails++; };
+            try
+            {
+                System.IO.Directory.CreateDirectory(folder);
+                ok(Decide(null, 0, true, true, false) == "show", "asked: always answers, even napping");
+                ok(Decide("greeting", 0, false, false, false) == "drop", "quiet: no greeting");
+                ok(Decide("chitchat", 0, false, false, false) == "drop", "quiet: no chit-chat");
+                ok(Decide("findings", 0, false, false, false) == "wait", "quiet: findings wait as a gold dot");
+                ok(Decide("unfiled", 0, false, false, false) == "show", "quiet: Inbox X-ray still shown");
+                ok(Decide("autofix", 0, false, true, false) == "show", "X-ray being taken: his turn still shown");
+                ok(Decide("newxray", 0, false, true, true) == "wait", "X-ray being taken: comments wait, even when chatty");
+                ok(Decide("unfiled", 0, true, true, false) == "wait", "Do Not Disturb: even Inbox waits");
+                ok(Decide("greeting", 0, false, false, true) == "show", "talks by himself: greeting shown");
+                ok(Decide("findings", 1, false, false, false) == "show", "thumbs up: findings shown while quiet");
+                ok(Decide("unfiled", -1, false, false, true) == "drop", "thumbs down: never again, even chatty");
+                ok(Decide("somethingnew", 0, false, false, false) == "wait", "unknown kind waits");
+                var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
+                Func<int, string, string, string, bool, XImage> X = (min, pat, teeth, series, hidden) => new XImage { PatientId = pat, Taken = t0.AddMinutes(min).ToString("yyyy-MM-dd HH:mm:ss"), Teeth = teeth, SeriesId = series, Hidden = hidden };
+                var day = new List<XImage> { X(0, "a", "46", "", false), X(1, "a", "46", "", false), X(2, "a", "36", "", false), X(10, "a", "36", "", false), X(11, "b", "11", "s1", false), X(12, "b", "11", "s1", false), X(20, "c", "", "", true) };
+                int r = HatabaCard.Retakes(day);
+                ok(r == 2, "retakes: same tooth within 3 min + a removed one = 2 (got " + r + ")");
+            }
+            catch (Exception ex) { log.Add("FAIL " + ex); fails++; }
+            try { System.IO.File.WriteAllLines(System.IO.Path.Combine(folder, "report.txt"), log); } catch { }
+            return fails == 0 ? 0 : 1;
+        }
+
+        // ---------------------------------------------------------------- Do Not Disturb
+        static DateTime napUntil = DateTime.MinValue, busyUntil = DateTime.MinValue;
+        /// <summary>He naps and says nothing: you asked (Do Not Disturb), or an X-ray is being taken and hasn't been closed yet.</summary>
+        public static bool Dnd { get { var s = Settings.Current; var now = DateTime.Now; return now < napUntil || (s != null && s.HatabaAutoNap && now < busyUntil); } }
+        public static bool NapAsked { get { return DateTime.Now < napUntil; } }
+        /// <summary>An X-ray is being taken: he naps until it is closed (at most 15 minutes after the last one).</summary>
+        public static void PatientInChair() { busyUntil = DateTime.Now.AddMinutes(15); LastXray = DateTime.Now; }
+        public static DateTime LastXray = DateTime.MinValue;
+        static readonly DateTime started = DateTime.Now;
+        /// <summary>A quiet moment for the daily quiz offer: you're at the PC, no X-ray for 45 min, app open 20 min, not offered today.</summary>
+        public static bool QuizTime(double idleMinutes)
+        {
+            var s = Settings.Current; var now = DateTime.Now;
+            return s != null && !Dnd && idleMinutes < 2 && now - LastXray > TimeSpan.FromMinutes(45) && now - started > TimeSpan.FromMinutes(20)
+                && s.HatabaQuizDay != now.ToString("yyyy-MM-dd") && Vote("quiz") >= 0 && now.Hour >= 9 && now.Hour < 22;
+        }
+        /// <summary>The new X-ray's window was closed: he wakes (unless you asked for Do Not Disturb).</summary>
+        public static void PatientDone() { if (busyUntil > DateTime.Now) busyUntil = DateTime.Now; }
+        /// <summary>Do Not Disturb for a while (null: until you wake him).</summary>
+        public static void Nap(TimeSpan? howLong) { napUntil = howLong.HasValue ? DateTime.Now + howLong.Value : DateTime.MaxValue; }
+        public static void WakeUp() { napUntil = DateTime.MinValue; busyUntil = DateTime.MinValue; }
+        public static string DndText
+        {
+            get
+            {
+                if (!Dnd) return "";
+                if (napUntil == DateTime.MaxValue) return "Do Not Disturb until you wake me";
+                if (DateTime.Now < napUntil) return "Do Not Disturb until " + napUntil.ToString(Settings.TimeFormat);
+                return "Napping while the X-ray is open";
+            }
+        }
+
+        public static Action OpenQuiz;
 
         /// <summary>From a helper thread: hands the work to the window's thread and returns true (the caller stops there).</summary>
         static bool OnUiThread(Action work)
@@ -853,7 +977,28 @@ namespace ElhattabXRay
             host.Shown += (s, e) => UpdateShown();
             var menu = new ContextMenuStrip();
             menu.Items.Add("Chat with Hataba…   (Ctrl+Shift+J)", null, (s, e) => OpenChat());
-            menu.Items.Add("What do you see?", null, (s, e) => Clicked());
+            menu.Items.Add("What do you see?", null, (s, e) => SayWhatNow());
+            menu.Items.Add("His card — today and how I'm doing", null, (s, e) => ShowCard());
+            menu.Items.Add("Quiz me — 5 X-rays…", null, (s, e) => { var q = Hataba.OpenQuiz; if (q != null) q(); });
+            var dnd = new ToolStripMenuItem("Do Not Disturb");
+            var dnd1 = new ToolStripMenuItem("For 1 hour", null, (s, e) => { Hataba.Nap(TimeSpan.FromHours(1)); bubble.Hide(); });
+            var dndAll = new ToolStripMenuItem("Until I wake him", null, (s, e) => { Hataba.Nap(null); bubble.Hide(); });
+            var wake = new ToolStripMenuItem("Wake him up", null, (s, e) => Hataba.WakeUp());
+            var autoNap = new ToolStripMenuItem("Nap while an X-ray is being taken", null, (s, e) => { var st = Settings.Current; if (st == null) return; st.HatabaAutoNap = !st.HatabaAutoNap; st.Save(); });
+            dnd.DropDownItems.AddRange(new ToolStripItem[] { dnd1, dndAll, wake, new ToolStripSeparator(), autoNap });
+            menu.Items.Add(dnd);
+            var talks = new ToolStripMenuItem("Talk by himself (greetings, comments, chit-chat)", null, (s, e) =>
+            {
+                Hataba.SetTalks(!Hataba.Talks);
+                Speak(Hataba.Talks ? "Okay, I'll chat again — greetings, comments, the weather. 👎 on anything you don't want." : "Okay, I'll stay quiet. Click me when you want me; a gold dot means I have a note.", HatabaMood.Happy, 6);
+            });
+            menu.Items.Add(talks);
+            menu.Opening += (s, e) =>
+            {
+                talks.Checked = Hataba.Talks; wake.Enabled = Hataba.Dnd; dnd.Checked = Hataba.Dnd;
+                dnd.Text = Hataba.Dnd ? "Do Not Disturb — " + Hataba.DndText.Replace("Do Not Disturb ", "") : "Do Not Disturb";
+                autoNap.Checked = Settings.Current != null && Settings.Current.HatabaAutoNap;
+            };
             var askOnline = new ToolStripMenuItem("Ask my online brain to read this X-ray ☁", null, (s, e) => { OpenChat(); chat.SendOnline("Please read this X-ray."); });
             menu.Items.Add(askOnline);
             var teach = new ToolStripMenuItem("Teach me: this X-ray is…");
@@ -990,7 +1135,7 @@ namespace ElhattabXRay
             }
         }
         /// <summary>He may chat about himself (weather, naps, sneezes): never on the X-ray viewer, never right after you worked.</summary>
-        bool Chatty { get { return place != "viewer" && DateTime.Now >= quietUntil; } }
+        bool Chatty { get { return place != "viewer" && DateTime.Now >= quietUntil && Hataba.Talks && !Hataba.Dnd && Hataba.Vote("chitchat") >= 0; } }
 
         /// <summary>The empty black strip beside the X-ray (screen pixels) where he and his bubble live: the right one,
         /// or the left one when the right is too narrow. Empty when there's no room beside the X-ray.</summary>
@@ -1087,7 +1232,7 @@ namespace ElhattabXRay
             }
             if (move == Move.None)
             {
-                if (vig != null || life == "asleep" || life == "sick") return;      // busy with a little scene, asleep or ill
+                if (vig != null || life == "asleep" || life == "sick" || Hataba.Dnd) return;      // busy with a little scene, asleep, ill or napping (Do Not Disturb)
                 // now and then he hides by himself for a while: shy, sleepy, cold or bored (more often when sleepy, bored, cold or late)
                 if (DateTime.Now >= nextHide && !dragging && !bubble.Visible && DateTime.Now >= moodUntil)
                 {
@@ -1168,10 +1313,19 @@ namespace ElhattabXRay
                 string was = life;
                 life = sensorBad ? "sick" : idle > 60 || ((h >= 0 && h < 6) && idle > 5) ? "asleep" : idle > 25 || (h >= 22 && idle > 3) ? "sleepy" : idle > 8 ? "bored" : "awake";
                 if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible && Chatty) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
-                else if (life == "sick" && was != "sick") { vig = null; if (!bubble.Visible) bubble.Say("I don't feel well… the sensor isn't connected. 🤒", 6); }
-                else if (was == "sick" && life != "sick") { React(HatabaMood.Party, true); if (!bubble.Visible) bubble.Say("All better — the sensor is back! 💪", 4); }
+                else if (life == "sick" && was != "sick") { vig = null; Notice("sensor", "I don't feel well… the sensor isn't connected. 🤒", 6); }
+                else if (was == "sick" && life != "sick") { React(HatabaMood.Party, Hataba.Talks && !Hataba.Dnd); if (Note != null && NoteKind == "sensor") ClearNote(); Notice("sensorok", "All better — the sensor is back! 💪", 4); }
                 else if (life == "asleep" && was != "asleep") vig = null;
+                if (place == "main" && life == "awake" && Note == null && Hataba.QuizTime(idle))
+                {
+                    var s = Settings.Current; s.HatabaQuizDay = now.ToString("yyyy-MM-dd"); try { s.Save(); } catch { }
+                    Hataba.Say("Quiet moment? Quiz me on 5 X-rays — you label them, I learn. Click me → Quiz me.", HatabaMood.Happy, 10, Host, "quiz");
+                }
             }
+            bool napping = Hataba.Dnd;
+            if (wasNapping && !napping) { vig = null; move = Move.None; DoMove("Wave", false); }      // waking up: a quiet stretch and wave
+            wasNapping = napping;
+            if (napping) { vig = null; face = "sleep"; props = new[] { (t / 14) % 2 == 0 ? "z1" : "z2" }; bob = 0; flip = false; return; }   // Do Not Disturb
             if (now < moodUntil) return;                                     // a reaction is showing: keep his face
             if (now < sadUntil) { face = "sad"; return; }
             if (life == "asleep") { face = "sleep"; props = new[] { (t / 14) % 2 == 0 ? "z1" : "z2" }; bob = 0; flip = false; return; }
@@ -1187,7 +1341,8 @@ namespace ElhattabXRay
             if (life == "bored") face = "bored";
         }
 
-        void DoSneeze() { React(HatabaMood.Shock); HatabaSound.Sneeze(); if (!bubble.Visible && Chatty) bubble.Say("Achoo! 🤧", 2); }
+        bool wasNapping;
+        void DoSneeze() { React(HatabaMood.Shock); if (Hataba.Talks) HatabaSound.Sneeze(); if (!bubble.Visible && Chatty) bubble.Say("Achoo! 🤧", 2); }
 
         public static readonly string[] Scenes = { "read", "coffee", "music", "ball", "brush", "lunch", "workout", "study", "nap", "love" };
 
@@ -1299,15 +1454,40 @@ namespace ElhattabXRay
 
         public void SetMood(HatabaMood m) { restMood = m; if (DateTime.Now >= moodUntil) mood = m; }
 
-        public void Speak(string text, HatabaMood m, int seconds)
+        public void Speak(string text, HatabaMood m, int seconds, string kind = null)
         {
             lastText = text; lastMood = m;
+            if (kind != null && waitText == text) waitText = null;
             StopHide();                                       // something to say: he comes back up
             mood = m; moodUntil = DateTime.Now.AddSeconds(Math.Min(seconds, 4));
             if (!Visible) { pending = text; pendingMood = m; return; }
             HatabaSound.Talk(text, m);
-            bubble.Say(text, seconds);
+            bubble.Say(text, seconds, kind);
         }
+
+        // ---- a note kept for when you click him (quiet, or napping): a small gold dot on him, no words, no sound
+        string waitText, waitKind; HatabaMood waitMood; DateTime waitAt;
+        public void Wait(string text, HatabaMood m, string kind)
+        {
+            waitText = text; waitKind = kind; waitMood = m; waitAt = DateTime.Now;
+            lastText = text; lastMood = m;
+        }
+        /// <summary>His kept note, if it is still fresh (20 minutes).</summary>
+        public string Note { get { return waitText != null && DateTime.Now - waitAt < TimeSpan.FromMinutes(20) ? waitText : null; } }
+        public string NoteKind { get { return Note != null ? waitKind : null; } }
+        public void ClearNote() { waitText = null; }
+
+        /// <summary>A note of his own (the sensor, chit-chat), said or kept by the same rules as Hataba.Say.</summary>
+        void Notice(string kind, string text, int seconds)
+        {
+            string how = Hataba.Decide(kind);
+            if (how == "drop") return;
+            if (how == "wait") { Wait(text, HatabaMood.Idle, kind); return; }
+            if (!bubble.Visible) bubble.Say(text, seconds, kind);
+        }
+
+        /// <summary>Viewer: he was dropped on the X-ray at this screen point (true: the window handled it).</summary>
+        public Func<Point, bool> DroppedAt;
 
         // ================================================================ poking him: he decides how he takes it
         readonly List<DateTime> pokes = new List<DateTime>();
@@ -1430,6 +1610,7 @@ namespace ElhattabXRay
 
         void Clicked()
         {
+            if (Hataba.Dnd) { ShowCard(); return; }            // napping: his card (with Wake up), no fuss
             if (move == Move.Hide)
             {
                 string why = hideWhy; StopHide(); React(HatabaMood.Shock); DoMove("Jump", false);
@@ -1438,6 +1619,24 @@ namespace ElhattabXRay
             }
             if (life != "asleep" && Poked()) return;
             if (life == "asleep") { life = "awake"; lifeCheck = DateTime.Now.AddSeconds(30); React(HatabaMood.Shock); DoMove("Jump"); Speak("Wha—?! I wasn't sleeping! …okay, maybe a little.", HatabaMood.Shock, 4); return; }
+            ShowCard();
+        }
+
+        // ---- his card: what he has for you, today's X-rays and retakes, how often he's right, Quiz / Do Not Disturb / Chat
+        HatabaCard card;
+        public void ShowCard()
+        {
+            if (card != null && !card.IsDisposed && card.Visible) { card.Close(); return; }
+            bubble.Hide();
+            card = new HatabaCard(this);
+            card.Show(Host);
+        }
+        internal string WhatNowText() { try { return WhatNow != null ? WhatNow() : null; } catch { return null; } }
+
+        /// <summary>"What do you see?": he tells you about the X-ray or patient on screen.</summary>
+        public void SayWhatNow()
+        {
+            if (Note != null) { var n = Note; var k = NoteKind; ClearNote(); Speak(n, waitMood, 12, k); return; }
             string say = WhatNow != null ? WhatNow() : null;
             if (string.IsNullOrEmpty(say)) say = lastText;
             if (string.IsNullOrEmpty(say) || (bubble.Visible && bubble.Text == say)) say = Hataba.Tips[tipIx++ % Hataba.Tips.Length];
@@ -1466,6 +1665,8 @@ namespace ElhattabXRay
                 dragging = false;
                 if (moved)
                 {
+                    // viewer: dropped on the X-ray, he looks at that spot (the window shows what he can do there)
+                    if (DroppedAt != null) { var at = Cursor.Position; try { DroppedAt(at); } catch (Exception ex) { Log.Write("Hataba drop", ex); } }
                     // he never stays in the way: walk to the nearest corner
                     var a = AreaOnScreen();
                     var mid = new Point(Location.X + Width / 2, Location.Y + Height / 2);
@@ -1541,6 +1742,13 @@ namespace ElhattabXRay
                     var all = props == null ? wear : wear.Concat(props.Where(p => p != null)).ToArray();
                     bool talk = bubble.Visible && DateTime.Now < bubble.TalkUntil && (t / 3) % 2 == 0;   // mouth moves with his chirps
                     HatabaArt.Draw(g, new RectangleF(0, peek * pz, Width, Height), mood, DateTime.Now < blinkEnd, LookAtMouse(pz), bob, 0, false, all, flip, face, talk);
+                    if (Note != null && !bubble.Visible && peek == 0)
+                    {
+                        // he has a note for you: a small square gold dot by his head (click him to read it)
+                        int d = 3 * pz, x0 = Width - d - pz, y0 = pz;
+                        using (var k = new SolidBrush(Color.FromArgb(38, 30, 28))) g.FillRectangle(k, x0 - pz, y0 - pz, d + 2 * pz, d + 2 * pz);
+                        using (var gb = new SolidBrush(Color.FromArgb(214, 176, 72))) g.FillRectangle(gb, x0, y0, d, d);
+                    }
                 }
                 SetBits(bmp);
             }
@@ -1611,7 +1819,13 @@ namespace ElhattabXRay
             BackColor = Color.FromArgb(38, 30, 28); DoubleBuffered = true; Cursor = Cursors.Hand;
             hide.Tick += (s, e) => { hide.Stop(); Hide(); };
             type.Tick += (s, e) => { shown = Math.Min(text.Length, shown + 2); Invalidate(); if (shown >= text.Length) type.Stop(); };
-            Click += (s, e) => { if (shown < text.Length) { shown = text.Length; Invalidate(); } else Hide(); };
+            MouseClick += (s, e) =>
+            {
+                if (kind != null && upBox.Contains(e.Location)) { Thumb(true); return; }
+                if (kind != null && downBox.Contains(e.Location)) { Thumb(false); return; }
+                if (shown < text.Length) { shown = text.Length; Invalidate(); } else Hide();
+            };
+            MouseMove += (s, e) => { Cursor = kind != null && (upBox.Contains(e.Location) || downBox.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; };
         }
         protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80 | 0x08000000; return cp; } }
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -1621,10 +1835,21 @@ namespace ElhattabXRay
 
         public DateTime ShownAt { get; private set; }
 
-        public void Say(string s, int seconds)
+        public void Say(string s, int seconds, string kind = null)
         {
-            try { SayNow(s ?? "", seconds); }
+            try { this.kind = kind; SayNow(s ?? "", seconds); }
             catch (Exception ex) { Log.Write("Hataba's bubble", ex); }
+        }
+
+        // 👍 / 👎 on a note he made by himself: he learns which kinds of note you want
+        string kind;
+        Rectangle upBox, downBox;
+        void Thumb(bool up)
+        {
+            string k = kind; if (k == null) return;
+            Hataba.SetVote(k, up ? 1 : -1);
+            Say(up ? "👍 Thanks — I'll keep telling you " + Hataba.KindName(k) + ", even when I'm quiet."
+                   : "👎 Okay — no more " + Hataba.KindName(k) + ". Settings → Hataba brings it back.", 4);
         }
 
         void SayNow(string s, int seconds)
@@ -1713,6 +1938,16 @@ namespace ElhattabXRay
             int tx = bw - P(46), step = P(4);
             using (var b = new SolidBrush(paper)) for (int i = 0; i < 2; i++) g.FillRectangle(b, tx + bd + i * step, bh - bd + i * step - step, P(16) - i * step - 2 * bd, step + (i == 0 ? bd : 0));
             TextRenderer.DrawText(g, "▶ HATABA · حطبة", head, new Rectangle(P(12), bd, bw - P(24), P(20)), gold, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            if (kind != null)
+            {
+                // 👍 👎 at the right of the title bar
+                int bx = P(26), by = bd + P(1), bh2 = P(18);
+                downBox = new Rectangle(bw - bd - P(6) - bx, by, bx, bh2); upBox = new Rectangle(downBox.Left - P(4) - bx, by, bx, bh2);
+                using (var tb = new SolidBrush(Color.FromArgb(70, 120, 88))) { g.FillRectangle(tb, upBox); g.FillRectangle(tb, downBox); }
+                TextRenderer.DrawText(g, "👍", head, upBox, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "👎", head, downBox, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            else { upBox = Rectangle.Empty; downBox = Rectangle.Empty; }
             TextRenderer.DrawText(g, text.Substring(0, Math.Min(shown, text.Length)) + (shown < text.Length ? "█" : ""), mono,
                 new Rectangle(P(14), P(30), bw - P(28), bh - P(36)), ink, TextFormatFlags.WordBreak | TextFormatFlags.Left);
         }

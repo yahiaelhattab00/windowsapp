@@ -69,7 +69,7 @@ namespace ElhattabXRay
             FormClosed += (s, e) =>
             {
                 if (shown != null) shown.Dispose();
-                if (saved > 0) Hataba.Say("Thanks for " + saved + " turning lessons! Train my brain in Settings → Hataba so I learn them.", HatabaMood.Love, 10);
+                if (saved > 0) Hataba.Say("Thanks for " + saved + " turning lessons! Train my brain in Settings → Hataba so I learn them.", HatabaMood.Love, 10, null, "thanks");
             };
         }
 
