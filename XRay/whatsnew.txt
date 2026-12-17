@@ -1,5 +1,2 @@
-Patients sorted by last X-ray, by default: whoever had an X-ray most recently is first, and the list re-sorts by itself after each new X-ray (patients with no X-ray yet come after).
-Check for updates and Refresh buttons beside the clock (Refresh is also F5).
-Case timer from the keyboard: F6 starts it (and, while it runs, marks a lap), F7 pauses / carries on, F8 ends it. Each X-ray also marks a lap. The timer shows the current lap; right-click it for every lap and Lap / Pause / End.
-Hataba reacts when the mouse comes over him.
-Hataba's marks on the X-ray show for 2 seconds, then fade away; the eye button shows them again.
+The Check for updates and Refresh buttons now show beside the clock (in 2.82.0 they sat hidden under it).
+Case timer buttons: ▶ start / lap / carry on (F6), ⏸ pause (F7), ■ end (F8), beside the timer on the patient page and in the X-ray viewer.
