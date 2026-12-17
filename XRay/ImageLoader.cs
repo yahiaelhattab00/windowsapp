@@ -13,6 +13,7 @@ namespace ElhattabXRay
         public int W, H;
         public byte[] Px;
         public bool[] Mask;          // pixels outside the sensor's picture (KP's cut corners), shown black
+        public byte[] Plain;         // the picture exactly as Windows shows the file (its own conversion to 8 bits, no stretching); null for DICOM
         public float[] F;            // full-precision picture (0..1) when the file is 16-bit; used for the enhancement
         public GrayImage(int w, int h) { W = w; H = h; Px = new byte[w * h]; }
     }
@@ -47,11 +48,23 @@ namespace ElhattabXRay
                     if (fmt != PixelFormats.Gray16) f = new FormatConvertedBitmap(f, PixelFormats.Gray16, null, 0);
                     var raw = new ushort[w * h];
                     f.CopyPixels(raw, w * 2, 0);
-                    return From16(raw, w, h, false);
+                    var g16 = From16(raw, w, h, false);
+                    // what Windows Photos shows for this file: the same system conversion from 16 to 8 bits, nothing else
+                    try
+                    {
+                        var src = dec.Frames[0];
+                        var asWindows = new FormatConvertedBitmap(src, PixelFormats.Gray8, null, 0);
+                        var plain = new byte[w * h];
+                        asWindows.CopyPixels(plain, w, 0);
+                        g16.Plain = plain;
+                    }
+                    catch { }
+                    return g16;
                 }
                 if (fmt != PixelFormats.Gray8) f = new FormatConvertedBitmap(f, PixelFormats.Gray8, null, 0);
                 var g = new GrayImage(w, h);
                 f.CopyPixels(g.Px, w, 0);
+                g.Plain = g.Px;                                  // an 8-bit file is already what Windows shows
                 return g;
             }
         }

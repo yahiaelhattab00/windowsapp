@@ -339,13 +339,14 @@ namespace ElhattabXRay
                         if (s.ImageTuning < 214) { s.DefaultStyle = 1; s.ImageTuning = 214; }   // 2.14: the new Natural is the tuned look
                         if (s.ImageTuning < 244) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 244; }   // 2.44: X-rays open exactly as their file, like Windows Photos
                         if (s.ImageTuning < 2452) { s.DefaultStyle = KpStyle; s.ImageTuning = 2452; }   // 2.45.2: X-rays open with KP Dental's look
+                        if (s.ImageTuning < 2770) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 2770; }   // 2.77.0: X-rays open exactly as the file does in Windows
                         s.sharedSig = s.SharedSig();
                         return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read (" + Path.GetFileName(file) + ")", ex); if (file == FilePath) damaged = true; }
             if (damaged) Store.KeepDamaged(FilePath);
-            return new Settings { ThemeMode = 0, ImageTuning = 2452 };
+            return new Settings { ThemeMode = 0, ImageTuning = 2770 };
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)

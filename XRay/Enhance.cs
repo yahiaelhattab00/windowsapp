@@ -53,6 +53,13 @@ namespace ElhattabXRay
         /// save next to it; an 8-bit file is shown exactly as it is.</summary>
         public static GrayImage Raw(GrayImage g)
         {
+            // the file as Windows opens it: the same pixels, no stretch and no black corners
+            if (g.Plain != null && g.Plain.Length == g.W * g.H)
+            {
+                var pl = new GrayImage(g.W, g.H);
+                Buffer.BlockCopy(g.Plain, 0, pl.Px, 0, g.Plain.Length);
+                return pl;
+            }
             int n = g.W * g.H; var o = new GrayImage(g.W, g.H) { Mask = g.Mask };
             for (int i = 0; i < n; i++)
             {
