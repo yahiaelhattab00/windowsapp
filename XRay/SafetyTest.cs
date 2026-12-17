@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -78,6 +79,35 @@ namespace ElhattabXRay
                 st.RecentOpened.Add("bad"); st.RecentOpened.Add("r3|not a date"); st.RecentOpened.Add(null);
                 var odd = st.Recent();
                 check(odd.Count == 13 && odd.Count(x => x.Key == "r3") == 1 && odd.Last().Key == "bad", "odd lines in Recently opened don't break it");
+
+                // 8. phone copies (2.77): only linked patients, not removed, in range; the version follows the look; copies fit the clinic app
+                var ps = new Settings();
+                check(PhoneCopy.Months(0) == 12 && PhoneCopy.Months(1) == 3 && PhoneCopy.Months(2) == 0 && PhoneCopy.Months(3) == -1, "phone copies: the range setting means 12 months by default, 3 months, all, or off");
+                var now = new DateTime(2026, 12, 17, 12, 0, 0);
+                var imgs = new List<XImage> {
+                    new XImage { Id = "a", PatientId = "p1", Taken = "2026-12-01 10:00:00" },
+                    new XImage { Id = "b", PatientId = "p1", Taken = "2026-12-02 10:00:00", Hidden = true },
+                    new XImage { Id = "c", PatientId = "", Taken = "2026-12-03 10:00:00" },
+                    new XImage { Id = "d", PatientId = "p2", Taken = "2026-12-04 10:00:00" },
+                    new XImage { Id = "e", PatientId = "p1", Taken = "2025-06-01 10:00:00" } };
+                Func<string, string> stOf = id => id == "p1" ? "s" : "m";
+                check(string.Join(",", PhoneCopy.Wanted(ps, stOf, imgs, now).Select(x => x.Id)) == "a", "phone copies: only X-rays of linked patients, not removed, filed, and within 12 months");
+                ps.PhoneCopies = 2; check(string.Join(",", PhoneCopy.Wanted(ps, stOf, imgs, now).Select(x => x.Id)) == "a,e", "phone copies: All includes older X-rays");
+                ps.PhoneCopies = 3; check(PhoneCopy.Wanted(ps, stOf, imgs, now).Count == 0, "phone copies: Off sends nothing (and the clinic app's copies are taken off)");
+                ps.PhoneCopies = 0;
+                var vx = new XImage { Id = "v", PatientId = "p1" }; string v1 = PhoneCopy.Ver(vx, ps);
+                check(v1 == PhoneCopy.Ver(vx, ps), "phone copies: an unchanged X-ray keeps its version (not sent again)");
+                vx.Brightness = 20; string v2 = PhoneCopy.Ver(vx, ps); vx.Brightness = 0; vx.Rotation = 90; string v3 = PhoneCopy.Ver(vx, ps);
+                check(v2 != v1 && v3 != v1 && v3 != v2, "phone copies: a brightness change or a turn makes a new version, so the phone shows it");
+                using (var big = new Bitmap(3000, 2000, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+                {
+                    var rnd = new Random(7);
+                    using (var g = Graphics.FromImage(big)) for (int i = 0; i < 4000; i++) using (var br = new SolidBrush(Color.FromArgb(rnd.Next(256), rnd.Next(256), rnd.Next(256)))) g.FillRectangle(br, rnd.Next(3000), rnd.Next(2000), 40, 40);
+                    var cp = PhoneCopy.Make(big);
+                    check(cp != null && cp.W == 1600 && cp.H == 1067 && cp.Thumb[0] == 0xFF && cp.Thumb[1] == 0xD8 && cp.Full[0] == 0xFF && cp.Full[1] == 0xD8 && cp.Thumb.Length + cp.Full.Length < 1900 * 1024 && cp.Thumb.Length < cp.Full.Length,
+                        "phone copies: a phone-sized JPEG (1600 px) and a small one, together under the clinic app's 1.9 MB" + (cp == null ? "" : " (" + cp.Thumb.Length / 1024 + " KB + " + cp.Full.Length / 1024 + " KB)"));
+                    using (var small = new Bitmap(800, 600)) { var cs = PhoneCopy.Make(small); check(cs != null && cs.W == 800 && cs.H == 600, "phone copies: a small X-ray is never made bigger"); }
+                }
 
                 try { Directory.Delete(root, true); } catch { }
             }

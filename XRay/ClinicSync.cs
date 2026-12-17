@@ -533,6 +533,8 @@ namespace ElhattabXRay
             S.ClinicToken = string.IsNullOrEmpty(plain) ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Encoding.UTF8.GetBytes("ElhattabXRay|clinic"), DataProtectionScope.LocalMachine));
             S.Save();
         }
+        /// <summary>The link token for the phone copies (PhoneCopy), "" when not linked.</summary>
+        internal static string TokenNow() { return Token(Settings.Current); }
         static string Token(Settings S)
         {
             if (S == null || string.IsNullOrEmpty(S.ClinicToken)) return "";
