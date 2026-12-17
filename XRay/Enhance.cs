@@ -56,7 +56,7 @@ namespace ElhattabXRay
             // the file as Windows opens it: the same pixels, no stretch and no black corners
             if (g.Plain != null && g.Plain.Length == g.W * g.H)
             {
-                var pl = new GrayImage(g.W, g.H);
+                var pl = new GrayImage(g.W, g.H) { Mask = g.Mask };
                 Buffer.BlockCopy(g.Plain, 0, pl.Px, 0, g.Plain.Length);
                 return pl;
             }
@@ -72,13 +72,110 @@ namespace ElhattabXRay
 
         static double Tone(double x) { return ToneC + ToneA / (1 + Math.Exp(-ToneK * (x - ToneX0))); }
 
+        // ---------------------------------------------------------- 2.80: the clear look, matched to Victor Ray
+        // The sensor's files are soft (its optics blur about 5 pixels). Victor Ray, measured on the clinic's own X-ray:
+        // it undoes part of that blur, then lifts each size of detail (canal walls and PDL 2–8 px, trabeculae 4–16 px,
+        // root outlines 16–32 px) 2 to 3.5 times, then a darkening tone curve. The old looks were fitted to KP's small
+        // 300-pixel previews, which hide fine detail, so they came out soft at full size.
+        // Fine sizes are lifted only where there is real structure: anything at the level of the sensor's grain is left
+        // as it is (noise-aware "coring"), so the grain does not grow into worms when you zoom in.
+        public class Look { public double Den, K, Core, Gam, S, Lo = 0.5, Hi = 99.8; public double[] Gain; }   // Lo/Hi: % of the X-ray put to pure black / white
+        static readonly double[] LookSigma = { 1, 2, 4, 8, 16, 32, 64 };                 // full-resolution pixels
+        public static readonly Look[] Looks =
+        {
+            new Look { Den = 1.3, K = 0.02, Core = 1.6, Gam = 2.3, S = 0, Gain = new[] { 1.0, 1.8, 3.0, 2.8, 2.4, 1.0, 1.0 } },          // Soft: grain smoothed (like Victor's Natural)
+            new Look { Den = 0.9, K = 0.02, Core = 1.2, Gam = 2.21, S = 0, Gain = new[] { 1.5, 3.2, 4.2, 2.5, 1.8, 1.0, 1.0 } },           // Natural: fitted to Victor's Original
+            new Look { Den = 0.6, K = 0.012, Core = 1.0, Gam = 2.25, S = 0, Gain = new[] { 2.2, 3.8, 4.6, 2.6, 1.9, 1.0, 1.0 } },          // Crisp: sharpest edges
+        };
+        public static Look EndoLook = new Look { Den = 0.4, K = 0.012, Core = 0.9, Gam = 2.0, S = 0, Lo = 3, Hi = 97, Gain = new[] { 2.4, 4.2, 6.0, 4.8, 3.4, 1.6, 1.0 } };   // canals, files, apices
+
         /// <param name="scale">size of this image compared with the full X-ray (previews are smaller)</param>
         public static GrayImage Apply(GrayImage g, int style, double scale = 1.0, int filter = 0, int sharpen = 0)
         {
             if (style == 3) return Raw(g);
-            if (style == 4) style = 1;                        // KP's own copy is swapped in by ImageOps.Render; without one, Natural, which is matched to KP's look
+            if (style == 4) return Learned(g, 1, scale, sharpen);   // KP Dental's look (learned from KP's own pictures), at full detail
             style = Math.Max(0, Math.Min(2, style));
-            if (filter != 1) return Learned(g, style, scale, sharpen);
+            return Clear(g, filter == 1 ? EndoLook : Looks[style], scale, sharpen);
+        }
+
+        /// <summary>The clear look: grain clean-up, part of the sensor's blur undone, each size of detail lifted
+        /// (fine ones only above the grain), then the tone curve.</summary>
+        public static GrayImage Clear(GrayImage g, Look p, double scale, int sharpen)
+        {
+            int w = g.W, h = g.H, n = w * h;
+            var f = new float[n];
+            if (g.F != null) Array.Copy(g.F, f, n); else for (int i = 0; i < n; i++) f[i] = g.Px[i] / 255f;
+            if (g.Mask != null)
+            {
+                var vals = new List<float>();
+                for (int i = 0; i < n; i += 7) if (!g.Mask[i]) vals.Add(f[i]);
+                vals.Sort();
+                float mid = vals.Count > 0 ? vals[vals.Count / 2] : 0.5f;
+                for (int i = 0; i < n; i++) if (g.Mask[i]) f[i] = mid;
+            }
+            double sc = Math.Max(0.05, scale);
+            // 1. the sensor's grain, cleaned without blurring edges (Hataba can make it stronger or lighter per X-ray)
+            if (sc >= 0.4 && p.Den > 0)
+            {
+                double noise = Noise(f, g.Mask, w, h);
+                LastNoise = noise;
+                f = NonLocalMeans(f, w, h, (float)(p.Den * noise * Assistant.CleanFor(noise) / 2.0), 3, 2);
+            }
+            for (int i = 0; i < n; i++) { float v = f[i]; f[i] = v < -0.1f ? -0.1f : v > 1.2f ? 1.2f : v; }
+            // 2. part of the sensor's blur undone
+            if (p.K > 0 && 5.5 * sc >= 0.8) f = Fft.Wiener(f, w, h, 5.5 * sc, p.K);
+            // 3. each size of detail lifted; Sharpen (Off/1/2/3) and Settings' extra sharpening add to the fine sizes
+            var gain = (double[])p.Gain.Clone();
+            int sh = Math.Max(0, Math.Min(3, sharpen)); int ex = Math.Max(0, Math.Min(5, Extra));
+            gain[0] += 0.9 * sh + 0.25 * ex; gain[1] += 0.7 * sh + 0.2 * ex; gain[2] += 0.35 * sh + 0.1 * ex;
+            var acc = new float[n];
+            float[] prev = f; double applied = 0;
+            for (int b = 0; b < LookSigma.Length; b++)
+            {
+                double s = LookSigma[b] * sc;
+                if (s < 0.45) continue;                                   // too fine for this preview size
+                var cur = Gauss(prev, w, h, Math.Sqrt(Math.Max(0.01, s * s - applied * applied))); applied = s;
+                var d = new float[n];
+                for (int i = 0; i < n; i++) d[i] = prev[i] - cur[i];
+                if (b < 4 && p.Core > 0)
+                {
+                    // the grain's own size in this band (robust: middle of the absolute values)
+                    var abs = new List<float>(n / 7 + 1);
+                    for (int i = 0; i < n; i += 7) if (g.Mask == null || !g.Mask[i]) abs.Add(Math.Abs(d[i]));
+                    abs.Sort();
+                    float t = abs.Count > 0 ? (float)(p.Core * 1.4826 * abs[abs.Count / 2]) : 0f, t2 = t * t;
+                    if (t2 > 0) System.Threading.Tasks.Parallel.For(0, h, y => { int r = y * w; for (int x = 0; x < w; x++) { float v = d[r + x], v2 = v * v; d[r + x] = v * (float)Math.Sqrt(v2 / (v2 + t2)); } });
+                }
+                float gb = (float)gain[b];
+                for (int i = 0; i < n; i++) acc[i] += gb * d[i];
+                prev = cur;
+            }
+            for (int i = 0; i < n; i++) acc[i] += prev[i];
+            // 4. tone: the X-ray's own levels (darkest 0.5%, brightest 0.2%) to black and white, then the curve
+            var sample = new List<float>(n / 3 + 1);
+            for (int i = 0; i < n; i += 3) if (g.Mask == null || !g.Mask[i]) sample.Add(acc[i]);
+            sample.Sort();
+            float lo = sample.Count > 0 ? sample[(int)(sample.Count * p.Lo / 100)] : 0, hi = sample.Count > 0 ? sample[Math.Min(sample.Count - 1, (int)(sample.Count * p.Hi / 100))] : 1;
+            if (hi <= lo) hi = lo + 1e-3f;
+            var lut = new byte[4096];
+            double s0 = Sig(0, p.S), s1 = Sig(1, p.S);
+            for (int i = 0; i < 4096; i++)
+            {
+                double y = Math.Pow(i / 4095.0, p.Gam);
+                if (p.S > 0.5) y = (Sig(y, p.S) - s0) / (s1 - s0);
+                lut[i] = (byte)Math.Round(255 * Math.Max(0, Math.Min(1, y)));
+            }
+            var o = new GrayImage(w, h) { Mask = g.Mask };
+            float kk = 4095f / (hi - lo);
+            for (int i = 0; i < n; i++) { int x = (int)((acc[i] - lo) * kk); o.Px[i] = lut[x < 0 ? 0 : x > 4095 ? 4095 : x]; }
+            if (g.Mask != null) for (int i = 0; i < n; i++) if (g.Mask[i]) o.Px[i] = 0;
+            return o;
+        }
+
+        /// <summary>The old looks (2.9–2.79), kept for reference.</summary>
+        static GrayImage OldStyles(GrayImage g, int style, double scale, int filter, int sharpen)
+        {
+            style = Math.Max(0, Math.Min(2, style));
             var p = filter == 1 ? Endo : Styles[style];
             int w = g.W, h = g.H, n = w * h;
             var f = new float[n];

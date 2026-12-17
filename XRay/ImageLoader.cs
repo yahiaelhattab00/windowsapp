@@ -49,14 +49,19 @@ namespace ElhattabXRay
                     var raw = new ushort[w * h];
                     f.CopyPixels(raw, w * 2, 0);
                     var g16 = From16(raw, w, h, false);
-                    // what Windows Photos shows for this file: the same system conversion from 16 to 8 bits, nothing else
+                    // What Windows Photos shows for this file: its levels as they are, top 8 bits (the file is marked sRGB).
+                    // (2.77 used WPF's Gray16->Gray8 conversion, which treats Gray16 as linear light and brightens every
+                    // level: the X-rays came out almost white.) A faint file, not spread yet by "Fix faint X-rays", would
+                    // look almost white in Windows too, so it is shown spread, the way the file will look once fixed.
                     try
                     {
-                        var src = dec.Frames[0];
-                        var asWindows = new FormatConvertedBitmap(src, PixelFormats.Gray8, null, 0);
-                        var plain = new byte[w * h];
-                        asWindows.CopyPixels(plain, w, 0);
-                        g16.Plain = plain;
+                        if (!Levels.IsFaint(raw, w, h))
+                        {
+                            var plain = new byte[w * h];
+                            for (int i = 0; i < plain.Length; i++) plain[i] = (byte)(raw[i] >> 8);
+                            if (g16.Mask != null) for (int i = 0; i < plain.Length; i++) if (g16.Mask[i]) plain[i] = 0;
+                            g16.Plain = plain;
+                        }
                     }
                     catch { }
                     return g16;
