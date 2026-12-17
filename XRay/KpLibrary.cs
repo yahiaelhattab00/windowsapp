@@ -352,14 +352,16 @@ namespace ElhattabXRay
             return list.Where(x => includeHidden || !x.Hidden).OrderByDescending(x => x.Taken).ToList();
         }
 
-        /// <summary>How KP Dental shows this X-ray: {prehandle, hd, nbegin, nend} from its newest processing row; null if none.</summary>
+        /// <summary>How KP Dental shows this X-ray with HD on: {1, 1, nbegin, nend} from its HD processing row; null if none.
+        /// (KP keeps three rows per X-ray, written together: hd+prehandle, prehandle only, and neither. The newest is the
+        /// "neither" row, so 2.81.0 showed the X-ray with no processing at all.)</summary>
         public int[] ViewOf(XImage x)
         {
             if (x == null || x.Id == null || !x.Id.StartsWith("kp")) return null;
             try
             {
                 using (var c = Conn())
-                using (var r = Cmd(c, "select prehandle, hd, nbegin, nend from processing where imageId=@p0 and ifnull(deleteflag,'0')='0' order by id desc limit 1", x.Id.Substring(2)).ExecuteReader())
+                using (var r = Cmd(c, "select prehandle, hd, nbegin, nend from processing where imageId=@p0 and hd=1 and prehandle=1 and ifnull(deleteflag,'0')='0' order by id desc limit 1", x.Id.Substring(2)).ExecuteReader())
                 {
                     if (!r.Read()) return null;
                     Func<int, int, int> num = (i, d) => { int n; return int.TryParse(Str(r[i]), NumberStyles.Integer, CultureInfo.InvariantCulture, out n) ? n : d; };
