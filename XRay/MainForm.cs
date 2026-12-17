@@ -121,6 +121,7 @@ namespace ElhattabXRay
                 {
                     Guarded("Cloud copy", CloudCopy.Start);
                     Guarded("Clinic app sync", ClinicSync.Start);
+                    Guarded("Phone copies", PhoneCopy.Start);
                     Guarded("Backup", UsbBackup.Start);
                 };
                 if (!Light.On) extras();

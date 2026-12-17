@@ -260,6 +260,12 @@ namespace ElhattabXRay
                     ClinicSync.Unlink(); lClinic.Text = ClinicText();
                 }, "")));
             ca.Items.Last().Note = "Removing a patient here removes it in the clinic app too, and putting it back here puts it back there. Private notes stay in each app.";
+            var pc = new Segmented("Last 3 months", "Last 12 months", "All", "Off");
+            pc.SetQuiet(S.PhoneCopies == 1 ? 0 : S.PhoneCopies == 2 ? 2 : S.PhoneCopies == 3 ? 3 : 1); pc.Width = pc.NeededWidth();
+            var lPhone = ca.Row("Phone copies", PhoneCopy.Text(), null, pc).Desc;
+            pc.Changed += () => { S.PhoneCopies = pc.Index == 0 ? 1 : pc.Index == 2 ? 2 : pc.Index == 3 ? 3 : 0; S.Save(); lPhone.Text = PhoneCopy.Text(); if (ClinicSync.Linked) PhoneCopy.RunNow(); };
+            PhoneCopy.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lPhone.Text = PhoneCopy.Text())); } catch { } };
+            ca.Items.Last().Note = "Small copies of the X-rays of patients with the green tick go to the clinic app, so staff can open a patient on a phone, look at the X-rays (read only) and send the patient a private WhatsApp link. The originals stay on this PC. Removed X-rays and X-rays outside the range are taken off the clinic app too.";
             var lHw = ca.Row("This PC in the clinic app", "Reading this PC's network cards and serial…").Desc;
             System.Threading.Tasks.Task.Run(() => ClinicSync.HwText()).ContinueWith(r => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lHw.Text = r.Result)); } catch { } });
 
