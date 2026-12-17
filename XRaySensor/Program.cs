@@ -38,6 +38,7 @@ namespace ElhattabSensor
         static int Main(string[] args)
         {
             if (args.Length >= 2 && args[0] == "--selftest") return SelfTest(args[1]);
+            if (args.Length >= 1 && args[0] == "--kphd") return KpHd.Run(args);      // KP Dental's own HD look for one X-ray, then exit
             if (args.Length < 4) return 2;
             kpDir = args[0].TrimEnd('\\'); workArg = args[1]; outDir = args[2]; int.TryParse(args[3], out parentPid);
             if (args.Length > 4) invert = args[4] != "0";

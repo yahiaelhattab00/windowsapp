@@ -1,1 +1,1 @@
-The KP look now matches KP Dental with HD on, checked side by side on screen with KP itself (same levels and detail). Natural, the default, already matches KP HD and Victor Ray closely.
+KP look identical to KP Dental: the KP style is now made by KP Dental's own picture library (its HD and level steps, with the settings KP keeps for each X-ray), so it is the same picture KP shows. The first time an X-ray opens in KP style it takes about a second; after that it is instant. On a PC without KP Dental, KP style uses the closely matched look as before.

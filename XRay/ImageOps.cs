@@ -37,7 +37,10 @@ namespace ElhattabXRay
             GrayImage styled;
             // KP: KP Dental's look learned from KP's own pictures, at full detail. (Its saved "-zoom" copy is only
             // 300 pixels wide, so blown up to the X-ray's size it was blurry; it is no longer used for viewing.)
-            styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
+            // 2.81: at full size the KP style is made by KP Dental's own library (identical to KP's HD view) when it is on this PC.
+            styled = st == Settings.KpStyle && scale == 1.0 && a.Filter != 1 ? KpHd.For(a, src) : null;
+            if (styled != null && a.Sharpen > 0) { var m = styled.Mask; styled = Sharpen(styled, a.Sharpen); styled.Mask = m; }
+            if (styled == null) styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
             return Orient(g, a.Rotation, a.FlipH);
