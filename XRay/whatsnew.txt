@@ -1,2 +1,1 @@
-The Check for updates and Refresh buttons now show beside the clock (in 2.82.0 they sat hidden under it).
-Case timer buttons: ▶ start / lap / carry on (F6), ⏸ pause (F7), ■ end (F8), beside the timer on the patient page and in the X-ray viewer.
+Check for updates and Refresh now sit just left of the clock, not on top of it.
