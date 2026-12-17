@@ -511,7 +511,9 @@ namespace ElhattabXRay
             HookSensorPill(homeStatus);
             updateLink = MakeUpdateLink();
             chairPill = MakeChairPill();
-            hello.Controls.Add(homeStatus); hello.Controls.Add(clock); hello.Controls.Add(chairPill); hello.Controls.Add(updateLink);
+            homeUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
+            homeRef = SmallBtn("\uE72C", "Refresh: read patients and X-rays again (F5)", RefreshNow);
+            hello.Controls.Add(homeStatus); hello.Controls.Add(clock); hello.Controls.Add(chairPill); hello.Controls.Add(updateLink); hello.Controls.Add(homeUpd); hello.Controls.Add(homeRef);
             hello.Resize += (s, e) =>
             {
                 homeStatus.Location = new Point(hello.Width - homeStatus.Width, 6);
@@ -520,6 +522,9 @@ namespace ElhattabXRay
                 bool wide = hello.Width - homeStatus.Width - clock.Width - 14 > greet.Right + 24;
                 clock.Location = wide ? new Point(homeStatus.Left - clock.Width - 6, 6) : new Point(chairPill.Left - clock.Width - 10, 50);
                 clock.Visible = wide || clock.Left > greetSub.Right + 16;
+                // check for updates and refresh, just left of the clock (or of the sensor when the clock is hidden)
+                int bx = clock.Visible ? clock.Left : homeStatus.Left, by = clock.Visible ? clock.Top : homeStatus.Top;
+                homeUpd.Location = new Point(bx - homeUpd.Width - 4, by); homeRef.Location = new Point(homeUpd.Left - homeRef.Width - 4, by);
                 PlaceUpdateLinks();
             };
 
@@ -540,10 +545,10 @@ namespace ElhattabXRay
 
             // tools: sort, filter, hide patients with no X-rays, Cards / List
             var tools = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Back };
-            sortSeg = new Segmented("Recent", "A–Z", "Code", "Most X-rays") { Location = new Point(0, 4) };
+            sortSeg = new Segmented("Last X-ray", "A–Z", "Code", "Most X-rays") { Location = new Point(0, 4) };
             sortSeg.SetQuiet(Math.Max(0, Array.IndexOf(SortKeys, sort)));
             sortSeg.Changed += () => SetSort(SortKeys[sortSeg.Index]);
-            tips.SetToolTip(sortSeg, "Order of the patients (in the List view you can also click a column name)");
+            tips.SetToolTip(sortSeg, "Order of the patients. Last X-ray (the default): whoever had an X-ray most recently is first, and the list re-sorts by itself after each new X-ray.\n(In the List view you can also click a column name.)");
             filterBtn = Theme.Btn("Filter", (s, e) => FilterMenu().Show(filterBtn, 0, filterBtn.Height)); filterBtn.Glyph = "\uE71C";
             filterBtn.Location = new Point(sortSeg.Right + 10, 6);
             tips.SetToolTip(filterBtn, "Show only patients seen lately, or only pinned ones");
@@ -644,6 +649,23 @@ namespace ElhattabXRay
             if (listHeader != null && listHeader.RowWidth != w) { listHeader.RowWidth = w; listHeader.Invalidate(); }
         }
 
+        Pill homeUpd, homeRef, pageUpd, pageRef;
+        /// <summary>A small round button with only an icon (beside the clock).</summary>
+        Pill SmallBtn(string glyph, string tip, Action click)
+        {
+            var b = Theme.Btn("", (s, e) => click()); b.Glyph = glyph; b.Width = 36; b.Height = 36; b.Anchor = AnchorStyles.Top | AnchorStyles.Right; b.TabStop = false;
+            tips.SetToolTip(b, tip);
+            return b;
+        }
+
+        /// <summary>F5 / the refresh button: reads KP's patients and X-rays again now, instead of waiting for the next check.</summary>
+        void RefreshNow()
+        {
+            try { var k = Store.Lib as KpLibrary; if (k != null) k.Forget(); } catch (Exception ex) { Log.Write("Refresh", ex); }
+            homeDirty = true;
+            QueueRefresh();
+        }
+
         LinkLabel MakeUpdateLink()
         {
             var l = new LinkLabel { AutoSize = true, Visible = updateReady, LinkColor = Theme.Orange, ActiveLinkColor = Theme.Orange, BackColor = Color.Transparent, Font = Theme.Bold, Text = updateText, Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -667,7 +689,8 @@ namespace ElhattabXRay
             tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
             clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             casePill = new CasePill { CurrentPatientId = () => current != null && !inboxSelected ? current.Id : null, Width = 230, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-            casePill.Click += (s, e) => CaseClick();
+            casePill.Click += (s, e) => { var me = e as MouseEventArgs; if (me == null || me.Button == MouseButtons.Left) CaseClick(); };
+            casePill.StartHere = () => { if (current != null && !inboxSelected) Cases.Start(current, false); };
             tips.SetToolTip(casePill, "Case timer: how long you work on this patient.\nStarts with the first X-ray (Settings) or when you click.");
             pageStatus = new StatusPill { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 300 };
             HookSensorPill(pageStatus);
@@ -677,12 +700,17 @@ namespace ElhattabXRay
             headFace = new Avatar.Box { Size = new Size(46, 46), Location = new Point(56, 9), Visible = false, BackColor = Theme.Back };
             headFace.Click += (s, e) => EditPatient(); headFace.Cursor = Cursors.Hand;
             header.Controls.Add(headFace);
+            pageUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
+            pageRef = SmallBtn("\uE72C", "Refresh: read this patient's X-rays again (F5)", RefreshNow);
+            header.Controls.Add(pageUpd); header.Controls.Add(pageRef);
             header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
             {
                 pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
                 clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
-                casePill.Location = new Point(clockSmall.Left - casePill.Width - 4, 12);
+                pageUpd.Location = new Point(clockSmall.Left - pageUpd.Width - 4, 12);
+                pageRef.Location = new Point(pageUpd.Left - pageRef.Width - 4, 12);
+                casePill.Location = new Point(pageRef.Left - casePill.Width - 4, 12);
                 chairPill2.Location = new Point(casePill.Left - chairPill2.Width - 8, 12);
                 PlaceUpdateLinks();
             };
@@ -2339,6 +2367,35 @@ namespace ElhattabXRay
             casePill.Invalidate();
         }
 
+        /// <summary>F6 start (or carry on, or lap), F7 pause / carry on, F8 end: the case timer from the keyboard.</summary>
+        void CaseKey(Keys k)
+        {
+            var a = Cases.Active;
+            string msg = null;
+            if (k == Keys.F6)
+            {
+                if (a == null)
+                {
+                    if (current == null || inboxSelected || onHome) msg = "Open a patient first, then F6 starts the case timer.";
+                    else { Cases.Start(current, false); msg = "Case timer started for " + current.Name + ". F6 lap · F7 pause · F8 end."; }
+                }
+                else if (a.Paused) { Cases.Resume(); msg = "Case timer carries on: " + Cases.Clock(a.Length) + "."; }
+                else { var l = Cases.Lap(); if (l != null) msg = "Lap " + a.Laps.Count + ": " + Cases.Clock(l.Value) + " (case " + Cases.Clock(a.Length) + ")."; }
+            }
+            else if (k == Keys.F7)
+            {
+                if (a == null) msg = "No case timer is running.";
+                else { a = Cases.PauseOrResume(); msg = a.Paused ? "Case timer paused at " + Cases.Clock(a.Length) + ". F7 carries on." : "Case timer carries on."; }
+            }
+            else if (k == Keys.F8)
+            {
+                if (a == null) msg = "No case timer is running.";
+                else { Cases.Stop(); msg = "Case for " + a.PatientName + ": " + Cases.Words(a.Length) + (a.Xrays > 0 ? ", " + a.Xrays + " X-ray(s)" : "") + (a.Laps != null && a.Laps.Count > 0 ? ", " + (a.Laps.Count + 1) + " laps" : "") + "."; }
+            }
+            if (casePill != null) casePill.Invalidate();
+            if (msg != null) Balloon(msg);
+        }
+
         void CaseXray(string patientId)
         {
             var p = Store.GetPatient(patientId);
@@ -3068,6 +3125,8 @@ namespace ElhattabXRay
                 case Keys.Control | Keys.Shift | Keys.J: if (hataba != null && Hataba.On) hataba.OpenChat(); return true;
                 case Keys.Control | Keys.Shift | Keys.F: OrientFix.Toggle(this); Balloon(OrientFix.On ? "Hataba fixes turned and mirrored X-rays again." : "Hataba stopped fixing X-rays. Ctrl+Shift+F starts him again."); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
+                case Keys.F6: case Keys.F7: case Keys.F8: CaseKey(k); return true;
+                case Keys.F5: RefreshNow(); return true;
                 case Keys.Control | Keys.D1: ShowHome(); return true;
                 case Keys.Control | Keys.D2: OpenInbox(); return true;
                 case Keys.Control | Keys.D3: OpenStats(); return true;

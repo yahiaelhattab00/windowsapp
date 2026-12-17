@@ -1643,6 +1643,19 @@ namespace ElhattabXRay
             Speak(say, say == lastText ? (lastMood == HatabaMood.Wave ? HatabaMood.Happy : lastMood) : HatabaMood.Happy, 10);
         }
 
+        DateTime lastHover = DateTime.MinValue; int hoverN;
+        /// <summary>The mouse comes over him: a happy face and a little hop (or a wave, a spin…), at most every 3 seconds.</summary>
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            if (dragging || (DateTime.Now - lastHover).TotalSeconds < 3) return;
+            lastHover = DateTime.Now; hoverN++;
+            var moods = new[] { HatabaMood.Happy, HatabaMood.Love, HatabaMood.Wave, HatabaMood.Happy, HatabaMood.Shock };
+            React(moods[rnd.Next(moods.Length)]);
+            if (move == Move.None) { var mv = new[] { Move.Jump, Move.Jump, Move.Wave, Move.Spin, Move.Look }[rnd.Next(5)]; move = mv; moveT = 0; }
+            Invalidate();
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left) { dragging = true; moved = false; downAt = Cursor.Position; downLoc = Location; }

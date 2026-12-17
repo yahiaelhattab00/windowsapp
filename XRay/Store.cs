@@ -268,8 +268,10 @@ namespace ElhattabXRay
             {
                 if (sort == "az") return all.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
                 if (sort == "code") return all.OrderByDescending(p => CodeNum(p.Code)).ThenByDescending(p => p.Code).ToList();
+                // Last X-ray: whoever had an X-ray taken most recently first; patients with no X-ray yet after them, newest first
                 var last = Lib.LastActivity();
-                return all.OrderByDescending(p => { string t; return last.TryGetValue(p.Id, out t) ? t : (p.Created ?? ""); }, StringComparer.Ordinal)
+                return all.OrderBy(p => { string t; return last.TryGetValue(p.Id, out t) && !string.IsNullOrEmpty(t) ? 0 : 1; })
+                          .ThenByDescending(p => { string t; return last.TryGetValue(p.Id, out t) && !string.IsNullOrEmpty(t) ? t : (p.Created ?? ""); }, StringComparer.Ordinal)
                           .ThenBy(p => p.Name).ToList();
             }
             string digits = Digits(q);

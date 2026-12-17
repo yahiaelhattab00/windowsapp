@@ -706,14 +706,35 @@ namespace ElhattabXRay
         protected override void Dispose(bool disposing) { if (disposing) t.Dispose(); base.Dispose(disposing); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
+        /// <summary>Starts the timer for this page's patient (set by the window).</summary>
+        public Action StartHere;
+        /// <summary>Right-click: the laps, and Lap / Pause / End.</summary>
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Right) return;
+            var a = Cases.Active;
+            var m = new ContextMenuStrip();
+            if (a == null) m.Items.Add("Start case timer   (F6)", null, (s, ev) => { var h = StartHere; if (h != null) h(); Invalidate(); });
+            else
+            {
+                m.Items.Add(a.PatientName + "  ·  " + Cases.Clock(a.Length) + (a.Paused ? "  (paused)" : "")).Enabled = false;
+                foreach (var l in Cases.LapLines(a)) m.Items.Add(l).Enabled = false;
+                m.Items.Add(new ToolStripSeparator());
+                if (!a.Paused) m.Items.Add("Lap   (F6)", null, (s, ev) => { Cases.Lap(); Invalidate(); });
+                m.Items.Add(a.Paused ? "Carry on   (F7)" : "Pause   (F7)", null, (s, ev) => { Cases.PauseOrResume(); Invalidate(); });
+                m.Items.Add("End case   (F8)", null, (s, ev) => { Cases.Stop(); Invalidate(); });
+            }
+            m.Show(this, e.Location);
+        }
         public string TextNow()
         {
             var a = Cases.Active;
             string me = CurrentPatientId != null ? CurrentPatientId() : null;
             if (a == null) return "\u25B6  Start case";
-            if (a.PatientId == me) return "\u25CF  " + Cases.Clock(a.Length) + "   Stop";
+            if (a.PatientId == me) return (a.Paused ? "\u23F8  " : "\u25CF  ") + Cases.Short(a) + (a.Paused ? "" : "   Stop");
             string n = a.PatientName ?? ""; if (n.Length > 12) n = n.Substring(0, 12) + "…";
-            return n + "  " + Cases.Clock(a.Length);
+            return n + "  " + Cases.Short(a);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -729,7 +750,7 @@ namespace ElhattabXRay
                 var rr = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
                 Color f2 = mine ? Theme.Mix(Theme.VAccent, Theme.VField, 0.35) : a != null ? Theme.Mix(Theme.VField, Theme.Orange, 0.25) : hover ? Theme.Mix(Theme.VField, Color.White, 0.08) : Theme.VField;
                 using (var p = Theme.Round(rr, Height / 2f)) using (var b = new SolidBrush(f2)) g.FillPath(b, p);
-                string s2 = a == null ? "\u25B6  Start case timer" : mine ? "\u23F1  " + Cases.Clock(a.Length) + "    \u25A0 Stop" : "\u23F1  " + (a.PatientName ?? "") + "  " + Cases.Clock(a.Length);
+                string s2 = a == null ? "\u25B6  Start case timer" : mine ? (a.Paused ? "\u23F8  " : "\u23F1  ") + Cases.Short(a) + (a.Paused ? "" : "   \u25A0") : "\u23F1  " + (a.PatientName ?? "") + "  " + Cases.Short(a);
                 TextRenderer.DrawText(g, s2, Font, Rectangle.Round(rr), mine ? Color.White : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 return;
             }

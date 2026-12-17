@@ -1,1 +1,5 @@
-Fix: the KP style showed the X-ray with no processing. KP keeps three settings rows for each X-ray (HD on, HD off, no processing); 2.81.0 read the wrong one. It now uses KP's HD row, so the KP style is KP's HD picture.
+Patients sorted by last X-ray, by default: whoever had an X-ray most recently is first, and the list re-sorts by itself after each new X-ray (patients with no X-ray yet come after).
+Check for updates and Refresh buttons beside the clock (Refresh is also F5).
+Case timer from the keyboard: F6 starts it (and, while it runs, marks a lap), F7 pauses / carries on, F8 ends it. Each X-ray also marks a lap. The timer shows the current lap; right-click it for every lap and Lap / Pause / End.
+Hataba reacts when the mouse comes over him.
+Hataba's marks on the X-ray show for 2 seconds, then fade away; the eye button shows them again.

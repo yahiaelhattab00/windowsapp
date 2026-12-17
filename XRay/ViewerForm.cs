@@ -59,7 +59,26 @@ namespace ElhattabXRay
         public event Action<double, double> PointerAt;
         public event Action<Point> MenuAt;                     // right-click without dragging
         public Func<double, double, double, double, string> DensityBox;   // original-file box -> label
-        public AiReport Ai; public bool ShowAi = true;                     // the assistant's findings, drawn on top
+        /// <summary>The assistant's findings, drawn on top for 2 seconds, then faded out and hidden (2.82). The eye button shows them again.</summary>
+        public AiReport Ai { get { return ai; } set { ai = value; if (value != null) ShowAiAgain(); } }
+        AiReport ai; public bool ShowAi = true;
+        DateTime aiShownAt = DateTime.MinValue;
+        Timer aiFade;
+        const double AiHold = 2.0, AiFadeSecs = 0.6;
+        /// <summary>Shows Hataba's marks again for 2 seconds.</summary>
+        public void ShowAiAgain()
+        {
+            aiShownAt = DateTime.Now;
+            if (aiFade == null) { aiFade = new Timer { Interval = 40 }; aiFade.Tick += (s, e) => { Invalidate(); if ((DateTime.Now - aiShownAt).TotalSeconds > AiHold + AiFadeSecs + 0.1) aiFade.Stop(); }; }
+            aiFade.Start(); Invalidate();
+        }
+        /// <summary>1 while the marks show, down to 0 as they fade.</summary>
+        float AiAlpha()
+        {
+            double t = (DateTime.Now - aiShownAt).TotalSeconds;
+            if (t <= AiHold) return 1f;
+            return (float)Math.Max(0, 1 - (t - AiHold) / AiFadeSecs);
+        }
         bool adjustMoved;        // original-file pixel under the mouse, (-1,-1) when off the X-ray
         public float Zoom { get { return zoom; } }
         /// <summary>Where the X-ray is drawn in this control.</summary>
@@ -340,29 +359,31 @@ namespace ElhattabXRay
                     DrawMark(g, font, type, drawing, "");
                 }
             }
-            if (ShowAi && Ai != null) DrawAi(g);
+            if (ShowAi && Ai != null && AiAlpha() > 0) DrawAi(g);
             if (Loupe && ClientRectangle.Contains(mouse) && !dragging) DrawLoupe(g);
         }
 
         void DrawAi(Graphics g)
         {
             Func<PointF, PointF> S = p => ToScreen(ShownFromSrc(p.X, p.Y));
+            float k = AiAlpha();
+            Func<Color, Color> A = c => Color.FromArgb((int)(c.A * k), c);
             using (var font = new Font("Segoe UI Semibold", 9.5f))
                 foreach (var f in Ai.Findings)
                 {
                     if (f.Kind == "endo")
                     {
                         var a = S(f.Crown); var t = S(f.Tip);
-                        using (var pen = new Pen(Color.FromArgb(150, f.Color), 2f) { DashStyle = DashStyle.Dash }) g.DrawLine(pen, a, t);
-                        using (var b = new SolidBrush(f.Color)) g.FillEllipse(b, t.X - 4, t.Y - 4, 8, 8);
+                        using (var pen = new Pen(Color.FromArgb((int)(150 * k), f.Color), 2f) { DashStyle = DashStyle.Dash }) g.DrawLine(pen, a, t);
+                        using (var b = new SolidBrush(A(f.Color))) g.FillEllipse(b, t.X - 4, t.Y - 4, 8, 8);
                         if (f.HasApex)
                         {
                             var x = S(f.Apex);
-                            using (var pen = new Pen(f.Color, 2f)) { g.DrawLine(pen, t, x); g.DrawEllipse(pen, x.X - 6, x.Y - 6, 12, 12); }
+                            using (var pen = new Pen(A(f.Color), 2f)) { g.DrawLine(pen, t, x); g.DrawEllipse(pen, x.X - 6, x.Y - 6, 12, 12); }
                             string lab = f.Gap.ToString("0.0") + " mm";
                             var sz = g.MeasureString(lab, font);
-                            using (var bg = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillRectangle(bg, x.X + 10, x.Y - sz.Height / 2, sz.Width, sz.Height);
-                            using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, x.X + 10, x.Y - sz.Height / 2);
+                            using (var bg = new SolidBrush(Color.FromArgb((int)(170 * k), 0, 0, 0))) g.FillRectangle(bg, x.X + 10, x.Y - sz.Height / 2, sz.Width, sz.Height);
+                            using (var b = new SolidBrush(A(f.Color))) g.DrawString(lab, font, b, x.X + 10, x.Y - sz.Height / 2);
                         }
                     }
                     else if (f.Kind == "model")
@@ -370,18 +391,18 @@ namespace ElhattabXRay
                         // his trained eye's box (turned and mirrored with the X-ray)
                         var pts = new[] { S(new PointF(f.Box.Left, f.Box.Top)), S(new PointF(f.Box.Right, f.Box.Top)), S(new PointF(f.Box.Right, f.Box.Bottom)), S(new PointF(f.Box.Left, f.Box.Bottom)) };
                         float l = pts.Min(p => p.X), t = pts.Min(p => p.Y), rr = pts.Max(p => p.X), bb = pts.Max(p => p.Y);
-                        using (var pen = new Pen(f.Color, 2f) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, l, t, rr - l, bb - t);
+                        using (var pen = new Pen(A(f.Color), 2f) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, l, t, rr - l, bb - t);
                         string lab = f.Label + " " + Math.Round(100 * f.Score) + "%?";
                         var sz = g.MeasureString(lab, font);
                         float ly = t - sz.Height - 2 < 0 ? bb + 2 : t - sz.Height - 2;
-                        using (var bg = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillRectangle(bg, l, ly, sz.Width, sz.Height);
-                        using (var b = new SolidBrush(f.Color)) g.DrawString(lab, font, b, l, ly);
+                        using (var bg = new SolidBrush(Color.FromArgb((int)(170 * k), 0, 0, 0))) g.FillRectangle(bg, l, ly, sz.Width, sz.Height);
+                        using (var b = new SolidBrush(A(f.Color))) g.DrawString(lab, font, b, l, ly);
                     }
                     else if (f.Radius > 0)
                     {
                         var c = S(f.Center); float r = f.Radius * zoom;
-                        using (var pen = new Pen(f.Color, 2.5f) { DashStyle = DashStyle.Dot }) g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
-                        using (var b = new SolidBrush(f.Color)) g.DrawString("?", font, b, c.X + r * 0.75f, c.Y - r);
+                        using (var pen = new Pen(A(f.Color), 2.5f) { DashStyle = DashStyle.Dot }) g.DrawEllipse(pen, c.X - r, c.Y - r, 2 * r, 2 * r);
+                        using (var b = new SolidBrush(A(f.Color))) g.DrawString("?", font, b, c.X + r * 0.75f, c.Y - r);
                     }
                 }
         }
@@ -516,6 +537,26 @@ namespace ElhattabXRay
             else info.Text = "This X-ray isn't filed to a patient yet.";
             caseTimer.Invalidate();
         }
+        /// <summary>F6 start (or carry on, or lap), F7 pause / carry on, F8 end.</summary>
+        void CaseKey(Keys k)
+        {
+            var a = Cases.Active;
+            var p = img != null && img.PatientId != "" ? Store.GetPatient(img.PatientId) : null;
+            if (k == Keys.F6)
+            {
+                if (a == null) { if (p != null) { Cases.Start(p, false); info.Text = "Case timer started for " + p.Name + ". F6 lap · F7 pause · F8 end."; } else info.Text = "This X-ray isn't filed to a patient yet."; }
+                else if (a.Paused) { Cases.Resume(); info.Text = "Case timer carries on: " + Cases.Clock(a.Length) + "."; }
+                else { var l = Cases.Lap(); if (l != null) info.Text = "Lap " + a.Laps.Count + ": " + Cases.Clock(l.Value) + " (case " + Cases.Clock(a.Length) + ")."; }
+            }
+            else if (k == Keys.F7)
+            {
+                if (a == null) info.Text = "No case timer is running.";
+                else { a = Cases.PauseOrResume(); info.Text = a.Paused ? "Case timer paused at " + Cases.Clock(a.Length) + ". F7 carries on." : "Case timer carries on."; }
+            }
+            else if (a == null) info.Text = "No case timer is running.";
+            else { Cases.Stop(); info.Text = "Case for " + a.PatientName + ": " + Cases.Words(a.Length) + (a.Xrays > 0 ? ", " + a.Xrays + " X-ray(s)" : "") + "."; }
+            caseTimer.Invalidate();
+        }
         ToolBtn aiEye; int aiTop, aiStackEnd; List<Control> aiBelow; AiReport aiReport; int aiRun;
         public Action<string> TakeXray;           // patient id: get the next X-ray for this patient
         readonly StatusPill sensorPill = new StatusPill { OnDark = true, Full = true };
@@ -572,7 +613,8 @@ namespace ElhattabXRay
             caseTimer = new CasePill { OnDark = true, Width = 268, Height = 34, Location = new Point(0, 54), CurrentPatientId = () => img != null && img.PatientId != "" ? img.PatientId : null };
             caseTimer.BackColor = Theme.VPanel;
             tips.SetToolTip(caseTimer, "Case timer: click to start or stop it for this patient");
-            caseTimer.Click += (a, b) => CaseClick();
+            caseTimer.Click += (a, b) => { var me = b as MouseEventArgs; if (me == null || me.Button == MouseButtons.Left) CaseClick(); };
+            caseTimer.StartHere = () => { var p = img != null && img.PatientId != "" ? Store.GetPatient(img.PatientId) : null; if (p != null) Cases.Start(p, false); };
             headBox.Controls.Add(caseTimer);
             y = 0;
             // sensor state and Take X-ray (like Victor Ray)
@@ -674,7 +716,7 @@ namespace ElhattabXRay
             // offline AI assistant
             var aiHead = caps("HATABA · AI"); aiHead.Location = new Point(0, y + 4); stack.Controls.Add(aiHead);
             aiToggle.Location = new Point(176, y); aiToggle.BackColor = Theme.VPanel; aiToggle.Checked = S.AssistantOn; stack.Controls.Add(aiToggle);
-            aiEye = new ToolBtn("👁", "Show the assistant's marks on the X-ray (J toggles the assistant)", tips, (a, b) => { S.AssistantOverlay = !S.AssistantOverlay; S.SaveSoon(); canvas.ShowAi = S.AssistantOverlay; aiEye.Checked = !S.AssistantOverlay; aiEye.Invalidate(); canvas.Invalidate(); }, 40);
+            aiEye = new ToolBtn("👁", "Show the assistant's marks on the X-ray (J toggles the assistant)", tips, (a, b) => { S.AssistantOverlay = !S.AssistantOverlay; S.SaveSoon(); canvas.ShowAi = S.AssistantOverlay; if (S.AssistantOverlay) canvas.ShowAiAgain(); aiEye.Checked = !S.AssistantOverlay; aiEye.Invalidate(); canvas.Invalidate(); }, 40);
             aiEye.Location = new Point(228, y - 4); aiEye.Checked = !S.AssistantOverlay; stack.Controls.Add(aiEye);
             fixBtn = new ToolBtn("↻", "", tips, (a, b) => { OrientFix.Toggle(this); ShowFixState(); }, 40);
             fixBtn.Location = new Point(132, y - 4); stack.Controls.Add(fixBtn); ShowFixState(false);
@@ -1824,6 +1866,7 @@ namespace ElhattabXRay
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
         {
             if (ActiveControl is TextBox) return base.ProcessCmdKey(ref msg, k);
+            if (k == Keys.F6 || k == Keys.F7 || k == Keys.F8) { CaseKey(k); return true; }
             if (img == null && k != Keys.Escape && k != Keys.F11) return base.ProcessCmdKey(ref msg, k);
             switch (k)
             {
