@@ -30,7 +30,7 @@ function post(o) { try { wv.postMessage(o); } catch (e) {} }
 /* ------------------------------------------------------------------ helpers */
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-var P = { back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+var P = { msg: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', dl: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' };
@@ -59,22 +59,28 @@ function renderToolbar() {
   var t = cur();
   $('bBack').disabled = !t || !t.canBack; $('bFwd').disabled = !t || !t.canForward;
   $('bReload').disabled = !t; $('bHome').disabled = !t;
-  var a = $('addr'); a.className = (t && t.loading ? 'loading' : '') + (t && t.offline ? ' off' : '');
-  $('addrIcon').innerHTML = svg('lock');
+  var a = $('addr'); a.className = !t ? 'none' : (t.loading ? 'loading' : '') + (t.offline ? ' off' : '');
   var nm = t ? (t.title || 'Portal') : '';
-  $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.loading ? 'Loading ' + nm + '...' : nm + ' \u00b7 Elhattab Dental Clinic'));
+  $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.loading ? 'Loading...' : (t.host ? 'Connected' : 'Ready')));
   a.title = t && t.host ? t.host : '';
+  // header line and rail, like Elhattab X-Ray
+  $('pgTitle').textContent = S.adminOpen ? 'Admin' : (nm || 'Elhattab Dental Clinic');
+  $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : 'Elhattab Dental Clinic');
+  var b = boardTab();
+  $('bHome').className = 'rb' + (!S.adminOpen && t && !(b && b.id === t.id) ? ' on' : '');
+  $('bGear').className = 'rb' + (S.adminOpen ? ' on' : '');
+  $('ver').textContent = S.version ? 'v' + S.version : '';
   var u = $('bUpd'), s = S.upd.state;
   u.hidden = !(s === 'ready' || s === 'downloading');
   u.disabled = s !== 'ready';
-  var ck = $('bCheck'); ck.hidden = (s === 'ready' || s === 'downloading'); ck.disabled = (s === 'checking'); ck.title = s === 'checking' ? 'Checking...' : 'Check for updates (you have v' + S.version + ')';
+  var ck = $('bCheck'); ck.hidden = (s === 'ready' || s === 'downloading'); ck.disabled = (s === 'checking'); ck.className = 'rb' + (s === 'checking' ? ' busy' : ''); ck.title = s === 'checking' ? 'Checking...' : 'Check for updates (you have v' + S.version + ')';
   u.textContent = s === 'ready' ? 'Update ready – restart' : 'Updating...';
 }
 function boardTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title === 'Messages') return S.tabs[i]; return null; }
 function mainTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title !== 'Messages') return S.tabs[i]; return null; }
 function renderMsg() {
   var b = boardTab(), btn = $('bMsg'), c = $('msgCnt'); btn.hidden = !b; if (!b) return;
-  btn.className = 'msgb' + (S.active === b.id ? ' on' : '');
+  btn.className = 'rb' + (S.active === b.id && !S.adminOpen ? ' on' : '');
   c.hidden = !(b.badge > 0); c.textContent = b.badge > 99 ? '99+' : String(b.badge || '');
 }
 function goTab(t) { if (!t) return; S.active = t.id; renderAll(); post({ a: 'select', id: t.id }); }
@@ -88,7 +94,6 @@ function setupToolbar() {
   $('bReload').onclick = function () { post({ a: 'reload' }); };
   $('bHome').onclick = function () { var m = mainTab(); if (m && S.active !== m.id) goTab(m); post({ a: 'home' }); };
   $('brand').onclick = function () { var m = mainTab(); if (m && S.active !== m.id) goTab(m); post({ a: 'home' }); };
-  P.msg = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z';
   $('bMsg').querySelector('.mi').innerHTML = svg('msg');
   $('bMsg').onclick = function () { var b = boardTab(); if (!b) return; goTab(S.active === b.id ? mainTab() : b); };
   $('bFull').onclick = function () { post({ a: 'full' }); };
@@ -137,9 +142,9 @@ function whatsNew(m) {
 function openAdmin(d) {
   S.adminOpen = true;
   S.admin = { links: (d.links || []).map(function (l) { return { title: l.title, url: l.url, refresh: l.refresh || 0 }; }), syncUrl: d.syncUrl || '', start: !!d.startWithWindows, version: d.version || '', board: d.boardOn !== false, tray: d.trayOn !== false, full: d.startFull !== false, idle: d.idleMin == null ? 30 : d.idleMin, newPin: '', showPin: false, sync: { msg: '', cls: '' }, upd: { msg: '', cls: '' } };
-  closeModal(); $('admin').hidden = false; renderAdmin();
+  closeModal(); $('admin').hidden = false; renderAdmin(); renderAll();
 }
-function closeAdmin() { S.adminOpen = false; S.admin = null; $('admin').hidden = true; $('admin').innerHTML = ''; }
+function closeAdmin() { S.adminOpen = false; S.admin = null; $('admin').hidden = true; $('admin').innerHTML = ''; renderAll(); }
 function grabAdmin() {   // copy what is typed into memory before any redraw
   var A = S.admin; if (!A) return;
   var rows = document.querySelectorAll('.lrow');
