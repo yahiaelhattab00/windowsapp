@@ -43,6 +43,9 @@ namespace ElhattabXRay
         FlowLayoutPanel grid;
         Label gridNote;
         Panel recentRow;            // "Recently opened": the last patients opened on this PC, one click to get back to them
+        Pill syncBtn;               // "Sync patients": syncs with the clinic app now (it also syncs by itself every few minutes)
+        DateTime syncFlashUntil = DateTime.MinValue, syncManualAt = DateTime.MinValue;
+        bool syncManual;
         LinkLabel updateLink, updateLink2;
         // patient page
         Pill codeChip, editBtn, notesBtn, pinBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
@@ -145,11 +148,16 @@ namespace ElhattabXRay
                 faint.Tick += (s, e) => { faint.Stop(); faint.Dispose(); Guarded("Faint X-ray fix", FixFaint); };
                 faint.Start();
             }
-            ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } });
+            ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } ShowSyncState(); });
 
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
             var tm = new ContextMenuStrip();
             tm.Items.Add("Open Elhattab X-Ray", null, (s, e) => ShowMe());
+            tm.Items.Add("Sync patients now", null, (s, e) =>
+            {
+                if (!ClinicSync.Linked) { ShowMe(); SyncPatientsNow(); return; }
+                ClinicSync.RunNow().ContinueWith(t => OnUi(() => Balloon(t.Result ?? "Patients are in step with the clinic app.")));
+            });
             if (SafeStart.On) tm.Items.Add("Safe mode: turn everything back on", null, (s, e) => LeaveSafeMode());
             tm.Items.Add("Exit", null, (s, e) => { reallyExit = true; Close(); });
             tray.ContextMenuStrip = tm;
@@ -537,8 +545,17 @@ namespace ElhattabXRay
             var newBtn = Theme.Btn("New patient", (s, e) => NewPatient(), 0, true);
             newBtn.Glyph = "\uE710"; newBtn.Height = 54; newBtn.Font = Theme.F("Segoe UI Semibold", 11f); newBtn.AutoWidth(); newBtn.Width += 10;
             newBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            searchRow.Controls.Add(searchBox); searchRow.Controls.Add(newBtn);
-            searchRow.Resize += (s, e) => { newBtn.Location = new Point(searchRow.Width - newBtn.Width, 2); searchBox.Width = searchRow.Width - newBtn.Width - 14; };
+            syncBtn = Theme.Btn("Sync patients", (s, e) => SyncPatientsNow(), 0, false);
+            syncBtn.Glyph = "\uE895"; syncBtn.Height = 54; syncBtn.Font = newBtn.Font; syncBtn.AutoWidth(); syncBtn.Width += 10;
+            syncBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            tips.SetToolTip(syncBtn, SyncTip());
+            searchRow.Controls.Add(searchBox); searchRow.Controls.Add(syncBtn); searchRow.Controls.Add(newBtn);
+            searchRow.Resize += (s, e) =>
+            {
+                newBtn.Location = new Point(searchRow.Width - newBtn.Width, 2);
+                syncBtn.Location = new Point(newBtn.Left - syncBtn.Width - 8, 2);
+                searchBox.Width = syncBtn.Left - 14;
+            };
             searchBox.Recolor();
             search.TextChanged += (s, e) => { searchTimer.Stop(); searchTimer.Start(); };
             search.KeyDown += (s, e) =>
@@ -2993,6 +3010,50 @@ namespace ElhattabXRay
                         Store.RaiseChanged();
                     }
                 }));
+        }
+
+        /// <summary>The "Sync patients" button: one sync with the clinic app now. Patients also sync by themselves every few
+        /// minutes and a minute after one changes here, so this is only for "right now". A sync where nothing changed on
+        /// either side costs the clinic app almost nothing; presses within 15 seconds of the last one only show the result.</summary>
+        void SyncPatientsNow()
+        {
+            if (syncBtn == null) return;
+            if (!ClinicSync.Linked)
+            {
+                if (MessageBox.Show(this, "This PC isn't linked to the clinic app yet, so its patients can't sync.\n\nOpen Settings → Clinic app to link it with a code from the clinic app?", "Sync patients", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) OpenSettings();
+                return;
+            }
+            if (ClinicSync.Running) { ShowSyncState(); return; }
+            if ((DateTime.Now - syncManualAt).TotalSeconds < 15 && (Settings.Current?.ClinicNote ?? "").IndexOf("Failed", StringComparison.Ordinal) != 0)
+            { syncFlashUntil = DateTime.Now.AddSeconds(3); ShowSyncState(); return; }
+            syncManualAt = DateTime.Now; syncManual = true; ShowSyncState();
+            ClinicSync.RunNow().ContinueWith(t => OnUi(() =>
+            {
+                syncManual = false;
+                if (t.Result == null) { syncFlashUntil = DateTime.Now.AddSeconds(4); FillPatients(); }
+                ShowSyncState();
+                if (t.Result != null && t.Result != "A sync is already running.")
+                    MessageBox.Show(this, t.Result + "\n\nElhattab X-Ray tries again by itself in a few minutes.", "Sync patients", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                var w = new Timer { Interval = 4200 }; w.Tick += (s, e) => { w.Stop(); w.Dispose(); ShowSyncState(); }; w.Start();
+            }));
+        }
+
+        void ShowSyncState()
+        {
+            if (syncBtn == null) return;
+            string text = ClinicSync.Running || syncManual ? "Syncing…" : DateTime.Now < syncFlashUntil ? "Synced ✓" : "Sync patients";
+            if (syncBtn.Text != text) { syncBtn.Text = text; syncBtn.Invalidate(); }
+            syncBtn.Enabled = !(ClinicSync.Running || syncManual);
+            tips.SetToolTip(syncBtn, SyncTip());
+        }
+
+        string SyncTip()
+        {
+            if (!ClinicSync.Linked) return "Sync patients with the clinic app. This PC isn't linked yet: Settings → Clinic app.";
+            if (ClinicSync.Running) return "Syncing patients with the clinic app…";
+            var S0 = Settings.Current;
+            string last = S0 == null || string.IsNullOrEmpty(S0.ClinicLast) ? "No sync yet." : "Last sync " + S0.ClinicLast + ".";
+            return "Sync patients with the clinic app now. " + last + "\nPatients also sync by themselves every few minutes, and a minute after you change one here.";
         }
 
         void Balloon(string msg)

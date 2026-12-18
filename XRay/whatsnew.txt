@@ -1,3 +1,3 @@
-Patient search finds a name typed with the keyboard on the wrong language.
-"hpl]" finds احمد (the same keys with the keyboard left on English), and Arabic gibberish like "ؤاشقمثس" finds Charles.
-It works for part of a name too, and for every word you type, in the patients page, the patient pickers and the backup restore list.
+New "Sync patients" button on the patients page, next to New patient. It syncs this PC's patients with the clinic app right now and shows "Synced ✓" when done.
+Patients still sync by themselves every few minutes, and a minute after you change one, so the button is only for "right now". Hover over it to see the last sync.
+The tray icon's menu has "Sync patients now" too.
