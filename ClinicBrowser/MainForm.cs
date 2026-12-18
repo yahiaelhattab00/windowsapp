@@ -14,7 +14,10 @@ namespace ElhattabPortals
 {
     public class MainForm : Form
     {
-        const int ChromeCss = 52;   // height of the toolbar drawn by ui/index.html (no tab strip any more)
+        // Where the website goes, in CSS pixels (1.4.0, Elhattab X-Ray's layout drawn by ui/index.html + style.css):
+        // the side rail and its gap on the left, the header line on top, and 6 px inside the rounded page card (#frame).
+        // Keep in step with --padl, --headh, --padr and --padb in ui/style.css.
+        const int LeftCss = 110 + 6, TopCss = 72 + 6, RightCss = 18 + 6, BottomCss = 14 + 6;
         class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
@@ -96,12 +99,13 @@ namespace ElhattabPortals
             catch { }
         }
 
-        int ChromePx { get { return (int)Math.Round(ChromeCss * DeviceDpi / 96.0); } }
+        int Px(int css) { return (int)Math.Round(css * DeviceDpi / 96.0); }
 
         void LayoutViews()
         {
+            int l = Px(LeftCss), t0 = Px(TopCss), w = Math.Max(0, ClientSize.Width - l - Px(RightCss)), h = Math.Max(0, ClientSize.Height - t0 - Px(BottomCss));
             foreach (var t in tabs)
-                t.View.SetBounds(0, ChromePx, ClientSize.Width, Math.Max(0, ClientSize.Height - ChromePx));
+                t.View.SetBounds(l, t0, w, h);
         }
 
         // ------------------------------------------------------------------ start
