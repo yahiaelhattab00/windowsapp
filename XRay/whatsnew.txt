@@ -1,3 +1,3 @@
-New "Sync patients" button on the patients page, next to New patient. It syncs this PC's patients with the clinic app right now and shows "Synced ✓" when done.
-Patients still sync by themselves every few minutes, and a minute after you change one, so the button is only for "right now". Hover over it to see the last sync.
-The tray icon's menu has "Sync patients now" too.
+New patients can go straight into the clinic schedule. On the New patient card, tick "إضافة إلى جدول العيادة" (Add to the clinic schedule) and an Arabic booking section opens: date and time (now, ready), status, operation (the clinic app's own list), details, visit of, paid, left and notes.
+Save once: the patient is added here and, with the next sync, in the clinic app with the appointment in the schedule. No need to type the patient or the booking again.
+The booking section shows only on PCs linked to the clinic app, and it needs the clinic app's matching update. Until then bookings wait safely on this PC.

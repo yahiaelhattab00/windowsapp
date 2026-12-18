@@ -28,6 +28,8 @@ namespace ElhattabXRay
         static DateTime failUntil = DateTime.MinValue;
         static int fails, quick;
         public static string Status = "";
+        /// <summary>The last booking the clinic app refused, in Arabic for the assistants ("" when none).</summary>
+        public static string BookNote = "";
         public static event Action Changed;
         static void Say(string s) { Status = s; var c = Changed; if (c != null) try { c(); } catch { } }
 
@@ -42,6 +44,8 @@ namespace ElhattabXRay
             public List<string> Unmerged = new List<string>();                                // "from|into" merges undone here
             public List<Dictionary<string, object>> Acks = new List<Dictionary<string, object>>(); // answers to merges the clinic app asked for
             public List<string> DoneQ = new List<string>();                                   // ids of those already done here (never twice)
+            public List<Dictionary<string, object>> Appts = new List<Dictionary<string, object>>(); // bookings from the new-patient form, until the clinic app saves them
+            public List<string> Ops = new List<string>();                                     // the clinic app's operations list (for the booking chips)
             public int Every = 180;
         }
         static State state;
@@ -63,6 +67,8 @@ namespace ElhattabXRay
                 if (state.Unmerged == null) state.Unmerged = new List<string>();
                 if (state.Acks == null) state.Acks = new List<Dictionary<string, object>>();
                 if (state.DoneQ == null) state.DoneQ = new List<string>();
+                if (state.Appts == null) state.Appts = new List<Dictionary<string, object>>();
+                if (state.Ops == null) state.Ops = new List<string>();
                 return state;
             }
         }
@@ -106,7 +112,7 @@ namespace ElhattabXRay
             try
             {
                 var st = St();
-                lock (L) if (st.AskAdd.Count > 0 || st.Merged.Count > 0 || st.Unmerged.Count > 0 || st.Acks.Count > 0 || st.Pending.Count > 0) return true;
+                lock (L) if (st.AskAdd.Count > 0 || st.Merged.Count > 0 || st.Unmerged.Count > 0 || st.Acks.Count > 0 || st.Pending.Count > 0 || st.Appts.Count > 0) return true;
                 var all = Store.Patients.Select(p => { p.Removed = false; return p; }).Concat(Store.RemovedPatients().Select(p => { p.Removed = true; return p; }))
                     .Where(p => !string.IsNullOrEmpty(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).ToList();
                 lock (L)
@@ -284,6 +290,29 @@ namespace ElhattabXRay
             RunNow();
         }
 
+        /// <summary>The clinic app's operations list, as the last sync sent it (empty until the clinic app knows bookings).</summary>
+        public static List<string> Ops { get { lock (L) return St().Ops.ToList(); } }
+        /// <summary>Bookings still waiting for the clinic app.</summary>
+        public static int BookingsWaiting { get { lock (L) return St().Appts.Count; } }
+
+        /// <summary>Books this patient in the clinic app's schedule with the next sync (it starts one now). A patient who isn't
+        /// in the clinic app yet is added there first, in the same sync, so the appointment is under the right patient.
+        /// a: date (yyyy-MM-dd), time (HH:mm), op, visit, total, paid, left, status, notes. It waits here until the clinic app saves it.</summary>
+        public static void Book(Patient p, Dictionary<string, object> a)
+        {
+            if (p == null || string.IsNullOrEmpty(p.Id) || a == null) return;
+            a["k"] = Guid.NewGuid().ToString("N");
+            a["x"] = p.Id; a["patient"] = p.Name ?? ""; a["phone"] = p.Phone1 ?? "";
+            lock (L)
+            {
+                var s = St();
+                string v; if (!(s.St.TryGetValue(p.Id, out v) && (v == "s" || v == "m")) && !s.AskAdd.Contains(p.Id)) s.AskAdd.Add(p.Id);
+                s.Appts.Add(a); SaveState();
+            }
+            Log.Write("Clinic sync: booking for " + p.Name + " on " + Str(a, "date") + " " + Str(a, "time") + " waits for the next sync");
+            RunNow();
+        }
+
         /// <summary>A patient was merged into another here: the clinic app keeps its ID linked to the kept patient
         /// and never removes it there.</summary>
         public static void NoteMerge(string fromId, string intoId)
@@ -359,13 +388,15 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop", "appt" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
             List<string> sentMerged, sentUnmerged;
             lock (L) { sentMerged = st.Merged.ToList(); sentUnmerged = st.Unmerged.ToList(); }
             if (sentMerged.Count > 0) body["merged"] = Pairs(sentMerged);
             if (sentUnmerged.Count > 0) body["unmerged"] = Pairs(sentUnmerged);
             List<Dictionary<string, object>> sentAcks; lock (L) sentAcks = st.Acks.ToList();
             if (sentAcks.Count > 0) body["mgack"] = sentAcks;
+            List<Dictionary<string, object>> sentAppts; lock (L) sentAppts = st.Appts.Take(10).ToList();
+            if (sentAppts.Count > 0) body["appts"] = sentAppts;
             var r = Post(body);
             if (r != null && r.ContainsKey("unlinked") && r["unlinked"] is bool && (bool)r["unlinked"])
             {
@@ -380,6 +411,27 @@ namespace ElhattabXRay
                 st.Pending.Clear(); st.AskAdd.Clear();
                 if (r.ContainsKey("mgok") && r["mgok"] is bool && (bool)r["mgok"])     // an older clinic app doesn't know merges yet: keep them for later
                 { foreach (var k in sentMerged) st.Merged.Remove(k); foreach (var k in sentUnmerged) st.Unmerged.Remove(k); foreach (var a in sentAcks) st.Acks.Remove(a); }
+                // bookings: saved ones and refused ones leave the queue (an older clinic app answers neither: they wait)
+                var apok = r.ContainsKey("apok") ? r["apok"] as System.Collections.ArrayList : null;
+                var apbad = r.ContainsKey("apbad") ? r["apbad"] as System.Collections.ArrayList : null;
+                if (apok != null)
+                    foreach (var k in apok.Cast<object>().Select(z => Convert.ToString(z)))
+                    {
+                        var a = st.Appts.FirstOrDefault(z => Str(z, "k") == k);
+                        if (a != null) { st.Appts.Remove(a); Log.Write("Clinic sync: " + Str(a, "patient") + " booked in the clinic app schedule"); }
+                    }
+                if (apbad != null)
+                    foreach (var b in apbad.OfType<Dictionary<string, object>>())
+                    {
+                        var a = st.Appts.FirstOrDefault(z => Str(z, "k") == Str(b, "k"));
+                        if (a == null) continue;
+                        st.Appts.Remove(a);
+                        BookNote = "لم يُحفظ موعد " + Str(a, "patient") + " في الجدول: " + Str(b, "msg");
+                        Log.Write("Clinic sync: booking for " + Str(a, "patient") + " not saved: " + Str(b, "msg"));
+                    }
+                var apops = r.ContainsKey("apops") ? r["apops"] as System.Collections.ArrayList : null;
+                if (apops != null) st.Ops = apops.Cast<object>().Select(z => Convert.ToString(z)).Where(o => !string.IsNullOrWhiteSpace(o)).Distinct().Take(20).ToList();
+                SaveState();
             }
 
             int added = 0, updated = 0, removed = 0, merges = 0;
