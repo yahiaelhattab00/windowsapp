@@ -69,6 +69,13 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-safety', "$pwd\safetytest" -Wait -PassThru
           Get-Content safetytest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "safety self-test failed ($($p.ExitCode))" }
+      - name: Self-test (names typed with the wrong keyboard layout are found)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force kbtest | Out-Null
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-keyboard', "$pwd\kbtest" -Wait -PassThru
+          Get-Content kbtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "keyboard self-test failed ($($p.ExitCode))" }
       - name: Self-test (X O - Hataba on Hard never loses)
         shell: pwsh
         run: |

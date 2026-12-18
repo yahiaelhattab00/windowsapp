@@ -23,6 +23,8 @@ namespace ElhattabXRay
             // build check: ElhattabXRay.exe --selftest-quiet <folder>  (Hataba: quiet rules, Do Not Disturb, retakes)
             if (args.Length >= 2 && args[0] == "--selftest-quiet") { Environment.Exit(Hataba.QuietSelfTest(args[1])); return; }
             if (args.Length >= 2 && args[0] == "--selftest-xo") { Environment.Exit(HatabaGames.XoSelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-keyboard <folder>  (names typed with the wrong keyboard layout are found)
+            if (args.Length >= 2 && args[0] == "--selftest-keyboard") { Environment.Exit(KeyboardSwap.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-safety <folder>  (folder move, data file copies, clinic sync never wipes)
             if (args.Length >= 2 && args[0] == "--selftest-safety") { Environment.Exit(SafetyTest.Run(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)

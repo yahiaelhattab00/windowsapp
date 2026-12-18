@@ -443,10 +443,11 @@ namespace ElhattabXRay
             if (snap != null)
             {
                 var q = Store.Norm(search.Text ?? "").Trim(); var qd = Store.Digits(search.Text);
+                var qForms = KeyboardSwap.WordForms(search.Text ?? "");
                 var counts = snap.Images.Where(i => i.X != null).GroupBy(i => i.X.PatientId).ToDictionary(g => g.Key ?? "", g => g.Count());
                 foreach (var p in snap.Patients.OrderBy(p => p.Name))
                 {
-                    if (q != "" && !Store.Norm(p.Name).Contains(q) && !(qd.Length >= 3 && (Store.Digits(p.Phone1).Contains(qd) || Store.Digits(p.Phone2).Contains(qd)))) continue;
+                    if (q != "" && !Store.Norm(p.Name).Contains(q) && !KeyboardSwap.NameHas(Store.Norm(p.Name), qForms) && !(qd.Length >= 3 && (Store.Digits(p.Phone1).Contains(qd) || Store.Digits(p.Phone2).Contains(qd)))) continue;
                     int c; counts.TryGetValue(p.Id, out c);
                     lv.Items.Add(new ListViewItem(new[] { p.Name, p.Phone1 ?? "", c.ToString(), p.Removed ? "Removed at the time" : "In the list" }) { Tag = p });
                     if (lv.Items.Count >= 2000) break;
