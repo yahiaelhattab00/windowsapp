@@ -148,7 +148,12 @@ namespace ElhattabXRay
                 faint.Tick += (s, e) => { faint.Stop(); faint.Dispose(); Guarded("Faint X-ray fix", FixFaint); };
                 faint.Start();
             }
-            ClinicSync.Changed += () => OnUi(() => { try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { } ShowSyncState(); });
+            ClinicSync.Changed += () => OnUi(() =>
+            {
+                try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { }
+                ShowSyncState();
+                var bn = ClinicSync.BookNote; if (bn != "") { ClinicSync.BookNote = ""; Balloon(bn); }
+            });
 
             tray.Icon = AppIcon; tray.Text = "Elhattab X-Ray"; tray.Visible = true;
             var tm = new ContextMenuStrip();
@@ -1165,6 +1170,7 @@ namespace ElhattabXRay
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 search.Text = "";
                 OpenPatient(f.Chosen ?? f.P);
+                if (f.Booked) Balloon("سيُضاف الموعد إلى جدول العيادة مع المزامنة القادمة.");
             }
         }
 

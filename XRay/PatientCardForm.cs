@@ -35,7 +35,30 @@ namespace ElhattabXRay
         readonly Pill save, cancel;
         readonly Timer wait = new Timer { Interval = 180 };
         bool sexTouched;
-        const int W = 820, H0 = 560, MoreH = 250;
+        const int W = 820, H0 = 560, MoreH = 250, BookH = 334;
+        // booking in the clinic schedule (new patients only, PC linked to the clinic app; Arabic for the assistants)
+        public bool Booked;
+        readonly bool canBook;
+        readonly CheckBox cBook = new CheckBox { Text = "إضافة إلى جدول العيادة", AutoSize = true, RightToLeft = RightToLeft.Yes };
+        readonly Panel book = new Panel();
+        readonly DateTimePicker bDate = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy" };
+        readonly DateTimePicker bTime = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "hh:mm tt", ShowUpDown = true };
+        readonly ComboBox bStatus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, RightToLeft = RightToLeft.Yes };
+        readonly FlowLayoutPanel bOps = new FlowLayoutPanel { WrapContents = true, AutoScroll = true, RightToLeft = RightToLeft.Yes };
+        readonly Field bDet = new Field("", false) { Placeholder = "تفاصيل الإجراء" };
+        readonly Field bNotes = new Field("", false) { Placeholder = "ملاحظات" };
+        readonly NumericUpDown bVisit = new NumericUpDown { Minimum = 1, Maximum = 30, Value = 1, TextAlign = HorizontalAlignment.Center };
+        readonly NumericUpDown bOf = new NumericUpDown { Minimum = 1, Maximum = 30, Value = 1, TextAlign = HorizontalAlignment.Center };
+        readonly NumericUpDown bPaid = new NumericUpDown { Minimum = 0, Maximum = 10000000, ThousandsSeparator = true, TextAlign = HorizontalAlignment.Center };
+        readonly NumericUpDown bLeft = new NumericUpDown { Minimum = 0, Maximum = 10000000, ThousandsSeparator = true, TextAlign = HorizontalAlignment.Center };
+        static readonly string[] StatusEn = { "Scheduled", "Done", "Cancelled", "No show", "Postponed" };
+        static readonly string[] StatusAr = { "محجوز", "تم", "ملغي", "لم يحضر", "مؤجل" };
+        static readonly Dictionary<string, string> OpAr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "endo", "علاج عصب" }, { "root canal", "علاج عصب" }, { "composite", "حشو تجميلي" }, { "filling", "حشو" },
+            { "cleaning / scaling", "تنظيف وإزالة جير" }, { "scaling", "إزالة جير" }, { "check-up", "كشف" }, { "whitening", "تبييض" },
+            { "implant", "زراعة" }, { "bridge", "كوبري" }, { "crown", "طربوش (تاج)" }, { "extraction", "خلع" },
+            { "overlay / onlay", "أونلاي / أوفرلاي" }, { "dentures", "طقم أسنان" }, { "veneers", "فينير" }, { "braces / ortho", "تقويم" },
+            { "not specified", "غير محدد" } };
         Point drag;
 
         public PatientCardForm(Patient p = null, string presetName = null)
@@ -68,6 +91,10 @@ namespace ElhattabXRay
             y += 156;
             moreLink.Location = new Point(x + 2, y); moreLink.LinkColor = Theme.Primary == Color.White ? Theme.Accent : Theme.Primary; moreLink.ActiveLinkColor = Theme.Accent; moreLink.LinkBehavior = LinkBehavior.HoverUnderline; moreLink.Font = Theme.Bold;
             moreLink.Click += (s, e) => ShowMore(!more.Visible);
+            canBook = isNew && ClinicSync.Linked;
+            cBook.Location = new Point(x + 200, y - 3); cBook.Font = Theme.Bold; cBook.Visible = canBook;
+            cBook.CheckedChanged += (s, e) => Relayout();
+            BuildBook();
 
             // more details
             more.SetBounds(0, H0 - 74, W, MoreH); more.Visible = false; more.BackColor = Theme.Panel;
@@ -88,7 +115,7 @@ namespace ElhattabXRay
             cancel = Theme.Btn("Cancel", (s, e) => DialogResult = DialogResult.Cancel, 110); cancel.Height = 46;
             PlaceButtons();
 
-            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, matchHead, matches, more, save, cancel });
+            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, cBook, matchHead, matches, more, book, save, cancel });
             CancelButton = cancel;
 
             // values
@@ -121,8 +148,8 @@ namespace ElhattabXRay
                 f.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SaveClose(); } };
             GuessSex(); UpdateFace(); FillMatches();
             Theme.Apply(this);
-            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
-            BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
+            foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes, bDet, bNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
+            BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; cBook.BackColor = Theme.Panel; book.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
             face.BackColor = Theme.Mix(Theme.Brand, Color.White, 0.05); title.ForeColor = Color.White;
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
             Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
@@ -132,6 +159,9 @@ namespace ElhattabXRay
             MouseMove += (s, e) => { if (e.Button == MouseButtons.Left && drag != Point.Empty) Location = new Point(Location.X + e.X - drag.X, Location.Y + e.Y - drag.Y); };
             MouseUp += (s, e) => drag = Point.Empty;
         }
+
+        protected override void OnScroll(ScrollEventArgs se) { base.OnScroll(se); Invalidate(); }
+        protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); if (AutoScroll) Invalidate(); }
 
         [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
 
@@ -152,12 +182,129 @@ namespace ElhattabXRay
         {
             more.Visible = on;
             moreLink.Text = on ? "Fewer details  ▴" : "More details  ▾";
+            Relayout();
+        }
+
+        /// <summary>Stacks the open fold-outs (more details, then the booking) under the main fields and sizes the card.</summary>
+        void Relayout()
+        {
             float k = K;
-            ClientSize = new Size(ClientSize.Width, (int)Math.Round((on ? H0 + MoreH : H0) * k));
-            more.Top = (int)Math.Round((H0 - 80) * k);
-            int by = ClientSize.Height - (int)Math.Round(66 * k);
+            book.Visible = canBook && cBook.Checked;
+            AutoScrollPosition = new Point(0, 0);
+            int y = H0 - 80;
+            if (more.Visible) { more.Top = (int)Math.Round(y * k); y += MoreH; }
+            if (book.Visible) { book.Top = (int)Math.Round(y * k); y += BookH; }
+            int h = (int)Math.Round((y + 80) * k), w = (int)Math.Round(W * k);
+            var wa = Visible ? Screen.FromControl(this).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
+            int max = wa.Height - 10;
+            // a small screen (1366×768): the card scrolls instead of running off the bottom
+            bool scroll = h > max;
+            AutoScroll = scroll;
+            ClientSize = new Size(scroll ? w + SystemInformation.VerticalScrollBarWidth : w, scroll ? max : h);
+            if (Visible && Top + Height > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+            int by = h - (int)Math.Round(66 * k);
             save.Top = by; cancel.Top = by;
+            if (scroll) AutoScrollMinSize = new Size(0, h); else AutoScrollMinSize = Size.Empty;
             Invalidate();
+        }
+
+        /// <summary>The Arabic booking section: date and time (now), status, operations from the clinic app, details,
+        /// visit of, paid, left, notes. Laid out right to left.</summary>
+        void BuildBook()
+        {
+            book.SetBounds(0, H0 - 74, W, BookH); book.Visible = false;
+            int R = W - 32;
+            var head = new Label { Text = "موعد في جدول العيادة — بنفس بيانات المريض", Font = Theme.Bold, ForeColor = Theme.Text, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleRight, BackColor = Color.Transparent };
+            head.SetBounds(32, 2, W - 64, 26); book.Controls.Add(head);
+            var now = DateTime.Now;
+            bDate.Value = now.Date; bTime.Value = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
+            foreach (var t in StatusAr) bStatus.Items.Add(t);
+            bStatus.SelectedIndex = 0;
+            int r = R, y = 30;
+            r = Put(bDate, "التاريخ", r, y, 150, 34);
+            r = Put(bTime, "الوقت", r, y, 130, 34);
+            r = Put(bStatus, "الحالة", r, y, 150, 34);
+            y = 94;
+            var opCap = RCap("الإجراء (تم أو مخطط)", R, y, 300); book.Controls.Add(opCap);
+            bOps.SetBounds(32, y + 22, W - 64, 72); book.Controls.Add(bOps);
+            var ops = ClinicSync.Ops;
+            if (ops.Count == 0)
+            {
+                var none = new Label { Text = "تظهر قائمة الإجراءات بعد أول مزامنة مع العيادة. اكتب الإجراء في التفاصيل الآن.", Font = Theme.Small, ForeColor = Theme.Dim, AutoSize = true, RightToLeft = RightToLeft.Yes, Margin = new Padding(0, 8, 0, 0) };
+                bOps.Controls.Add(none);
+            }
+            foreach (var o in ops)
+            {
+                string ar; if (!OpAr.TryGetValue(o.Trim(), out ar)) ar = o;
+                bOps.Controls.Add(new Chip(ar) { Tag = o, RightToLeft = RightToLeft.No });
+            }
+            y = 194; r = R;
+            r = Put(bDet, "تفاصيل", r, y, 268, 40);
+            r = Put(bVisit, "رقم الزيارة", r, y, 80, 34);
+            r = Put(bOf, "من أصل", r, y, 80, 34);
+            r = Put(bPaid, "المدفوع", r, y, 120, 34);
+            r = Put(bLeft, "المتبقي", r, y, 120, 34);
+            y = 262;
+            Put(bNotes, "ملاحظات", R, y, W - 64, 40);
+            foreach (var f in new[] { bDet, bNotes }) { f.Box.RightToLeft = RightToLeft.Yes; f.Box.Font = Theme.UiFont; }
+            foreach (var n in new[] { bVisit, bOf, bPaid, bLeft }) n.Font = new Font("Segoe UI", 11f);
+            bDate.Font = bTime.Font = bStatus.Font = new Font("Segoe UI", 11f);
+            bVisit.ValueChanged += (s, e) => { if (bOf.Value < bVisit.Value) bOf.Value = bVisit.Value; };
+        }
+
+        Label RCap(string t, int right, int y, int w)
+        {
+            var l = new Label { Text = t, Font = Theme.Bold, ForeColor = Theme.Dim, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleRight, BackColor = Color.Transparent };
+            l.SetBounds(right - w, y, w, 20); return l;
+        }
+
+        /// <summary>Puts a control with its Arabic caption above it, its right edge at <paramref name="right"/>; returns the next right edge.</summary>
+        int Put(Control c, string cap, int right, int y, int w, int h)
+        {
+            book.Controls.Add(RCap(cap, right, y, w));
+            c.SetBounds(right - w, y + 22, w, h);
+            book.Controls.Add(c);
+            return right - w - 16;
+        }
+
+        /// <summary>The checked operations, in the clinic app's own (English) names, then " – details" like the clinic app writes it.</summary>
+        string BookOp()
+        {
+            var ops = bOps.Controls.OfType<Chip>().Where(c => c.Checked).Select(c => Convert.ToString(c.Tag)).ToList();
+            string det = bDet.Box.Text.Trim(), op = string.Join(", ", ops);
+            if (det != "") op = op == "" ? det : op + " – " + det;
+            return op;
+        }
+
+        string BookError()
+        {
+            if (!canBook || !cBook.Checked) return null;
+            if (bPaid.Value < 0 || bLeft.Value < 0) return "المدفوع والمتبقي لا يكونان بالسالب.";
+            if (bVisit.Value > bOf.Value) return "رقم الزيارة أكبر من عدد الزيارات.";
+            if (bDate.Value.Date < DateTime.Today.AddYears(-1) || bDate.Value.Date > DateTime.Today.AddYears(2)) return "تاريخ الموعد غير صحيح.";
+            return null;
+        }
+
+        /// <summary>Queues the booking for <paramref name="p"/>; it goes to the clinic schedule with the patient on the next sync.</summary>
+        void DoBook(Patient p)
+        {
+            if (!canBook || !cBook.Checked || p == null) return;
+            try
+            {
+                var a = new Dictionary<string, object>
+                {
+                    { "date", bDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) },
+                    { "time", bTime.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) },
+                    { "op", BookOp() },
+                    { "visit", (int)bVisit.Value }, { "total", (int)bOf.Value },
+                    { "paid", (double)bPaid.Value }, { "left", (double)bLeft.Value },
+                    { "status", StatusEn[Math.Max(0, bStatus.SelectedIndex)] },
+                    { "notes", bNotes.Box.Text.Trim() }
+                };
+                ClinicSync.Book(p, a);
+                Booked = true;
+            }
+            catch (Exception ex) { Log.Write("Booking not queued", ex); }
         }
 
         void GuessSex()
@@ -181,9 +328,11 @@ namespace ElhattabXRay
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             float k = K; int hh = (int)Math.Round(122 * k);
+            g.TranslateTransform(0, AutoScrollPosition.Y);
             using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, hh), Theme.Mix(Theme.Brand, Color.White, 0.06), Theme.Mix(Theme.Brand, Color.Black, 0.25), 0f)) g.FillRectangle(b, 0, 0, Width, hh);
             using (var b = new SolidBrush(Color.FromArgb(40, Theme.Gold))) g.FillEllipse(b, Width - 220 * k, -90 * k, 260 * k, 200 * k);
             using (var pen = new Pen(Theme.Gold, 3)) g.DrawLine(pen, 0, hh, Width, hh);
+            g.ResetTransform();
             using (var pen = new Pen(Theme.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             base.OnPaint(e);
         }
@@ -206,7 +355,7 @@ namespace ElhattabXRay
                 bool strong = (nq != "" && Store.Norm(p.Name) == nq) ||
                     (dq.Length >= 7 && (Store.PhoneDigits(p.Phone1).EndsWith(dq.Substring(dq.Length - 7)) || Store.PhoneDigits(p.Phone2).EndsWith(dq.Substring(dq.Length - 7))));
                 var r = new MatchRow(p, n, strong) { Width = matches.ClientSize.Width - 22, Compact = true };
-                r.Click += (s, e) => { if (!isNew) return; Chosen = ((MatchRow)s).P; DialogResult = DialogResult.OK; };
+                r.Click += (s, e) => { if (!isNew) return; string be = BookError(); if (be != null) { sub.Text = be; return; } Chosen = ((MatchRow)s).P; DoBook(Chosen); DialogResult = DialogResult.OK; };
                 matches.Controls.Add(r);
             }
             matches.ResumeLayout();
@@ -219,6 +368,8 @@ namespace ElhattabXRay
         {
             string name = fName.Box.Text.Trim();
             if (name == "") { fName.Box.Focus(); sub.Text = "Type the patient's name first."; return; }
+            string bookErr = BookError();
+            if (bookErr != null) { sub.Text = bookErr; return; }
             int age; int.TryParse(fAge.Box.Text.Trim(), out age);
             if (isNew)
             {
@@ -231,7 +382,7 @@ namespace ElhattabXRay
                     var r = MessageBox.Show(this, twin.Name + (twin.Phone1 != "" ? "   " + twin.Phone1 : "") + " is already here.\n\nYes – open that patient\nNo – add a new patient anyway",
                         "Same patient?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                     if (r == DialogResult.Cancel) return;
-                    if (r == DialogResult.Yes) { Chosen = twin; DialogResult = DialogResult.OK; return; }
+                    if (r == DialogResult.Yes) { Chosen = twin; DoBook(twin); DialogResult = DialogResult.OK; return; }
                 }
             }
             if (!Store.Lib.IsKp && string.IsNullOrEmpty(P.Code)) P.Code = Store.NewCode();
@@ -244,6 +395,7 @@ namespace ElhattabXRay
             try { Store.SavePatient(P); }
             catch (Exception ex) { Log.Write("Patient not saved", ex); MessageBox.Show(this, "The patient could not be saved: " + ex.Message, Text); return; }
             if (gsex != "") Genders.Confirm(P.Id, gsex);
+            DoBook(P);
             DialogResult = DialogResult.OK;
         }
 
