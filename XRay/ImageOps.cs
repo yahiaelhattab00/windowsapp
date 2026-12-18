@@ -39,8 +39,10 @@ namespace ElhattabXRay
             // 300 pixels wide, so blown up to the X-ray's size it was blurry; it is no longer used for viewing.)
             // 2.81: at full size the KP style is made by KP Dental's own library (identical to KP's HD view) when it is on this PC.
             styled = st == Settings.KpStyle && scale == 1.0 && a.Filter != 1 ? KpHd.For(a, src) : null;
-            if (styled != null && a.Sharpen > 0) { var m = styled.Mask; styled = Sharpen(styled, a.Sharpen); styled.Mask = m; }
-            if (styled == null) styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, a.Sharpen);
+            if (styled == null) styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, 0);
+            // Sharpen 1–3: one clear unsharp mask on top of every style (2.83). Before, it only nudged the finest detail
+            // inside some styles, which can't be seen at screen size, and did nothing in Original.
+            if (a.Sharpen > 0) { var m = styled.Mask; styled = Unsharp(styled, a.Sharpen, scale); styled.Mask = m; }
             var g = Adjust(styled, a.Brightness, a.Contrast, a.Gamma, a.Invert);
             if (styled.Mask != null) for (int i = 0; i < g.Px.Length; i++) if (styled.Mask[i]) g.Px[i] = 0;
             return Orient(g, a.Rotation, a.FlipH);
@@ -95,6 +97,67 @@ namespace ElhattabXRay
             var g = new GrayImage(src.W, src.H);
             for (int i = 0; i < src.Px.Length; i++) g.Px[i] = lut[src.Px[i]];
             return g;
+        }
+
+        /// <summary>Unsharp mask, level 1–3: fine edges (blur about 1.5 px) and the next size up (about 4 px), both lifted.
+        /// Cached for the last picture, so moving other sliders stays quick.</summary>
+        static GrayImage usSrc, usOut; static int usLevel; static double usScale;
+        public static GrayImage Unsharp(GrayImage s, int level, double scale = 1.0)
+        {
+            lock (cacheLock) if (ReferenceEquals(s, usSrc) && level == usLevel && scale == usScale) return usOut;
+            level = Math.Max(1, Math.Min(3, level));
+            double a1 = new[] { 0, 0.8, 1.5, 2.4 }[level], a2 = new[] { 0, 0.35, 0.7, 1.1 }[level];
+            int r1 = Math.Max(1, (int)Math.Round(1 * scale)), r2 = Math.Max(1, (int)Math.Round(3 * scale));
+            var b1 = BoxBlur3(s.Px, s.W, s.H, r1);
+            var b2 = BoxBlur3(s.Px, s.W, s.H, r2);
+            var g = new GrayImage(s.W, s.H);
+            for (int i = 0; i < s.Px.Length; i++)
+            {
+                double v = s.Px[i];
+                v += a1 * (v - b1[i]) + a2 * (b1[i] - b2[i]);
+                g.Px[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : (int)(v + 0.5));
+            }
+            lock (cacheLock) { usSrc = s; usLevel = level; usScale = scale; usOut = g; }
+            return g;
+        }
+
+        /// <summary>Three box blurs of radius r (close to a Gaussian, sigma about r).</summary>
+        static float[] BoxBlur3(byte[] px, int w, int h, int r)
+        {
+            var a = new float[px.Length]; for (int i = 0; i < a.Length; i++) a[i] = px[i];
+            var t = new float[a.Length];
+            for (int pass = 0; pass < 3; pass++) { BoxH(a, t, w, h, r); BoxV(t, a, w, h, r); }
+            return a;
+        }
+        static void BoxH(float[] src, float[] dst, int w, int h, int r)
+        {
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
+                int o = y * w; double sum = 0; int n = 0;
+                for (int x = 0; x <= Math.Min(r, w - 1); x++) { sum += src[o + x]; n++; }
+                for (int x = 0; x < w; x++)
+                {
+                    dst[o + x] = (float)(sum / n);
+                    int add = x + r + 1, rem = x - r;
+                    if (add < w) { sum += src[o + add]; n++; }
+                    if (rem >= 0) { sum -= src[o + rem]; n--; }
+                }
+            });
+        }
+        static void BoxV(float[] src, float[] dst, int w, int h, int r)
+        {
+            System.Threading.Tasks.Parallel.For(0, w, x =>
+            {
+                double sum = 0; int n = 0;
+                for (int y = 0; y <= Math.Min(r, h - 1); y++) { sum += src[y * w + x]; n++; }
+                for (int y = 0; y < h; y++)
+                {
+                    dst[y * w + x] = (float)(sum / n);
+                    int add = y + r + 1, rem = y - r;
+                    if (add < h) { sum += src[add * w + x]; n++; }
+                    if (rem >= 0) { sum -= src[rem * w + x]; n--; }
+                }
+            });
         }
 
         public static GrayImage Sharpen(GrayImage s, int level)

@@ -15,7 +15,7 @@ namespace ElhattabXRay
     {
         /// <summary>Extra sharpening 0–5 from Settings (on top of the style).</summary>
         public static int Extra;
-        public static readonly string[] StyleNames = { "Soft", "Natural", "Crisp", "Original", "KP" };
+        public static readonly string[] StyleNames = { "Soft", "Natural", "Crisp", "Original", "HD" };
 
         class P { public double Sig, K, Gam, Lc, Ls, S, Den, Lo, Hi; }
         static readonly P[] Styles =

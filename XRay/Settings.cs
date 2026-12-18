@@ -53,7 +53,7 @@ namespace ElhattabXRay
         // look
         public int DefaultStyle { get; set; }            // 0 Soft, 1 Natural, 2 Crisp, 3 Original (the file as it is), 4 KP
         public bool DarkTheme { get; set; }
-        public static int DefaultStyleNow = 1;
+        public static int DefaultStyleNow = KpStyle;
         public const int OriginalStyle = 3;           // the file's own pixels, no processing
         public const int KpStyle = 4;                 // KP Dental's own look (its copy, or Natural, which is matched to KP)
 
@@ -349,6 +349,7 @@ namespace ElhattabXRay
                         if (s.ImageTuning < 2452) { s.DefaultStyle = KpStyle; s.ImageTuning = 2452; }   // 2.45.2: X-rays open with KP Dental's look
                         if (s.ImageTuning < 2770) { s.DefaultStyle = OriginalStyle; s.ImageTuning = 2770; }   // 2.77.0: X-rays open exactly as the file does in Windows
                         if (s.ImageTuning < 2800) { s.DefaultStyle = 1; s.ImageTuning = 2800; }   // 2.80.0: X-rays open with the new Natural, matched to Victor Ray
+                        if (s.ImageTuning < 2830) { s.DefaultStyle = KpStyle; s.ImageTuning = 2830; }   // 2.83.0: X-rays open in HD (KP Dental's own HD view)
                         if (s.SortTuning < 2820) { s.PatientSort = null; s.SortTuning = 2820; }        // 2.82.0: patients sorted by last X-ray by default
                         s.sharedSig = s.SharedSig();
                         return s; }
@@ -356,7 +357,7 @@ namespace ElhattabXRay
             }
             catch (Exception ex) { Log.Write("Settings could not be read (" + Path.GetFileName(file) + ")", ex); if (file == FilePath) damaged = true; }
             if (damaged) Store.KeepDamaged(FilePath);
-            return new Settings { ThemeMode = 0, ImageTuning = 2800, DefaultStyle = 1, SortTuning = 2820 };
+            return new Settings { ThemeMode = 0, ImageTuning = 2830, DefaultStyle = KpStyle, SortTuning = 2820 };
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)
