@@ -44,6 +44,8 @@ namespace ElhattabXRay
         public Tool Mode = Tool.Pan;
         public double MmPerPixel;
         public bool ShowMarks = true, Loupe;
+        /// <summary>When the X-ray was taken, shown in the corner of the viewer (2.84). Empty = not shown.</summary>
+        public string Stamp = "";
         public List<Mark> Marks = new List<Mark>();
         List<PointF> drawing;                       // points of the mark being drawn, in shown-image pixels
         Point mouse;
@@ -360,7 +362,21 @@ namespace ElhattabXRay
                 }
             }
             if (ShowAi && Ai != null && AiAlpha() > 0) DrawAi(g);
+            if (!string.IsNullOrEmpty(Stamp)) DrawStamp(g);
             if (Loupe && ClientRectangle.Contains(mouse) && !dragging) DrawLoupe(g);
+        }
+
+        /// <summary>Date and time taken, in a small dark label at the top left of the viewer (it is not part of the picture,
+        /// so copies, exports and prints are unchanged).</summary>
+        void DrawStamp(Graphics g)
+        {
+            using (var font = new Font("Segoe UI Semibold", 10.5f))
+            {
+                var sz = g.MeasureString(Stamp, font);
+                var r = new RectangleF(10, 10, sz.Width + 16, sz.Height + 8);
+                using (var p = Theme.Round(r, 8f)) using (var bg = new SolidBrush(Color.FromArgb(165, 0, 0, 0))) g.FillPath(bg, p);
+                using (var fg = new SolidBrush(Color.FromArgb(235, 255, 255, 255))) g.DrawString(Stamp, font, fg, r.X + 8, r.Y + 4);
+            }
         }
 
         void DrawAi(Graphics g)
@@ -516,9 +532,9 @@ namespace ElhattabXRay
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
         readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 8, 4, 8) };
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
-        readonly Segmented styleSeg = new Segmented("Soft", "Natural", "Crisp", "Original", "HD") { OnDark = true, Height = 32 };
+        readonly Segmented styleSeg = new Segmented(Looks.Names) { OnDark = true, Height = 32 };   // HD · Endo · Inverse · Color (2.84)
         readonly Segmented sharpSeg = new Segmented("Off", "1", "2", "3") { OnDark = true, Height = 32 };
-        Pill bEndo, bColour, bDmap;
+        Pill bMoreStyles, bDmap;
         readonly Toggle aiToggle = new Toggle();
         readonly AiPanel aiPanel = new AiPanel();
         HatabaBuddy vbuddy;
@@ -642,7 +658,7 @@ namespace ElhattabXRay
             r1.Controls.Add(new ToolBtn("↺", "Turn left", tips, (a, b) => Turn(-90)));
             r1.Controls.Add(new ToolBtn("↻", "Turn right (R)", tips, (a, b) => Turn(90)));
             r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
-            r1.Controls.Add(bInvert = new ToolBtn("◐", "Invert black and white (I)", tips, (a, b) => { if (img == null) return; img.Invert = !img.Invert; Changed(true); }));
+            r1.Controls.Add(bInvert = new ToolBtn("◐", "Inverse: black and white swapped (I)", tips, (a, b) => SetLook(Looks.Inverse)));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
             put(r1, 48);
 
@@ -706,15 +722,13 @@ namespace ElhattabXRay
             lsh.Location = new Point(0, y); stack.Controls.Add(lsh); y += 24;
             sharpSeg.SetBounds(0, y, 268, 34); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 46;
             var rf = row(); rf.Height = 44;
-            bEndo = new Pill { Text = "Endo", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0, 0, 6, 0) };
-            bColour = new Pill { Text = "Colour", OnDark = true, Height = 36, Width = 86, Margin = new Padding(0, 0, 6, 0) };
-            bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0) };
+            bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0, 0, 6, 0) };
             tips.SetToolTip(bDmap, "Bone density map: D1 red · D2 orange · D3 yellow · D4 green · D5 blue (estimate) (Shift+D)");
             bDmap.Click += (a, b) => SetFilter(3);
-            tips.SetToolTip(bEndo, "Endo: canals, files and apices stand out (E)");
-            tips.SetToolTip(bColour, "Colour: densities in colour, from soft tissue (blue) to enamel and metal (red)");
-            bEndo.Click += (a, b) => SetFilter(1); bColour.Click += (a, b) => SetFilter(2);
-            rf.Controls.Add(bEndo); rf.Controls.Add(bColour); rf.Controls.Add(bDmap);
+            bMoreStyles = new Pill { Text = "More styles ▾", OnDark = true, Height = 36, Width = 177, Margin = new Padding(0) };
+            tips.SetToolTip(bMoreStyles, "The older styles: Soft, Natural, Crisp and Original (keys 1 to 4)");
+            bMoreStyles.Click += (a, b) => { var pm = new ContextMenuStrip(); FillMoreStyles(pm.Items); pm.Show(bMoreStyles, 0, bMoreStyles.Height); };
+            rf.Controls.Add(bDmap); rf.Controls.Add(bMoreStyles);
             put(rf, 46);
             legend = new DensityLegend { Size = new Size(268, 40), BackColor = Theme.VPanel, Visible = false };
             put(legend, 0);          // takes room only while D1–D5 is on (see ShowLegend), so there's no empty gap above Hataba
@@ -788,9 +802,7 @@ namespace ElhattabXRay
             FormClosed += (a, b) => Hataba.Switched -= onSwitch;
             sensorPill.Set(SensorStatus.Dot, SensorStatus.Text);
             canvas.DensityBox = (x0, y0, x1, y1) => { if (src == null) return ""; int c; return Density.Box(src, x0, y0, x1, y1, out c); };
-            styleSeg.Changed += () => { if (loading || img == null) return; img.Style = styleSeg.Index; Assistant.NoteStyle(img.Id, img.Style); Changed(true);
-                if (img.Style == 4) info.Text = "HD: exactly as KP Dental shows it with HD on (made by KP's own picture library).";
-                else if (img.Style == 3) info.Text = "Original: the X-ray file as it is, with no processing (as Windows shows it)."; };
+            styleSeg.Changed += () => { if (loading || img == null || styleSeg.Index < 0) return; SetLook(styleSeg.Index, false); };
             sharpSeg.Changed += () => { if (loading || img == null) return; img.Sharpen = sharpSeg.Index; Changed(true); };
 
             // export
@@ -1318,9 +1330,8 @@ namespace ElhattabXRay
             sBright.SetQuiet(img.Brightness);
             sContrast.SetQuiet(img.Contrast);
             sGamma.SetQuiet(img.Gamma == 0 ? 100 : img.Gamma);
-            styleSeg.SetQuiet(ImageOps.StyleOf(img));
             sharpSeg.SetQuiet(Math.Max(0, Math.Min(3, img.Sharpen)));
-            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
+            ShowLookButtons();
             ShowLegend(img.Filter == 3);
             loading = false;
         }
@@ -1331,7 +1342,7 @@ namespace ElhattabXRay
             canvas.SrcW = src.W; canvas.SrcH = src.H; canvas.Rotation = img.Rotation; canvas.Flip = img.FlipH;
             canvas.MmPerPixel = S.MmPerPixel > 0 ? S.MmPerPixel : img.MmPerPixel;
             canvas.SetImage(ImageOps.ToBitmap(ImageOps.Render(src, img), img.Filter), keepView);
-            bInvert.Checked = img.Invert; bInvert.Invalidate();
+            ShowLookButtons();
             lZoom.Text = Math.Round(canvas.Zoom * 100) + "%";
             UpdateInfo();
         }
@@ -1351,15 +1362,16 @@ namespace ElhattabXRay
             add("Turn left   (Shift+R)", () => Turn(-90));
             add("Mirror   (H)", () => { img.FlipH = !img.FlipH; Changed(true); TurnTaught(); });
             add("Compare   (B)", CompareIt);
-            add((img.Invert ? "Undo invert" : "Invert") + "   (I)", () => { img.Invert = !img.Invert; Changed(true); });
             var st = new ToolStripMenuItem("Style");
-            for (int i = 0; i < 5; i++) { int k = i; var it = new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => { img.Style = k; LoadSliders(); Changed(true); }) { Checked = ImageOps.StyleOf(img) == i }; st.DropDownItems.Add(it); }
+            string[] lookKeys = { "5", "E", "I", "C" };
+            int lookNow = Looks.Of(img);
+            for (int i = 0; i < 4; i++) { int k = i; st.DropDownItems.Add(new ToolStripMenuItem(Looks.Names[i] + "   (" + lookKeys[i] + ")", null, (s, e) => SetLook(k, false)) { Checked = lookNow == i }); }
+            st.DropDownItems.Add(new ToolStripSeparator());
+            FillMoreStyles(st.DropDownItems);
             m.Items.Add(st);
             var sh = new ToolStripMenuItem("Sharpen   (S)");
             for (int i = 0; i < 4; i++) { int k = i; sh.DropDownItems.Add(new ToolStripMenuItem(i == 0 ? "Off" : i.ToString(), null, (s, e) => { img.Sharpen = k; LoadSliders(); Changed(true); }) { Checked = img.Sharpen == i }); }
             m.Items.Add(sh);
-            m.Items.Add(new ToolStripMenuItem("Endo   (E)", null, (s, e) => SetFilter(1)) { Checked = img.Filter == 1 });
-            m.Items.Add(new ToolStripMenuItem("Colour   (C)", null, (s, e) => SetFilter(2)) { Checked = img.Filter == 2 });
             m.Items.Add(new ToolStripMenuItem("Bone density map D1–D5   (Shift+D)", null, (s, e) => SetFilter(3)) { Checked = img.Filter == 3 });
             m.Items.Add("Measure bone density (draw a box)   (D)", null, (s, e) => SetTool(Tool.Density));
             var pre = new ToolStripMenuItem("Presets");
@@ -1378,6 +1390,7 @@ namespace ElhattabXRay
             m.Items.Add(new ToolStripSeparator());
             add("Use this turn for all X-rays of this arch", UseForArch);
             add("Make this style the default", () => { S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); });
+            m.Items.Add(new ToolStripMenuItem("Show date and time taken on the X-ray", null, (s, e) => { S.HideTakenStamp = !S.HideTakenStamp; S.SaveSoon(); UpdateInfo(); }) { Checked = !S.HideTakenStamp });
             add("Show the file in its folder", () => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             add("Remove this X-ray from the list…", RemoveThis);
             m.Items.Add(new ToolStripSeparator());
@@ -1466,9 +1479,53 @@ namespace ElhattabXRay
         {
             if (img == null) return;
             img.Filter = img.Filter == f ? 0 : f;
-            bEndo.Selected = img.Filter == 1; bColour.Selected = img.Filter == 2; bDmap.Selected = img.Filter == 3; bEndo.Invalidate(); bColour.Invalidate(); bDmap.Invalidate();
             ShowLegend(img.Filter == 3);
             Changed(true);
+        }
+
+        /// <summary>One click on HD, Endo, Inverse or Color (or E, I, C, 5). Pressing Endo, Inverse or Color again goes back to HD.</summary>
+        void SetLook(int look, bool toggle = true)
+        {
+            if (img == null) return;
+            if (toggle) look = Looks.Toggled(img, look);
+            Looks.Apply(img, look);
+            Assistant.NoteStyle(img.Id, img.Style);
+            ShowLegend(false);
+            Changed(true);
+            info.Text = Looks.Words[look];
+        }
+
+        /// <summary>Lights the look that's on now (none when it's an older style, the D1–D5 map or a mix).</summary>
+        void ShowLookButtons()
+        {
+            if (img == null) return;
+            styleSeg.SetQuiet(Looks.Of(img));
+            int st = ImageOps.StyleOf(img);
+            bMoreStyles.Selected = img.Filter != 3 && st != Settings.KpStyle && img.Filter == 0;
+            bMoreStyles.Text = bMoreStyles.Selected ? Enhance.StyleNames[st] + " ▾" : "More styles ▾";
+            bDmap.Selected = img.Filter == 3;
+            bMoreStyles.Invalidate(); bDmap.Invalidate();
+            bInvert.Checked = img.Invert; bInvert.Invalidate();
+        }
+
+        /// <summary>Soft, Natural, Crisp and Original: the styles from before 2.84, kept one click away.</summary>
+        void FillMoreStyles(ToolStripItemCollection items)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int k = i;
+                items.Add(new ToolStripMenuItem(Enhance.StyleNames[i] + "   (" + (i + 1) + ")", null, (s, e) => UseOldStyle(k))
+                { Checked = img != null && img.Filter == 0 && ImageOps.StyleOf(img) == i });
+            }
+        }
+
+        void UseOldStyle(int k)
+        {
+            if (img == null) return;
+            img.Style = k; img.Filter = 0; img.Invert = false;
+            Assistant.NoteStyle(img.Id, img.Style);
+            ShowLegend(false); LoadSliders(); Changed(true);
+            info.Text = k == Settings.OriginalStyle ? "Original: the X-ray file as it is, with no processing (as Windows shows it)." : Enhance.StyleNames[k] + " style. HD, Endo, Inverse and Color are one click away.";
         }
 
         void ShowPixel(double x, double y)
@@ -1516,7 +1573,10 @@ namespace ElhattabXRay
             var p = Store.GetPatient(img.PatientId);
             string who = p != null ? p.Name : "Inbox (not filed)";
             lWho.Text = who;
-            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("dddd, d MMMM yyyy · h:mm tt")) + "";
+            lWhen.Text = img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt");
+            string stamp = img.TakenAt == DateTime.MinValue ? "" : "Taken " + img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt");
+            if (S.HideTakenStamp) stamp = "";
+            if (canvas.Stamp != stamp) { canvas.Stamp = stamp; canvas.Invalidate(); }
             bTooth.Text = img.Teeth != "" ? img.Teeth : "Label tooth"; bTooth.AutoWidth(); bTooth.Invalidate();
             info.Text = (index + 1) + " of " + list.Count + "    •    " + Teeth.Describe(img.Teeth) +
                         (canvas.MmPerPixel > 0 ? "    •    " + canvas.MmPerPixel.ToString("0.###") + " mm/pixel" : "    •    not calibrated") +
@@ -1891,8 +1951,8 @@ namespace ElhattabXRay
                 case Keys.Oemplus: case Keys.Add: canvas.ZoomAt(ZoomFeel.Step, Mid()); return true;
                 case Keys.OemMinus: case Keys.Subtract: canvas.ZoomAt(1f / ZoomFeel.Step, Mid()); return true;
                 case Keys.R: Turn(90); return true;
-                case Keys.I: img.Invert = !img.Invert; Changed(true); return true;
-                case Keys.E: SetFilter(1); return true;
+                case Keys.I: SetLook(Looks.Inverse); return true;
+                case Keys.E: SetLook(Looks.Endo); return true;
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
@@ -1902,11 +1962,11 @@ namespace ElhattabXRay
                 case Keys.Control | Keys.Shift | Keys.F: OrientFix.Toggle(this); ShowFixState(); return true;
                 case Keys.T: LabelTooth(); return true;
                 case Keys.N: EditNote(); return true;
-                case Keys.D1: img.Style = 0; LoadSliders(); Changed(true); return true;
-                case Keys.D2: img.Style = 1; LoadSliders(); Changed(true); return true;
-                case Keys.D3: img.Style = 2; LoadSliders(); Changed(true); return true;
-                case Keys.D4: img.Style = 3; LoadSliders(); Changed(true); info.Text = "Original: the X-ray file as it is, with no processing (as Windows shows it)."; return true;
-                case Keys.D5: img.Style = 4; LoadSliders(); Changed(true); info.Text = "HD: exactly as KP Dental shows it with HD on (made by KP's own picture library)."; return true;
+                case Keys.D1: UseOldStyle(0); return true;
+                case Keys.D2: UseOldStyle(1); return true;
+                case Keys.D3: UseOldStyle(2); return true;
+                case Keys.D4: UseOldStyle(3); return true;
+                case Keys.D5: SetLook(Looks.HD, false); return true;
                 case Keys.Control | Keys.Z:
                     if (OrientFix.Undo(img, false)) { Changed(true); info.Text = "Put back the way it came in. Hataba will learn from how you turn it."; if (vbuddy != null && Hataba.On) Hataba.Say(Hataba.Pick("Oops, sorry! Back the way it was.", "Undone — show me how it should go and I'll learn."), HatabaMood.Sweat, 5, this, "thanks"); }
                     else canvas.UndoMark();
@@ -1917,7 +1977,7 @@ namespace ElhattabXRay
                 case Keys.Shift | Keys.R: case Keys.OemOpenBrackets: Turn(-90); return true;
                 case Keys.OemCloseBrackets: Turn(90); return true;
                 case Keys.H: img.FlipH = !img.FlipH; Changed(true); TurnTaught(); return true;
-                case Keys.C: SetFilter(2); return true;
+                case Keys.C: SetLook(Looks.Color); return true;
                 case Keys.D: SetTool(canvas.Mode == Tool.Density ? Tool.Pan : Tool.Density); return true;
                 case Keys.Shift | Keys.D: SetFilter(3); return true;
                 case Keys.K: SetTool(canvas.Mode == Tool.Poly ? Tool.Pan : Tool.Poly); return true;
