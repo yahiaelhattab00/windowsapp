@@ -276,9 +276,11 @@ namespace ElhattabXRay
             }
             string digits = Digits(q);
             var words = Norm(q).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var forms = KeyboardSwap.WordForms(q);   // also the name typed with the keyboard on the other language ("hpl]" = احمد)
             return all.Where(p =>
                     string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ||
                     words.All(w => Norm(p.Name).Contains(w)) ||
+                    KeyboardSwap.NameHas(Norm(p.Name), forms) ||
                     (digits.Length >= 3 && (Digits(p.Phone1).Contains(digits) || Digits(p.Phone2).Contains(digits) || (p.Code ?? "").Contains(digits))))
                 .OrderBy(p => string.Equals(p.Code, q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(p => p.Name).ToList();
@@ -324,6 +326,14 @@ namespace ElhattabXRay
             string digits = Digits(q);
             bool phone = digits.Length >= 4 && digits.Length * 2 >= q.Replace(" ", "").Length;
             var words = Norm(q).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            // the same words typed with the keyboard on the other language ("hpl]" = احمد), tried when the words as typed don't match
+            var swapped = new List<string[]>();
+            if (q.Replace(" ", "").Length >= 2)
+                foreach (var alt in new[] { KeyboardSwap.ToArabic(q), KeyboardSwap.ToLatin(q), KeyboardSwap.ToLatin(q, true) })
+                {
+                    var aw = Norm(alt).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (aw.Length > 0 && !aw.SequenceEqual(words) && !swapped.Any(x => x.SequenceEqual(aw))) swapped.Add(aw);
+                }
             var scored = new List<KeyValuePair<int, Patient>>();
             foreach (var p in Patients)
             {
@@ -337,19 +347,32 @@ namespace ElhattabXRay
                 else if (words.Length > 0)
                 {
                     var nameWords = Norm(p.Name).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                    int hit = 0;
-                    foreach (var w in words)
-                    {
-                        if (nameWords.Any(n => n.StartsWith(w))) hit += 3;
-                        else if (nameWords.Any(n => n.Contains(w))) hit += 2;
-                        else if (w.Length >= 4 && nameWords.Any(n => Close(n, w))) hit += 1;
-                        else { hit = -1; break; }
-                    }
+                    int hit = WordHits(nameWords, words);
                     if (hit > 0) score = 10 + hit * 10 / words.Length + (Norm(p.Name) == Norm(q) ? 50 : 0);
+                    else
+                        foreach (var aw in swapped)
+                        {
+                            int h = WordHits(nameWords, aw);
+                            if (h > 0) { score = Math.Max(score, 10 + h * 10 / aw.Length + (Norm(p.Name) == string.Join(" ", aw) ? 50 : 0)); }
+                        }
                 }
                 if (score > 0) scored.Add(new KeyValuePair<int, Patient>(score, p));
             }
             return scored.OrderByDescending(k => k.Key).ThenBy(k => k.Value.Name).Take(max).Select(k => k.Value).ToList();
+        }
+
+        /// <summary>How well the search words fit the name's words (3 = starts a word, 2 = inside one, 1 = one letter off); -1 when a word doesn't fit.</summary>
+        static int WordHits(string[] nameWords, string[] words)
+        {
+            int hit = 0;
+            foreach (var w in words)
+            {
+                if (nameWords.Any(n => n.StartsWith(w))) hit += 3;
+                else if (nameWords.Any(n => n.Contains(w))) hit += 2;
+                else if (w.Length >= 4 && nameWords.Any(n => Close(n, w))) hit += 1;
+                else return -1;
+            }
+            return hit;
         }
 
         /// <summary>Same word with one letter different, missing or extra (typing slips).</summary>

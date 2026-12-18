@@ -1,7 +1,3 @@
-Four one-click styles in the viewer, under FILTERS → Style: HD · Endo · Inverse · Color.
-HD (default): KP Dental's HD view, sharp and clear. Every X-ray opens in HD unless you saved another look on it. Key 5.
-Endo: canals, files, gutta-percha and apices stand out. Key E.
-Inverse: HD in negative, black and white swapped. Key I (or ◐).
-Color: HD with densities in colour, soft tissue blue up to enamel and metal red. Key C.
-Press E, I or C again to go back to HD. Soft, Natural, Crisp and Original are under "More styles ▾" (keys 1–4).
-The date and time each X-ray was taken now shows at the top left of the viewer. Right-click → "Show date and time taken on the X-ray" turns it off.
+Patient search finds a name typed with the keyboard on the wrong language.
+"hpl]" finds احمد (the same keys with the keyboard left on English), and Arabic gibberish like "ؤاشقمثس" finds Charles.
+It works for part of a name too, and for every word you type, in the patients page, the patient pickers and the backup restore list.
