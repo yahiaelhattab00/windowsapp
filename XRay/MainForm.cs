@@ -521,10 +521,12 @@ namespace ElhattabXRay
                 // the clock sits beside the sensor when the greeting leaves room, else on the second line
                 bool wide = hello.Width - homeStatus.Width - clock.Width - 14 > greet.Right + 24;
                 clock.Location = wide ? new Point(homeStatus.Left - clock.Width - 6, 6) : new Point(chairPill.Left - clock.Width - 10, 50);
-                clock.Visible = wide || clock.Left > greetSub.Right + 16;
+                bool clockOn = wide || clock.Left > greetSub.Right + 16;
+                clock.Visible = clockOn;
                 // check for updates and refresh, just left of the clock (or of the sensor when the clock is hidden)
                 // (2.82.0 put them under the clock's wide box, where they couldn't be seen: measured from the drawn pill now)
-                int bx = clock.Visible ? clock.Right - clock.PillWidth() : homeStatus.Left, by = clock.Visible ? clock.Top : homeStatus.Top;
+                // (clock.Visible reads false until the window is shown, which put them over the clock in 2.82.1: use clockOn)
+                int bx = clockOn ? clock.Right - clock.PillWidth() : homeStatus.Right - homeStatus.Width, by = clockOn ? clock.Top : homeStatus.Top;
                 homeUpd.Location = new Point(bx - homeUpd.Width - 6, by); homeRef.Location = new Point(homeUpd.Left - homeRef.Width - 4, by);
                 homeUpd.BringToFront(); homeRef.BringToFront();
                 PlaceUpdateLinks();
