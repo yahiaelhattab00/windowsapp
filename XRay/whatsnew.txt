@@ -1,1 +1,2 @@
-Check for updates and Refresh now sit just left of the clock, not on top of it.
+X-rays open in HD by default: KP Dental's own HD view (the style that was called "KP" is now "HD").
+Sharpen 1–3 now really sharpens, in every style (HD, Natural, Original…): fine edges and small details are lifted clearly.
