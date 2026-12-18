@@ -5,6 +5,45 @@ using System.Runtime.InteropServices;
 
 namespace ElhattabXRay
 {
+    /// <summary>The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files
+    /// and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filter and
+    /// Invert on the X-ray, so it keeps working everywhere the X-ray is shown, and nothing heavier is drawn than before.</summary>
+    public static class Looks
+    {
+        public const int Other = -1, HD = 0, Endo = 1, Inverse = 2, Color = 3;
+        public static readonly string[] Names = { "HD", "Endo", "Inverse", "Color" };
+        public static readonly string[] Words =
+        {
+            "HD: KP Dental's HD view, sharp and clear. Every X-ray opens in HD.",
+            "Endo: canals, files, gutta-percha and apices stand out.",
+            "Inverse: HD in negative, black and white swapped.",
+            "Color: HD with densities in colour, soft tissue blue up to enamel and metal red."
+        };
+
+        /// <summary>Which look this X-ray has now, or Other (one of the older styles, the D1–D5 map, or a mix).</summary>
+        public static int Of(XImage a)
+        {
+            if (a == null || a.Filter == 3) return Other;
+            int st = ImageOps.StyleOf(a);
+            if (a.Filter == 1) return !a.Invert && st != Settings.OriginalStyle ? Endo : Other;
+            if (a.Filter == 2) return a.Invert ? Other : Color;
+            if (st != Settings.KpStyle) return Other;
+            return a.Invert ? Inverse : HD;
+        }
+
+        /// <summary>Puts the look on the X-ray. Brightness, contrast, gamma, sharpen, turn and marks stay as they are.</summary>
+        public static void Apply(XImage a, int look)
+        {
+            if (a == null || look < HD || look > Color) return;
+            a.Style = Settings.KpStyle;
+            a.Filter = look == Endo ? 1 : look == Color ? 2 : 0;
+            a.Invert = look == Inverse;
+        }
+
+        /// <summary>A second press of Endo, Inverse or Color goes back to HD.</summary>
+        public static int Toggled(XImage a, int look) { return look != HD && Of(a) == look ? HD : look; }
+    }
+
     /// <summary>Display adjustments. They never change the saved X-ray file; they are stored with the image and applied when shown.</summary>
     public static class ImageOps
     {

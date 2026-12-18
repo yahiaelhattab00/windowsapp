@@ -80,6 +80,29 @@ namespace ElhattabXRay
                 var odd = st.Recent();
                 check(odd.Count == 13 && odd.Count(x => x.Key == "r3") == 1 && odd.Last().Key == "bad", "odd lines in Recently opened don't break it");
 
+                // 7b. the four looks (2.84): a new X-ray opens in HD; HD, Endo, Inverse and Color each set one clear look,
+                // a second press of Endo, Inverse or Color goes back to HD, and the sliders are left alone
+                int keepDefault = Settings.DefaultStyleNow; Settings.DefaultStyleNow = Settings.KpStyle;
+                try
+                {
+                    var lx = new XImage { Id = "look", Style = -1, Brightness = 15, Sharpen = 2 };
+                    check(Looks.Of(lx) == Looks.HD, "looks: a new X-ray with no look of its own opens in HD");
+                    bool each = true;
+                    for (int k = Looks.HD; k <= Looks.Color; k++) { Looks.Apply(lx, k); if (Looks.Of(lx) != k) each = false; }
+                    check(each, "looks: HD, Endo, Inverse and Color each show as the look that's on");
+                    Looks.Apply(lx, Looks.Endo); check(lx.Filter == 1 && !lx.Invert && lx.Style == Settings.KpStyle, "looks: Endo is HD's base with the endo filter");
+                    Looks.Apply(lx, Looks.Inverse); check(lx.Filter == 0 && lx.Invert, "looks: Inverse is HD in negative");
+                    Looks.Apply(lx, Looks.Color); check(lx.Filter == 2 && !lx.Invert, "looks: Color is HD with the density colours");
+                    check(Looks.Toggled(lx, Looks.Color) == Looks.HD && Looks.Toggled(lx, Looks.Endo) == Looks.Endo, "looks: pressing Color again goes back to HD, another look switches to it");
+                    check(lx.Brightness == 15 && lx.Sharpen == 2, "looks: brightness and sharpen stay as he set them");
+                    lx.Filter = 3; check(Looks.Of(lx) == Looks.Other, "looks: the D1–D5 map lights none of the four");
+                    lx.Filter = 0; lx.Invert = false; lx.Style = 1; check(Looks.Of(lx) == Looks.Other, "looks: an older style (Natural) lights none of the four");
+                    lx.Style = 2; lx.Filter = 1; check(Looks.Of(lx) == Looks.Endo, "looks: Endo saved on an older style still shows as Endo");
+                    var saved = new XImage { Id = "own", Style = Settings.OriginalStyle };
+                    check(Looks.Of(saved) == Looks.Other && ImageOps.StyleOf(saved) == Settings.OriginalStyle, "looks: an X-ray with its own saved look keeps it (HD is only the default)");
+                }
+                finally { Settings.DefaultStyleNow = keepDefault; }
+
                 // 8. phone copies (2.77): only linked patients, not removed, in range; the version follows the look; copies fit the clinic app
                 var ps = new Settings();
                 check(PhoneCopy.Months(0) == 12 && PhoneCopy.Months(1) == 3 && PhoneCopy.Months(2) == 0 && PhoneCopy.Months(3) == -1, "phone copies: the range setting means 12 months by default, 3 months, all, or off");

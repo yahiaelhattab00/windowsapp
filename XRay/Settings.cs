@@ -53,6 +53,7 @@ namespace ElhattabXRay
         // look
         public int DefaultStyle { get; set; }            // 0 Soft, 1 Natural, 2 Crisp, 3 Original (the file as it is), 4 KP
         public bool DarkTheme { get; set; }
+        public bool HideTakenStamp { get; set; }         // 2.84: date and time taken shows at the top left of the viewer unless switched off
         public static int DefaultStyleNow = KpStyle;
         public const int OriginalStyle = 3;           // the file's own pixels, no processing
         public const int KpStyle = 4;                 // KP Dental's own look (its copy, or Natural, which is matched to KP)
