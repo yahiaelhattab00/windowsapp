@@ -195,7 +195,7 @@ namespace ElhattabXRay
                 {
                     c.Open();
                     foreach (var sql in new[] {
-                        "alter table image add column createby text", "alter table image add column measurementFactor text",
+                        "alter table image add column createby text", "alter table image add column measurementFactor text", "alter table processing add column deleteflag text",
                         "create table sys_user(id integer primary key, username text, realname text)",
                         "insert into sys_user values(7, 'drsyagy', 'Dr. Syagy')",
                         "update image set createby='Clinic 2' where id=1", "update image set createby='7' where id=2" })
