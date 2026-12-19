@@ -189,6 +189,23 @@ namespace ElhattabXRay
                 try { lib.Update(new XImage { Id = "kp2", PatientId = "2", Teeth = "", Note = "" }); } catch { threw = true; }
                 check(threw && pidOf(2) == "1" && File.Exists(Path.Combine(p1, "b.png")) && File.Exists(Path.Combine(p1, "b-zoom.png")) && !File.Exists(Path.Combine(p2, "b.png")) && !File.Exists(Path.Combine(p2, "b-zoom.png")),
                     "a KP move that fails halfway leaves the X-ray where it was, with no stray copies");
+
+                // 2.89: who took each X-ray, from KP's createby (a login name, or a user number looked up in KP's user table)
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    foreach (var sql in new[] {
+                        "alter table image add column createby text", "alter table image add column measurementFactor text", "alter table processing add column deleteflag text",
+                        "create table sys_user(id integer primary key, username text, realname text)",
+                        "insert into sys_user values(7, 'drsyagy', 'Dr. Syagy')",
+                        "update image set createby='Clinic 2' where id=1", "update image set createby='7' where id=2" })
+                        using (var cmd = c.CreateCommand()) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+                }
+                var lib2 = new KpLibrary(kp, new LocalLibrary(data), new Settings());
+                var i1 = lib2.GetImage("kp1"); var i2 = lib2.GetImage("kp2");
+                check(i1 != null && i1.TakenBy == "Clinic 2", "a KP X-ray shows the KP login that took it (got \"" + (i1 != null ? i1.TakenBy : "none") + "\")");
+                check(i2 != null && i2.TakenBy == "Dr. Syagy", "a KP X-ray recorded with a user number shows that user's name (got \"" + (i2 != null ? i2.TakenBy : "none") + "\")");
+                check(lib2.KnownLogins().Contains("Clinic 2") && lib2.KnownLogins().Contains("Dr. Syagy"), "KP's logins are listed for Settings → Sensor → Taken by on this PC");
             }
             finally { dd.GetSetMethod(true).Invoke(null, new object[] { before }); }
         }

@@ -249,6 +249,108 @@ namespace ElhattabXRay
             return doctor ?? "";
         }
 
+        // ------------------------------------------------------------------ who took each X-ray (2.89)
+        // KP Dental has a login per user (here: the doctor, Clinic 2, Dr. Syagy) and writes the logged-in user into each
+        // X-ray's createby. Some KP versions may write the user's number instead of the name: then it is looked up in
+        // KP's user tables. Older KP databases without the column just show nobody.
+        bool? hasCreateBy;
+        Dictionary<string, string> logins; DateTime loginsAt;
+
+        string ImageCols(SqliteConnection c)
+        {
+            if (hasCreateBy == null)
+                try { hasCreateBy = Columns(c, "image").Contains("createby"); } catch { hasCreateBy = false; }
+            return "id,patientId,toothLocation,imageTime,annotation,originalImage,measurementFactor" + (hasCreateBy == true ? ",createby" : "");
+        }
+
+        static HashSet<string> Columns(SqliteConnection c, string table)
+        {
+            var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var r = Cmd(c, "pragma table_info(\"" + table.Replace("\"", "") + "\")").ExecuteReader())
+                while (r.Read()) cols.Add(Str(r["name"]));
+            return cols;
+        }
+
+        static bool HasField(SqliteDataReader r, string name)
+        {
+            for (int i = 0; i < r.FieldCount; i++) if (string.Equals(r.GetName(i), name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>KP's user number → name, read from its doctor / user tables (refreshed every 10 minutes).</summary>
+        Dictionary<string, string> Logins()
+        {
+            lock (L)
+            {
+                if (logins != null && (DateTime.Now - loginsAt).TotalMinutes < 10) return logins;
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    using (var c = Conn())
+                    {
+                        var tables = new List<string>();
+                        using (var r = Cmd(c, "select name from sqlite_master where type='table'").ExecuteReader())
+                            while (r.Read()) tables.Add(Str(r[0]));
+                        foreach (var t in tables)
+                        {
+                            string lt = t.ToLowerInvariant();
+                            if (!(lt == "doctor" || lt.Contains("user") || lt.Contains("login") || lt == "account" || lt == "operator")) continue;
+                            if (lt.Contains("rel") || lt.Contains("log_") || lt.EndsWith("_log")) continue;
+                            var cols = Columns(c, t);
+                            string idCol = new[] { "id", "user_id", "userid", "doctor_id" }.FirstOrDefault(cols.Contains);
+                            string nameCol = new[] { "name", "realname", "real_name", "nickname", "nick_name", "username", "user_name", "loginname", "login_name", "account" }.FirstOrDefault(cols.Contains);
+                            if (idCol == null || nameCol == null) continue;
+                            string login = new[] { "username", "user_name", "loginname", "login_name", "account" }.FirstOrDefault(k => cols.Contains(k) && k != nameCol);
+                            using (var r = Cmd(c, "select \"" + idCol + "\", \"" + nameCol + "\"" + (login != null ? ", \"" + login + "\"" : "") + " from \"" + t.Replace("\"", "") + "\" limit 500").ExecuteReader())
+                                while (r.Read())
+                                {
+                                    string id = Str(r[0]).Trim(), name = Str(r[1]).Trim();
+                                    if (name == "") continue;
+                                    if (id != "" && !map.ContainsKey(id)) map[id] = name;
+                                    if (login != null) { string l = Str(r[2]).Trim(); if (l != "" && !map.ContainsKey(l)) map[l] = name; }
+                                }
+                        }
+                    }
+                }
+                catch (Exception ex) { Log.Write("KP logins not read", ex); }
+                logins = map; loginsAt = DateTime.Now;
+                return map;
+            }
+        }
+
+        /// <summary>The name to show for a createby value (the value itself when KP has no other name for it).</summary>
+        public string LoginName(string createBy)
+        {
+            string v = (createBy ?? "").Trim();
+            if (v == "") return "";
+            string n; return Logins().TryGetValue(v, out n) ? n : v;
+        }
+
+        /// <summary>KP Dental's first login (what this app wrote into KP before 2.89), "" if none.</summary>
+        public string FirstLogin()
+        {
+            try { using (var c = Conn()) return Doctor(c); } catch { return ""; }
+        }
+
+        /// <summary>Everyone who can take X-rays here: KP's logins and whoever KP recorded on its X-rays (newest first).</summary>
+        public List<string> KnownLogins()
+        {
+            var list = new List<string>();
+            try
+            {
+                using (var c = Conn())
+                {
+                    ImageCols(c);
+                    if (hasCreateBy == true)
+                        using (var r = Cmd(c, "select createby, max(id) m from image where ifnull(createby,'')<>'' group by createby order by m desc limit 20").ExecuteReader())
+                            while (r.Read()) list.Add(LoginName(Str(r[0])));
+                    try { using (var r = Cmd(c, "select name from doctor").ExecuteReader()) while (r.Read()) list.Add(Str(r[0]).Trim()); } catch { }
+                }
+            }
+            catch (Exception ex) { Log.Write("KP logins not listed", ex); }
+            return list.Where(s => s != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         public void SavePatient(Patient p)
         {
             BeforeWrite();
@@ -340,7 +442,7 @@ namespace ElhattabXRay
             using (var c = Conn())
             {
                 var turns = Turns(c, "patientId=@p0", patientId);
-                using (var r = Cmd(c, "select id,patientId,toothLocation,imageTime,annotation,originalImage,measurementFactor from image where patientId=@p0 and ifnull(deleteflag,'0')='0'", patientId).ExecuteReader())
+                using (var r = Cmd(c, "select " + ImageCols(c) + " from image where patientId=@p0 and ifnull(deleteflag,'0')='0'", patientId).ExecuteReader())
                     while (r.Read()) { var x = ReadImage(r, turns); known.Add(Str(r["originalImage"])); list.Add(x); }
             }
             // X-ray files in the patient's folder that KP's database doesn't list (e.g. after KP was reinstalled)
@@ -397,6 +499,7 @@ namespace ElhattabXRay
                 Teeth = Teeth.FromKp(Str(r["toothLocation"]), S.KpMirrorTeeth),
                 Note = Str(r["annotation"]),
             };
+            if (HasField(r, "createby")) x.TakenBy = LoginName(Str(r["createby"]));
             double mm; if (double.TryParse(Str(r["measurementFactor"]), NumberStyles.Any, CultureInfo.InvariantCulture, out mm) && mm > 0 && mm < 1) x.MmPerPixel = mm;
             string[] t;
             if (turns.TryGetValue(id, out t)) { int rot; int.TryParse(t[0], out rot); x.Rotation = Settings.Norm(rot); x.FlipH = t[1] == "1"; }
@@ -440,7 +543,7 @@ namespace ElhattabXRay
                 using (var c = Conn())
                 {
                     var turns = Turns(c, "imageId=@p0", n);
-                    using (var r = Cmd(c, "select id,patientId,toothLocation,imageTime,annotation,originalImage,measurementFactor from image where id=@p0", n).ExecuteReader())
+                    using (var r = Cmd(c, "select " + ImageCols(c) + " from image where id=@p0", n).ExecuteReader())
                         return r.Read() ? ReadImage(r, turns) : null;
                 }
             return local.GetImage(id);
@@ -481,7 +584,8 @@ namespace ElhattabXRay
             string t = x.Taken, now = Store.Now();
             using (var c = Conn())
             {
-                string doc = Doctor(c);
+                string doc = string.IsNullOrWhiteSpace(x.TakenBy) ? Doctor(c) : x.TakenBy.Trim();   // KP keeps who took it in createby
+                if (string.IsNullOrWhiteSpace(x.TakenBy)) x.TakenBy = doc;
                 // copy KP's own defaults from its newest X-ray, so KP treats it like one of its own
                 var def = new Dictionary<string, string> {
                     {"voltage","65"},{"source","Sensor"},{"current","2"},{"exposureTime","0"},{"dose","0"},{"imageType","newSensorSDK"},
@@ -590,7 +694,7 @@ namespace ElhattabXRay
                 {
                     var src = img;
                     AddImage(img.FullPath, img.PatientId, img.TakenAt == DateTime.MinValue ? DateTime.Now : img.TakenAt, x =>
-                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Style = src.Style; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Filter = src.Filter; x.Marks = src.Marks; });
+                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Style = src.Style; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Filter = src.Filter; x.Marks = src.Marks; x.TakenBy = src.TakenBy ?? ""; });
                     local.Forget(img.Id);
                 }
                 else local.Update(img);

@@ -390,7 +390,7 @@ namespace ElhattabXRay
             foreach (var x in list)
             {
                 var t = new ThumbCtl(x) { Size = new Size(116, 140), Margin = new Padding(0, 0, 10, 10), Dark = true, ShowDate = true };
-                tips.SetToolTip(t, When(x) + (string.IsNullOrEmpty(x.Teeth) ? "" : "  ·  Teeth " + x.Teeth));
+                tips.SetToolTip(t, When(x) + (string.IsNullOrEmpty(x.TakenBy) ? "" : "  ·  by " + x.TakenBy) + (string.IsNullOrEmpty(x.Teeth) ? "" : "  ·  Teeth " + x.Teeth));
                 t.Click += (s, e) => { close(); pick(x); };
                 flow.Controls.Add(t);
             }

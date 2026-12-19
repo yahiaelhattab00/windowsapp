@@ -295,6 +295,19 @@ namespace ElhattabXRay
             sen.Row("Use the sensor directly", "Always ready: KP Dental doesn't need to be open. Uses KP's driver files, so keep KP installed.", tDirect);
             tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
             sen.Row("Automatic mode", "While a patient's file is open, each new X-ray goes straight into that patient. When off it goes to the Inbox.", tAuto);
+            // 2.89: who took each X-ray, like KP Dental's logins
+            var logins = new System.Collections.Generic.List<string>();
+            try { var kpl = Store.Lib as KpLibrary; if (kpl != null) logins = kpl.KnownLogins(); } catch { }
+            var fBy = new Field(S.TakenBy ?? "", false) { Placeholder = "Automatic: " + Store.TakenByAuto(), Tag = "wide" };
+            fBy.Box.TextChanged += (a, b) => { S.TakenBy = fBy.Box.Text.Trim(); S.SaveSoon(); };
+            sen.Row("Taken by on this PC", "Each X-ray shows who took it. KP Dental's X-rays show the KP login that took them. X-rays this app takes on this PC show this name. Leave it empty to use the KP login last seen taking X-rays on this PC." +
+                (logins.Count > 0 ? " KP Dental's logins: " + string.Join(", ", logins) + "." : ""), null, fBy);
+            if (logins.Count > 0)
+            {
+                var picks = logins.Take(4).Select(n => Btn(n, () => fBy.Box.Text = n, "\uE77B")).ToList();
+                picks.Add(Btn("Automatic", () => fBy.Box.Text = "", "\uE895"));
+                sen.Row("", null, null, Buttons(picks.ToArray()));
+            }
             sen.Row("Negative X-rays", "Turn on if X-rays from the sensor come out as negatives.", Tg(!S.SensorInvert, v => S.SensorInvert = !v));
             sen.Row("Come to the front", "Bring this window forward when an X-ray arrives.", Tg(S.BringToFront, v => S.BringToFront = v));
             var life = new Field(S.SensorLife.ToString(), false) { Width = 110 };

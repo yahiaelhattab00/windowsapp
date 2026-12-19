@@ -152,12 +152,15 @@ namespace ElhattabXRay
                 else
                     TextRenderer.DrawText(g, ThumbCache.Failed(Img) ? "Can't open" : "Loading…", Theme.Small, Rectangle.Round(box), Color.Gray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 // bottom shade with time and teeth
-                var shade = new RectangleF(box.X, box.Bottom - 46, box.Width, 46);
+                bool showBy = !string.IsNullOrWhiteSpace(Img.TakenBy);
+                var shade = new RectangleF(box.X, box.Bottom - (showBy ? 62 : 46), box.Width, showBy ? 62 : 46);
                 using (var lg = new LinearGradientBrush(shade, Color.FromArgb(0, 0, 0, 0), Color.FromArgb(190, 0, 0, 0), LinearGradientMode.Vertical)) g.FillRectangle(lg, shade);
                 if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.Bold, Rectangle.Round(box), Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
                 g.Restore(state);
                 string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString(ShowDate ? "d MMM yy" : Settings.TimeFormat);
                 TextRenderer.DrawText(g, time, Theme.Bold, new Rectangle(12, Height - 30, Width / 2, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                if (showBy)   // who took it (KP Dental's login, like KP shows it)
+                    TextRenderer.DrawText(g, "by " + Img.TakenBy.Trim(), Theme.Small, new Rectangle(12, Height - 48, Width - 24, 18), Color.FromArgb(215, 215, 215), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (Img.Teeth != "")
                     TextRenderer.DrawText(g, Img.Teeth, Theme.Bold, new Rectangle(Width / 2 - 6, Height - 30, Width / 2 - 8, 22), Color.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 if (Img.Note != "" || (Img.Marks != null && Img.Marks.Count > 0))

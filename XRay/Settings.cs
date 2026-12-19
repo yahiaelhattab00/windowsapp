@@ -54,6 +54,8 @@ namespace ElhattabXRay
         public int DefaultStyle { get; set; }            // 0 Soft, 1 Natural, 2 Crisp, 3 Original (the file as it is), 4 KP
         public bool DarkTheme { get; set; }
         public bool HideTakenStamp { get; set; }         // 2.84: date and time taken shows at the top left of the viewer unless switched off
+        public string TakenBy { get; set; }              // 2.89: who X-rays taken by this app on this PC are recorded as ("" = automatic)
+        public string KpUserHere { get; set; }           // 2.89: the KP Dental login last seen taking an X-ray on this PC (learned, used when TakenBy is "")
         public static int DefaultStyleNow = KpStyle;
         public const int OriginalStyle = 3;           // the file's own pixels, no processing
         public const int KpStyle = 4;                 // KP Dental's own look (its copy, or Natural, which is matched to KP)
