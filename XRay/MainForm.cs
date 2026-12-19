@@ -1794,7 +1794,33 @@ namespace ElhattabXRay
         void Ui(Action a) { if (IsDisposed) throw new ObjectDisposedException("MainForm"); if (InvokeRequired) Invoke(a); else a(); }
 
         /// <summary>A new X-ray file from KP's folder (KP Dental drives the sensor and saves plain files).</summary>
-        void OnNewXray(string path) { NoteShotFor(path); QueueShot(() => FileShot(path, false, false)); }
+        void OnNewXray(string path)
+        {
+            string why; var local = KpShotIsLocal(out why);
+            if (local == false) { Log.Write("New file in KP's folder " + path + " is not from this PC's sensor (" + why + "); not taken"); return; }
+            if (local == null) { Log.Write("New file in KP's folder " + path + ": can't tell which PC took it (" + why + "), so it goes to the Inbox"); shotFor.TryAdd(path, ""); }
+            else NoteShotFor(path);
+            QueueShot(() => FileShot(path, false, false));
+        }
+
+        // KP Dental's data folder can hold every clinic's X-rays: this PC can be the KP server the other clinics' KP Dental saves to,
+        // or KP's folder can be shared. A new file there is then not always from this PC's sensor, and before 2.88 each one was put
+        // into (or moved to) the patient open here. true = this PC's KP Dental could have taken it, false = it could not, null = can't tell.
+        static readonly string[] HoldingStates = { "ready", "busy", "saving", "captured", "noimage", "savefailed" };
+        bool AppHoldsSensor()
+        {
+            try { return sensor != null && sensor.Running && !System.IO.File.Exists(SensorHost.KpTurnFile) && HoldingStates.Contains(sensor.Raw ?? ""); }
+            catch { return false; }
+        }
+        bool? KpShotIsLocal(out string why)
+        {
+            why = "";
+            if (!kp.KpOpenHere) { why = "KP Dental isn't open on this PC"; return false; }
+            if (AppHoldsSensor()) { why = "Elhattab X-Ray holds this PC's sensor, so KP Dental here can't take X-rays"; return false; }
+            if (kp.AcquisitionSeenWithin(TimeSpan.FromMinutes(10))) return true;
+            why = "KP Dental's Acquisition page on this PC wasn't seen in the last 10 minutes";
+            return null;
+        }
 
         // The patient open when the X-ray arrived. Filing can wait behind a slow save or a retry; by then the assistant may
         // have opened the next patient, and the X-ray must not follow her there. Kept per picture until it is filed.
@@ -1957,6 +1983,15 @@ namespace ElhattabXRay
         void OnKpXray(XImage x)
         {
             var at = S.AutoFile && !inboxSelected ? current : null;       // the patient open when it arrived, not when its turn comes
+            string why; var local = KpShotIsLocal(out why);
+            bool samePatient = at != null && at.Id == x.PatientId;
+            if (local == false || (local == null && !samePatient))
+            {
+                // another clinic's X-ray: it stays with the patient that clinic chose in KP Dental, and nothing pops up here
+                Log.Write("KP X-ray " + x.Id + " (KP patient " + x.PatientId + ") is not from this PC's sensor (" + why + "): left with its own patient");
+                QueueRefresh();
+                return;
+            }
             QueueShot(() => FileKpShot(x, at != null ? at.Id : null));
         }
 

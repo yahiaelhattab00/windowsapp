@@ -203,12 +203,16 @@ namespace ElhattabXRay
 
         void ReadSensor()
         {
-            if (S.DirectSensor && SensorHost.Available(S)) return;       // the sensor service reports the state instead
-            if ((DateTime.Now - capturedAt).TotalSeconds < 4) return;           // keep showing red briefly
+            // With direct capture this app's sensor service reports the state, but KP Dental's button is still read here:
+            // it tells whether KP Dental on THIS PC is on its Acquisition page, so an X-ray from another clinic's KP Dental
+            // (saved into the same shared KP folder) is not taken for one of ours.
+            bool direct = S.DirectSensor && SensorHost.Available(S);
+            if (!direct && (DateTime.Now - capturedAt).TotalSeconds < 4) return;           // keep showing red briefly
             var procs = Kp();
             if (procs.Length == 0)
             {
                 btn = null;
+                if (direct) return;
                 SetState(SensorState.KpClosed);
                 StartKp();
                 return;
@@ -224,14 +228,23 @@ namespace ElhattabXRay
                     if (btn != null) break;
                 }
             }
-            if (btn == null) { SetState(SensorState.Unknown); return; }
+            if (btn == null) { if (!direct) SetState(SensorState.Unknown); return; }
             string name;
-            try { name = btn.Current.Name ?? ""; if (btn.Current.IsOffscreen) { SetState(SensorState.Unknown); return; } }
-            catch { btn = null; SetState(SensorState.Unknown); return; }
-            if (string.Equals(name, S.SensorClosedName, StringComparison.OrdinalIgnoreCase)) SetState(SensorState.Ready);
-            else if (string.Equals(name, S.SensorOpenName, StringComparison.OrdinalIgnoreCase)) SetState(SensorState.Preparing);
+            try { name = btn.Current.Name ?? ""; if (btn.Current.IsOffscreen) { if (!direct) SetState(SensorState.Unknown); return; } }
+            catch { btn = null; if (!direct) SetState(SensorState.Unknown); return; }
+            bool closed = string.Equals(name, S.SensorClosedName, StringComparison.OrdinalIgnoreCase), open = string.Equals(name, S.SensorOpenName, StringComparison.OrdinalIgnoreCase);
+            if (closed || open) acquisitionSeen = DateTime.Now;
+            if (direct) return;
+            if (closed) SetState(SensorState.Ready);
+            else if (open) SetState(SensorState.Preparing);
             else SetState(SensorState.Unknown);
         }
+
+        DateTime acquisitionSeen = DateTime.MinValue;
+        /// <summary>KP Dental on this PC showed its Acquisition page (the sensor's Open/Close button) within this time.</summary>
+        public bool AcquisitionSeenWithin(TimeSpan t) { return (DateTime.Now - acquisitionSeen) <= t; }
+        /// <summary>KP Dental's own program is running on this PC (not just its server).</summary>
+        public bool KpOpenHere { get { return Kp().Length > 0 || SensorSwitch.KpRunning(); } }
 
         void StartKp()
         {
