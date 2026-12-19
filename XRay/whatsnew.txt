@@ -1,3 +1,3 @@
-X-rays taken in another clinic no longer land on your patient. When this PC is KP Dental's server (or KP's folder is shared), every clinic's KP Dental saves its X-rays here, and before this update each new one was put into the patient open on this PC.
-Now an X-ray from KP Dental's folder only goes to the patient open here when this PC's own KP Dental could have taken it. Another clinic's X-ray stays with the patient that clinic picked, and nothing pops up on this screen.
-X-rays from this PC's sensor through Elhattab X-Ray work exactly as before.
+Each X-ray now shows who took it, like KP Dental does. KP Dental has its own login for each clinic, and every X-ray it saves carries the login that took it; Elhattab X-Ray now reads that and shows it.
+In the viewer it is next to the date at the top left ("Taken … · by Clinic 2"), and on each thumbnail under the time. Right-click the X-ray to hide it.
+X-rays that Elhattab X-Ray takes itself are marked with the KP login last seen taking X-rays on that PC. To choose the name yourself, go to Settings → Sensor → Taken by on this PC.

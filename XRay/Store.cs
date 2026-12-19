@@ -88,11 +88,12 @@ namespace ElhattabXRay
         public int Style { get; set; }             // -1 = the default style (Settings), 0 Original, 1 Natural, 2 Crisp
         public int Filter { get; set; }            // 0 none, 1 Endo (canals and apices), 2 Colour (density colours)
         public List<Mark> Marks { get; set; }
+        public string TakenBy { get; set; }        // who took it: KP Dental's login (its createby), or this PC's choice for its own X-rays; "" = not known
 
         public XImage()
         {
             Id = Guid.NewGuid().ToString("N"); PatientId = ""; File = ""; Source = ""; Taken = Store.Now(); Teeth = "";
-            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1;
+            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1; TakenBy = "";
         }
 
         [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? Store.Moved(File) : Path.Combine(Store.DataDir, File); } }
@@ -207,6 +208,7 @@ namespace ElhattabXRay
         public static void Open(string dataDir, Settings s)
         {
             MovedFrom = s.DataDirMovedFrom;
+            Settings_ = s;
             DataDir = dataDir;
             string mf = MovedFrom, dd = dataDir;
             if (!string.IsNullOrEmpty(mf) && Directory.Exists(mf) && !string.Equals(mf.TrimEnd('\\'), dd.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
@@ -236,7 +238,39 @@ namespace ElhattabXRay
         public static XImage GetImage(string id) { return Lib.GetImage(id); }
         public static bool HasSource(string source) { return Lib.HasSource(source); }
         public static XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill)
-        { var x = Lib.AddImage(sourceFile, patientId, taken, fill); RaiseChanged(); return x; }
+        {
+            string who = TakenByHere();
+            var x = Lib.AddImage(sourceFile, patientId, taken, i => { i.TakenBy = who; if (fill != null) fill(i); });
+            RaiseChanged(); return x;
+        }
+
+        /// <summary>Who an X-ray this app takes (or files) on this PC is recorded as, like KP Dental's login on its own X-rays:
+        /// the name chosen in Settings → Sensor, else the KP login last seen taking X-rays on this PC, else KP's first login,
+        /// else this PC's name.</summary>
+        public static string TakenByHere()
+        {
+            try
+            {
+                var s = Settings_;
+                if (s != null && !string.IsNullOrWhiteSpace(s.TakenBy)) return s.TakenBy.Trim();
+                return TakenByAuto();
+            }
+            catch { return ""; }
+        }
+        /// <summary>The automatic choice (Settings → Sensor → Taken by on this PC left empty).</summary>
+        public static string TakenByAuto()
+        {
+            try
+            {
+                var s = Settings_;
+                if (s != null && !string.IsNullOrWhiteSpace(s.KpUserHere)) return s.KpUserHere.Trim();
+                var kp = Lib as KpLibrary;
+                if (kp != null) { string d = kp.FirstLogin(); if (d != "") return d; }
+                return Environment.MachineName ?? "";
+            }
+            catch { return ""; }
+        }
+        static Settings Settings_;
         public static void Update(XImage img) { Lib.Update(img); if (img.Hidden) RecycleBin.Note(img.Id); else RecycleBin.Forget(img.Id); RaiseChanged(); }
         public static Series NewSeries(string patientId, string template) { var s = Lib.NewSeries(patientId, template); RaiseChanged(); return s; }
         public static List<Series> SeriesOf(string patientId) { return Lib.SeriesOf(patientId); }

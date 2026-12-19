@@ -1390,7 +1390,7 @@ namespace ElhattabXRay
             m.Items.Add(new ToolStripSeparator());
             add("Use this turn for all X-rays of this arch", UseForArch);
             add("Make this style the default", () => { S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); });
-            m.Items.Add(new ToolStripMenuItem("Show date and time taken on the X-ray", null, (s, e) => { S.HideTakenStamp = !S.HideTakenStamp; S.SaveSoon(); UpdateInfo(); }) { Checked = !S.HideTakenStamp });
+            m.Items.Add(new ToolStripMenuItem("Show when and by whom it was taken on the X-ray", null, (s, e) => { S.HideTakenStamp = !S.HideTakenStamp; S.SaveSoon(); UpdateInfo(); }) { Checked = !S.HideTakenStamp });
             add("Show the file in its folder", () => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + img.FullPath + "\""); } catch { } });
             add("Remove this X-ray from the list…", RemoveThis);
             m.Items.Add(new ToolStripSeparator());
@@ -1573,8 +1573,9 @@ namespace ElhattabXRay
             var p = Store.GetPatient(img.PatientId);
             string who = p != null ? p.Name : "Inbox (not filed)";
             lWho.Text = who;
-            lWhen.Text = img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt");
-            string stamp = img.TakenAt == DateTime.MinValue ? "" : "Taken " + img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt");
+            string by = string.IsNullOrWhiteSpace(img.TakenBy) ? "" : "by " + img.TakenBy.Trim();
+            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt")) + (by == "" ? "" : (img.TakenAt == DateTime.MinValue ? "Taken " : " · ") + by);
+            string stamp = img.TakenAt == DateTime.MinValue ? (by == "" ? "" : "Taken " + by) : "Taken " + img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt") + (by == "" ? "" : " · " + by);
             if (S.HideTakenStamp) stamp = "";
             if (canvas.Stamp != stamp) { canvas.Stamp = stamp; canvas.Invalidate(); }
             bTooth.Text = img.Teeth != "" ? img.Teeth : "Label tooth"; bTooth.AutoWidth(); bTooth.Invalidate();

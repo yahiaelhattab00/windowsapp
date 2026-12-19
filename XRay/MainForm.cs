@@ -1992,6 +1992,8 @@ namespace ElhattabXRay
                 QueueRefresh();
                 return;
             }
+            // KP Dental on this PC took it: remember who is logged in to KP here, for the X-rays this app takes itself
+            if (local == true && !string.IsNullOrWhiteSpace(x.TakenBy) && x.TakenBy != S.KpUserHere) { S.KpUserHere = x.TakenBy.Trim(); S.SaveSoon(); Log.Write("KP Dental on this PC is logged in as " + S.KpUserHere); }
             QueueShot(() => FileKpShot(x, at != null ? at.Id : null));
         }
 
@@ -2771,7 +2773,7 @@ namespace ElhattabXRay
                     {
                         if (!ImageLoader.Supported(f)) { bad++; continue; }
                         ImageLoader.Load(f);           // make sure it opens
-                        Store.AddImage(f, pid, File.GetLastWriteTime(f), null);
+                        Store.AddImage(f, pid, File.GetLastWriteTime(f), i => i.TakenBy = "");   // imported: who took it isn't known
                         n++;
                     }
                     catch (Exception ex) { bad++; Log.Write("Import failed " + f, ex); }
@@ -2807,7 +2809,7 @@ namespace ElhattabXRay
                 int n = 0;
                 foreach (var f in found)
                 {
-                    try { Store.AddImage(f, "", File.GetLastWriteTime(f), null); n++; }
+                    try { Store.AddImage(f, "", File.GetLastWriteTime(f), i => i.TakenBy = ""); n++; }
                     catch (Exception ex) { Log.Write("Import failed " + f, ex); }
                 }
                 OpenInbox();
