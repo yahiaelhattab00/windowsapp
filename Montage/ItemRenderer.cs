@@ -124,7 +124,7 @@ namespace ElhattabMontage
             L.Style = StyleFor(L.Family, it.Bold, it.Italic);
             L.FontPx = Math.Max(4, it.FontSize * u);
             L.LineH = L.FontPx * Math.Max(60, it.LineSpacing) / 100f * 1.1f;
-            L.Pad = it.BoxColor != 0 ? L.FontPx * 0.4f : L.FontPx * 0.08f;
+            L.Pad = HasBox(it) ? L.FontPx * 0.4f : L.FontPx * 0.08f;
             float maxW = Math.Max(L.FontPx, it.W * u - 2 * L.Pad);
             using (var font = new Font(L.Family, L.FontPx, L.Style, GraphicsUnit.Pixel))
             using (var sf = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.MeasureTrailingSpaces })
@@ -187,6 +187,8 @@ namespace ElhattabMontage
             return path;
         }
 
+        public static bool HasBox(Item it) { return Color.FromArgb(it.BoxColor).A > 0; }
+
         // ---------- drawing ----------
 
         static Color A(int argb, int opacity)
@@ -228,7 +230,7 @@ namespace ElhattabMontage
         {
             var L = TextLayout(it, st);
             float u = st.Unit;
-            if (it.BoxColor != 0)
+            if (HasBox(it))
                 using (var b = new SolidBrush(A(it.BoxColor, it.Opacity)))
                 using (var p = Renderer.Rounded(new RectangleF(-w / 2, -h / 2, w, h), Math.Min(it.BoxRound * u, Math.Min(w, h) / 2)))
                     g.FillPath(b, p);

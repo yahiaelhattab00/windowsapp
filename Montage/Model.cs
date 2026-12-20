@@ -178,6 +178,7 @@ namespace ElhattabMontage
         public string SizeName = "Square 2048";
         public int Width = 2048, Height = 2048;
         public int Gap = 12, Margin = 12, Rounding = 0;      // ‰ of short side
+        public int PadTop = 0, PadBottom = 0;                 // ‰, extra space above and below the photos (room for text)
         public int BackColor = Color.White.ToArgb();
         public int BackKind = 0;                              // 0 one colour, 1 two-colour blend, 2 blurred photo
         public int BackColor2 = Color.FromArgb(52, 80, 63).ToArgb();
