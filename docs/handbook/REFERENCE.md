@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `ce88abf` · 2026-12-20
+Commit: `439e216` · 2026-12-20
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `ce88abf` · 2026-12-20
 | ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 1.1.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 1.1.0 |
-| Elhattab X-Ray | `XRay/` | 2.90.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Another clinic's X-ray no longer does anything on this screen. Before, when a clinic using the same KP Dental took an X- |
+| Elhattab X-Ray | `XRay/` | 2.91.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Low dose: take X-rays with a shorter timer and still get a clean, sharp HD picture. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -80,6 +80,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (sensor shots are kept and listed)
 - Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
 - Self-test (names typed with the wrong keyboard layout are found)
+- Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
 - Self-test (Hataba quiet rules)
 - Self-test (compare view - Link, fit, dates)
@@ -98,6 +99,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
 | `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
+| `--selftest-lowdose` | low-dose clean-up and exposure reading on a made-up X-ray |
 | `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
 | `--selftest-capture` | sensor shots: raw copies, ledger, listing |
 
@@ -151,6 +153,8 @@ Runs on pushes to: main, 'xray-*'
 | `Lessons.cs` | What the doctor teaches Hataba by drawing on X-rays (the ✎ pen, key G). Each drawing is a "teach" mark: an outline in original-file pixels with what it is. Export writes them as a YOLO segmentation dataset (no names, ... |
 | `Levels.cs` | The sensor sends its raw 16-bit levels, squeezed into the light end of the range (inverted 14-bit counts, about 49,000 to 65,535). Saved as they came, those files look almost white in Windows Explorer, KP Dental and e... |
 | `Light.cs` | Light mode, for slower PCs: Hataba moves and redraws less, thinks on the processor (no graphics-card start-up), studies slowly and later, his surprise effects (fire, screen cleaning) stay off, and the clinic sync, clo... |
+| `LowDose.cs` | Low-dose HD (2.91): the clean-up that lets a shorter exposure look as clean as a full one, and the exposure reading that tells you how short the timer can go. The maths is in LowDoseCore. The app can't change the dose... |
+| `LowDoseCore.cs` | The maths of the low-dose clean-up and the exposure reading (2.91). Pure: pixels in, pixels out. A shorter exposure gives the sensor fewer X-ray photons, and the picture gets grainier (quantum mottle): the grain grows... |
 | `MainForm.cs` | While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second). |
 | `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Each merge is written down so it can be undone. |
 | `OnlineBrain.cs` | Hataba's online brain: sends one X-ray picture (no name, no patient details) and the question to Claude through the doctor's own Anthropic API key, and returns the written reading. Off unless the doctor turns it on an... |
@@ -251,4 +255,18 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-20 Docs: handbook for every app (incl. X-Ray and Hataba) + reference regenerated on every push
+- 2026-12-20 Elhattab X-Ray 2.91.0: Low dose - shorter timer, still a clean HD picture (#99)
 - 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)
+- 2026-12-19 Elhattab X-Ray 2.89.0: each X-ray shows who took it, like KP Dental's logins (#97)
+- 2026-12-19 Elhattab X-Ray 2.88.0: X-rays from another clinic's KP Dental no longer go to the patient open here (#96)
+- 2026-12-18 Elhattab X-Ray 2.87.0: book a new patient in the clinic schedule from the New patient card (Arabic section) (#95)
+- 2026-12-18 Elhattab X-Ray 2.86.0: Sync patients button on the patients page and in the tray menu (#94)
+- 2026-12-18 Elhattab X-Ray 2.85.0: patient search finds names typed with the keyboard on the wrong language (#93)
+- 2026-12-18 Elhattab X-Ray 2.84.0: HD, Endo, Inverse and Color one-click styles; date and time taken in the viewer (#92)
+- 2026-12-18 Elhattab X-Ray 2.83.0: HD (KP's HD view) is the default style and named HD; Sharpen works in every style (#91)
+- 2026-12-18 Elhattab X-Ray 2.82.2: update/refresh buttons left of the clock, not on it (#90)
+- 2026-12-18 Elhattab X-Ray 2.82.1: update/refresh buttons visible; case timer buttons (#89)
+- 2026-12-18 Elhattab X-Ray 2.82.0: last-X-ray sort by default, update/refresh buttons, case timer keys with pause and laps, Hataba hover, fading marks (#88)
+- 2026-12-18 Elhattab X-Ray 2.81.1: KP style uses KP's HD settings row (2.81.0 picked the no-processing row) (#87)
+- 2026-12-17 Elhattab X-Ray 2.81.0: KP style made by KP Dental's own picture library (identical to KP HD) (#86)
