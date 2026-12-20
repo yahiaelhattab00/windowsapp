@@ -1796,7 +1796,8 @@ namespace ElhattabXRay
         /// <summary>A new X-ray file from KP's folder (KP Dental drives the sensor and saves plain files).</summary>
         void OnNewXray(string path)
         {
-            string why; var local = KpShotIsLocal(out why);
+            string why; var local = KpShotIsLocal(null, out why);
+            if (local == true) kp.MarkCaptured();
             if (local == false) { Log.Write("New file in KP's folder " + path + " is not from this PC's sensor (" + why + "); not taken"); return; }
             if (local == null) { Log.Write("New file in KP's folder " + path + ": can't tell which PC took it (" + why + "), so it goes to the Inbox"); shotFor.TryAdd(path, ""); }
             else NoteShotFor(path);
@@ -1812,11 +1813,20 @@ namespace ElhattabXRay
             try { return sensor != null && sensor.Running && !System.IO.File.Exists(SensorHost.KpTurnFile) && HoldingStates.Contains(sensor.Raw ?? ""); }
             catch { return false; }
         }
-        bool? KpShotIsLocal(out string why)
+        bool? KpShotIsLocal(XImage x, out string why)
         {
             why = "";
             if (!kp.KpOpenHere) { why = "KP Dental isn't open on this PC"; return false; }
             if (AppHoldsSensor()) { why = "Elhattab X-Ray holds this PC's sensor, so KP Dental here can't take X-rays"; return false; }
+            // 2.89: KP writes the logged-in user (the doctor, Clinic 2, Dr. Syagy) into each X-ray. Only this PC's own login
+            // (Settings → Sensor → Taken by on this PC, or the KP login learned here) counts; KP's first login or the PC name don't.
+            string by = x != null ? (x.TakenBy ?? "").Trim() : "";
+            string here = !string.IsNullOrWhiteSpace(S.TakenBy) ? S.TakenBy.Trim() : (S.KpUserHere ?? "").Trim();
+            if (by != "" && here != "")
+            {
+                if (!string.Equals(by, here, StringComparison.OrdinalIgnoreCase)) { why = "taken by KP login \"" + by + "\", and this PC's is \"" + here + "\""; return false; }
+                if (!string.IsNullOrWhiteSpace(S.TakenBy)) return true;      // the login set by hand for this PC
+            }
             if (kp.AcquisitionSeenWithin(TimeSpan.FromMinutes(10))) return true;
             why = "KP Dental's Acquisition page on this PC wasn't seen in the last 10 minutes";
             return null;
@@ -1983,15 +1993,18 @@ namespace ElhattabXRay
         void OnKpXray(XImage x)
         {
             var at = S.AutoFile && !inboxSelected ? current : null;       // the patient open when it arrived, not when its turn comes
-            string why; var local = KpShotIsLocal(out why);
+            string why; var local = KpShotIsLocal(x, out why);
             bool samePatient = at != null && at.Id == x.PatientId;
             if (local == false || (local == null && !samePatient))
             {
-                // another clinic's X-ray: it stays with the patient that clinic chose in KP Dental, and nothing pops up here
-                Log.Write("KP X-ray " + x.Id + " (KP patient " + x.PatientId + ") is not from this PC's sensor (" + why + "): left with its own patient");
-                QueueRefresh();
+                // another clinic's X-ray: it stays with the patient that clinic chose in KP Dental, and nothing at all happens on
+                // this screen (no "X-ray received", no loading card, no reload). Only the patient open here, if it is the same one,
+                // gets its list brought up to date quietly.
+                Log.Write("KP X-ray " + x.Id + " (KP patient " + x.PatientId + ") is not from this PC's sensor (" + why + "): left with its own patient, nothing shown");
+                if (current != null && current.Id == x.PatientId && !onHome) QueueRefresh();
                 return;
             }
+            kp.MarkCaptured();
             // KP Dental on this PC took it: remember who is logged in to KP here, for the X-rays this app takes itself
             if (local == true && !string.IsNullOrWhiteSpace(x.TakenBy) && x.TakenBy != S.KpUserHere) { S.KpUserHere = x.TakenBy.Trim(); S.SaveSoon(); Log.Write("KP Dental on this PC is logged in as " + S.KpUserHere); }
             QueueShot(() => FileKpShot(x, at != null ? at.Id : null));

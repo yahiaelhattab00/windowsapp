@@ -145,8 +145,8 @@ namespace ElhattabXRay
         {
             var best = ok[0];
             Log.Write("New X-ray: " + best.FullName + (ok.Count > 1 ? " (" + ok.Count + " files saved together)" : ""));
-            capturedAt = DateTime.Now;
-            SetState(SensorState.Captured);
+            // no "X-ray received" here yet: the X-ray may be another clinic's (KP's folder is shared). MainForm calls
+            // MarkCaptured() once it knows this PC took it.
             var kp = Store.Lib as KpLibrary;
             if (kp != null && best.FullName.StartsWith(kp.PatientsDir, StringComparison.OrdinalIgnoreCase))
             {
@@ -239,6 +239,9 @@ namespace ElhattabXRay
             else if (open) SetState(SensorState.Preparing);
             else SetState(SensorState.Unknown);
         }
+
+        /// <summary>Shows "X-ray received" for a moment: only for an X-ray this PC took.</summary>
+        public void MarkCaptured() { capturedAt = DateTime.Now; SetState(SensorState.Captured); }
 
         DateTime acquisitionSeen = DateTime.MinValue;
         /// <summary>KP Dental on this PC showed its Acquisition page (the sensor's Open/Close button) within this time.</summary>

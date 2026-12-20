@@ -1,3 +1,3 @@
-Each X-ray now shows who took it, like KP Dental does. KP Dental has its own login for each clinic, and every X-ray it saves carries the login that took it; Elhattab X-Ray now reads that and shows it.
-In the viewer it is next to the date at the top left ("Taken … · by Clinic 2"), and on each thumbnail under the time. Right-click the X-ray to hide it.
-X-rays that Elhattab X-Ray takes itself are marked with the KP login last seen taking X-rays on that PC. To choose the name yourself, go to Settings → Sensor → Taken by on this PC.
+Another clinic's X-ray no longer does anything on this screen. Before, when a clinic using the same KP Dental took an X-ray, this PC still showed "X-ray received" and reloaded, then had nothing to show.
+Now the sensor status, the loading card and the reload only happen for X-rays taken on this PC. Another clinic's X-ray stays with that clinic's patient and you won't notice it here.
+To make it exact, open Settings → Sensor → Taken by on this PC and pick this clinic's KP login: X-rays from any other KP login are then always left alone.
