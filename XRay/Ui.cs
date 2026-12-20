@@ -641,6 +641,66 @@ namespace ElhattabXRay
         }
     }
 
+    /// <summary>One booking from the clinic app's schedule on the home page: the time, the name and the operation.
+    /// A patient not on this PC yet says so (a click starts New patient with the name and phone filled in).</summary>
+    public class ScheduleChip : Control
+    {
+        public readonly ClinicSync.Booking B; public readonly Patient P; bool hover;
+        static Font nameFont; static float nameZoom;
+        static Font NameFont { get { if (nameFont == null || nameZoom != Theme.Zoom) { nameFont = Theme.F("Segoe UI Semibold", 10f); nameZoom = Theme.Zoom; } return nameFont; } }
+
+        public ScheduleChip(ClinicSync.Booking b, Patient p)
+        {
+            B = b; P = p;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            Height = Theme.Z(46);
+            int text = Math.Max(TextRenderer.MeasureText(Shown, NameFont).Width, TextRenderer.MeasureText(Line2, Theme.Small).Width);
+            Width = TimeWidth + Theme.Z(16) + Math.Min(Theme.Z(170), text) + Theme.Z(14);
+        }
+
+        string Shown { get { return P != null ? P.Name : B.Name; } }
+        public string TimeText { get { return B.Time.HasValue ? DateTime.Today.Add(B.Time.Value).ToString(Settings.TimeFormat) : "—"; } }
+        int TimeWidth { get { return Math.Max(Theme.Z(52), TextRenderer.MeasureText(TimeText, Theme.Small).Width + Theme.Z(12)); } }
+        public string Line2
+        {
+            get
+            {
+                string state = B.Done ? "✓ Done" : B.NoShow ? "No show" : P == null ? "Not on this PC yet" : "";
+                if (state != "" && B.Op != "") return state + " · " + B.Op;
+                return state != "" ? state : B.Op != "" ? B.Op : "Booked";
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            bool quiet = B.Done || B.NoShow;
+            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+            {
+                using (var b = new SolidBrush(hover ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, path);
+                using (var pen = new Pen(hover ? Theme.Accent : Theme.Border)) g.DrawPath(pen, path);
+            }
+            // the time, in a pill on the left
+            int tw = TimeWidth, th = Theme.Z(26);
+            var tr = new RectangleF(Theme.Z(8), (Height - th) / 2f, tw, th);
+            Color tc = quiet ? Theme.Grey : P == null ? Theme.Orange : Theme.Accent;
+            using (var path = Theme.Round(tr, th / 2f))
+            using (var b = new SolidBrush(Theme.Mix(Theme.Panel, tc, 0.16))) g.FillPath(b, path);
+            TextRenderer.DrawText(g, TimeText, Theme.Small, Rectangle.Round(tr), quiet ? Theme.Dim : Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.Bottom;
+            int x = Theme.Z(8) + tw + Theme.Z(8), w = Width - x - Theme.Z(12);
+            TextRenderer.DrawText(g, Shown, NameFont, new Rectangle(x, 0, w, Height / 2 + Theme.Z(2)), quiet ? Theme.Dim : Theme.Text, flags);
+            TextRenderer.DrawText(g, Line2, Theme.Small, new Rectangle(x, Height / 2 + Theme.Z(1), w, Height / 2 - Theme.Z(2)), P == null && !quiet ? Theme.Orange : Theme.Dim,
+                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
+        }
+    }
+
     /// <summary>Column names above the List view of patients. Clicking Name, Code, X-rays or Last X-ray sorts by it.</summary>
     public class PatientListHeader : Control
     {

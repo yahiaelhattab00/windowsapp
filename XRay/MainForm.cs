@@ -43,6 +43,9 @@ namespace ElhattabXRay
         FlowLayoutPanel grid;
         Label gridNote;
         Panel recentRow;            // "Recently opened": the last patients opened on this PC, one click to get back to them
+        Panel scheduleRow;          // "On the schedule today": bookings in the clinic app's schedule, one click to open each patient
+        int scheduleShown = -1;     // ClinicSync.ScheduleVersion the row was last filled from
+        DateTime scheduleDay;       // the day the row was last filled for
         Pill syncBtn;               // "Sync patients": syncs with the clinic app now (it also syncs by itself every few minutes)
         DateTime syncFlashUntil = DateTime.MinValue, syncManualAt = DateTime.MinValue;
         bool syncManual;
@@ -152,6 +155,7 @@ namespace ElhattabXRay
             {
                 try { foreach (var c in grid.Controls.OfType<PatientCard>()) c.Invalidate(); } catch { }
                 ShowSyncState();
+                if ((ClinicSync.ScheduleVersion != scheduleShown || scheduleDay != DateTime.Today) && onHome) Guarded("Schedule row", () => FillSchedule(search.Text.Trim() != "", Store.Patients));
                 var bn = ClinicSync.BookNote; if (bn != "") { ClinicSync.BookNote = ""; Balloon(bn); }
             });
 
@@ -617,13 +621,17 @@ namespace ElhattabXRay
             recentRow = new Panel { Dock = DockStyle.Top, Height = Theme.Z(80), BackColor = Theme.Back, Visible = false };
             recentRow.Resize += (s, e) => LayoutRecent();
 
+            // today's bookings in the clinic app's schedule (above Recently opened, hidden while searching)
+            scheduleRow = new Panel { Dock = DockStyle.Top, Height = Theme.Z(80), BackColor = Theme.Back, Visible = false };
+            scheduleRow.Resize += (s, e) => LayoutSchedule();
+
             listHeader = new PatientListHeader { Dock = DockStyle.Top, Visible = false, BackColor = Theme.Back, Sort = sort };
             listHeader.SortClicked += k => SetSort(k);
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
             grid.Resize += (s, e) => SizeRows();
 
-            home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(recentRow); home.Controls.Add(searchRow); home.Controls.Add(hello);
+            home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(recentRow); home.Controls.Add(scheduleRow); home.Controls.Add(searchRow); home.Controls.Add(hello);
         }
 
         static readonly string[] SortKeys = { "recent", "az", "code", "count" };
@@ -965,6 +973,7 @@ namespace ElhattabXRay
             }
             var everyone = Store.Patients;
             FillRecent(searching, counts, everyone);
+            FillSchedule(searching, everyone);
             UpdateGreeting();
             int total = everyone.Count;
             stPatients.Value = total.ToString("N0"); stPatients.Invalidate();
@@ -1069,6 +1078,106 @@ namespace ElhattabXRay
                 chip.Visible = x + chip.Width <= recentRow.Width || x == 0;
                 x += chip.Width + Theme.Z(10);
             }
+        }
+
+        /// <summary>The "On the schedule today" row: today's bookings in the clinic app's schedule (from the last sync), in time order,
+        /// with done and no-show ones last. When today has none, tomorrow's. Hidden while searching, or when this PC isn't linked.</summary>
+        void FillSchedule(bool searching, List<Patient> everyone)
+        {
+            if (scheduleRow == null) return;
+            scheduleShown = ClinicSync.ScheduleVersion; scheduleDay = DateTime.Today;
+            scheduleRow.SuspendLayout();
+            foreach (Control c in scheduleRow.Controls.Cast<Control>().ToList()) c.Dispose();
+            scheduleRow.Controls.Clear();
+            var day = DateTime.Today;
+            var list = searching ? new List<ClinicSync.Booking>() : ClinicSync.Schedule(day);
+            bool tomorrow = false;
+            if (!searching && list.Count == 0) { list = ClinicSync.Schedule(day.AddDays(1)); tomorrow = list.Count > 0; }
+            list = list.Where(b => !b.Done && !b.NoShow).Concat(list.Where(b => b.Done || b.NoShow)).ToList();
+            foreach (var b in list)
+            {
+                var p = ClinicSync.Match(b, everyone);
+                var chip = new ScheduleChip(b, p);
+                tips.SetToolTip(chip, chip.TimeText + "  ·  " + b.Name + (b.Phone != "" ? "  ·  " + ClinicSync.PhoneForHere(b.Phone) : "") + (b.Op != "" ? "\n" + b.Op : "") +
+                    (p == null ? "\nNot on this PC yet: click to add as a new patient" : "\nClick to open, right-click for options"));
+                chip.MouseUp += (s, e) =>
+                {
+                    var sc = (ScheduleChip)s;
+                    if (e.Button == MouseButtons.Left) OpenBooking(sc.B, sc.P);
+                    else if (e.Button == MouseButtons.Right) ScheduleMenu(sc.B, sc.P).Show(sc, e.Location);
+                };
+                scheduleRow.Controls.Add(chip);
+            }
+            if (list.Count > 0)
+            {
+                int left = list.Count(b => !b.Done && !b.NoShow);
+                var title = new Label { Text = (tomorrow ? "On the schedule tomorrow" : "On the schedule today") + "  ·  " + left + (left == list.Count ? "" : " of " + list.Count) + " to come", AutoSize = true, Font = Theme.Bold, ForeColor = Theme.Dim, BackColor = Theme.Back, Location = new Point(2, Theme.Z(2)), Tag = "title" };
+                if (left == list.Count) title.Text = (tomorrow ? "On the schedule tomorrow" : "On the schedule today") + "  ·  " + list.Count;
+                var more = new LinkLabel { Text = "", AutoSize = true, Font = Theme.Small, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, BackColor = Theme.Back, Visible = false, Tag = "more" };
+                more.LinkClicked += (s, e) => MoreBookings(more);
+                tips.SetToolTip(more, "The rest of the schedule");
+                scheduleRow.Controls.Add(title); scheduleRow.Controls.Add(more);
+            }
+            scheduleRow.Visible = list.Count > 0;
+            scheduleRow.ResumeLayout();
+            LayoutSchedule();
+        }
+
+        /// <summary>Chips in one line under the title; the ones that don't fit are under "+N more".</summary>
+        void LayoutSchedule()
+        {
+            if (scheduleRow == null || scheduleRow.Controls.Count == 0) return;
+            var more = scheduleRow.Controls.OfType<LinkLabel>().FirstOrDefault();
+            int x = 0, y = Theme.Z(26), hidden = 0;
+            foreach (var chip in scheduleRow.Controls.OfType<ScheduleChip>())
+            {
+                chip.Location = new Point(x, y);
+                chip.Visible = x + chip.Width <= scheduleRow.Width || x == 0;
+                if (!chip.Visible) hidden++;
+                x += chip.Width + Theme.Z(10);
+            }
+            if (more != null)
+            {
+                more.Text = "+" + hidden + " more";
+                more.Visible = hidden > 0;
+                more.Location = new Point(scheduleRow.Width - more.Width - 4, Theme.Z(4));
+            }
+        }
+
+        void MoreBookings(Control at)
+        {
+            var m = new ContextMenuStrip();
+            foreach (var chip in scheduleRow.Controls.OfType<ScheduleChip>().Where(c => !c.Visible))
+            {
+                var b = chip.B; var p = chip.P;
+                m.Items.Add(chip.TimeText + "   " + (p != null ? p.Name : b.Name) + (chip.Line2 != "" ? "   ·   " + chip.Line2 : ""), null, (s, e) => OpenBooking(b, p));
+            }
+            if (m.Items.Count > 0) m.Show(at, new Point(0, at.Height));
+        }
+
+        /// <summary>Opens the booked patient, or (not on this PC yet) New patient with the name and phone from the schedule.</summary>
+        void OpenBooking(ClinicSync.Booking b, Patient p)
+        {
+            if (p != null) { var now = Store.GetPatient(p.Id); if (now != null && !now.Removed) { OpenPatient(now); return; } }
+            p = ClinicSync.Match(b, Store.Patients);                 // added since the row was filled
+            if (p != null) { OpenPatient(p); return; }
+            using (var f = new PatientCardForm(null, b.Name, ClinicSync.PhoneForHere(b.Phone)))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) { FillPatients(); return; }
+                var np = f.Chosen ?? f.P;
+                if (f.Teeth != "" && np != null) Session.Working(np.Id, f.Teeth);
+                OpenPatient(np);
+                if (f.Booked) Balloon("سيُضاف الموعد إلى جدول العيادة مع المزامنة القادمة.");
+            }
+        }
+
+        ContextMenuStrip ScheduleMenu(ClinicSync.Booking b, Patient p)
+        {
+            var m = new ContextMenuStrip();
+            m.Items.Add(p != null ? "Open " + p.Name : "Add " + b.Name + " as a new patient", null, (s, e) => OpenBooking(b, p));
+            if (p == null) m.Items.Add("Search for " + b.Name, null, (s, e) => { search.Text = b.Name; search.Focus(); });
+            m.Items.Add("Refresh the schedule", null, (s, e) => SyncPatientsNow());
+            return m;
         }
 
         ContextMenuStrip RecentMenu(Patient p)
