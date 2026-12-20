@@ -2086,10 +2086,13 @@ namespace ElhattabXRay
         {
             switch (st)
             {
-                case "busy": ShowToast(CaptureToast.Step.Receiving, "Taking the X-ray…", "Keep the sensor still. " + ForWhom().Replace("Putting it in", "It goes into")); break;
+                // 2.93: "busy" alone shows nothing. The sensor driver here also reports "receiving" when another clinic takes an
+                // X-ray (it then ends 20 s later as "no picture"), so the card waits for a real picture from this PC's sensor ("saving").
+                case "busy": Log.Write("Sensor reports receiving (" + msg + "); the card waits for a picture"); break;
                 case "saving": if (filingShot != null) break;     // the picture is already shown
                     ShowToast(CaptureToast.Step.Saving, "Picture received, saving…", ForWhom().Replace("Putting it in", "It goes into")); break;
-                case "noimage": ShowToast(CaptureToast.Step.NoImage, "No picture came from the sensor", "If you took an X-ray, take it again. If this keeps happening, press Reconnect in Settings → Sensor."); break;
+                // nothing was shown for "busy", so nothing to take back: usually another clinic's exposure, not ours
+                case "noimage": Log.Write("Sensor: no picture after receiving (often another clinic's X-ray); nothing shown"); break;
                 case "savefailed": ShowToast(CaptureToast.Step.Saving, "Saving the picture another way…", "The sensor service couldn't write it normally; its raw copy is added in a few seconds."); break;
             }
         }

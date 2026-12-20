@@ -312,10 +312,10 @@ namespace ElhattabXRay
             switch (st)
             {
                 case "ready": Set(SensorState.Ready, "Sensor ready"); break;
-                case "busy": Set(SensorState.Preparing, "Receiving X-ray…"); break;
+                case "busy": break;          // 2.93: may be another clinic's exposure; the status changes only when a picture comes ("saving")
                 case "saving": Set(SensorState.Captured, "Saving X-ray…"); break;
                 case "captured": Set(SensorState.Captured, "X-ray received"); break;
-                case "noimage": Set(SensorState.Ready, "No picture came from the sensor"); break;
+                case "noimage": Set(SensorState.Ready, "Sensor ready"); break;
                 case "savefailed": Set(SensorState.Captured, msg); break;
                 case "connecting": Set(SensorState.Preparing, "Connecting to the sensor"); break;
                 case "inuse": Set(SensorState.KpClosed, msg == "" ? "KP Dental is using the sensor" : msg); break;
