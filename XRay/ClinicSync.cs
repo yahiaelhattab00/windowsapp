@@ -46,6 +46,7 @@ namespace ElhattabXRay
             public List<string> DoneQ = new List<string>();                                   // ids of those already done here (never twice)
             public List<Dictionary<string, object>> Appts = new List<Dictionary<string, object>>(); // bookings from the new-patient form, until the clinic app saves them
             public List<string> Ops = new List<string>();                                     // the clinic app's operations list (for the booking chips)
+            public List<Dictionary<string, object>> Today = new List<Dictionary<string, object>>(); // today's and tomorrow's bookings in the clinic app's schedule
             public int Every = 180;
         }
         static State state;
@@ -69,6 +70,7 @@ namespace ElhattabXRay
                 if (state.DoneQ == null) state.DoneQ = new List<string>();
                 if (state.Appts == null) state.Appts = new List<Dictionary<string, object>>();
                 if (state.Ops == null) state.Ops = new List<string>();
+                if (state.Today == null) state.Today = new List<Dictionary<string, object>>();
                 return state;
             }
         }
@@ -334,6 +336,72 @@ namespace ElhattabXRay
             return l.Select(k => k.Split('|')).Where(a => a.Length == 2).Select(a => new Dictionary<string, object> { { "from", a[0] }, { "into", a[1] } }).ToList();
         }
 
+        // ------------------------------------------------------------------ the clinic app's schedule
+        static int scheduleVer;
+        /// <summary>Goes up each time the schedule list changes, so the home page refills only then.</summary>
+        public static int ScheduleVersion { get { return scheduleVer; } }
+
+        /// <summary>One booking in the clinic app's schedule (today or tomorrow), as the clinic app sends it: no money, no notes.</summary>
+        public class Booking
+        {
+            public string Id, Name, Phone, XId, Op, Status;
+            public DateTime Day;
+            public TimeSpan? Time;
+            public bool Done { get { return Status == "Done"; } }
+            public bool NoShow { get { return Status == "No show"; } }
+        }
+
+        /// <summary>Bookings for one day (today unless told otherwise) in time order, from the last sync. Empty when not linked.</summary>
+        public static List<Booking> Schedule(DateTime day)
+        {
+            var list = new List<Booking>();
+            if (!Linked) return list;
+            List<Dictionary<string, object>> raw; lock (L) raw = St().Today.ToList();
+            return Parse(raw).Where(b => b.Day == day.Date).ToList();
+        }
+
+        internal static List<Booking> Parse(IEnumerable<Dictionary<string, object>> raw)
+        {
+            var list = new List<Booking>();
+            foreach (var d in raw ?? new List<Dictionary<string, object>>())
+            {
+                DateTime day;
+                if (!DateTime.TryParseExact(Str(d, "d"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)) continue;
+                string name = Str(d, "n").Trim(); if (name == "") continue;
+                TimeSpan t; TimeSpan? time = null;
+                if (TimeSpan.TryParseExact(Str(d, "t"), @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out t)) time = t;
+                list.Add(new Booking { Id = Str(d, "id"), Day = day.Date, Time = time, Name = name, Phone = Str(d, "p").Trim(), XId = Str(d, "x").Trim(), Op = Str(d, "op").Trim(), Status = Str(d, "s").Trim() });
+            }
+            return list.OrderBy(b => b.Day).ThenBy(b => b.Time.HasValue ? b.Time.Value : TimeSpan.MaxValue).ToList();
+        }
+
+        /// <summary>The patient on this PC a booking is for: the X-Ray patient the clinic app linked it to, else the same name
+        /// and phone, else the only patient with that name. Null when the patient isn't on this PC yet.</summary>
+        public static Patient Match(Booking b, List<Patient> here)
+        {
+            if (b == null || here == null) return null;
+            if (b.XId != "") { var p = here.FirstOrDefault(q => q.Id == b.XId && !q.Removed); if (p != null) return p; }
+            string n = Store.Norm(b.Name).Replace(" ", ""); if (n == "") return null;
+            var same = here.Where(q => !q.Removed && !string.IsNullOrEmpty(q.Id) && Store.Norm(q.Name).Replace(" ", "") == n).ToList();
+            string ph = Store.PhoneDigits(b.Phone);
+            if (ph.Length >= 7)
+            {
+                ph = ph.Substring(Math.Max(0, ph.Length - 10));
+                foreach (var q in same)
+                    foreach (var x in new[] { q.Phone1, q.Phone2 })
+                    { var d = Store.PhoneDigits(x); if (d.Length >= 7 && d.Substring(Math.Max(0, d.Length - 10)) == ph) return q; }
+            }
+            return same.Count == 1 ? same[0] : null;
+        }
+
+        /// <summary>The booking's phone as typed on this PC: an Egyptian mobile the clinic sheet keeps without its first 0 gets it back.</summary>
+        public static string PhoneForHere(string phone)
+        {
+            string d = Store.PhoneDigits(phone);
+            if (d.Length == 10 && d[0] == '1') return "0" + d;
+            return (phone ?? "").Trim();
+        }
+
         // ------------------------------------------------------------------ one sync
         static string G(Patient p)
         {
@@ -388,7 +456,7 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop", "appt" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop", "appt", "today" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
             List<string> sentMerged, sentUnmerged;
             lock (L) { sentMerged = st.Merged.ToList(); sentUnmerged = st.Unmerged.ToList(); }
             if (sentMerged.Count > 0) body["merged"] = Pairs(sentMerged);
@@ -431,6 +499,13 @@ namespace ElhattabXRay
                     }
                 var apops = r.ContainsKey("apops") ? r["apops"] as System.Collections.ArrayList : null;
                 if (apops != null) st.Ops = apops.Cast<object>().Select(z => Convert.ToString(z)).Where(o => !string.IsNullOrWhiteSpace(o)).Distinct().Take(20).ToList();
+                // the schedule: only a full answer carries it ("nothing new" answers keep the last list)
+                var today = r.ContainsKey("today") ? r["today"] as System.Collections.ArrayList : null;
+                if (today != null)
+                {
+                    var fresh = today.OfType<Dictionary<string, object>>().Take(80).ToList();
+                    if (Js().Serialize(fresh) != Js().Serialize(st.Today)) { st.Today = fresh; Interlocked.Increment(ref scheduleVer); }
+                }
                 SaveState();
             }
 

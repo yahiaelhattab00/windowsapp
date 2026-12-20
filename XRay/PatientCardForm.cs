@@ -64,7 +64,7 @@ namespace ElhattabXRay
             { "not specified", "غير محدد" } };
         Point drag;
 
-        public PatientCardForm(Patient p = null, string presetName = null)
+        public PatientCardForm(Patient p = null, string presetName = null, string presetPhone = null)
         {
             isNew = p == null;
             P = p ?? new Patient { Code = Settings.Current == null || Settings.Current.SuggestCode ? Store.NewCode() : "" };
@@ -128,6 +128,7 @@ namespace ElhattabXRay
                 string d = Store.PhoneDigits(presetName);
                 if (d.Length >= 6 && d.Length * 2 >= presetName.Replace(" ", "").Length) P.Phone1 = presetName; else P.Name = presetName;
             }
+            if (isNew && !string.IsNullOrEmpty(presetPhone) && string.IsNullOrEmpty(P.Phone1)) P.Phone1 = presetPhone;   // a booking from the clinic schedule
             fName.Box.Text = P.Name; fPhone.Box.Text = P.Phone1; fPhone2.Box.Text = P.Phone2; fAddress.Box.Text = P.Address;
             fEmail.Box.Text = P.Email; fMed.Box.Text = P.MedicalHistory; fNotes.Box.Text = P.Notes;
             DateTime b;

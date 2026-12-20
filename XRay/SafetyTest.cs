@@ -63,6 +63,29 @@ namespace ElhattabXRay
                 ClinicSync.Fill(pt, new Dictionary<string, object> { { "p1", "0111" }, { "m", "new note" } });
                 check(pt.Phone1 == "0111" && pt.MedicalHistory == "new note", "real changes from the clinic app still come in");
 
+                // 5b. the clinic schedule on the home page: bookings in time order, each matched to the right patient here
+                var raw = new List<Dictionary<string, object>> {
+                    new Dictionary<string, object> { { "d", "2026-12-21" }, { "t", "16:00" }, { "n", "Mona Adel" }, { "p", "1000000002" }, { "x", "" }, { "op", "Endo" }, { "s", "Scheduled" } },
+                    new Dictionary<string, object> { { "d", "2026-12-21" }, { "t", "09:30" }, { "n", "Someone Else" }, { "p", "" }, { "x", "k7" }, { "op", "" }, { "s", "Done" } },
+                    new Dictionary<string, object> { { "d", "2026-12-21" }, { "t", "" }, { "n", "New Walk In" }, { "p", "01055555555" }, { "x", "" }, { "op", "Check" }, { "s", "Scheduled" } },
+                    new Dictionary<string, object> { { "d", "bad" }, { "t", "10:00" }, { "n", "Broken" } },
+                    new Dictionary<string, object> { { "d", "2026-12-22" }, { "t", "10:00" }, { "n", "" } } };
+                var bk = ClinicSync.Parse(raw);
+                check(bk.Count == 3 && bk[0].Name == "Someone Else" && bk[1].Name == "Mona Adel" && bk[2].Name == "New Walk In", "schedule bookings come in time order, a booking with no time last, broken lines left out");
+                check(bk[0].Done && !bk[1].Done && bk[1].Time == new TimeSpan(16, 0, 0), "a booking keeps its time and whether it is done");
+                var here = new List<Patient> {
+                    new Patient { Id = "k7", Name = "Ahmed K" },
+                    new Patient { Id = "m1", Name = "Mona  Adel", Phone1 = "01000000009" },
+                    new Patient { Id = "m2", Name = "Mona Adel", Phone1 = "01000000002" },
+                    new Patient { Id = "r1", Name = "New Walk In", Phone1 = "01055555555", Removed = true } };
+                check(ClinicSync.Match(bk[0], here) != null && ClinicSync.Match(bk[0], here).Id == "k7", "a booking linked to an X-Ray patient opens that patient, whatever the name");
+                var mm = ClinicSync.Match(bk[1], here);
+                check(mm != null && mm.Id == "m2", "with two patients of the same name, the phone picks the right one (the clinic sheet's phone has no first 0)");
+                check(ClinicSync.Match(bk[2], here) == null, "a removed patient is not offered for a booking (it is added as a new patient)");
+                check(ClinicSync.Match(new ClinicSync.Booking { Name = "Mona Adel", Phone = "", XId = "" }, here) == null, "two patients of the same name and no phone: none is guessed");
+                check(ClinicSync.Match(new ClinicSync.Booking { Name = "ahmed  k", Phone = "", XId = "" }, here).Id == "k7", "one patient of that name and no phone: that patient");
+                check(ClinicSync.PhoneForHere("1055555555") == "01055555555" && ClinicSync.PhoneForHere("01055555555") == "01055555555", "a mobile the clinic sheet kept without its first 0 gets it back on the new patient card");
+
                 // 6. moving a KP X-ray to another patient is all-or-nothing
                 KpMove(Path.Combine(root, "kp"), check);
 
