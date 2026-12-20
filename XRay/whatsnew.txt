@@ -1,3 +1,3 @@
-New patient: choose the tooth you're working on while adding the patient.
-In the New patient card, press "Tooth: choose" (bottom left) and pick the tooth. The first X-rays of this visit are labelled and turned for that tooth, just like choosing it on the Take an X-ray card.
-If you also tick "إضافة إلى جدول العيادة", the tooth goes with the appointment to the clinic app (shown on the appointment and, when it is Done, on the patient's teeth). Baby teeth are written in the appointment notes.
+When another clinic takes an X-ray, this PC no longer says an X-ray is being taken and then shows "No picture came from the sensor".
+The sensor here also reacted when another clinic took an X-ray. Now the loading card only opens once a picture really arrives from this PC's sensor, about a second after the shot, and a false alarm shows nothing at all.
+Your own X-rays work as before: the card opens as the picture comes in and stays until it is in the patient's file.
