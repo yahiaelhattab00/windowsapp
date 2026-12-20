@@ -322,6 +322,19 @@ namespace ElhattabXRay
             sharp.SetQuiet(Math.Max(0, Math.Min(5, S.Sharpen)));
             sharp.Changed += () => { S.Sharpen = sharp.Index; Enhance.Extra = S.Sharpen; S.Save(); var c = StyleChanged; if (c != null) c(); };
             im.Row("Sharpening", "Extra sharpening on every X-ray, on top of the style. Display only: the X-ray file is never changed.", null, sharp);
+            var ldMode = new Segmented("Auto", "Every X-ray", "Off");
+            ldMode.SetQuiet(Math.Max(0, Math.Min(2, S.LowDoseMode)));
+            ldMode.Changed += () => { S.LowDoseMode = ldMode.Index; S.Save(); var c = StyleChanged; if (c != null) c(); };
+            im.Row("Low dose", "Lets you use a shorter timer: the extra grain of a short exposure is cleaned before HD or any look is made, so edges, canals and files stay sharp. Auto cleans only X-rays that came out grainier than your target. O in the viewer turns it on or off for one X-ray. The dose itself is set on the X-ray unit's timer. Display only: the file is never changed.", null, ldMode);
+            var ldStr = new Segmented("Light", "Normal", "Strong");
+            ldStr.SetQuiet(Math.Max(0, Math.Min(2, S.LowDoseStrength)));
+            ldStr.Changed += () => { S.LowDoseStrength = ldStr.Index; S.Save(); var c = StyleChanged; if (c != null) c(); };
+            im.Row("Low dose strength", "Normal: a half-dose X-ray comes out as clean as a full one. Strong for a quarter dose; below a quarter, fine files start to blur.", null, ldStr);
+            Label lTarget = null;
+            Func<string> targetText = () => S.LowDoseTarget > 0
+                ? "Your target is " + S.LowDoseTarget.ToString("0") + ". Every X-ray shows its exposure against it, and how much shorter the timer could be."
+                : "Not set: X-rays are compared with this PC's usual" + (LowDose.Usual() > 0 ? " (" + LowDose.Usual().ToString("0") + ")" : "") + ". In the viewer, right-click an X-ray whose quality is just enough → Low dose → make it my target.";
+            lTarget = im.Row("Exposure target", targetText(), null, Buttons(Btn("Forget my target", () => { S.LowDoseTarget = 0; S.Save(); if (lTarget != null) lTarget.Text = targetText(); var c = StyleChanged; if (c != null) c(); }))).Desc;
             var style = new Segmented("Soft", "Natural", "Crisp", "Original", "HD");
             style.SetQuiet(Math.Max(0, Math.Min(4, S.DefaultStyle)));
             style.Changed += () => { S.DefaultStyle = style.Index; Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); var c = StyleChanged; if (c != null) c(); };

@@ -76,6 +76,12 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-keyboard', "$pwd\kbtest" -Wait -PassThru
           Get-Content kbtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "keyboard self-test failed ($($p.ExitCode))" }
+      - name: Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-lowdose', "$pwd\lowdosetest" -Wait -PassThru
+          Get-Content lowdosetest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "low-dose self-test failed ($($p.ExitCode))" }
       - name: Self-test (X O - Hataba on Hard never loses)
         shell: pwsh
         run: |

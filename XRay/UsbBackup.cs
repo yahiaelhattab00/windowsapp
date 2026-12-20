@@ -340,7 +340,7 @@ namespace ElhattabXRay
                 {
                     n.Teeth = x.Teeth; n.Rotation = x.Rotation; n.FlipH = x.FlipH; n.Brightness = x.Brightness; n.Contrast = x.Contrast;
                     n.Gamma = x.Gamma; n.Invert = x.Invert; n.Sharpen = x.Sharpen; n.Note = x.Note; n.Hidden = x.Hidden; n.MmPerPixel = x.MmPerPixel;
-                    n.Style = x.Style; n.Filter = x.Filter; n.Marks = (x.Marks ?? new List<Mark>()).ToList();
+                    n.Style = x.Style; n.Filter = x.Filter; n.LowDose = x.LowDose; n.Marks = (x.Marks ?? new List<Mark>()).ToList();
                 });
                 added++;
             }

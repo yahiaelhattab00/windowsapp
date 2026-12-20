@@ -77,8 +77,15 @@ namespace ElhattabXRay
             // KP: KP Dental's look learned from KP's own pictures, at full detail. (Its saved "-zoom" copy is only
             // 300 pixels wide, so blown up to the X-ray's size it was blurry; it is no longer used for viewing.)
             // 2.81: at full size the KP style is made by KP Dental's own library (identical to KP's HD view) when it is on this PC.
-            styled = st == Settings.KpStyle && scale == 1.0 && a.Filter != 1 ? KpHd.For(a, src) : null;
-            if (styled == null) styled = Styled(src, st, scale, a.Filter == 1 ? 1 : 0, 0);
+            // 2.91: Low dose: the grain of a short exposure is cleaned first, so HD (or any look) lifts the anatomy, not the grain.
+            // Full size only: in thumbnails and previews the grain can't be seen anyway.
+            bool low = scale == 1.0 && st != Settings.OriginalStyle && LowDose.Use(a);
+            styled = st == Settings.KpStyle && scale == 1.0 && a.Filter != 1 ? KpHd.For(a, src, low) ?? (low ? KpHd.For(a, src) : null) : null;
+            if (styled == null)
+            {
+                var from = low ? LowDose.CleanImage(a, src) ?? src : src;
+                styled = Styled(from, st, scale, a.Filter == 1 ? 1 : 0, 0);
+            }
             // Sharpen 1–3: one clear unsharp mask on top of every style (2.83). Before, it only nudged the finest detail
             // inside some styles, which can't be seen at screen size, and did nothing in Original.
             if (a.Sharpen > 0) { var m = styled.Mask; styled = Unsharp(styled, a.Sharpen, scale); styled.Mask = m; }

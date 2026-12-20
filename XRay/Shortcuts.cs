@@ -21,7 +21,7 @@ namespace ElhattabXRay
                 "F2 · N · P|Edit · Notes · Pin", "Ctrl+T|Case timer", "Ctrl+I|Import files", "Backspace|Back to patients" },
             new[] { "Viewer",
                 "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Inverse (again: back to HD)",
-                "5|HD (every X-ray opens in HD)", "1 2 3 4|Soft · Natural · Crisp · Original", "S|Sharpen Off/1/2/3", "E · C|Endo · Color (again: back to HD)", "D · Shift+D|Bone density box · D1–D5 map", "+ − 0 Z|Zoom in · out · fit · 1:1",
+                "5|HD (every X-ray opens in HD)", "1 2 3 4|Soft · Natural · Crisp · Original", "S|Sharpen Off/1/2/3", "O|Low dose: clean the grain of a short exposure", "E · C|Endo · Color (again: back to HD)", "D · Shift+D|Bone density box · D1–D5 map", "+ − 0 Z|Zoom in · out · fit · 1:1",
                 "L|Magnifier", "B|Compare (drag thumbnails onto the X-ray to add more)", "J|Hataba on / off", "Ctrl+Shift+J|Chat with Hataba", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
                 "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "G|Teach Hataba (draw around something)", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
                 "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",

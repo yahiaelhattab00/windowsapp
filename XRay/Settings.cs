@@ -68,6 +68,9 @@ namespace ElhattabXRay
         // settings page (like Victor Ray's)
         public bool SuggestCode { get; set; }
         public int Sharpen { get; set; }                 // 0–5 extra sharpening on top of the style
+        public int LowDoseMode { get; set; }             // low-dose clean-up: 0 Auto (grainier than the aim), 1 every X-ray, 2 never (2.91)
+        public int LowDoseStrength { get; set; }         // 0 Light, 1 Normal, 2 Strong
+        public double LowDoseTarget { get; set; }        // exposure reading (CNR) that is "enough quality"; 0 = not set, use this PC's usual
         public bool SeveralByDefault { get; set; }
         public bool Sounds { get; set; }
         public bool ThumbsAlwaysShown { get; set; }      // false: the viewer's thumbnails slide in when the mouse is near the right edge
@@ -311,7 +314,7 @@ namespace ElhattabXRay
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
             HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantModel = true; AssistantOverlay = true;
             LastVersion = "";
-            SuggestCode = true; Sharpen = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
+            SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
             ScreenOn = false; ScreenMonitor = -1; ScreenWelcome = "Welcome to Elhattab Dental Clinic";
             ScreenLines = "BDS – Mansoura Manchester Dental Programme (MMDP)\r\nRestorative dentistry  ·  Endodontics\r\nFixed prosthodontics  ·  Implants";
