@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `4ef4953` · 2026-12-20
+Commit: `192b53f` · 2026-12-20
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `4ef4953` · 2026-12-20
 | ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.92.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New patient: choose the tooth you're working on while adding the patient. |
+| Elhattab X-Ray | `XRay/` | 2.93.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | When another clinic takes an X-ray, this PC no longer says an X-ray is being taken and then shows "No picture came from  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -260,6 +260,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-20 Elhattab X-Ray 2.93.0: no 'Taking the X-ray' / 'No picture' for other clinics' exposures (#101)
+- 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 X-Ray 2.92.0: choose the tooth in the New patient card
 - 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 Elhattab Montage 2.0.0: like Canva (items, templates, backgrounds, pages) (#100)
@@ -273,5 +275,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-18 Elhattab X-Ray 2.86.0: Sync patients button on the patients page and in the tray menu (#94)
 - 2026-12-18 Elhattab X-Ray 2.85.0: patient search finds names typed with the keyboard on the wrong language (#93)
 - 2026-12-18 Elhattab X-Ray 2.84.0: HD, Endo, Inverse and Color one-click styles; date and time taken in the viewer (#92)
-- 2026-12-18 Elhattab X-Ray 2.83.0: HD (KP's HD view) is the default style and named HD; Sharpen works in every style (#91)
-- 2026-12-18 Elhattab X-Ray 2.82.2: update/refresh buttons left of the clock, not on it (#90)
