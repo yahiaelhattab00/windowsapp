@@ -20,6 +20,150 @@ namespace ElhattabMontage
             Items(outDir, photos, report);
             Backgrounds(outDir, photos, report);
             ProjectV2(outDir, photos, files, report);
+            TemplatesTest(outDir, photos, report);
+            Window(outDir, files, report);
+        }
+
+        static void TemplatesTest(string outDir, List<Photo> photos, StringBuilder report)
+        {
+            int k = 0;
+            foreach (var t in Templates.BuiltIn())
+            {
+                k++;
+                foreach (var sz in new[] { new Size(1080, 1350), new Size(1080, 1080), new Size(1080, 1920) })
+                {
+                    var cur = new Project { Style = new Style { Width = sz.Width, Height = sz.Height } };
+                    for (int i = 0; i < 3; i++) cur.Slots.Add(new Slot { Photo = photos[i] });
+                    var p = Templates.Apply(t, cur);
+                    Check(p.Style.Width == sz.Width && p.Style.Height == sz.Height, t.Name + " changed the size");
+                    Check(p.Items.Count > 0, t.Name + " has no text");
+                    for (int i = 0; i < p.Slots.Count && i < 3; i++) Check(p.Slots[i].Photo == photos[i], t.Name + " lost photo " + (i + 1));
+                    foreach (var it in p.Items)
+                    {
+                        var b = ItemRenderer.Bounds(it, p.Style);
+                        Check(b.Left >= -2 && b.Top >= -2 && b.Right <= sz.Width + 2 && b.Bottom <= sz.Height + 2, t.Name + " at " + sz.Width + "x" + sz.Height + ": " + it.Title + " leaves the page " + b);
+                    }
+                    Renderer.Save(p, Path.Combine(outDir, "template_" + k + "_" + sz.Width + "x" + sz.Height + ".jpg"));
+                }
+            }
+            // own template: saved without photos, comes back with the design
+            var page = Templates.Apply(Templates.BuiltIn()[1], new Project { Style = new Style { Width = 1080, Height = 1080 }, Slots = { new Slot { Photo = photos[0] } } });
+            string old = AppData.Dir;
+            string path = Templates.SaveOwn(page, "Self-test template");
+            var own = Templates.Own().FirstOrDefault(x => x.File == path);
+            Check(own != null, "Own template not listed");
+            var back = Templates.Apply(own, new Project { Style = new Style { Width = 1080, Height = 1920 } });
+            Check(back.Items.Count == page.Items.Count && back.Slots.All(x => x.Photo == null) && back.Style.Height == 1920, "Own template came back wrong");
+            File.Delete(path);
+            report.AppendLine("2.0 templates: " + k + " built in, 3 sizes each, inside the page, photos kept; own template save/use: OK");
+        }
+
+        static void Shot(Form f, string path)
+        {
+            for (int i = 0; i < 8; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(40); }
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        static void Window(string outDir, List<string> files, StringBuilder report)
+        {
+            using (var f = new MainForm(new string[0]))
+            {
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(0, 0);
+                f.Size = new Size(1400, 900);
+                f.Show();
+                Application.DoEvents();
+                f.AddPhotos(files.Take(4).ToArray(), -1);
+                var v = f.View;
+                var title = Item.NewText("Case of the week", 80); title.Color = Color.White.ToArgb(); title.Outline = 6; title.OutlineColor = Templates.Green.ToArgb();
+                f.AddItem(title);
+                Check(f.CurrentProject.Items.Count == 1 && v.SelectedItem == 0, "Adding text did not pick it");
+                v.EnsureDrawn();
+                var st = f.CurrentProject.Style;
+                var c = v.ScreenPoint(ItemRenderer.Centre(title, st));
+                Check(v.HitItem(c) == 0, "The text is not found at its middle on screen");
+
+                // move
+                float x0 = title.X, y0 = title.Y;
+                v.TestDrag(c, new Point(c.X + 100, c.Y + 60));
+                float movedPx = (title.X - x0) * st.Width;
+                float want = 100 / v.ViewScale;
+                Check(Math.Abs(movedPx - want) < 8 / v.ViewScale + 2, "Moved " + movedPx + " px, wanted " + want);
+                f.Undo();
+                var t0 = f.CurrentProject.Items[0];
+                Check(Math.Abs(t0.X - x0) < 0.0001f && Math.Abs(t0.Y - y0) < 0.0001f, "Undo did not put the text back");
+                f.Redo();
+                Check(Math.Abs(f.CurrentProject.Items[0].X - x0) > 0.01f, "Redo did not move it again");
+
+                // resize from a corner: letters grow
+                f.SelectItemForTest(0);
+                var it = f.CurrentProject.Items[0];
+                float fs0 = it.FontSize;
+                var h4 = v.HandlePoint(4);
+                v.TestDrag(h4, new Point(h4.X + 60, h4.Y + 20));
+                Check(it.FontSize > fs0 * 1.1f, "Corner handle did not make the text bigger: " + fs0 + " -> " + it.FontSize);
+
+                // turn
+                var h8 = v.HandlePoint(8);
+                var cc = v.ScreenPoint(ItemRenderer.Centre(it, st));
+                v.TestDrag(h8, new Point(cc.X + 200, cc.Y));
+                Check(Math.Abs(Math.Abs(it.Rotation) - 90) < 6, "Turn handle gave " + it.Rotation + "°");
+                it.Rotation = 0;
+
+                // a shape: side handle stretches one way only
+                f.AddItem(Item.NewShape(ShapeKind.RoundRect));
+                var sh = f.CurrentProject.Items[1];
+                float w0 = sh.W, hh0 = sh.H;
+                var h3 = v.HandlePoint(3);
+                v.TestDrag(h3, new Point(h3.X + 50, h3.Y));
+                Check(sh.W > w0 * 1.05f && Math.Abs(sh.H - hh0) < 0.5f, "Side handle: W " + w0 + "->" + sh.W + ", H " + hh0 + "->" + sh.H);
+
+                // delete and undo
+                f.DeleteItem();
+                Check(f.CurrentProject.Items.Count == 1, "Delete did not remove the shape");
+                f.Undo();
+                Check(f.CurrentProject.Items.Count == 2, "Undo did not bring the shape back");
+
+                // icons and a photo on top, then pictures of the window
+                f.AddItem(Item.NewIcon(IconKind.Tooth));
+                f.AddItem(Item.NewShape(ShapeKind.Arrow));
+                f.SelectItemForTest(0);
+                f.ShowTabForTest("Elements");
+                Shot(f, Path.Combine(outDir, "window_items.png"));
+                f.ShowTabForTest("Layers");
+                f.SelectItemForTest(2);
+                Shot(f, Path.Combine(outDir, "window_layers.png"));
+
+                // templates keep the photos
+                f.SelectItemForTest(-1);
+                f.ShowTabForTest("Templates");
+                f.UseTemplate(Templates.BuiltIn()[0], false);
+                Check(f.CurrentProject.Slots.Count(x => x.Photo != null) == 2 && f.CurrentProject.Items.Count > 2, "Template on the page lost photos or text");
+                Shot(f, Path.Combine(outDir, "window_templates.png"));
+                f.Undo();
+                Check(f.CurrentProject.Slots.Count(x => x.Photo != null) == 4, "Undo after a template did not bring the 4 photos back");
+
+                // pages
+                f.AddPage();
+                f.AddItem(Item.NewText("Page two", 90));
+                Check(f.Doc.Pages.Count == 2 && f.PageIndex == 1, "Add page gave " + f.Doc.Pages.Count + " pages");
+                f.UseTemplate(Templates.BuiltIn()[3], true);
+                Check(f.Doc.Pages.Count == 3, "Template as a new page gave " + f.Doc.Pages.Count + " pages");
+                Shot(f, Path.Combine(outDir, "window_pages.png"));
+                string dir = Path.Combine(outDir, "pages");
+                Directory.CreateDirectory(dir);
+                var saved = MainForm.SavePages(f.Doc, dir, "Carousel", ".jpg");
+                Check(saved.Count == 3, "Saved " + saved.Count + " pages");
+                foreach (var sp in saved) using (var img = Image.FromFile(sp)) Check(img.Width == st.Width && img.Height == st.Height, Path.GetFileName(sp) + " is " + img.Width + "x" + img.Height);
+                f.GoPage(0);
+                Check(f.CurrentProject.Slots.Count(x => x.Photo != null) == 4, "Page 1 changed when going back to it");
+                f.Close();
+            }
+            report.AppendLine("2.0 window: add, move, undo/redo, resize, turn, stretch, delete, templates, 3 pages saved: OK");
         }
 
         // ---- the model ----

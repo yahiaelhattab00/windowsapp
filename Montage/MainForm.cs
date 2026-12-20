@@ -10,13 +10,17 @@ using System.Windows.Forms;
 
 namespace ElhattabMontage
 {
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         public const int MaxPhotos = 12;
 
-        Project _p = new Project();
+        Document _doc = Document.Of(new Project());
+        int _page;
+        Project _p { get { return _doc.Pages[Math.Max(0, Math.Min(_page, _doc.Pages.Count - 1))]; } }
         readonly MontageView _view = new MontageView();
-        readonly List<Project> _undo = new List<Project>(), _redo = new List<Project>();
+        sealed class Snapshot { public Document Doc; public int Page; }
+        readonly List<Snapshot> _undo = new List<Snapshot>(), _redo = new List<Snapshot>();
+        Snapshot Snap() { return new Snapshot { Doc = _doc.Clone(), Page = _page }; }
         string _lastChangeKey; DateTime _lastChangeAt;
         readonly List<Action> _syncs = new List<Action>();
         bool _syncing;
@@ -98,36 +102,19 @@ namespace ElhattabMontage
             statusBar.Items.Add(_status); statusBar.Items.Add(_sizeInfo);
             Hint();
 
-            // ---- left: count and layouts ----
-            var left = new Panel { Dock = DockStyle.Left, Width = 270, BackColor = PanelBack, Padding = new Padding(12, 10, 8, 8) };
-            var countHead = Head("How many photos");
-            var countGrid = new TableLayoutPanel { Dock = DockStyle.Top, Height = 104, ColumnCount = 6, RowCount = 2, Margin = new Padding(0) };
-            for (int c = 0; c < 6; c++) countGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 6));
-            countGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); countGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            for (int n = 1; n <= MaxPhotos; n++)
-            {
-                int nn = n;
-                var b = new Button { Text = n.ToString(), Dock = DockStyle.Fill, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI Semibold", 11f), Cursor = Cursors.Hand };
-                b.FlatAppearance.BorderColor = Color.FromArgb(200, 204, 212);
-                b.Click += (s, e) => SetCount(nn);
-                _countButtons[n - 1] = b;
-                countGrid.Controls.Add(b, (n - 1) % 6, (n - 1) / 6);
-            }
-            var layHead = Head("Layout");
-            _layoutsPanel.Dock = DockStyle.Fill;
-            _layoutsPanel.AutoScroll = true;
-            _layoutsPanel.Padding = new Padding(0, 4, 0, 4);
-            left.Controls.Add(_layoutsPanel);
-            left.Controls.Add(layHead);
-            left.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 });
-            left.Controls.Add(countGrid);
-            left.Controls.Add(countHead);
+            // ---- left: tabs (layout, templates, text, elements, layers, background) ----
+            var left = BuildLeft();
 
             // ---- right: settings ----
             var right = new Panel { Dock = DockStyle.Right, Width = 322, BackColor = PanelBack, AutoScroll = true, Padding = new Padding(0, 0, 0, 0) };
             var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(12, 10, 12, 20), Location = new Point(0, 0) };
+            _pageFlow = flow;
+            _itemFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(12, 10, 12, 20), Location = new Point(0, 0), Visible = false };
             right.Controls.Add(flow);
+            right.Controls.Add(_itemFlow);
+            _rightPanel = right;
             BuildSettings(flow);
+            BuildItemPanel(_itemFlow);
 
             // ---- middle ----
             _view.Dock = DockStyle.Fill;
@@ -140,8 +127,13 @@ namespace ElhattabMontage
             _view.SwapRequested += (a, b) => Swap(a, b);
             _view.MenuRequested += (i, pt) => ShowCellMenu(i, pt);
             _view.FilesDropped += (i, files) => AddPhotos(files, i);
+            _view.ItemSelectionChanged += () => SyncControls();
+            _view.ItemMenuRequested += (i, pt) => ShowItemMenu(i, pt);
+            _view.PageMenuRequested += pt => ShowPageMenu(pt);
+            _view.ItemDoubleClicked += i => ItemDoubleClick(i);
 
             Controls.Add(_view);
+            Controls.Add(BuildPagesBar());
             Controls.Add(right);
             Controls.Add(left);
             Controls.Add(tools);
@@ -390,8 +382,10 @@ namespace ElhattabMontage
             Slider(f, "Space between photos", 0, 60, () => S().Gap, v => S().Gap = v);
             Slider(f, "Outer border", 0, 80, () => S().Margin, v => S().Margin = v);
             Slider(f, "Rounded corners", 0, 80, () => S().Rounding, v => S().Rounding = v);
-            ColorRow(f, "Background", () => S().BackColor, v => S().BackColor = v,
-                new[] { Color.White, Color.Black, Color.FromArgb(235, 235, 235), Color.FromArgb(24, 44, 74), Color.FromArgb(0, 128, 128), Color.FromArgb(245, 236, 222) });
+            Slider(f, "Space above photos (room for text)", 0, 500, () => S().PadTop, v => S().PadTop = v);
+            Slider(f, "Space below photos", 0, 500, () => S().PadBottom, v => S().PadBottom = v);
+            ColorRow(f, "Background (more in the Background tab)", () => S().BackColor, v => S().BackColor = v,
+                new[] { Color.White, Color.Black, Color.FromArgb(235, 235, 235), Color.FromArgb(24, 44, 74), Color.FromArgb(52, 80, 63), Color.FromArgb(245, 236, 222) });
 
             // photos
             SectionHead(f, "Photos");
@@ -407,6 +401,7 @@ namespace ElhattabMontage
             ColorRow(f, "Title colour", () => S().CaptionColor, v => S().CaptionColor = v,
                 new[] { Color.FromArgb(30, 30, 30), Color.White, Color.FromArgb(24, 44, 74), Color.FromArgb(0, 128, 128), Color.FromArgb(190, 30, 45) });
             Check(f, "Bold", () => S().CaptionBold, v => S().CaptionBold = v);
+            ButtonRow(f, B("Make the title movable", MakeTitleMovable), B("Add a text box", () => AddItem(Item.NewText("Your text", 60))));
 
             // watermark
             SectionHead(f, "Your watermark");
@@ -439,6 +434,7 @@ namespace ElhattabMontage
             Slider(f, "Logo strength", 10, 100, () => S().LogoOpacity, v => S().LogoOpacity = v, v => v + "%");
             ButtonRow(f, B("Save as my watermark", SaveMyWatermark), B("Put my watermark on", () => { BeginChange("wm" + DateTime.Now.Ticks); if (!UseMyWatermark(S())) Status("No watermark saved yet: set one up here, then press Save as my watermark."); AfterChange(true); }),
                          B("No watermark", () => { BeginChange("wm" + DateTime.Now.Ticks); S().Watermark = ""; S().LogoPath = ""; AfterChange(true); }));
+            ButtonRow(f, B("Make name and logo movable", MakeWatermarkMovable), B("Add my watermark as movable items", AddMyWatermarkItems));
             var autoWm = new CheckBox { Text = "Put my watermark on every new montage", Width = RowW, Height = 24, Margin = new Padding(0, 2, 0, 0) };
             autoWm.Checked = MyWatermarkOnNew;
             autoWm.CheckedChanged += (s, e) => AppData.Set("wmOnNew", autoWm.Checked ? "1" : "0");
@@ -485,7 +481,7 @@ namespace ElhattabMontage
             var now = DateTime.Now;
             if (key != _lastChangeKey || (now - _lastChangeAt).TotalSeconds > 1.5)
             {
-                _undo.Add(_p.Clone());
+                _undo.Add(Snap());
                 if (_undo.Count > 80) _undo.RemoveAt(0);
                 _redo.Clear();
             }
@@ -494,37 +490,42 @@ namespace ElhattabMontage
 
         void AfterChange(bool styleChanged, bool sizeChanged = false)
         {
+            if (sizeChanged || styleChanged) SameSizeAllPages();
             MarkDirty();
             _view.Redraw();
+            PagesChanged();
             if (styleChanged) { _saveStyleTimer.Stop(); _saveStyleTimer.Start(); }
             SyncControls();
         }
 
-        void Undo()
+        public void Undo()
         {
+            _view.EndTextEdit();
             if (_undo.Count == 0) return;
-            _redo.Add(_p.Clone());
+            _redo.Add(Snap());
             Restore(_undo[_undo.Count - 1]);
             _undo.RemoveAt(_undo.Count - 1);
         }
 
-        void Redo()
+        public void Redo()
         {
+            _view.EndTextEdit();
             if (_redo.Count == 0) return;
-            _undo.Add(_p.Clone());
+            _undo.Add(Snap());
             Restore(_redo[_redo.Count - 1]);
             _redo.RemoveAt(_redo.Count - 1);
         }
 
-        void Restore(Project snap)
+        void Restore(Snapshot snap)
         {
             _lastChangeKey = null;
-            bool countChanged = snap.Slots.Count != _p.Slots.Count;
-            _p.Slots = snap.Slots.Select(s => s.Clone()).ToList();
-            _p.LayoutKey = snap.LayoutKey;
-            _p.Style = snap.Style.Clone();
+            _doc = snap.Doc.Clone();
+            _page = Math.Max(0, Math.Min(snap.Page, _doc.Pages.Count - 1));
+            _view.Project = _p;
             if (_view.Selected >= _p.Slots.Count) _view.Selected = -1;
+            if (_view.SelectedItem >= _p.Items.Count) _view.SelectedItem = -1;
             RebuildLayouts();
+            RebuildPages();
             _view.Redraw();
             _saveStyleTimer.Stop(); _saveStyleTimer.Start();
             MarkDirty();
@@ -550,6 +551,7 @@ namespace ElhattabMontage
                     var lb = c as LayoutButton;
                     if (lb != null) { bool on = lb.Layout.Key == lk; if (lb.On != on) { lb.On = on; lb.Invalidate(); } }
                 }
+                SyncItemPanel();
                 bool has = Sel() != null;
                 foreach (Control c in _selectedBox.Controls)
                 {
@@ -567,7 +569,7 @@ namespace ElhattabMontage
         {
             _lastSaved = null;
             _status.IsLink = false;
-            _status.Text = "Drag a photo onto another to swap them  •  drag inside a photo to move it  •  mouse wheel to zoom  •  double-click to edit a photo  •  right-click for more";
+            _status.Text = "Drag photos to swap or move them  •  wheel to zoom  •  add text, shapes and templates from the tabs on the left  •  drag items, pull their handles, double-click text to type  •  right-click for more";
         }
 
         // ================= layouts =================
@@ -576,7 +578,9 @@ namespace ElhattabMontage
         {
             _layoutsPanel.SuspendLayout();
             foreach (Control c in _layoutsPanel.Controls.Cast<Control>().ToList()) { _layoutsPanel.Controls.Remove(c); c.Dispose(); }
-            foreach (var lay in Layouts.For(Math.Max(1, _p.Slots.Count)))
+            if (_p.Slots.Count == 0)
+                _layoutsPanel.Controls.Add(new Label { Text = "This page has no photo grid. Pick a number above to bring the grid back.", Width = 250, Height = 50, ForeColor = Color.Gray });
+            else foreach (var lay in Layouts.For(Math.Max(1, _p.Slots.Count)))
             {
                 var l = lay;
                 var b = new LayoutButton(l) { Margin = new Padding(3) };
@@ -705,6 +709,7 @@ namespace ElhattabMontage
 
         void RemoveSelected()
         {
+            if (_view.SelectedItem >= 0) { DeleteItem(); return; }
             int i = _view.Selected;
             if (i < 0 || i >= _p.Slots.Count || _p.Slots[i].Photo == null) return;
             BeginChange("remove" + DateTime.Now.Ticks);
@@ -791,11 +796,12 @@ namespace ElhattabMontage
 
         void Status(string text) { _lastSaved = null; _status.IsLink = false; _status.Text = text; }
 
-        bool ReadyToSave()
+        bool ReadyToSave() { return ReadyToSave(new[] { _p }); }
+
+        bool ReadyToSave(IList<Project> pages)
         {
-            int photos = _p.Slots.Count(s => s.Photo != null);
-            if (photos == 0) { MessageBox.Show(this, "Add some photos first.", "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
-            int empty = _p.Slots.Count - photos;
+            if (pages.All(pg => pg.Slots.All(s => s.Photo == null) && pg.Items.Count(i => !i.Hidden) == 0)) { MessageBox.Show(this, "Add some photos or text first.", "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
+            int empty = pages.Sum(pg => pg.Slots.Count(s => s.Photo == null));
             if (empty > 0)
                 return MessageBox.Show(this, empty + (empty == 1 ? " place has" : " places have") + " no photo and will show the background. Save anyway?",
                     "Elhattab Montage", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
@@ -804,6 +810,12 @@ namespace ElhattabMontage
 
         void SavePicture()
         {
+            if (_doc.Pages.Count > 1)
+            {
+                var ans = MessageBox.Show(this, "This montage has " + _doc.Pages.Count + " pages.\n\nYes: save all pages (numbered 1, 2, 3…)\nNo: save only this page", "Elhattab Montage", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (ans == DialogResult.Cancel) return;
+                if (ans == DialogResult.Yes) { SaveAllPagesDialog(); return; }
+            }
             if (!ReadyToSave()) return;
             string dir = AppData.Get("saveDir");
             if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
@@ -871,10 +883,12 @@ namespace ElhattabMontage
                 case Keys.Control | Keys.E: SavePicture(); return true;
                 case Keys.Control | Keys.N: NewProject(); return true;
             }
+            if (!typing && _view.SelectedItem >= 0 && ItemKey(keyData)) return true;
             if (!typing)
             {
                 switch (keyData)
                 {
+                    case Keys.Control | Keys.V: PasteItem(); return true;
                     case Keys.Control | Keys.Z: Undo(); return true;
                     case Keys.Control | Keys.Y: case Keys.Control | Keys.Shift | Keys.Z: Redo(); return true;
                     case Keys.Control | Keys.C: CopyPicture(); return true;
@@ -949,7 +963,7 @@ namespace ElhattabMontage
 
         // ================= projects, drafts and autosave =================
 
-        bool HasPhotos { get { return _p.Slots.Any(x => x.Photo != null); } }
+        bool HasPhotos { get { return _doc.Pages.Any(pg => pg.Slots.Any(x => x.Photo != null) || pg.Items.Count > 0) || _doc.Pages.Count > 1; } }
 
         void MarkDirty()
         {
@@ -983,9 +997,9 @@ namespace ElhattabMontage
             if (!HasPhotos && _filePath == null && _draftPath == null) { _dirty = false; UpdateTitle(); return; }
             if (_filePath == null && _draftPath == null) _draftPath = Drafts.NewPath();
             string path = _filePath ?? _draftPath;
-            var snap = _p.Clone();
+            var snap = _doc.Clone();
             Bitmap thumb = null;
-            try { thumb = MakeThumb(_p); } catch (Exception ex) { Log.Write("Thumbnail failed", ex); }
+            try { thumb = MakeThumb(_doc.Pages[0]); } catch (Exception ex) { Log.Write("Thumbnail failed", ex); }
             _dirty = false;
             UpdateTitle();
             _saveTask = Task.Run(() =>
@@ -1025,22 +1039,26 @@ namespace ElhattabMontage
             FlushSave();
             var st = _p.Style.Clone();
             if (MyWatermarkOnNew) UseMyWatermark(st);
-            ShowProject(new Project { Style = st, Slots = Enumerable.Range(0, Math.Max(1, _p.Slots.Count)).Select(x => new Slot()).ToList() }, null, null);
+            ShowProject(Document.Of(new Project { Style = st, Slots = Enumerable.Range(0, Math.Max(1, _p.Slots.Count)).Select(x => new Slot()).ToList() }), null, null);
             FitLayoutToCount(_p.Layout.Name);
             Status("New montage. The last one is kept: find it under Open.");
         }
 
         /// <summary>Puts a whole project on screen.</summary>
-        void ShowProject(Project p, string file, string draft)
+        void ShowProject(Document d, string file, string draft)
         {
-            _p = p;
+            _view.EndTextEdit();
+            _doc = d;
+            _page = 0;
             _filePath = file;
             _draftPath = draft;
             _undo.Clear(); _redo.Clear();
             _view.Project = _p;
             _view.Selected = -1;
+            _view.SelectedItem = -1;
             _dirty = false;
             RebuildLayouts();
+            RebuildPages();
             _view.Redraw();
             SyncControls();
             UpdateTitle();
@@ -1059,9 +1077,9 @@ namespace ElhattabMontage
             if (string.Equals(path, _filePath ?? _draftPath, StringComparison.OrdinalIgnoreCase)) return true;
             FlushSave();
             var problems = new List<string>();
-            Project p;
+            Document p;
             Cursor = Cursors.WaitCursor;
-            try { p = ProjectFile.Load(path, problems).Pages[0]; }
+            try { p = ProjectFile.Load(path, problems); }
             catch (Exception ex)
             {
                 Log.Write("Could not open project " + path, ex);
@@ -1071,6 +1089,7 @@ namespace ElhattabMontage
             finally { Cursor = Cursors.Default; }
             bool draft = Drafts.IsDraft(path);
             ShowProject(p, draft ? null : path, draft ? path : null);
+            if (p.Pages.Count > 1) Status("Opened " + p.Pages.Count + " pages.");
             if (!draft) { Drafts.AddRecent(path); AppData.Set("projectDir", Path.GetDirectoryName(path)); }
             AppData.Set("lastOpen", path);
             if (problems.Count > 0)
@@ -1168,6 +1187,7 @@ namespace ElhattabMontage
 
         void EditPhoto(int cell)
         {
+            if (_view.SelectedItem >= 0 && _view.CurrentItem != null && _view.CurrentItem.Kind == ItemKind.Photo) { EditItemPhoto(); return; }
             if (cell < 0 || cell >= _p.Slots.Count || _p.Slots[cell].Photo == null)
             {
                 EditAnyPhoto();
@@ -1226,7 +1246,7 @@ namespace ElhattabMontage
 
         void SaveSeveral()
         {
-            if (!ReadyToSave()) return;
+            if (!ReadyToSave(_doc.Pages)) return;
             var f = new Form { Text = "Save in several sizes", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ClientSize = new Size(470, 560), Font = Font, ShowInTaskbar = false };
             var info = new Label { Text = "Each size is made from the same montage. Photos keep their places; a different shape shows a bit more or less of each photo.", Location = new Point(14, 10), Size = new Size(440, 40) };
             var list = new CheckedListBox { Location = new Point(14, 54), Size = new Size(440, 410), CheckOnClick = true, IntegralHeight = false };
@@ -1256,13 +1276,14 @@ namespace ElhattabMontage
                 try
                 {
                     foreach (var size in chosen)
-                    {
-                        Status("Saving " + size.Item1 + "…"); Refresh();
-                        var copy = SizedCopy(_p, size.Item2, size.Item3);
-                        string name = baseName + " - " + new string(size.Item1.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch)).ToArray()).Replace("·", "-");
-                        Renderer.Save(copy, Path.Combine(dir, name + (png.Checked ? ".png" : ".jpg")));
-                        done++;
-                    }
+                        for (int pi = 0; pi < _doc.Pages.Count; pi++)
+                        {
+                            Status("Saving " + size.Item1 + (_doc.Pages.Count > 1 ? ", page " + (pi + 1) : "") + "…"); Refresh();
+                            var copy = SizedCopy(_doc.Pages[pi], size.Item2, size.Item3);
+                            string name = baseName + (_doc.Pages.Count > 1 ? " page " + (pi + 1) : "") + " - " + new string(size.Item1.Where(ch => !Path.GetInvalidFileNameChars().Contains(ch)).ToArray()).Replace("·", "-");
+                            Renderer.Save(copy, Path.Combine(dir, name + (png.Checked ? ".png" : ".jpg")));
+                            done++;
+                        }
                     AppData.Set("saveDir", dir);
                     _lastSaved = dir;
                     _status.IsLink = true;
@@ -1271,7 +1292,7 @@ namespace ElhattabMontage
                 catch (Exception ex)
                 {
                     Log.Write("Several sizes failed", ex);
-                    Status("Saved " + done + " of " + chosen.Count + ". Could not save the rest: " + ex.Message);
+                    Status("Saved " + done + " of " + chosen.Count * _doc.Pages.Count + ". Could not save the rest: " + ex.Message);
                 }
                 finally { Cursor = Cursors.Default; }
             }
@@ -1329,6 +1350,8 @@ namespace ElhattabMontage
         // used by the self-test
         public MontageView View { get { return _view; } }
         public Project CurrentProject { get { return _p; } }
+        public Document Doc { get { return _doc; } }
+        public int PageIndex { get { return _page; } }
         public void SelectCell(int i) { _view.Selected = i; _view.Redraw(); SyncControls(); }
     }
 
