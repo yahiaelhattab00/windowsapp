@@ -132,6 +132,9 @@ namespace ElhattabXRay
                     using (var small = new Bitmap(800, 600)) { var cs = PhoneCopy.Make(small); check(cs != null && cs.W == 800 && cs.H == 600, "phone copies: a small X-ray is never made bigger"); }
                 }
 
+                string baby; var ct = PatientCardForm.ClinicTeeth("16 36 47 21 55", out baby);
+                check(string.Join(",", ct) == "UR6,LL6,LR7,UL1" && baby == "55", "new patient tooth: FDI teeth become the clinic app's codes (baby teeth go in the notes)");
+
                 try { Directory.Delete(root, true); } catch { }
             }
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }

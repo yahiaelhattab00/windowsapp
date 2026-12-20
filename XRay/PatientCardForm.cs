@@ -33,6 +33,9 @@ namespace ElhattabXRay
         readonly Panel more = new Panel();
         readonly LinkLabel moreLink = new LinkLabel { AutoSize = true, Text = "More details  ▾" };
         readonly Pill save, cancel;
+        Pill toothBtn;
+        /// <summary>New patients: the tooth the doctor is working on (FDI numbers, "" = none). It labels the first X-rays and goes with the booking.</summary>
+        public string Teeth = "";
         readonly Timer wait = new Timer { Interval = 180 };
         bool sexTouched;
         const int W = 820, H0 = 560, MoreH = 250, BookH = 334;
@@ -113,9 +116,10 @@ namespace ElhattabXRay
             save = Theme.Btn(isNew ? "Save — ready for X-ray" : "Save", (s, e) => SaveClose(), 0, true);
             save.Glyph = ""; save.Height = 46; save.Font = new Font("Segoe UI Semibold", 11f); save.AutoWidth();
             cancel = Theme.Btn("Cancel", (s, e) => DialogResult = DialogResult.Cancel, 110); cancel.Height = 46;
+            toothBtn = Theme.Btn("Tooth: choose", (s, e) => PickTooth()); toothBtn.Glyph = "\uE8EC"; toothBtn.Height = 46; toothBtn.AutoWidth(); toothBtn.Visible = isNew;
             PlaceButtons();
 
-            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, cBook, matchHead, matches, more, book, save, cancel });
+            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, cBook, matchHead, matches, more, book, save, cancel, toothBtn });
             CancelButton = cancel;
 
             // values
@@ -173,6 +177,32 @@ namespace ElhattabXRay
             int sw = save.Width;
             save.Location = new Point(W - 28 - sw, by);
             cancel.Location = new Point(save.Left - 12 - cancel.Width, by);
+            if (toothBtn != null) toothBtn.Location = new Point(28, by);
+        }
+
+        /// <summary>The tooth the doctor is working on, for a new patient's first X-rays (and the booking, if any).</summary>
+        void PickTooth()
+        {
+            using (var f = new ToothPicker(Teeth, "Tooth you're working on"))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                Teeth = (f.Teeth ?? "").Trim();
+                toothBtn.Text = Teeth == "" ? "Tooth: choose" : "Tooth: " + Teeth; toothBtn.Selected = Teeth != ""; toothBtn.AutoWidth(); toothBtn.Invalidate();
+            }
+        }
+
+        /// <summary>FDI teeth as the clinic app's codes (16 -> UR6, 36 -> LL6). Baby teeth have no code there: they go back in <paramref name="baby"/>.</summary>
+        internal static List<string> ClinicTeeth(string teeth, out string baby)
+        {
+            var codes = new List<string>(); var kids = new List<string>();
+            foreach (int n in ElhattabXRay.Teeth.Parse(teeth))
+            {
+                int q = n / 10, t = n % 10;
+                string qc = q == 1 ? "UR" : q == 2 ? "UL" : q == 3 ? "LL" : q == 4 ? "LR" : null;
+                if (qc != null && t >= 1 && t <= 8) codes.Add(qc + t); else kids.Add(n.ToString());
+            }
+            baby = string.Join(" ", kids);
+            return codes;
         }
 
         /// <summary>Screen scale (1 before Windows scales the form for the monitor's DPI).</summary>
@@ -301,6 +331,11 @@ namespace ElhattabXRay
                     { "status", StatusEn[Math.Max(0, bStatus.SelectedIndex)] },
                     { "notes", bNotes.Box.Text.Trim() }
                 };
+                if (Teeth != "")
+                {
+                    string baby; a["teeth"] = ClinicTeeth(Teeth, out baby);
+                    if (baby != "") a["notes"] = (("السن " + baby) + " " + Convert.ToString(a["notes"])).Trim();
+                }
                 ClinicSync.Book(p, a);
                 Booked = true;
             }

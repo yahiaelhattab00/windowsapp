@@ -1169,7 +1169,9 @@ namespace ElhattabXRay
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 search.Text = "";
-                OpenPatient(f.Chosen ?? f.P);
+                var np = f.Chosen ?? f.P;
+                if (f.Teeth != "" && np != null) Session.Working(np.Id, f.Teeth);   // labels the first X-rays of the visit
+                OpenPatient(np);
                 if (f.Booked) Balloon("سيُضاف الموعد إلى جدول العيادة مع المزامنة القادمة.");
             }
         }
