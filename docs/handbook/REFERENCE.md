@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `192b53f` · 2026-12-20
+Commit: `aa44a04` · 2026-12-20
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `192b53f` · 2026-12-20
 | ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.93.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | When another clinic takes an X-ray, this PC no longer says an X-ray is being taken and then shows "No picture came from  |
+| Elhattab X-Ray | `XRay/` | 2.94.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The home page now shows today's patients from the clinic app's schedule, in time order, under "On the schedule today". |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -260,6 +260,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-21 Elhattab X-Ray 2.94.0: today's clinic schedule on the home page (#102)
+- 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 Elhattab X-Ray 2.93.0: no 'Taking the X-ray' / 'No picture' for other clinics' exposures (#101)
 - 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 X-Ray 2.92.0: choose the tooth in the New patient card
@@ -273,5 +275,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-19 Elhattab X-Ray 2.88.0: X-rays from another clinic's KP Dental no longer go to the patient open here (#96)
 - 2026-12-18 Elhattab X-Ray 2.87.0: book a new patient in the clinic schedule from the New patient card (Arabic section) (#95)
 - 2026-12-18 Elhattab X-Ray 2.86.0: Sync patients button on the patients page and in the tray menu (#94)
-- 2026-12-18 Elhattab X-Ray 2.85.0: patient search finds names typed with the keyboard on the wrong language (#93)
-- 2026-12-18 Elhattab X-Ray 2.84.0: HD, Endo, Inverse and Color one-click styles; date and time taken in the viewer (#92)
