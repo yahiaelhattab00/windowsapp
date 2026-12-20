@@ -1,0 +1,37 @@
+name: Docs - refresh the generated reference
+
+# After every push to main, rebuilds docs/handbook/REFERENCE.md from the code and commits it if it changed.
+# Pushes made with GITHUB_TOKEN never start other GitHub workflows, so no app is rebuilt or released by it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate
+        run: node tools/docs-gen.mjs
+      - name: Commit if changed
+        run: |
+          git add docs/handbook/REFERENCE.md
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Docs: refresh generated reference [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1

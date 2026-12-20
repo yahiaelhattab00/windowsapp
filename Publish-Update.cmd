@@ -12,6 +12,8 @@ powershell -NoProfile -Command "(Get-Content ClinicBrowser\ClinicBrowser.csproj 
 if not "%NOTE%"=="" powershell -NoProfile -Command "Set-Content -Path ClinicBrowser\whatsnew.txt -Value $env:NOTE -Encoding UTF8" 
 git add -A
 git commit -m "Release %NEW%"
+rem the docs workflow adds a commit after each push: take it first
+git pull --rebase --autostash
 git push
 echo.
 echo Done. GitHub is now building version %NEW%. PCs update within a few hours, or press the update button.

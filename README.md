@@ -1,3 +1,5 @@
+> **Start here: [docs/handbook/HANDBOOK.md](docs/handbook/HANDBOOK.md)** (build, release, fix, move data, restore backups for every app, including Elhattab X-Ray and Hataba) and the auto-generated [docs/handbook/REFERENCE.md](docs/handbook/REFERENCE.md).
+
 # Elhattab Portals
 
 Windows app that shows the clinic portals as browser-style tabs.

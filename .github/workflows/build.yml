@@ -12,6 +12,10 @@ on:
       - '.github/workflows/xray.yml'
       - 'Montage/**'
       - '.github/workflows/montage.yml'
+      - 'docs/handbook/**'
+      - 'tools/docs-gen.mjs'
+      - '.github/workflows/docs.yml'
+      - 'CLAUDE.md'
   workflow_dispatch:
     inputs:
       version:

@@ -1,0 +1,254 @@
+# Reference (generated)
+
+> Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
+> generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
+
+Commit: `ce88abf` · 2026-12-20
+
+## Apps and current versions
+
+| App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
+|---|---|---|---|---|---|---|
+| ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
+| KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
+| Elhattab Montage | `Montage/` | 1.1.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 1.1.0 |
+| Elhattab X-Ray | `XRay/` | 2.90.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Another clinic's X-ray no longer does anything on this screen. Before, when a clinic using the same KP Dental took an X- |
+| ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
+
+## Checks run before each release (GitHub Actions)
+
+### `build.yml`: Build and release
+
+Runs on pushes to: main
+
+- Work out version
+- Build
+- Check output
+- Check loader is 64-bit
+- Package
+- Publish release
+
+### `docs.yml`: Docs - refresh the generated reference
+
+Runs on pushes to: main
+
+- Generate
+- Commit if changed
+
+### `hataba-trainer.yml`: Hataba trainer - self test
+
+Runs on pushes to: main, 'xray-*'
+
+- Install (CPU)
+- Train on a fake dataset
+- Second run must test against the first brain
+- Check the brain loads and answers
+- Big brain trains, is tested against the small one, and loads at 320 px
+
+### `kphelper.yml`: KP Sensor Helper - build and release
+
+Runs on pushes to: main, 'kp-*'
+
+- Work out version
+- Build
+- Check output
+- Package
+- Publish release
+
+### `montage.yml`: Elhattab Montage - build and release
+
+Runs on pushes to: main, 'mt-*'
+
+- Work out version
+- Build
+- Add LibRaw (develops RAW camera files)
+- Get a sample RAW for the test
+- Check output
+- Self-test (layouts, editor, RAW, projects, window)
+- Share self-test pictures (test branches only)
+- Package
+- Publish release
+
+### `xray.yml`: Elhattab X-Ray - build and release
+
+Runs on pushes to: main, 'xray-*'
+
+- Work out version
+- Build
+- Self-test (faint 16-bit X-rays come out clear)
+- Self-test (sensor service never loses a picture)
+- Self-test (sensor shots are kept and listed)
+- Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
+- Self-test (names typed with the wrong keyboard layout are found)
+- Self-test (X O - Hataba on Hard never loses)
+- Self-test (Hataba quiet rules)
+- Self-test (compare view - Link, fit, dates)
+- Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
+- Update test (an old copy downloads the newest release and installs it at its next start)
+- Check output
+- Package
+- Publish release
+
+## Elhattab X-Ray self-tests (`ElhattabXRay.exe <switch> <folder>`, exit code 0 = passed)
+
+| Switch | Checks |
+|---|---|
+| `--selftest-levels` | writes report.txt there, exit code 0 = passed |
+| `--selftest-compare` | Compare: Link, fit, dates, take off |
+| `--selftest-xo` | X O: Hataba on Hard never loses |
+| `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
+| `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
+| `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
+| `--selftest-capture` | sensor shots: raw copies, ledger, listing |
+
+## `XRay/`
+
+| File | What it is |
+|---|---|
+| `Anatomy.cs` | How Hataba places an X-ray in the mouth, the way Dr. Yahia does: 1. Turned the right way (as the X-ray is shown): crowns pointing down = upper jaw, crowns up = lower jaw. 2. The main tooth is in the middle. Its distal... |
+| `Assistant.cs` | One thing the assistant found, in the X-ray file's own pixels (so it stays put when the X-ray is turned). |
+| `Avatar.cs` | Male / female for each patient. KP Dental saves "male" for everyone unless changed, so a confirmed choice (made here) wins, then KP's "female", then a guess from the first name. |
+| `Brain.cs` | Hataba's trained brain: a small image network trained on the doctor's own labelled X-rays (on Google Colab or overnight on a clinic PC). It runs offline here, shared by every PC through the KP folder. Answers: how to ... |
+| `Capture.cs` | Every picture the sensor service saves into the capture folder is written down here once it is in a patient's file (or the Inbox). Anything in the capture folder that isn't written down has not arrived yet: SensorHost... |
+| `Cases.cs` | One case: how long you worked on a patient. Started by hand or by the first X-ray. |
+| `ClinicSync.cs` | Keeps the patients in step with the clinic app (app.elhattab.online). The PC is linked once with a code the doctor makes in the clinic app, so no password is kept here; the clinic app's answer token is stored encrypte... |
+| `CloudCopy.cs` | A copy of every X-ray outside the clinic, so a fire, theft or a dead disk never takes them. Runs on the one PC where it's turned on (the clinic server). Copies only what's new or changed, never deletes anything in the... |
+| `CompareForm.cs` | Compare: up to six X-rays side by side (oldest on the left), each with its date and time under it. Link on (top right): zoom or move one and they all follow. Link off: each one zooms and moves on its own. + Add X-ray ... |
+| `CrownFinder.cs` | Which way the crowns point on a new X-ray, as the sensor gives it. On this clinic's sensor the crowns are always on the right (teeth lying across the picture) or at the bottom (teeth standing up). Teeth make long edge... |
+| `DataMove.cs` | Moves this app's folder (X-rays, photos, KP backups…) to another folder or drive: copies every file, checks each copy, then frees the old folder. Nothing is removed until its copy is checked. |
+| `Density.cs` | Bone density read from the X-ray, with an ESTIMATED Misch class (D1–D5). A periapical X-ray has no Hounsfield units, so the grey value is measured against references in the same picture (air = the darkest 2%, enamel/m... |
+| `Dialogs.cs` | Add / edit a patient. |
+| `DriverBackup.cs` | A copy of KP Dental's sensor driver (FpdSys.dll and its files, plus the sensor's settings and calibration) kept next to this app's own data, so the sensor still works if KP Dental is removed, moved or damaged. SensorH... |
+| `DriverCheck.cs` | Looks at the sensor's driver the way Windows sees it: KP's FpdSys.dll (version, date), the sensor on USB (Device Manager status and the Windows driver it uses), the sensor service, and the backups of the driver. Only ... |
+| `Duplicates.cs` | Finds patients entered more than once (same name written a bit differently, or the same phone with the same first name) so they can be merged in one click, with the merge from Merges (which can be undone). |
+| `Enhance.cs` | Makes sensor X-rays clear and sharp. Display only: files are never changed. The sensor's picture is optically soft (about 6 pixels of blur), so the blur is undone first (a Wiener deconvolution done with an FFT), with ... |
+| `Exporter.cs` | Saving X-rays at full quality: 16-bit TIFF, DICOM (intra-oral X-ray) and PDF. The X-ray file itself is never changed; only the turn and mirror are applied. |
+| `Fft.cs` | 2D FFT (radix 2) and the Wiener deconvolution that undoes the sensor's blur. |
+| `Findings.cs` | Hataba's trained eye: a small YOLO detector trained on Google Colab (Hataba_Study.ipynb) from the doctor's own teach-pen outlines, plus open dental X-ray datasets he chooses. It boxes caries, periapical lesions, bone ... |
+| `Hataba.cs` (Hataba) | Hataba (حطبة): the AI assistant as a little tooth with loupes. He stands in the corner of the main window and of the viewer, reads every X-ray with the doctor and tells him what he sees. One switch turns him (and the ... |
+| `HatabaBook.cs` (Hataba) | Hataba's X-ray book: what dental radiology teaches about reading periapicals and bitewings, written for him in plain words (not copied from any textbook). He uses it to explain what he marks, to warn about look-alikes... |
+| `HatabaCard.cs` (Hataba) | Hataba's card (2.76): opens when you click him. What he kept for you (with 👍 / 👎), today's X-rays and likely retakes, how often he's been right, and Quiz me / Do Not Disturb / Chat. Same retro look as his bubble. Th... |
+| `HatabaChat.cs` (Hataba) | What Hataba can see right now (filled in by the window he stands in). |
+| `HatabaFire.cs` (Hataba) | Retro pixel flames that rise up the bottom of a window for a few seconds when Hataba is furious. Only over the window he stands in (never the patient's screen), clicks go straight through it, and it ends by itself. Se... |
+| `HatabaGames.cs` (Hataba) | Little games to play with Hataba between patients: Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock-paper-scissors, dental style), Which way up? (you and Hataba race to put your own X-ra... |
+| `HatabaParty.cs` (Hataba) | Party games for 2 to 4 players on one PC, in English, with Hataba as the host: Hataba's quiz, Reaction race, Draw and guess, Connect four, Hataba says. Each player has one key: player 1 = A, player 2 = L, player 3 = Z... |
+| `HatabaRun.cs` (Hataba) | Super Hataba (سوبر حطبة): a side-scrolling jump-and-run game starring Hataba, in the games window. Three short levels (Smile Street, Plaque Caves, Sugar Mountain): run and jump, stomp cavity bugs and flying sugar cube... |
+| `HatabaSound.cs` (Hataba) | Hataba's little retro sounds: 8-bit chirps made in code (no sound files), so they match his pixel look. Settings → Hataba → "His sounds": Normal, Soft or Off (kept per PC, because each PC has its own speakers). |
+| `HatabaWardrobe.cs` (Hataba) | What Hataba wears. Automatic: holidays first (Ramadan lantern, Eid party hat, New Year Santa hat), then the weather in Damietta (umbrella when it rains, beanie and scarf when it's cold, sunglasses on a hot sunny day),... |
+| `HatabaWipe.cs` (Hataba) | Hataba cleans the screen: pixel smudges and dust appear on the window, a cloth sweeps across in rows wiping them off, and sparkles twinkle where it's clean. About 4 seconds, only over the window he stands in (never th... |
+| `HatabaXO.cs` (Hataba) | X O (tic-tac-toe): against Hataba (easy or hard) or two players on one PC. Click a square or press 1 to 9 (1 = top left, 9 = bottom right). Nothing here runs until the game is opened. |
+| `HelpForm.cs` | Short how-to guides, plus "Report a problem", which saves a report file (the log with patient names taken out) on the Desktop for the doctor to send to whoever he chooses. Nothing is sent from here. |
+| `ImageLoader.cs` | A grey X-ray image, 8 bits per pixel, row by row. |
+| `ImageOps.cs` | The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filt... |
+| `Install.cmd` |  |
+| `Install.cs` | Where the app lives: the user's own folder (no admin rights needed to run or update), started with Windows from the user's Run key. |
+| `KeyboardSwap.cs` | Names typed with the wrong keyboard layout: "hpl]" is احمد typed with the keyboard left on English (standard Arabic 101 layout), and "ؤاشقمثس" is "charles" typed on Arabic. The patient search also tries the text swapp... |
+| `KpAcquisition.cs` | Brings KP Dental's window to the front and opens its Acquisition tab, the way KP Sensor Helper does: by the tab's place in KP Dental's window (measured on the X-ray PC) and its red icon once it is open. KP Dental runs... |
+| `KpHd.cs` | KP Dental's HD look made by KP's own library, so it is identical to KP's viewer. KP's library is 32-bit, so ElhattabSensor.exe (32-bit) runs it: ElhattabSensor.exe --kphd. Each result is kept in &lt;Settings.Dir&gt;\k... |
+| `KpLibrary.cs` | KP Dental's own data folder used directly, so both programs see the same patients, X-rays, teeth and notes. Layout: sqlite\ypb.db (patients, images, processing), patients\&lt;patient id&gt;\&lt;uuid&gt;.png (+ -zoom.p... |
+| `KpLink.cs` | The link to KP Dental, which keeps driving the sensor in the background: notices each new X-ray file it saves and reads the sensor's state from its Open/Close button. Only reads KP Dental; never clicks it and never ch... |
+| `KpTeacher.cs` | Hataba learns KP Dental's picture processing from the X-rays KP already processed: for every X-ray KP keeps a small processed copy ("-zoom.png") next to the raw file, exactly lined up. Each pair adds to a running leas... |
+| `Lessons.cs` | What the doctor teaches Hataba by drawing on X-rays (the ✎ pen, key G). Each drawing is a "teach" mark: an outline in original-file pixels with what it is. Export writes them as a YOLO segmentation dataset (no names, ... |
+| `Levels.cs` | The sensor sends its raw 16-bit levels, squeezed into the light end of the range (inverted 14-bit counts, about 49,000 to 65,535). Saved as they came, those files look almost white in Windows Explorer, KP Dental and e... |
+| `Light.cs` | Light mode, for slower PCs: Hataba moves and redraws less, thinks on the processor (no graphics-card start-up), studies slowly and later, his surprise effects (fire, screen cleaning) stay off, and the clinic sync, clo... |
+| `MainForm.cs` | While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second). |
+| `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Each merge is written down so it can be undone. |
+| `OnlineBrain.cs` | Hataba's online brain: sends one X-ray picture (no name, no patient details) and the question to Claude through the doctor's own Anthropic API key, and returns the written reading. Off unless the doctor turns it on an... |
+| `OrientFix.cs` | Hataba fixing X-rays that come in turned, upside down or mirrored — like a dental X-ray technician would. One switch stops him (Settings → Hataba, his right-click menu, or telling him "stop fixing"), and every fix he ... |
+| `Passcode.cs` | Settings are locked with the doctor's passcode. Once opened, they stay open for 10 minutes after you leave them. |
+| `PatientCardForm.cs` | Add or edit a patient on one clean card: name (matches show while typing, so nobody is added twice), male/female, age, phone; more details fold out. Save opens the patient, ready for the X-ray. |
+| `PatientScreen.cs` | The Chairside screen: the monitor on the dental unit. Shows your welcome (logo, name, details, clock), greets the patient by first name, and shows an X-ray big when you send one. It never takes the keyboard or mouse f... |
+| `PhoneCopy.cs` | Phone copies (2.77): small JPEG copies of the X-rays of patients who are in both apps go to the clinic app, so staff can see them read-only on a phone and send the patient a private link. The originals never leave thi... |
+| `PhoneShare.cs` | "To phone": shows a QR code; the phone (on the clinic's Wi-Fi) opens the X-ray from this PC and can save it. A tiny web server runs only while the window is open, with a random address that changes every time. |
+| `Photos.cs` | Outside images kept with a patient beside the X-rays: a panorama from a centre, intra-oral or face photos, a scan of a referral. Stored in this app's folder: photos\&lt;patient&gt;\ with a small photos.json list. |
+| `Printing.cs` | Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top. Used for printing and for PDF. |
+| `Program.cs` | Something the app can't go on from: write it all down, and if a newer version is already downloaded, install it. |
+| `RecycleBin.cs` | Removed patients and X-rays stay here for 30 days and can be put back. After that they leave the bin and the lists; their files are never erased (a USB backup or the cloud copy still has them). |
+| `SafeStart.cs` | Keeps the app opening even when one of its parts keeps crashing on a PC. Every start leaves a "starting" mark that is wiped once the app has run 8 seconds; every fatal error is written down (with its full details in c... |
+| `SafetyTest.cs` | Build check for the audit fixes (ElhattabXRay.exe --selftest-safety folder): moving the app's folder never deletes the files themselves, data files keep their last good copy and a damaged one never empties the library... |
+| `SensorHost.cs` | Runs ElhattabSensor.exe (32-bit), which keeps the sensor connected through KP's driver files without KP Dental being open, and turns its saved exposures into new X-rays. |
+| `SensorSwitch.cs` | Hands the sensor between KP Dental and Elhattab X-Ray. Only one program can hold the sensor: while KP Dental is open it has it. "Use the sensor here" closes KP Dental (and KP Sensor Helper, which would open it again);... |
+| `Session.cs` | Hataba's memory of the visit in progress: the tooth the doctor says he's working on, and how the doctor turned this patient's X-rays. Pre-op, working length, master cone, post-op of the same tooth are taken with the s... |
+| `Settings.cs` | Patients opened lately on this PC, newest first, with when (kept to the last 12). |
+| `SettingsPage.cs` | Settings as a page of cards, laid out like Victor Ray's. Every change is saved straight away. |
+| `Shortcuts.cs` | Keyboard shortcuts sheet (F1). |
+| `StatsPage.cs` | Statistics: patients, X-rays, busy times, teeth, sensor use and case times. |
+| `Store.cs` | A measurement or mark drawn on an X-ray. Points are in the original file's pixels. |
+| `TeachForm.cs` | Teaching mode: unlabelled X-rays one after another, labelled in a few seconds each. Turn with ← → (or Q/E), mirror with H, type the main tooth (FDI, e.g. 46), Enter saves and goes on, S skips, Esc closes. Hataba pre-f... |
+| `Teeth.cs` | FDI tooth numbers, series templates and the automatic orientation of new X-rays. |
+| `Thumbs.cs` | Small previews, made in the background and kept in memory. |
+| `ToothChartForm.cs` | Full-mouth chart for the open patient: drag an X-ray from the strip onto a tooth and the X-ray is named with that tooth (hold Ctrl to add the tooth to the ones it already has). Each tooth shows how many X-rays show it... |
+| `TurnForm.cs` | Turning lessons: X-rays one by one so the doctor shows Hataba the right way up, in a second each. Its own window: the picture fills the middle, and a turning bar of its own sits along the bottom, so nothing covers the... |
+| `Ui.cs` | Colours and fonts. Light (default) or dark; the X-ray viewer is always dark. |
+| `Uninstall.cmd` |  |
+| `Updater.cs` | Updates from this repository's GitHub Releases tagged "xr-v1.2.3" (Elhattab Portals releases are tagged "v1.2.3" and are ignored). |
+| `UsbBackup.cs` | Scheduled copies to a USB drive (or any folder) that can be brought back: one patient or the whole clinic. The drive gets a folder "Elhattab X-Ray USB backup" with every X-ray file (copied once, never deleted), the ph... |
+| `ViewerForm.cs` | How far one wheel notch, one + / − press or one trackpad swipe zooms an X-ray (Settings → Images → Zoom speed). A wheel step follows the size of the scroll, so a trackpad or a smooth-scrolling mouse that sends many sm... |
+
+## `XRay/trainer/`
+
+| File | What it is |
+|---|---|
+| `selftest.py` | Makes a small fake dataset (bright 'crowns' at the bottom = upper jaw, at the top = lower) to check the trainer runs end to end. |
+| `setup-trainer.ps1` | Sets up Hataba's trainer on this PC: a private copy of Python + PyTorch (CPU), about 400 MB. Nothing else on the PC is changed. Run again any time to repair it. |
+| `study.py` | Hataba's study session: trains his "trained eye" that finds caries, periapical lesions, bone loss and more. It gathers outlined X-rays from: 1. Dr. Elhattab's own lessons (teach pen, G, in Elhattab X-Ray; More > Save ... |
+| `train.py` | Hataba's trainer: teaches Hataba's own X-ray brain from the X-rays Dr. Yahia labelled or turned by hand. The Elhattab X-Ray app exports the labelled X-rays (no names, no patient details) as /images/*.jpg - each X-ray ... |
+
+## `XRaySensor/`
+
+| File | What it is |
+|---|---|
+| `KpHd.cs` | KP Dental's own picture processing, run with KP's own library (woodImage.dll + opencv_world440.dll, 32-bit, in KP's client folder), so the X-ray looks exactly as KP Dental shows it. ElhattabSensor.exe --kphd "&lt;KP c... |
+| `Program.cs` | Keeps the iRay / Woodpecker intraoral sensor (KP K-Sensor) connected and ready all the time, through the iDetector SDK that KP Dental installs (FpdSys.dll, 32-bit). Every exposure is saved as a 16-bit PNG into the cap... |
+
+## `KPHelper/`
+
+| File | What it is |
+|---|---|
+| `Install.cmd` |  |
+| `KpEngine.cs` | Watches KP Dental on a background thread: keeps the sensor open, shows new X-rays full screen and clears the 6-image view. Never deletes anything. |
+| `Native.cs` | Is the screen pixel KP Dental's red (selected tab)? |
+| `Program.cs` | Start through the scheduled task made by Install.cmd: runs as admin without a prompt. |
+| `Settings.cs` | What the helper learned about where the X-ray thumbnails are (set by "Teach"). |
+| `TrayApp.cs` | The icon by the clock: menu with tick boxes, keyboard shortcuts, notifications and updates. |
+| `Uninstall.cmd` |  |
+| `Updater.cs` | Updates from this repository's GitHub Releases tagged "kp-v1.2.3" (Elhattab Portals releases are tagged "v1.2.3" and are ignored). |
+
+## `ClinicBrowser/`
+
+| File | What it is |
+|---|---|
+| `Config.cs` | Talks to AppLinks.gs in the clinic's Apps Script project (optional). |
+| `MainForm.cs` |  |
+| `Program.cs` |  |
+| `ReplyForm.cs` |  |
+| `ToastForm.cs` |  |
+| `Updater.cs` | Checks GitHub Releases, downloads + verifies the zip, and swaps the files when the app restarts. |
+
+## `Montage/`
+
+| File | What it is |
+|---|---|
+| `EditorForm.cs` | The photo editor: look at a photo (histogram, camera details, colour under the mouse), fix its light and colour, straighten, turn and crop it, then put it back in the montage or save it as JPG or PNG. |
+| `ImageOps.cs` | Changes made to one photo in the photo editor. Nothing is written into the photo file: the changes are kept here and applied when the photo is shown or saved. |
+| `Infra.cs` | Settings and log for this Windows user: %LOCALAPPDATA%\ElhattabMontage. |
+| `Install.cmd` |  |
+| `Layouts.cs` | A layout is a tree of splits. A split puts its children side by side (Across) or on top of each other (Down), sized by weight. Leaves are numbered in reading order. |
+| `MainForm.cs` | Picks a layout for the new count, keeping the same kind when there is one. |
+| `Model.cs` | One photo file. Only a smaller copy is kept in memory; the full photo is read again when saving. |
+| `MontageView.cs` | The live picture in the middle of the window. Drag inside a photo to move it in its place, drag it onto another place to swap the two, use the mouse wheel to zoom. |
+| `Program.cs` | Twelve made-up photos of different shapes, one of them marked by the "camera" as held sideways. |
+| `ProjectFile.cs` | A montage project file (.emontage): one file with the layout, every setting, every photo's place and edits, and a copy of each photo, so it opens the same on any PC even when the photos have moved. |
+| `RawDecoder.cs` | Opens camera RAW files. In order: LibRaw (comes with the app, develops the real RAW data), Windows' own RAW support, and last the full-size JPEG that cameras keep inside the RAW file. |
+| `Renderer.cs` | Draws a montage. Everything is laid out in picture pixels and multiplied by a scale, so the screen preview and the saved picture are drawn by the same code. |
+| `Uninstall.cmd` | removes the program; your projects and drafts are kept; your saved pictures are not touched, settings stay in %LOCALAPPDATA%\ElhattabMontage |
+
+## `install/`
+
+| File | What it is |
+|---|---|
+| `Install.cmd` |  |
+
+## Last 15 commits
+
+- 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)
