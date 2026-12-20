@@ -63,6 +63,15 @@ namespace ElhattabMontage
                 var photos = files.Select(Photo.Load).ToList();
                 foreach (var ph in photos) report.AppendLine("  " + Path.GetFileName(ph.Path) + " " + ph.Width + "x" + ph.Height);
 
+                // ---- 2.0 first, so a failure there shows quickly ----
+                SelfTest2.Run(outDir, photos, files, report);
+                if (Environment.GetEnvironmentVariable("MT_ONLY2") == "1")
+                {
+                    report.AppendLine("ALL OK (2.0 part only)");
+                    File.WriteAllText(Path.Combine(outDir, "report.txt"), report.ToString(), Encoding.UTF8);
+                    return 0;
+                }
+
                 // every layout for every count
                 for (int n = 1; n <= 12; n++)
                 {
@@ -183,7 +192,7 @@ namespace ElhattabMontage
                 string projPath = Path.Combine(outDir, "test" + ProjectFile.Ext);
                 using (var thumb = MainForm.MakeThumb(p)) ProjectFile.Save(p, projPath, thumb);
                 var problems = new List<string>();
-                var back = ProjectFile.Load(projPath, problems);
+                var back = ProjectFile.Load(projPath, problems).Pages[0];
                 if (problems.Count > 0) throw new Exception("Project problems: " + string.Join("; ", problems));
                 if (back.Slots.Count != p.Slots.Count || back.LayoutKey != p.LayoutKey) throw new Exception("Project came back with " + back.Slots.Count + " places, layout " + back.LayoutKey);
                 for (int i = 0; i < p.Slots.Count; i++)

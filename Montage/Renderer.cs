@@ -34,30 +34,15 @@ namespace ElhattabMontage
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
-            using (var b = new SolidBrush(back)) g.FillRectangle(b, 0, 0, cw, ch);
+            ItemRenderer.Background(g, p, s, cw, ch);
 
-            // caption band
-            float top = 0, bottom = st.Height;
-            RectangleF band = RectangleF.Empty;
-            bool caption = st.CaptionPlace != TextPlace.None && !string.IsNullOrWhiteSpace(st.Caption);
-            if (caption)
-            {
-                float fpx = st.CaptionSize * u;
-                int lines = st.Caption.Trim().Split('\n').Length;
-                float bh = fpx * (1.35f * lines + 1.0f);
-                if (st.CaptionPlace == TextPlace.Top) { band = new RectangleF(0, 0, st.Width, bh); top = bh; }
-                else { band = new RectangleF(0, st.Height - bh, st.Width, bh); bottom = st.Height - bh; }
-            }
-
-            float m = st.Margin * u, gap = st.Gap * u;
-            float areaTop = caption && st.CaptionPlace == TextPlace.Top ? top : top + m;
-            float areaBottom = caption && st.CaptionPlace == TextPlace.Bottom ? bottom : bottom - m;
-            var area = new RectangleF(m, areaTop, st.Width - 2 * m, areaBottom - areaTop);
-            if (area.Width < 10) area.Width = 10;
-            if (area.Height < 10) area.Height = 10;
+            RectangleF band; float top, bottom;
+            var area = Area(p, out band, out top, out bottom);
+            bool caption = band != RectangleF.Empty;
+            float gap = st.Gap * u;
 
             var lay = p.Layout;
-            var cellsF = lay.Place(area, gap);
+            var cellsF = p.Slots.Count == 0 ? new RectangleF[0] : lay.Place(area, gap);
             var cells = new Rectangle[cellsF.Length];
             for (int i = 0; i < cellsF.Length; i++)
             {
@@ -119,6 +104,9 @@ namespace ElhattabMontage
             float labelBand = p.Slots.Any(x => x.Photo != null && !string.IsNullOrWhiteSpace(x.Label)) ? Math.Max(6f, st.LabelSize * u * s) * 1.75f : 0;
             if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, photoPart, labelBand);
 
+            // free items, bottom first
+            foreach (var it in p.Items) ItemRenderer.Draw(g, it, st, s, o.Full);
+
             // screen-only marks
             if (o.Target >= 0 && o.Target < cells.Length)
             {
@@ -134,6 +122,39 @@ namespace ElhattabMontage
             return cells;
         }
 
+        /// <summary>Where the photos go (picture pixels), the title band (empty when no title), and the top and bottom of the photos' part.</summary>
+        public static RectangleF Area(Project p, out RectangleF band, out float top, out float bottom)
+        {
+            var st = p.Style;
+            float u = st.Unit;
+            top = 0; bottom = st.Height;
+            band = RectangleF.Empty;
+            bool caption = st.CaptionPlace != TextPlace.None && !string.IsNullOrWhiteSpace(st.Caption);
+            if (caption)
+            {
+                float fpx = st.CaptionSize * u;
+                int lines = st.Caption.Trim().Split('\n').Length;
+                float bh = fpx * (1.35f * lines + 1.0f);
+                if (st.CaptionPlace == TextPlace.Top) { band = new RectangleF(0, 0, st.Width, bh); top = bh; }
+                else { band = new RectangleF(0, st.Height - bh, st.Width, bh); bottom = st.Height - bh; }
+            }
+            float m = st.Margin * u;
+            float areaTop = (caption && st.CaptionPlace == TextPlace.Top ? top : top + m) + st.PadTop * u;
+            float areaBottom = (caption && st.CaptionPlace == TextPlace.Bottom ? bottom : bottom - m) - st.PadBottom * u;
+            var area = new RectangleF(m, areaTop, st.Width - 2 * m, areaBottom - areaTop);
+            if (area.Width < 10) area.Width = 10;
+            if (area.Height < 10) area.Height = 10;
+            return area;
+        }
+
+        /// <summary>Where each grid place is, in picture pixels.</summary>
+        public static RectangleF[] Cells(Project p)
+        {
+            RectangleF band; float top, bottom;
+            var area = Area(p, out band, out top, out bottom);
+            return p.Slots.Count == 0 ? new RectangleF[0] : p.Layout.Place(area, p.Style.Gap * p.Style.Unit);
+        }
+
         /// <summary>Size of the photo when it sits in a w×h cell, and how far it sticks out each side.</summary>
         public static void Measure(Slot slot, int w, int h, out float drawnW, out float drawnH, out float overX, out float overY)
         {
@@ -147,7 +168,7 @@ namespace ElhattabMontage
             overY = Math.Max(0, drawnH - h) / 2f;
         }
 
-        static void DrawPhoto(Graphics gc, Bitmap src, Slot slot, int w, int h, bool best)
+        public static void DrawPhoto(Graphics gc, Bitmap src, Slot slot, int w, int h, bool best)
         {
             float dw, dh, ox, oy;
             Measure(slot, w, h, out dw, out dh, out ox, out oy);

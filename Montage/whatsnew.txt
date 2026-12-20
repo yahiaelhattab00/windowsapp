@@ -1,8 +1,9 @@
-Elhattab Montage 1.1.0
-- Projects: save a montage as a project and open it later to change it (Ctrl+S, Open). Changes save by themselves, and every montage is kept as a draft you can reopen from Open.
-- Photo editor (double-click a photo, or Edit photo): histogram, exposure, brightness, contrast, highlights, shadows, black and white points, warmth, tint, saturation, black and white, sharpness, vignette, auto light, auto white balance, straighten, crop with social media shapes, before and after. Edits never change your original files.
-- Edit any photo or RAW camera file on its own and save it as JPG or PNG.
-- RAW files (Canon, Nikon, Sony, Fuji, Olympus, Panasonic, DNG and more) open and develop in full.
-- Sizes for Instagram, Facebook, WhatsApp, YouTube, X and LinkedIn, and Save in several sizes at once.
-- Your watermark like your Instagram posts: name and handle, colour, outline, clinic logo built in. Save it once and put it on any montage.
-- New app icon from the clinic logo.
+Elhattab Montage 2.0.0, now like Canva
+- Free items on top of your photos: text boxes, shapes and arrows, icons (tooth, check, star, phone, calendar and more), extra photos, and the clinic logo.
+- Move anything by dragging it. Pull the corners to resize, the sides to stretch, the round handle to turn. Items snap to the middle and edges of the page and to each other.
+- Text: double-click to type right on the picture. Choose the font, size, colour, outline, shadow, or a coloured box behind it. Arabic is written right to left by itself.
+- Templates in the clinic's green and gold: Before / After, Case of the week, Treatment steps 1-2-3, Clinic announcement. Your photos move into them. Save your own designs as templates.
+- Backgrounds: one colour, two colours blended, or one of your photos blurred.
+- Pages: make an Instagram carousel in one project. Save picture saves every page, numbered.
+- Layers: bring items forward or back, hide or lock them.
+- Your name, logo and title can be made movable. Old projects open exactly as before.
