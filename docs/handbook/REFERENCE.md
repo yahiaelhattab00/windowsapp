@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `439e216` · 2026-12-20
+Commit: `849eaac` · 2026-12-20
 
 ## Apps and current versions
 
@@ -11,7 +11,7 @@ Commit: `439e216` · 2026-12-20
 |---|---|---|---|---|---|---|
 | ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
-| Elhattab Montage | `Montage/` | 1.1.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 1.1.0 |
+| Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
 | Elhattab X-Ray | `XRay/` | 2.91.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Low dose: take X-rays with a shorter timer and still get a clean, sharp HD picture. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
@@ -237,14 +237,19 @@ Runs on pushes to: main, 'xray-*'
 | `ImageOps.cs` | Changes made to one photo in the photo editor. Nothing is written into the photo file: the changes are kept here and applied when the photo is shown or saved. |
 | `Infra.cs` | Settings and log for this Windows user: %LOCALAPPDATA%\ElhattabMontage. |
 | `Install.cmd` |  |
+| `ItemRenderer.cs` | Draws free items (text, shapes, icons, photos, logos) and answers where they are. Layout is worked out in picture pixels and then multiplied by the scale, like the rest of the montage, so text wraps the same on screen... |
+| `Items.cs` | Something placed freely on the page, over the photos: text, a shape, an icon, a photo or a logo. Its centre is kept as a share (0..1) of the page's width and height; its size, font size and line widths in thousandths ... |
 | `Layouts.cs` | A layout is a tree of splits. A split puts its children side by side (Across) or on top of each other (Down), sized by weight. Leaves are numbered in reading order. |
+| `MainForm.Items.cs` | 2.0: the left tabs (layout, templates, text, elements, layers, background), the item panel on the right, the pages strip under the picture, and everything done to free items. |
 | `MainForm.cs` | Picks a layout for the new count, keeping the same kind when there is one. |
 | `Model.cs` | One photo file. Only a smaller copy is kept in memory; the full photo is read again when saving. |
-| `MontageView.cs` | The live picture in the middle of the window. Drag inside a photo to move it in its place, drag it onto another place to swap the two, use the mouse wheel to zoom. |
+| `MontageView.cs` | The live picture in the middle of the window. Photos in the grid: drag inside one to move it in its place, drag it onto another place to swap, mouse wheel to zoom. Free items: click to pick, drag to move (it snaps to ... |
 | `Program.cs` | Twelve made-up photos of different shapes, one of them marked by the "camera" as held sideways. |
 | `ProjectFile.cs` | A montage project file (.emontage): one file with the layout, every setting, every photo's place and edits, and a copy of each photo, so it opens the same on any PC even when the photos have moved. |
 | `RawDecoder.cs` | Opens camera RAW files. In order: LibRaw (comes with the app, develops the real RAW data), Windows' own RAW support, and last the full-size JPEG that cameras keep inside the RAW file. |
 | `Renderer.cs` | Draws a montage. Everything is laid out in picture pixels and multiplied by a scale, so the screen preview and the saved picture are drawn by the same code. |
+| `SelfTest2.cs` | Self-test for 2.0: free items, backgrounds, pages, templates, project file v2 and the window. |
+| `Templates.cs` | Ready-made page designs in the clinic's green and gold, and the user's own saved designs. A template is built for the current picture size, so it fits a square post, a portrait post or a story. |
 | `Uninstall.cmd` | removes the program; your projects and drafts are kept; your saved pictures are not touched, settings stay in %LOCALAPPDATA%\ElhattabMontage |
 
 ## `install/`
@@ -255,6 +260,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-20 Elhattab Montage 2.0.0: like Canva (items, templates, backgrounds, pages) (#100)
+- 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 Docs: handbook for every app (incl. X-Ray and Hataba) + reference regenerated on every push
 - 2026-12-20 Elhattab X-Ray 2.91.0: Low dose - shorter timer, still a clean HD picture (#99)
 - 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)
@@ -268,5 +275,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-18 Elhattab X-Ray 2.82.2: update/refresh buttons left of the clock, not on it (#90)
 - 2026-12-18 Elhattab X-Ray 2.82.1: update/refresh buttons visible; case timer buttons (#89)
 - 2026-12-18 Elhattab X-Ray 2.82.0: last-X-ray sort by default, update/refresh buttons, case timer keys with pause and laps, Hataba hover, fading marks (#88)
-- 2026-12-18 Elhattab X-Ray 2.81.1: KP style uses KP's HD settings row (2.81.0 picked the no-processing row) (#87)
-- 2026-12-17 Elhattab X-Ray 2.81.0: KP style made by KP Dental's own picture library (identical to KP HD) (#86)
