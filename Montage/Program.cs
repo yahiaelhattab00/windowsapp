@@ -63,6 +63,15 @@ namespace ElhattabMontage
                 var photos = files.Select(Photo.Load).ToList();
                 foreach (var ph in photos) report.AppendLine("  " + Path.GetFileName(ph.Path) + " " + ph.Width + "x" + ph.Height);
 
+                // ---- 2.0 first, so a failure there shows quickly ----
+                SelfTest2.Run(outDir, photos, files, report);
+                if (Environment.GetEnvironmentVariable("MT_ONLY2") == "1")
+                {
+                    report.AppendLine("ALL OK (2.0 part only)");
+                    File.WriteAllText(Path.Combine(outDir, "report.txt"), report.ToString(), Encoding.UTF8);
+                    return 0;
+                }
+
                 // every layout for every count
                 for (int n = 1; n <= 12; n++)
                 {

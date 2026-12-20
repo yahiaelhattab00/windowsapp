@@ -34,7 +34,7 @@ namespace ElhattabMontage
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
-            using (var b = new SolidBrush(back)) g.FillRectangle(b, 0, 0, cw, ch);
+            ItemRenderer.Background(g, p, s, cw, ch);
 
             // caption band
             float top = 0, bottom = st.Height;
@@ -57,7 +57,7 @@ namespace ElhattabMontage
             if (area.Height < 10) area.Height = 10;
 
             var lay = p.Layout;
-            var cellsF = lay.Place(area, gap);
+            var cellsF = p.Slots.Count == 0 ? new RectangleF[0] : lay.Place(area, gap);
             var cells = new Rectangle[cellsF.Length];
             for (int i = 0; i < cellsF.Length; i++)
             {
@@ -119,6 +119,9 @@ namespace ElhattabMontage
             float labelBand = p.Slots.Any(x => x.Photo != null && !string.IsNullOrWhiteSpace(x.Label)) ? Math.Max(6f, st.LabelSize * u * s) * 1.75f : 0;
             if (!string.IsNullOrWhiteSpace(st.Watermark)) DrawWatermark(g, st, s, photoPart, labelBand);
 
+            // free items, bottom first
+            foreach (var it in p.Items) ItemRenderer.Draw(g, it, st, s, o.Full);
+
             // screen-only marks
             if (o.Target >= 0 && o.Target < cells.Length)
             {
@@ -147,7 +150,7 @@ namespace ElhattabMontage
             overY = Math.Max(0, drawnH - h) / 2f;
         }
 
-        static void DrawPhoto(Graphics gc, Bitmap src, Slot slot, int w, int h, bool best)
+        public static void DrawPhoto(Graphics gc, Bitmap src, Slot slot, int w, int h, bool best)
         {
             float dw, dh, ox, oy;
             Measure(slot, w, h, out dw, out dh, out ox, out oy);

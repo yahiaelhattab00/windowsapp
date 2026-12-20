@@ -179,6 +179,10 @@ namespace ElhattabMontage
         public int Width = 2048, Height = 2048;
         public int Gap = 12, Margin = 12, Rounding = 0;      // ‰ of short side
         public int BackColor = Color.White.ToArgb();
+        public int BackKind = 0;                              // 0 one colour, 1 two-colour blend, 2 blurred photo
+        public int BackColor2 = Color.FromArgb(52, 80, 63).ToArgb();
+        public int BackAngle = 90;                            // degrees, for the blend
+        public int BlurPhoto = 0;                             // which photo (place number from 0) is blurred
         public bool FitNewPhotos = false;
         public bool Numbers = false;
         public int LabelSize = 34;                            // ‰
@@ -259,6 +263,7 @@ namespace ElhattabMontage
     public sealed class Project
     {
         public List<Slot> Slots = new List<Slot>();
+        public List<Item> Items = new List<Item>();           // free items over the photos, bottom first
         public string LayoutKey;
         public Style Style = new Style();
 
@@ -275,7 +280,7 @@ namespace ElhattabMontage
 
         public Project Clone()
         {
-            return new Project { Slots = Slots.Select(s => s.Clone()).ToList(), LayoutKey = LayoutKey, Style = Style.Clone() };
+            return new Project { Slots = Slots.Select(s => s.Clone()).ToList(), Items = Items.Select(i => i.Clone()).ToList(), LayoutKey = LayoutKey, Style = Style.Clone() };
         }
     }
 }
