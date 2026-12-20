@@ -1,3 +1,6 @@
-Another clinic's X-ray no longer does anything on this screen. Before, when a clinic using the same KP Dental took an X-ray, this PC still showed "X-ray received" and reloaded, then had nothing to show.
-Now the sensor status, the loading card and the reload only happen for X-rays taken on this PC. Another clinic's X-ray stays with that clinic's patient and you won't notice it here.
-To make it exact, open Settings → Sensor → Taken by on this PC and pick this clinic's KP login: X-rays from any other KP login are then always left alone.
+Low dose: take X-rays with a shorter timer and still get a clean, sharp HD picture.
+A shorter exposure makes the X-ray grainy, and HD sharpened that grain along with the teeth. Now the grain is cleaned first (edges, canals and files are kept sharp), then HD or any look is made. In tests a half-dose X-ray came out as clean as a full one. Below a quarter of the dose, fine files start to blur.
+Every X-ray now shows its exposure at the bottom of the viewer, for example "Exposure 1.8× your target: a timer about 40% shorter would do".
+To set your target: shorten the timer step by step, and when an X-ray is just good enough, right-click it → Low dose → "This quality is enough: make it my target".
+O (or the ☢ button) turns the clean-up on or off for one X-ray. Settings → Images → Low dose: Auto (only grainier X-rays), Every X-ray, or Off; and Light, Normal or Strong.
+The dose itself is set on the X-ray unit's timer: the app can't change it, it tells you how far you can lower it.

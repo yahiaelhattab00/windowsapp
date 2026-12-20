@@ -55,6 +55,7 @@ namespace ElhattabXRay
             public int Sharpen { get; set; }
             public int Style { get; set; }
             public int Filter { get; set; }
+            public int LowDose { get; set; }
             public bool Hidden { get; set; }
             public string SeriesId { get; set; }
             public int Slot { get; set; }
@@ -522,7 +523,7 @@ namespace ElhattabXRay
         {
             Extra e; lock (L) extras.Images.TryGetValue(x.Id, out e);
             if (e == null) return;
-            x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen; x.Style = e.Style; x.Filter = e.Filter;
+            x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen; x.Style = e.Style; x.Filter = e.Filter; x.LowDose = e.LowDose;
             x.Hidden = e.Hidden; x.SeriesId = e.SeriesId ?? ""; x.Slot = e.Slot; x.Marks = (e.Marks ?? new List<Mark>()).ToList();
             if (all) { x.Teeth = e.Teeth ?? ""; x.Note = e.Note ?? ""; x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
             else if (e.OwnTurn) { x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
@@ -694,7 +695,7 @@ namespace ElhattabXRay
                 {
                     var src = img;
                     AddImage(img.FullPath, img.PatientId, img.TakenAt == DateTime.MinValue ? DateTime.Now : img.TakenAt, x =>
-                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Style = src.Style; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Filter = src.Filter; x.Marks = src.Marks; x.TakenBy = src.TakenBy ?? ""; });
+                    { x.Teeth = src.Teeth; x.Note = src.Note; x.Style = src.Style; x.Rotation = src.Rotation; x.FlipH = src.FlipH; x.Brightness = src.Brightness; x.Contrast = src.Contrast; x.Gamma = src.Gamma; x.Invert = src.Invert; x.Sharpen = src.Sharpen; x.Filter = src.Filter; x.LowDose = src.LowDose; x.Marks = src.Marks; x.TakenBy = src.TakenBy ?? ""; });
                     local.Forget(img.Id);
                 }
                 else local.Update(img);
@@ -780,7 +781,7 @@ namespace ElhattabXRay
             lock (L)
                 extras.Images[x.Id] = new Extra
                 {
-                    Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Filter = x.Filter, Hidden = x.Hidden,
+                    Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Filter = x.Filter, LowDose = x.LowDose, Hidden = x.Hidden,
                     SeriesId = x.SeriesId ?? "", Slot = x.Slot, Marks = (x.Marks ?? new List<Mark>()).ToList(),
                     Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = turn ? x.Rotation : 0, FlipH = turn && x.FlipH, OwnTurn = ownTurn,
                     At = DateTime.UtcNow.Ticks

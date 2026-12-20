@@ -39,7 +39,8 @@ namespace ElhattabXRay
         static string kpDir; static bool kpLooked;
 
         /// <summary>The X-ray as KP Dental shows it (HD), 8-bit, in the file's own orientation; null if it can't be made.</summary>
-        public static GrayImage For(XImage a, GrayImage src)
+        /// <param name="lowDose">2.91: the X-ray's grain is cleaned first (LowDose), then KP's HD is made from the cleaned copy.</param>
+        public static GrayImage For(XImage a, GrayImage src, bool lowDose = false)
         {
             if (a == null || src == null || src.F == null || failures >= 3) return null;
             string path;
@@ -55,13 +56,28 @@ namespace ElhattabXRay
                 try
                 {
                     var fi = new FileInfo(path);
-                    key = Path.GetFileNameWithoutExtension(path) + "-" + fi.Length + "-" + fi.LastWriteTimeUtc.Ticks + "-" + v[0] + v[1] + "-" + v[2] + "-" + v[3];
+                    key = Path.GetFileNameWithoutExtension(path) + "-" + fi.Length + "-" + fi.LastWriteTimeUtc.Ticks + "-" + v[0] + v[1] + "-" + v[2] + "-" + v[3]
+                        + (lowDose ? "-ld" + LowDose.Strength : "");
                 }
                 catch { return null; }
                 GrayImage g;
                 if (mem.TryGetValue(key, out g)) return g.W == src.W && g.H == src.H ? g : null;
                 string file = Path.Combine(CacheDir, key + ".png");
-                if (!File.Exists(file) && !Make(path, file, v)) return null;
+                if (!File.Exists(file))
+                {
+                    if (!lowDose) { if (!Make(path, file, v)) return null; }
+                    else
+                    {
+                        // KP's library reads a file, so the cleaned X-ray is written as a 16-bit copy first (removed after)
+                        string tmp = Path.Combine(CacheDir, key + ".src.png");
+                        try
+                        {
+                            if (!LowDose.WriteClean16(path, tmp)) return null;
+                            if (!Make(tmp, file, v)) return null;
+                        }
+                        finally { try { File.Delete(tmp); } catch { } }
+                    }
+                }
                 g = Read(file);
                 if (g == null || g.W != src.W || g.H != src.H) { try { File.Delete(file); } catch { } return null; }
                 g.Mask = src.Mask;

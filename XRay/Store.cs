@@ -87,6 +87,7 @@ namespace ElhattabXRay
         public double MmPerPixel { get; set; }     // 0 = use the setting
         public int Style { get; set; }             // -1 = the default style (Settings), 0 Original, 1 Natural, 2 Crisp
         public int Filter { get; set; }            // 0 none, 1 Endo (canals and apices), 2 Colour (density colours)
+        public int LowDose { get; set; }           // low-dose clean-up: 0 = as Settings say, 1 = on, 2 = off (2.91)
         public List<Mark> Marks { get; set; }
         public string TakenBy { get; set; }        // who took it: KP Dental's login (its createby), or this PC's choice for its own X-rays; "" = not known
 

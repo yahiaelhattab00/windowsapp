@@ -585,7 +585,7 @@ namespace ElhattabXRay
         readonly Label lWhen = new Label { AutoSize = false, Height = 20, Font = Theme.Small, AutoEllipsis = true };
         readonly Label lZoom = new Label { AutoSize = false, Size = new Size(48, 36), TextAlign = ContentAlignment.MiddleCenter, Font = Theme.Small };
         readonly Dictionary<Tool, ToolBtn> toolButtons = new Dictionary<Tool, ToolBtn>();
-        ToolBtn bInvert, bShowMarks, bLoupe;
+        ToolBtn bInvert, bShowMarks, bLoupe, bLowDose;
         Pill bTooth;
         readonly Timer renderTimer = new Timer { Interval = 60 }, saveTimer = new Timer { Interval = 800 }, hintTimer = new Timer { Interval = 2500 };
         Label saveHint;
@@ -660,6 +660,7 @@ namespace ElhattabXRay
             r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
             r1.Controls.Add(bInvert = new ToolBtn("◐", "Inverse: black and white swapped (I)", tips, (a, b) => SetLook(Looks.Inverse)));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
+            r1.Controls.Add(bLowDose = new ToolBtn("☢", "Low dose: clean the grain of a short exposure, then HD (O)", tips, (a, b) => ToggleLowDose()));
             put(r1, 48);
 
             put(caps("VIEW"), 22);
@@ -1372,6 +1373,14 @@ namespace ElhattabXRay
             var sh = new ToolStripMenuItem("Sharpen   (S)");
             for (int i = 0; i < 4; i++) { int k = i; sh.DropDownItems.Add(new ToolStripMenuItem(i == 0 ? "Off" : i.ToString(), null, (s, e) => { img.Sharpen = k; LoadSliders(); Changed(true); }) { Checked = img.Sharpen == i }); }
             m.Items.Add(sh);
+            var ldm = new ToolStripMenuItem("Low dose   (O)");
+            bool ldOn = LowDose.Use(img);
+            ldm.DropDownItems.Add(new ToolStripMenuItem("Clean the grain on this X-ray", null, (s, e) => { img.LowDose = LowDose.On; Changed(true); }) { Checked = img.LowDose == LowDose.On });
+            ldm.DropDownItems.Add(new ToolStripMenuItem("Don't clean this X-ray", null, (s, e) => { img.LowDose = LowDose.Off; Changed(true); }) { Checked = img.LowDose == LowDose.Off });
+            ldm.DropDownItems.Add(new ToolStripMenuItem("As in Settings (" + (ldOn ? "cleaned now" : "not cleaned now") + ")", null, (s, e) => { img.LowDose = LowDose.FollowSettings; Changed(true); }) { Checked = img.LowDose == LowDose.FollowSettings });
+            ldm.DropDownItems.Add(new ToolStripSeparator());
+            ldm.DropDownItems.Add(new ToolStripMenuItem("This quality is enough: make it my target", null, (s, e) => SetLowDoseTarget()) { Enabled = LowDose.ReadingOf(img).Ok });
+            m.Items.Add(ldm);
             m.Items.Add(new ToolStripMenuItem("Bone density map D1–D5   (Shift+D)", null, (s, e) => SetFilter(3)) { Checked = img.Filter == 3 });
             m.Items.Add("Measure bone density (draw a box)   (D)", null, (s, e) => SetTool(Tool.Density));
             var pre = new ToolStripMenuItem("Presets");
@@ -1506,6 +1515,25 @@ namespace ElhattabXRay
             bDmap.Selected = img.Filter == 3;
             bMoreStyles.Invalidate(); bDmap.Invalidate();
             bInvert.Checked = img.Invert; bInvert.Invalidate();
+            bool ld = LowDose.Use(img); if (bLowDose.Checked != ld) { bLowDose.Checked = ld; bLowDose.Invalidate(); }
+        }
+
+        /// <summary>O or the ☢ button: the low-dose clean-up on or off for this X-ray (2.91).</summary>
+        void ToggleLowDose()
+        {
+            if (img == null) return;
+            if (!LowDose.ReadingOf(img).Ok) { info.Text = "Low dose works on the sensor's own 16-bit X-rays; this picture has no sensor grain to clean."; return; }
+            img.LowDose = LowDose.Use(img) ? LowDose.Off : LowDose.On;
+            Changed(true);
+            info.Text = (img.LowDose == LowDose.On ? "Low dose on: the grain of the short exposure is cleaned, then the look is made. " : "Low dose off: shown as it came from the sensor. ") + LowDose.Words(img);
+        }
+
+        void SetLowDoseTarget()
+        {
+            if (img == null) return;
+            if (!LowDose.SetTarget(img)) { info.Text = "This picture has no sensor reading to use as a target."; return; }
+            Changed(true);
+            info.Text = "Target set: X-rays are now compared with this one. Shorter timers that still reach it are enough; grainier ones are cleaned.";
         }
 
         /// <summary>Soft, Natural, Crisp and Original: the styles from before 2.84, kept one click away.</summary>
@@ -1582,6 +1610,8 @@ namespace ElhattabXRay
             info.Text = (index + 1) + " of " + list.Count + "    •    " + Teeth.Describe(img.Teeth) +
                         (canvas.MmPerPixel > 0 ? "    •    " + canvas.MmPerPixel.ToString("0.###") + " mm/pixel" : "    •    not calibrated") +
                         (img.Note != "" ? "    •    ✎ " + img.Note : "");
+            string exposure = LowDose.Words(img);
+            if (exposure != "") info.Text += "    •    " + exposure;
             Text = who + " — " + Teeth.Describe(img.Teeth);
         }
 
@@ -1596,7 +1626,7 @@ namespace ElhattabXRay
         void ResetAll()
         {
             if (img == null) return;
-            img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; img.Sharpen = 0; img.Invert = false; img.Style = -1;
+            img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; img.Sharpen = 0; img.Invert = false; img.Style = -1; img.LowDose = LowDose.FollowSettings;
             LoadSliders(); Changed(true);
         }
 
@@ -1957,6 +1987,7 @@ namespace ElhattabXRay
                 case Keys.S: img.Sharpen = (img.Sharpen + 1) % 4; LoadSliders(); Changed(true); return true;
                 case Keys.M: SetTool(canvas.Mode == Tool.Line ? Tool.Pan : Tool.Line); return true;
                 case Keys.L: ToggleLoupe(); return true;
+                case Keys.O: ToggleLowDose(); return true;
                 case Keys.B: CompareIt(); return true;
                 case Keys.J: case Keys.Control | Keys.J: aiToggle.Checked = !aiToggle.Checked; return true;
                 case Keys.Control | Keys.Shift | Keys.J: if (vbuddy != null && Hataba.On) vbuddy.OpenChat(); return true;
