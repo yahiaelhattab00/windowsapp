@@ -192,7 +192,7 @@ namespace ElhattabMontage
                 string projPath = Path.Combine(outDir, "test" + ProjectFile.Ext);
                 using (var thumb = MainForm.MakeThumb(p)) ProjectFile.Save(p, projPath, thumb);
                 var problems = new List<string>();
-                var back = ProjectFile.Load(projPath, problems);
+                var back = ProjectFile.Load(projPath, problems).Pages[0];
                 if (problems.Count > 0) throw new Exception("Project problems: " + string.Join("; ", problems));
                 if (back.Slots.Count != p.Slots.Count || back.LayoutKey != p.LayoutKey) throw new Exception("Project came back with " + back.Slots.Count + " places, layout " + back.LayoutKey);
                 for (int i = 0; i < p.Slots.Count; i++)

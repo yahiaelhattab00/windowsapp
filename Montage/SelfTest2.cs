@@ -19,6 +19,7 @@ namespace ElhattabMontage
             Model(report);
             Items(outDir, photos, report);
             Backgrounds(outDir, photos, report);
+            ProjectV2(outDir, photos, files, report);
         }
 
         // ---- the model ----
@@ -123,6 +124,85 @@ namespace ElhattabMontage
             free.Items.Add(Item.NewText("Only text", 80));
             using (var bmp = Renderer.RenderFull(free)) Check(bmp.Width == 600, "Page without photos did not draw");
             report.AppendLine("2.0 backgrounds (colour, blend, blurred photo) and pages without photos: OK");
+        }
+
+        static double ThumbDiff(Project a, Project b)
+        {
+            using (var t1 = MainForm.MakeThumb(a)) using (var t2 = MainForm.MakeThumb(b))
+            {
+                long diff = 0; int n = 0;
+                for (int y = 0; y < t1.Height; y += 3) for (int x = 0; x < t1.Width; x += 3)
+                    { var c1 = t1.GetPixel(x, y); var c2 = t2.GetPixel(x, y); diff += Math.Abs(c1.R - c2.R) + Math.Abs(c1.G - c2.G) + Math.Abs(c1.B - c2.B); n++; }
+                return diff / (double)n;
+            }
+        }
+
+        static void ProjectV2(string outDir, List<Photo> photos, List<string> files, StringBuilder report)
+        {
+            // two pages, items, a photo item, a page without a grid
+            var d = new Document();
+            d.Pages.Add(ItemPage(photos, 1080, 1350));
+            var p2 = new Project { Style = d.Pages[0].Style.Clone() };
+            p2.Style.BackKind = 1;
+            var pi = Item.NewPhoto(photos[5]); pi.Slot.Zoom = 1.4f; pi.Slot.Edit = new PhotoEdit { Gray = true }; pi.Rotation = -6;
+            p2.Items.Add(pi);
+            p2.Items.Add(Item.NewText("Page two", 90));
+            d.Pages.Add(p2);
+            string path = Path.Combine(outDir, "pages" + ProjectFile.Ext);
+            using (var th = MainForm.MakeThumb(d.Pages[0])) ProjectFile.Save(d, path, th);
+            var problems = new List<string>();
+            var back = ProjectFile.Load(path, problems);
+            Check(problems.Count == 0, "Project problems: " + string.Join("; ", problems));
+            Check(back.Pages.Count == 2, "Project came back with " + back.Pages.Count + " pages");
+            for (int i = 0; i < 2; i++)
+            {
+                var a = d.Pages[i]; var b = back.Pages[i];
+                Check(a.Items.Count == b.Items.Count, "Page " + (i + 1) + " items " + a.Items.Count + " came back as " + b.Items.Count);
+                for (int j = 0; j < a.Items.Count; j++) Check(KV.Write(a.Items[j]) == KV.Write(b.Items[j]), "Item " + a.Items[j].Title + " changed");
+                Check(a.Slots.Count == b.Slots.Count, "Page " + (i + 1) + " places changed");
+                Check(a.Style.Save() == b.Style.Save(), "Page " + (i + 1) + " style changed");
+                double diff = ThumbDiff(a, b);
+                report.AppendLine("  page " + (i + 1) + " reopened, difference " + diff.ToString("0.00"));
+                Check(diff <= 6, "Reopened page " + (i + 1) + " looks different (" + diff + ")");
+            }
+            var bpi = back.Pages[1].Items[0];
+            Check(bpi.Slot != null && bpi.Slot.Photo != null && bpi.Slot.Edit.Gray && Math.Abs(bpi.Slot.Zoom - 1.4f) < 0.001f, "Photo item lost its photo, crop or edit");
+            Check(back.Pages[1].Slots.Count == 0, "Page without a grid came back with " + back.Pages[1].Slots.Count + " places");
+
+            // a project saved by 1.1 still opens the same
+            var old = new Project { Style = new Style { Caption = "Old one", CaptionPlace = TextPlace.Bottom, Watermark = "Elhattab" } };
+            old.Slots.Add(new Slot { Photo = photos[0], Label = "Before", Zoom = 1.3f });
+            old.Slots.Add(new Slot { Photo = photos[1], Edit = new PhotoEdit { Gray = true } });
+            old.LayoutKey = Layouts.For(2)[1].Key;
+            var sb = new StringBuilder();
+            sb.AppendLine("Elhattab Montage project 1");
+            sb.AppendLine("layout=" + KV.Escape(old.LayoutKey));
+            sb.AppendLine("[style]");
+            sb.AppendLine(old.Style.Save());
+            for (int i = 0; i < 2; i++)
+            {
+                sb.AppendLine("[slot]");
+                sb.AppendLine("file=photos/" + i + ".jpg");
+                sb.AppendLine("name=" + Path.GetFileName(files[i]));
+                sb.AppendLine("source=" + KV.Escape(files[i]));
+                sb.AppendLine(KV.Write(old.Slots[i]));
+                sb.AppendLine("[edit]");
+                sb.AppendLine(KV.Write(old.Slots[i].Edit));
+            }
+            string v1 = Path.Combine(outDir, "old-1.1" + ProjectFile.Ext);
+            using (var fs = new FileStream(v1, FileMode.Create))
+            using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(zip.CreateEntry("project.txt").Open(), new UTF8Encoding(false))) w.Write(sb.ToString());
+                for (int i = 0; i < 2; i++) using (var es = zip.CreateEntry("photos/" + i + ".jpg").Open()) es.Write(File.ReadAllBytes(files[i]), 0, (int)new FileInfo(files[i]).Length);
+            }
+            problems.Clear();
+            var ob = ProjectFile.Load(v1, problems);
+            Check(problems.Count == 0 && ob.Pages.Count == 1 && ob.Pages[0].Slots.Count == 2 && ob.Pages[0].LayoutKey == old.LayoutKey, "1.1 project did not open as one page");
+            Check(ob.Pages[0].Slots[0].Label == "Before" && ob.Pages[0].Slots[1].Edit.Gray && ob.Pages[0].Style.Caption == "Old one", "1.1 project lost settings");
+            double od = ThumbDiff(old, ob.Pages[0]);
+            Check(od <= 6, "1.1 project looks different (" + od + ")");
+            report.AppendLine("2.0 project file: 2 pages with items round trip, 1.1 project opens the same (" + od.ToString("0.00") + "): OK");
         }
 
         static bool Near(Color a, Color b) { return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 12; }

@@ -1061,7 +1061,7 @@ namespace ElhattabMontage
             var problems = new List<string>();
             Project p;
             Cursor = Cursors.WaitCursor;
-            try { p = ProjectFile.Load(path, problems); }
+            try { p = ProjectFile.Load(path, problems).Pages[0]; }
             catch (Exception ex)
             {
                 Log.Write("Could not open project " + path, ex);
