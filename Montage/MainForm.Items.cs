@@ -963,14 +963,17 @@ namespace ElhattabMontage
 
         Control BuildPagesBar()
         {
-            var bar = new Panel { Dock = DockStyle.Bottom, Height = 108, BackColor = Color.FromArgb(46, 48, 54), Padding = new Padding(8, 6, 8, 6) };
-            var tools = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 196, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(0, 4, 0, 0) };
-            foreach (var b in new[] { B("+ Page", AddPage), B("Duplicate", DuplicatePage), B("Delete", DeletePage), B("◀ Move", () => MovePage(-1)), B("Move ▶", () => MovePage(1)) })
+            var bar = new Panel { Dock = DockStyle.Bottom, Height = 128, BackColor = Color.FromArgb(46, 48, 54), Padding = new Padding(8, 6, 8, 4) };
+            var tools = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 136, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(0, 4, 0, 0) };
+            var tip = new ToolTip();
+            foreach (var b in new[] { Tuple.Create("+ Page", "Add an empty page after this one", (Action)AddPage), Tuple.Create("Delete", "Delete this page", (Action)DeletePage),
+                                      Tuple.Create("Duplicate", "Copy this page", (Action)DuplicatePage), Tuple.Create("◀", "Move this page left", (Action)(() => MovePage(-1))), Tuple.Create("▶", "Move this page right", (Action)(() => MovePage(1))) })
             {
-                var act = b.Item2;
-                var btn = new Button { Text = b.Item1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(0, 26), Margin = new Padding(0, 0, 4, 4), FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Cursor = Cursors.Hand, BackColor = Color.FromArgb(66, 68, 76) };
+                var act = b.Item3;
+                var btn = new Button { Text = b.Item1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(30, 28), Margin = new Padding(0, 0, 4, 5), FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Cursor = Cursors.Hand, BackColor = Color.FromArgb(66, 68, 76) };
                 btn.FlatAppearance.BorderColor = Color.FromArgb(90, 92, 100);
                 btn.Click += (s, e) => act();
+                tip.SetToolTip(btn, b.Item2);
                 tools.Controls.Add(btn);
             }
             _pagesFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight };

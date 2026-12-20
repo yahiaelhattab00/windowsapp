@@ -256,6 +256,22 @@ namespace ElhattabMontage
             catch { return null; }
         }
 
+        /// <summary>True when a project has photos or free items (so it is worth listing as a draft).</summary>
+        public static bool HasContent(string path)
+        {
+            try
+            {
+                using (var zip = ZipFile.OpenRead(path))
+                {
+                    if (zip.Entries.Any(e => e.FullName.StartsWith("photos/"))) return true;
+                    var pe = zip.GetEntry("project.txt");
+                    if (pe == null) return false;
+                    using (var r = new StreamReader(pe.Open(), Encoding.UTF8)) return r.ReadToEnd().Contains("\n[item]");
+                }
+            }
+            catch { return false; }
+        }
+
         public static int PhotoCount(string path)
         {
             try { using (var zip = ZipFile.OpenRead(path)) return zip.Entries.Count(e => e.FullName.StartsWith("photos/")); }

@@ -60,6 +60,7 @@ namespace ElhattabMontage
             try { using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico")) if (s != null) Icon = new Icon(s); } catch { }
 
             _p.Style = AppData.LoadStyle();
+            _p.Style.PadTop = _p.Style.PadBottom = 0;
             for (int i = 0; i < 4; i++) _p.Slots.Add(new Slot());
             _p.LayoutKey = Layouts.For(4)[0].Key;
 
@@ -1038,6 +1039,7 @@ namespace ElhattabMontage
         {
             FlushSave();
             var st = _p.Style.Clone();
+            st.PadTop = st.PadBottom = 0;
             if (MyWatermarkOnNew) UseMyWatermark(st);
             ShowProject(Document.Of(new Project { Style = st, Slots = Enumerable.Range(0, Math.Max(1, _p.Slots.Count)).Select(x => new Slot()).ToList() }), null, null);
             FitLayoutToCount(_p.Layout.Name);
@@ -1151,7 +1153,7 @@ namespace ElhattabMontage
                 items.Add(new ToolStripLabel("Recent projects") { ForeColor = Color.Gray });
                 foreach (var r in recent) items.Add(ThumbItem(Path.GetFileNameWithoutExtension(r) + "   ·   " + File.GetLastWriteTime(r).ToString("d MMM HH:mm"), r));
             }
-            var drafts = Drafts.List().Where(x => ProjectFile.PhotoCount(x.FullName) > 0).Take(15).ToList();
+            var drafts = Drafts.List().Where(x => ProjectFile.HasContent(x.FullName)).Take(15).ToList();
             items.Add(new ToolStripSeparator());
             items.Add(new ToolStripLabel(drafts.Count > 0 ? "Drafts (saved by themselves)" : "No drafts yet: montages save here by themselves") { ForeColor = Color.Gray });
             foreach (var d in drafts)
