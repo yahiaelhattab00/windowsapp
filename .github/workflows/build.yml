@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'portals-*']      # portals-* branches build and test without releasing
     tags: ['v*']
     paths-ignore:
       - 'KPHelper/**'
@@ -71,6 +71,22 @@ jobs:
           $pe = [BitConverter]::ToInt32($b, 0x3C)
           $m = [BitConverter]::ToUInt16($b, $pe + 4)
           if ($m -ne 0x8664) { throw ('WebView2Loader.dll is not 64-bit (machine 0x{0:X})' -f $m) }
+
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\ElhattabPortals.exe -ArgumentList '--selftest', "$pwd\selftest" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'Timed out' }
+          Get-Content selftest\report.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw 'Self-test failed' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: |
+            selftest/*.png
+            selftest/report.txt
 
       - name: Package
         shell: pwsh

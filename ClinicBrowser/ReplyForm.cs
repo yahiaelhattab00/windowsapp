@@ -16,11 +16,12 @@ namespace ElhattabPortals
         {
             Text = "Reply to " + who; FormBorderStyle = FormBorderStyle.FixedToolWindow; TopMost = true; StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(360, 150); BackColor = Color.FromArgb(0xF8, 0xF3, 0xE4); ShowInTaskbar = false;
-            var wa = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
             var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
             send.Location = new Point(276, 8); send.FlatAppearance.BorderSize = 0; pad.Controls.Add(send);
             Controls.Add(pad); Controls.Add(err); Controls.Add(tb);
+            float k = ToastForm.ScreenScale(this); if (k != 1f) Scale(new SizeF(k, k));       // bigger on screens set to 125 %, 150 %...
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
             Func<Task> go = async () =>
             {
                 var t = tb.Text.Trim(); if (t.Length == 0) return;

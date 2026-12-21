@@ -32,13 +32,15 @@
     <button id="bFwd" class="sb" title="Forward (Alt+Right)"></button>
     <button id="bReload" class="sb" title="Reload (F5)"></button>
     <div id="addr"><span id="addrIcon"></span><span id="addrText"></span></div>
+    <button id="bMin" class="sb" title="Minimise" hidden></button>
+    <button id="bClose" class="sb close" title="Close the app" hidden></button>
   </div>
 </div>
-<div id="frame"></div>
+<div id="frame"><div id="splash"><img src="logo-mark.png" alt=""><b id="spText">Opening the clinic app…</b><span dir="rtl" lang="ar">جارٍ الفتح…</span><i></i></div></div>
 <div id="tabbar" hidden><div id="tabs" role="tablist"></div></div>
 <div id="admin" hidden></div>
 <div id="modal" hidden></div>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>
 </html>

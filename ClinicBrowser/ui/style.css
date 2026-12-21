@@ -68,6 +68,21 @@ svg{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-l
 
 /* the page sits in a rounded card, like X-Ray's panels (the app puts the website 6 px inside it) */
 #frame{position:fixed;left:var(--padl);right:var(--padr);top:var(--headh);bottom:var(--padb);background:var(--panel);border:1px solid var(--line);border-radius:18px}
+/* shown while the website is on its way (the app draws the website over it once there is something to see) */
+#splash{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mute);animation:fin .4s}
+#splash img{width:84px;height:84px;border-radius:20px;margin-bottom:12px;animation:br 2.2s ease-in-out infinite}
+#splash b{color:var(--ink);font-size:16px;font-weight:600}
+#splash i{width:160px;height:4px;margin-top:16px;border-radius:4px;background:var(--pill);position:relative;overflow:hidden}
+#splash i:after{content:"";position:absolute;inset:0;width:40%;border-radius:4px;background:var(--gold);animation:ld 1.1s ease-in-out infinite}
+@keyframes fin{from{opacity:0}}
+@keyframes br{50%{transform:scale(1.05)}}
+/* keyboard users see where they are; full screen has its own minimise and close */
+button:focus-visible,select:focus-visible{outline:3px solid rgba(194,164,77,.6);outline-offset:2px}
+.rb:active:not(:disabled),.sb:active:not(:disabled){transform:scale(.94)}
+.sb.close:hover:not(:disabled){background:var(--redbg);color:var(--red)}
+#bMin{margin-left:8px}
+@media (max-width:900px){#addr{max-width:150px}}
+@media (prefers-reduced-motion:reduce){*,*:after{animation-duration:0s!important;transition:none!important}}
 
 /* tab strip is not shown any more (one app); kept for the tab list */
 #tabs{display:none}
