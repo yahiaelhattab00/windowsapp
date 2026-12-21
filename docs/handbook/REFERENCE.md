@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `36efd16` · 2026-12-21
+Commit: `68f7155` · 2026-12-21
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `36efd16` · 2026-12-21
 | ElhattabPortals | `ClinicBrowser/` | 1.6.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Full screen now has its own minimise and close buttons, top right. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.96.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | X-rays start right under their date again: the big empty space under each day on a patient's page is gone. |
+| Elhattab X-Ray | `XRay/` | 2.97.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | A small strip and the sensor status now say "X-ray being taken…" as soon as the sensor starts, with the patient's name.  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -266,6 +266,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-21 X-Ray: noise clean-up no longer fails on perfectly flat areas
+- 2026-12-21 Elhattab X-Ray 2.97.0: say 'X-ray being taken' as soon as the sensor starts
+- 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Clearer Inbox note on the patients page
 - 2026-12-21 Merge main (Portals 1.6.0)
 - 2026-12-21 Updates also install when the PC's folder has Arabic letters (batch files are read as UTF-8); the update test runs in such a folder
@@ -278,6 +281,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 Elhattab Portals 1.6.0: audit fixes (WhatsApp from prescriptions, missed pop-ups, updates, full screen buttons, loading card) and a self-test
 - 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Elhattab X-Ray 2.95.0 and Elhattab Portals 1.5.0: activity log (features used, timings, errors, masked) sent hourly to the clinic app for Claude to read (#104)
-- 2026-12-21 Docs: refresh generated reference
-- 2026-12-21 Elhattab Portals 1.4.0: the same look as Elhattab X-Ray (includes 1.3.4 one sign-in) (#103)
-- 2026-12-20 Docs: refresh generated reference
