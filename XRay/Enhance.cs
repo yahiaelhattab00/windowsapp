@@ -416,7 +416,7 @@ namespace ElhattabXRay
                             float s = 0;
                             for (int k = -P; k <= P; k++) { int r = y + k; if (r < 0) r = 0; else if (r >= h) r = h - 1; s += hb[r * w + x]; }
                             float t = s * inv;
-                            float wt = t >= 2048 ? 0 : expLut[(int)t];
+                            float wt = t >= 2048 ? 0 : expLut[t > 0 ? (int)t : 0];     // rounding can leave a flat area just below zero
                             int xx = x + ddx; if (xx < 0) xx = 0; else if (xx >= w) xx = w - 1;
                             acc[row + x] += wt * f[row2 + xx]; wsum[row + x] += wt;
                         }

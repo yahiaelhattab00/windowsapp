@@ -1,2 +1,3 @@
 A small strip and the sensor status now say "X-ray being taken…" as soon as the sensor starts, with the patient's name. The loading card opens when the picture arrives.
 If no picture follows (the sensor can also react to another clinic's X-ray), the strip closes by itself after about 10 seconds, with no error.
+Fixed: an X-ray with large, perfectly flat areas next to a sharp edge could show "Can't open this X-ray" in the HD look.
