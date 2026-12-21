@@ -188,18 +188,21 @@ namespace ElhattabXRay
 
         void OpenQuiz()
         {
+            Activity.Use("hataba.quiz");
             try { using (var f = new TeachForm(true)) f.ShowDialog(this); }
             catch (Exception ex) { Log.Write("Hataba's quiz", ex); }
         }
 
         void OpenTeaching()
         {
+            Activity.Use("hataba.teaching");
             try { using (var f = new TeachForm()) f.ShowDialog(this); }
             catch (Exception ex) { Log.Write("Teaching mode failed", ex); MessageBox.Show(this, "Teaching mode couldn't open: " + ex.Message, "Hataba"); }
             RefreshAfterTeaching();
         }
         void OpenTurning()
         {
+            Activity.Use("hataba.turning");
             try { using (var f = new TurnForm()) f.ShowDialog(this); }
             catch (Exception ex) { Log.Write("Turning lessons failed", ex); MessageBox.Show(this, "Turning lessons couldn't open: " + ex.Message, "Hataba"); }
             RefreshAfterTeaching();
@@ -294,6 +297,14 @@ namespace ElhattabXRay
         {
             // updates first: whatever fails below, the app still finds and installs a fixed version
             Guarded("Updates", StartUpdates);
+            // 2.95 activity log: what is used and what fails on this PC, for the doctor's Claude (Activity.cs)
+            Guarded("Activity log", () =>
+            {
+                Activity.Start();
+                try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
+                if (SafeStart.Level > 0) Activity.Use("safe_start");
+                var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
+            });
             Guarded("KP Dental link", () => kp.Start());
             // every time Elhattab X-Ray opens it takes the sensor, also from KP Dental: an earlier "give it to KP Dental" lasts
             // only until KP Dental closes or Elhattab X-Ray is opened again (2.73)
@@ -908,6 +919,7 @@ namespace ElhattabXRay
 
         void OpenPatient(Patient p)
         {
+            Activity.Use("patient.open");
             var before = current;
             current = Store.GetPatient(p.Id) ?? p;
             inboxSelected = false;
@@ -922,6 +934,7 @@ namespace ElhattabXRay
 
         void OpenInbox()
         {
+            Activity.Use("inbox.open");
             current = null; inboxSelected = true; onHome = false; LeaveSettings(); selectMode = false; selected.Clear();
             activeSeries = null; modeIndex = 0; capSeg.SetQuiet(0);
             home.Visible = false; page.Visible = true;
@@ -1158,6 +1171,7 @@ namespace ElhattabXRay
         /// <summary>Opens the booked patient, or (not on this PC yet) New patient with the name and phone from the schedule.</summary>
         void OpenBooking(ClinicSync.Booking b, Patient p)
         {
+            Activity.Use("schedule.open_booking");
             if (p != null) { var now = Store.GetPatient(p.Id); if (now != null && !now.Removed) { OpenPatient(now); return; } }
             p = ClinicSync.Match(b, Store.Patients);                 // added since the row was filled
             if (p != null) { OpenPatient(p); return; }
@@ -1225,6 +1239,7 @@ namespace ElhattabXRay
         /// <summary>One patient entered twice: everything of this one moves onto the one chosen, which is kept.</summary>
         void MergePatient(Patient p)
         {
+            Activity.Use("patient.merge");
             Patient keep;
             using (var f = new PatientPicker("Merge " + p.Name + " into…"))
             {
@@ -1251,6 +1266,7 @@ namespace ElhattabXRay
 
         void UndoMerge(Merges.Rec rec)
         {
+            Activity.Use("patient.unmerge");
             if (MessageBox.Show(this, "Put " + rec.FromName + " back as a separate patient with their X-rays?", "Undo merge", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             try { Merges.Undo(rec); FillPatients(); Balloon(rec.FromName + " is back as a separate patient."); }
             catch (Exception ex) { Log.Write("Undo merge failed", ex); MessageBox.Show(this, "Undo didn't finish: " + ex.Message, "Undo merge"); }
@@ -1258,6 +1274,7 @@ namespace ElhattabXRay
 
         void TogglePin()
         {
+            Activity.Use("patient.pin");
             if (current == null) return;
             S.Pin(current.Id, !S.IsPinned(current.Id));
             UpdatePinBtn(); homeDirty = true;
@@ -1272,6 +1289,7 @@ namespace ElhattabXRay
 
         void NewPatient()
         {
+            Activity.Use("patient.new");
             // search first, so the same patient isn't added twice
             string typed = search != null ? search.Text.Trim() : "";
             using (var f = new PatientCardForm(null, typed))
@@ -1287,6 +1305,7 @@ namespace ElhattabXRay
 
         void EditPatient()
         {
+            Activity.Use("patient.edit");
             if (current == null) return;
             using (var f = new PatientCardForm(Store.GetPatient(current.Id)))
                 if (f.ShowDialog(this) == DialogResult.OK) { current = f.P; ShowPatient(); }
@@ -1426,6 +1445,7 @@ namespace ElhattabXRay
         /// <summary>Single / Series, several in a row, and which series, from the Take an X-ray card.</summary>
         void SetMode()
         {
+            Activity.Use("view.mode");
             int idx = capSeg.Index == 1 ? 2 + Math.Max(0, Math.Min(Teeth.Templates.Count - 1, seriesSeg.Index)) : (severalTgl.Checked ? 1 : 0);
             if (idx >= 2 && current == null) { capSeg.SetQuiet(0); idx = severalTgl.Checked ? 1 : 0; }
             modeIndex = idx;
@@ -1454,6 +1474,7 @@ namespace ElhattabXRay
 
         void ShowSeries()
         {
+            Activity.Use("xray.series");
             bool on = IsSeriesMode && current != null && !inboxSelected;
             seriesPanel.Visible = on;
             if (!on) return;
@@ -1632,6 +1653,7 @@ namespace ElhattabXRay
         /// <summary>auto: KP Dental opened by itself with Windows, so it is closed without asking.</summary>
         void TakeSensor(bool auto)
         {
+            Activity.Use("sensor.take");
             if (switching) return;
             if (!S.DirectSensor) { S.DirectSensor = true; S.Save(); }
             if (sensor == null)
@@ -1718,6 +1740,7 @@ namespace ElhattabXRay
         /// <summary>keep: the doctor chose KP Dental (kept, until KP Dental closes). Otherwise only for now.</summary>
         void GiveSensorBack(string why, bool keep)
         {
+            Activity.Use("sensor.give_to_kp");
             if (switching) return;
             switching = true;
             if (keep) { S.SensorToKp = true; S.Save(); } else kpForNow = true;
@@ -1757,6 +1780,7 @@ namespace ElhattabXRay
         /// it; then the doctor is told to click Acquisition.</summary>
         void OpenKpAcquisition()
         {
+            Activity.Use("sensor.kp_acquisition");
             if (openingKp) return;
             if (switching) { Balloon("Switching the sensor… try again in a moment."); return; }
             openingKp = true; autoTried = true;
@@ -1837,6 +1861,7 @@ namespace ElhattabXRay
 
         void PickTooth()
         {
+            Activity.Use("xray.pick_tooth");
             if (IsSeriesMode) { MessageBox.Show(this, "In a series the teeth come from the box marked Next. Click another box to change it.", "Tooth"); return; }
             using (var f = new ToothPicker(pendingTeeth, "Tooth for the next X-ray"))
                 if (f.ShowDialog(this) == DialogResult.OK) { pendingTeeth = f.Teeth; UpdateToothButton(); if (current != null) Session.Working(current.Id, f.Teeth); }
@@ -1956,6 +1981,7 @@ namespace ElhattabXRay
         /// <summary>A picture from the sensor service. Older = found later (taken while the app was closed, or missed): it goes to the Inbox.</summary>
         void OnSensorShot(string path, bool older)
         {
+            Activity.Use("xray.sensor_shot");
             if (!older)
             {
                 NoteShotFor(path);
@@ -2103,6 +2129,7 @@ namespace ElhattabXRay
         /// It goes to the patient open here; if none is open here, the patient KP chose is opened.</summary>
         void OnKpXray(XImage x)
         {
+            Activity.Use("xray.kp_shot");
             var at = S.AutoFile && !inboxSelected ? current : null;       // the patient open when it arrived, not when its turn comes
             string why; var local = KpShotIsLocal(x, out why);
             bool samePatient = at != null && at.Id == x.PatientId;
@@ -2208,6 +2235,7 @@ namespace ElhattabXRay
 
         public void OpenSensorShots()
         {
+            Activity.Use("sensor.shots_list");
             using (var f = new SensorShotsForm(() => inboxSelected ? null : current, (path, p) =>
             {
                 try
@@ -2224,6 +2252,7 @@ namespace ElhattabXRay
 
         void Arrived(XImage x, Patient p, int slot, bool otherPatient = false)
         {
+            Activity.Use("xray.arrived");
             if (!otherPatient)
             {
                 if (slot >= 0) nextSlot = FirstEmpty(slot + 1);
@@ -2257,6 +2286,7 @@ namespace ElhattabXRay
 
         void EditNotes()
         {
+            Activity.Use("patient.notes");
             if (current == null) return;
             var p = Store.GetPatient(current.Id); if (p == null) return;
             using (var f = new Form { Text = "Notes – " + p.Name, Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, MinimizeBox = false, ClientSize = new Size(560, 430), AutoScaleMode = AutoScaleMode.Dpi })
@@ -2285,6 +2315,7 @@ namespace ElhattabXRay
         /// <summary>Offers to bring back the patients KP Dental lost when it was reinstalled, from KP's own hourly backup.</summary>
         void AskRecovery(bool fromUser)
         {
+            Activity.Use("kp.recovery");
             var kl = Store.Lib as KpLibrary; if (kl == null) return;
             Cursor = Cursors.WaitCursor;
             Task.Run(() => kl.PlanRecovery()).ContinueWith(t => OnUi(() =>
@@ -2323,6 +2354,7 @@ namespace ElhattabXRay
 
         void OpenViewer(string imageId)
         {
+            Activity.Use("xray.view");
             var img = Store.GetImage(imageId);
             if (img == null) return;
             List<XImage> list;
@@ -2461,6 +2493,7 @@ namespace ElhattabXRay
 
         void BulkTeeth()
         {
+            Activity.Use("xray.bulk_teeth");
             var list = SelectedImages(); if (list.Count == 0) return;
             using (var f = new ToothPicker(list.Count == 1 ? list[0].Teeth : "", "Which teeth do these " + list.Count + " X-rays show?"))
             {
@@ -2486,6 +2519,7 @@ namespace ElhattabXRay
 
         void BulkMove()
         {
+            Activity.Use("xray.bulk_move");
             var list = SelectedImages(); if (list.Count == 0) return;
             using (var f = new PatientPicker("Move " + list.Count + " X-rays to…"))
             {
@@ -2497,6 +2531,7 @@ namespace ElhattabXRay
 
         void BulkRemove()
         {
+            Activity.Use("xray.bulk_remove");
             var list = SelectedImages().Where(x => !x.Hidden).ToList(); if (list.Count == 0) return;
             if (MessageBox.Show(this, "Remove " + list.Count + " X-ray(s) from the list?\n\nThey go to the recycle bin for " + RecycleBin.Days + " days and can be put back from there.", "Remove", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             foreach (var x in list) { x.Hidden = true; Store.Update(x); }
@@ -2508,6 +2543,7 @@ namespace ElhattabXRay
         /// <summary>Saves X-rays as JPEG pictures, full-quality 16-bit TIFF, DICOM, or one PDF.</summary>
         void ExportImages(List<XImage> list)
         {
+            Activity.Use("xray.export");
             if (list == null || list.Count == 0) return;
             string kind = Ask.Choice(this, "Export", "Save " + list.Count + (list.Count == 1 ? " X-ray" : " X-rays") + " as:",
                 new[] { "JPEG pictures", "TIFF 16-bit (full quality)", "DICOM", "One PDF…" });
@@ -2547,6 +2583,7 @@ namespace ElhattabXRay
 
         void PrintImages(List<XImage> list)
         {
+            Activity.Use("xray.print");
             if (list == null || list.Count == 0) return;
             using (var f = new PrintForm(list)) f.ShowDialog(this);
         }
@@ -2554,6 +2591,7 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ case timer
         void CaseClick()
         {
+            Activity.Use("case_timer.click");
             if (current == null || inboxSelected) { if (Cases.Active != null && MessageBox.Show(this, "Stop the case timer for " + Cases.Active.PatientName + "?", "Case timer", MessageBoxButtons.OKCancel) == DialogResult.OK) Cases.Stop(); casePill.Invalidate(); return; }
             var a = Cases.Active;
             if (a != null && a.PatientId == current.Id)
@@ -2605,6 +2643,7 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ removing patients
         void RemovePatient(Patient p)
         {
+            Activity.Use("patient.remove");
             if (p == null) return;
             if (MessageBox.Show(this, "Take " + p.Name + " off the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
                 (Store.Lib.IsKp ? " (KP Dental hides them too)" : "") + " and stay in the recycle bin for " + RecycleBin.Days + " days, where you can put them back.", "Remove patient", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
@@ -2616,6 +2655,7 @@ namespace ElhattabXRay
         /// <summary>Patients entered more than once, merged in one click (each merge can be undone).</summary>
         void ShowDuplicates()
         {
+            Activity.Use("patient.duplicates");
             using (var f = new DuplicatesForm())
             {
                 f.Merged = (from, into) => { if (current != null && current.Id == from) current = Store.GetPatient(into); };
@@ -2626,6 +2666,7 @@ namespace ElhattabXRay
 
         void ShowRemovedPatients()
         {
+            Activity.Use("patient.recycle_bin");
             using (var f = new RecycleBinForm()) f.ShowDialog(this);
         }
 
@@ -2764,6 +2805,7 @@ namespace ElhattabXRay
 
         void OpenChart()
         {
+            Activity.Use("patient.tooth_chart");
             if (current == null || inboxSelected) return;
             if (chartForm != null && !chartForm.IsDisposed) { chartForm.ShowFor(current); chartForm.Activate(); return; }
             chartForm = new ToothChartForm(current, (x, teeth) =>
@@ -2779,6 +2821,7 @@ namespace ElhattabXRay
 
         void MoveImage(XImage x)
         {
+            Activity.Use("xray.move");
             using (var f = new PatientPicker(x.PatientId == "" ? "File X-ray to…" : "Move X-ray to…"))
             {
                 if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
@@ -2850,6 +2893,7 @@ namespace ElhattabXRay
 
         void UndoMove()
         {
+            Activity.Use("xray.undo_move");
             if (!CanUndoMove) return;
             int back = 0, skipped = 0;
             foreach (var m in lastMove)

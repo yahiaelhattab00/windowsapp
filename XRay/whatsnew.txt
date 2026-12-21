@@ -1,3 +1,3 @@
-The home page now shows today's patients from the clinic app's schedule, in time order, under "On the schedule today".
-Click a patient to open them. A patient who isn't on this PC yet opens New patient with the name and phone already filled in.
-Done and no-show visits move to the end. When today has no bookings, tomorrow's show instead. The list updates with each sync with the clinic app.
+Activity log: Elhattab X-Ray now counts which parts are used, how long things take and what goes wrong on this PC, and sends it to the clinic app about once an hour, so Claude can suggest fixes and updates.
+It never sends patient names, phone numbers, money or X-rays: only counts, timings, the version and error messages with numbers and names hidden.
+You can turn it off in Settings → About → Activity log, or for every PC in the clinic app (Settings → Activity log).

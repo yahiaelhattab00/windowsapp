@@ -138,10 +138,11 @@ namespace ElhattabXRay
             if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A sync is already running.");
             return Task.Run(() =>
             {
-                try { var res = Run(); if (res == null) { fails = 0; failUntil = DateTime.MinValue; } return res; }
+                var t0 = DateTime.Now;
+                try { var res = Run(); if (res == null) { fails = 0; failUntil = DateTime.MinValue; Activity.Took("sync.clinic", (long)(DateTime.Now - t0).TotalMilliseconds, 20000); } else Activity.Use("sync.clinic_not_done"); return res; }
                 catch (Exception ex)
                 {
-                    Log.Write("Clinic sync failed", ex);
+                    Log.Write("Clinic sync failed", ex); Activity.Use("sync.clinic_failed");
                     var S = Settings.Current; if (S != null) { S.ClinicNote = "Failed " + Store.Now() + ": " + ex.Message; S.Save(); }
                     fails = Math.Min(fails + 1, 10);
                     nextAt = failUntil = DateTime.Now.AddMinutes(Math.Min(60, 5 << Math.Min(fails - 1, 4)));

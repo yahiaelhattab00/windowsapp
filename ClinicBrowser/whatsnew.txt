@@ -1,2 +1,2 @@
-New look, the same as Elhattab X-Ray: a side bar on the left with Home, Messages, updates, full screen and Admin, a header with back, forward, reload and the connection status, and the clinic website in a rounded card. Everything works as before.
-One sign-in now covers every section: patient entry, the dashboard, inventory and Messages no longer ask again after you sign in on the main page. Closing the app still signs you out.
+Activity log: Elhattab Portals now counts which buttons are used and what goes wrong on this PC (pages that fail to load, errors) and sends it to the clinic app about once an hour, so Claude can suggest fixes and updates. No patient details are sent.
+You can turn it off in Admin (the gear) → Activity log, or for every PC in the clinic app (Settings → Activity log).

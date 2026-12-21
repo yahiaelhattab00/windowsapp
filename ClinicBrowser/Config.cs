@@ -49,6 +49,7 @@ namespace ElhattabPortals
         public int IdleMinutes { get; set; } = 0;        // sign out after this many idle minutes (0 = never: stays signed in until the app is closed)
         public bool IdleOff1 { get; set; }               // idle sign-out was switched off once for every existing PC (v1.2.2)
         public bool StartFull { get; set; } = true;      // open in full screen
+        public bool ActivityOff { get; set; }            // 1.5 activity log off on this PC (Activity.cs)
         public bool AutoStartSet { get; set; }           // Windows start-up was switched on once automatically
         public bool TrayOn { get; set; } = false;        // closing the window quits the app (admin can switch tray mode on)
         public bool TrayDefaultSet { get; set; }         // closing the window keeps the app running in the tray
