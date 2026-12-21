@@ -69,7 +69,7 @@ function renderToolbar() {
   $('pgTitle').textContent = S.adminOpen ? 'Admin' : (nm || 'Elhattab Dental Clinic');
   $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : (S.who ? 'Signed in as ' + S.who : 'Elhattab Dental Clinic'));
   $('bMin').hidden = $('bClose').hidden = !S.full;
-  $('bFull').title = S.full ? 'Leave full screen (F11)' : 'Full screen (F11)'; $('bFull').className = 'rb' + (S.full ? ' on' : '');
+  $('bFull').title = S.full ? 'Leave full screen (F11)' : 'Full screen (F11)';
   $('spText').textContent = b && t && b.id === t.id ? 'Opening Messages…' : 'Opening the clinic app…';
   $('bHome').className = 'rb' + (!S.adminOpen && t && !(b && b.id === t.id) ? ' on' : '');
   $('bGear').className = 'rb' + (S.adminOpen ? ' on' : '');

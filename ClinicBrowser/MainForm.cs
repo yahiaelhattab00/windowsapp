@@ -1185,6 +1185,7 @@ setInterval(tick,1500);tick();
         static bool GetStartup() { try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("ElhattabPortals") != null; } catch { return false; } }
         static void SetStartup(bool on)
         {
+            if (AppConfig.TestDir != null) return;               // self-test
             try
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))

@@ -80,6 +80,16 @@ jobs:
           Get-Content selftest\report.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { throw 'Self-test failed' }
 
+      - name: TEMP pictures in log
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem selftest\*.png | ForEach-Object {
+            $i=[Drawing.Image]::FromFile($_.FullName); $w=800; $h=[int]($i.Height*800/$i.Width)
+            $b=New-Object Drawing.Bitmap $i,$w,$h; $m=New-Object IO.MemoryStream; $b.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg)
+            $t=[Convert]::ToBase64String($m.ToArray()); "PIC $($_.BaseName) START"
+            for($k=0;$k -lt $t.Length;$k+=3000){ "PICD " + $t.Substring($k,[Math]::Min(3000,$t.Length-$k)) } }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
