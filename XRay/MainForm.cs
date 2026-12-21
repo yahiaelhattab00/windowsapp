@@ -1079,9 +1079,9 @@ namespace ElhattabXRay
             if (list.Count == 0)
                 gridNote.Text = searching ? "No patient matches \"" + search.Text.Trim() + "\"." : total == 0 ? "No patients yet. Add one with New patient." : "No patients shown · " + hiddenText;
             else if (list.Count > max) gridNote.Text = "Showing " + max + " of " + list.Count.ToString("N0") + (max < cap ? "   ·   Show more is at the end of the list, or type to search" : "   ·   type to search for the rest");
-            else if (inbox > 0) gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : "") + "   ·   " + inbox + " X-ray(s) waiting in the Inbox";
+            else if (inbox > 0) gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : "") + "   ·   " + inbox + (inbox == 1 ? " X-ray" : " X-rays") + " waiting in the Inbox";
             else gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : searching ? "" : "   ·   type to search, arrow keys to move, Enter to open, right-click for options");
-            gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
+            gridNote.ForeColor = inbox > 0 && list.Count > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
         }
 
         /// <summary>Shown instead of an empty page: why nothing is here and the one button that helps.</summary>
