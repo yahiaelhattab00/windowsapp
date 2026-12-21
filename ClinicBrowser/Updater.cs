@@ -64,15 +64,21 @@ namespace ElhattabPortals
                 try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
                 string bat = Path.Combine(RB, "rollback.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabPortals.exe");
-                File.WriteAllText(bat,
-                    "@echo off\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
-                    "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
-                    "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
-                    "start \"\" \"" + exe + "\"\r\n");
+                File.WriteAllText(bat, SwapScript(RBBackup, AppDir, "", exe));
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;
             }
             catch { return false; }
+        }
+
+        /// <summary>The batch file that copies the new files in once the app has closed, then opens it again.
+        /// chcp 65001: the file is written as UTF-8, so folders with Arabic letters (the Windows user name) work.</summary>
+        public static string SwapScript(string from, string to, string after, string exe)
+        {
+            return "@echo off\r\nchcp 65001 >nul\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
+                "xcopy \"" + from + "\\*\" \"" + to + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
+                "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" + after +
+                "start \"\" \"" + exe + "\"\r\n";
         }
 
         /// <summary>The new version started fine: stop counting.</summary>
@@ -110,7 +116,18 @@ namespace ElhattabPortals
         public class Result { public string State; public string Version; public string Msg; }   // State: none | ready | error
 
         /// <summary>Looks for a newer release, downloads and verifies it. Never throws.</summary>
-        public static async Task<Result> CheckAndDownload()
+        public static Task<Result> CheckAndDownload()
+        {
+            lock (gate)          // the timer and the button share one check, so two downloads never write the same folder
+            {
+                if (running == null || running.IsCompleted) running = CheckNow();
+                return running;
+            }
+        }
+        static readonly object gate = new object();
+        static Task<Result> running;
+
+        static async Task<Result> CheckNow()
         {
             try
             {
@@ -174,18 +191,9 @@ namespace ElhattabPortals
                 catch { }
                 string bat = Path.Combine(Root, "apply.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabPortals.exe");
-                string script =
-                    "@echo off\r\n" +
-                    "set tries=0\r\n" +
-                    ":wait\r\n" +
-                    "ping 127.0.0.1 -n 2 >nul\r\n" +
-                    "set /a tries+=1\r\n" +
-                    "xcopy \"" + NewDir + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
-                    "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
-                    "rd /s /q \"" + Root + "\\new\" >nul 2>&1\r\n" +
-                    "del \"" + Marker + "\" >nul 2>&1\r\n" +
-                    "start \"\" \"" + exe + "\"\r\n";
-                File.WriteAllText(bat, script);
+                File.WriteAllText(bat, SwapScript(NewDir, AppDir,
+                    "rd /s /q \"" + NewDir + "\" >nul 2>&1\r\n" +
+                    "del \"" + Marker + "\" >nul 2>&1\r\n", exe));
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;
             }

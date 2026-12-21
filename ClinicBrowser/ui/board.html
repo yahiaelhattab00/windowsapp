@@ -64,6 +64,8 @@ textarea:focus,select:focus,input:focus{border-color:var(--gold);background:#fff
 #sess table{border-collapse:collapse;width:100%;max-width:760px;margin:0 auto;font-size:13px}
 #sess td,#sess th{text-align:start;padding:5px 8px;border-bottom:1px solid #EEF2EC}
 #sess th{color:var(--mute);font-weight:600;font-size:12px}
+#off{background:#FBF3DC;color:#6b5a1c;font-size:12.5px;font-weight:600;text-align:center;padding:6px 18px}
+button:focus-visible{outline:3px solid rgba(194,164,77,.6);outline-offset:2px}
 .msg.urgent{background:#FDF1EF;border-color:#F3D3CF}
 .msg.urgent:before{background:var(--red)}
 .tag{font-size:10px;font-weight:700;border-radius:999px;padding:1px 8px;margin-inline-start:6px}
@@ -85,8 +87,10 @@ a.pl{color:#1a5fb4;font-weight:600;text-decoration:underline;cursor:pointer}
   </div>
 </div>
 <div id="nolink" hidden style="flex:1;display:grid;place-items:center;padding:20px"><div class="card"><h2>Messages are not set up</h2><p>Open Admin (gear icon) and paste the portal link in the “Share with the other PCs” box, then Save.</p></div></div>
+<div id="wait" style="flex:1;display:grid;place-items:center;padding:20px;color:var(--mute)"><div style="text-align:center"><b id="wmsg" style="font-weight:600">Opening Messages…</b><br><button class="btn" id="again" style="margin-top:14px" hidden>Try again</button></div></div>
 <div id="main" style="display:none;flex:1;min-height:0;flex-direction:column">
-  <div class="top"><h1>Messages</h1><span class="me" id="me"></span><button class="lnk" id="sbtn"></button><button class="lnk" id="out">Sign out</button></div>
+  <div class="top"><h1>Messages</h1><span class="me" id="me"></span><button class="lnk" id="hd" aria-pressed="false"></button><button class="lnk" id="sbtn"></button><button class="lnk" id="out">Sign out</button></div>
+  <div id="off" role="status" hidden></div>
   <div id="sess" hidden><table><thead><tr><th></th><th>Name</th><th>Computer</th><th>App</th><th>Last active</th></tr></thead><tbody id="sbody"></tbody></table></div>
   <div id="list"><div class="wrap" id="wrap"></div></div>
   <div id="comp"><div class="wrap">
@@ -106,6 +110,7 @@ function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null
 var S={sess:[],showSess:false,me:'',msgs:[],names:[],lastId:0,stick:true,toVal:'Everyone'};
 
 function show(which){
+  $('wait').style.display=which==='wait'?'grid':'none';
   $('login').hidden=which!=='login';$('nolink').hidden=which!=='nolink';
   $('main').style.display=which==='main'?'flex':'none';
 }
@@ -118,8 +123,9 @@ function drawNames(names,sel){sel.innerHTML='';names.forEach(function(n){var o=d
 function draw(){
   var w=$('wrap');w.innerHTML='';
   if(!S.msgs.length){w.appendChild(el('div','empty','No messages yet. Write the first one below.'));return}
-  var lastDay='';
-  S.msgs.forEach(function(m){
+  var lastDay='',L=S.hide?S.msgs.filter(function(m){return !m.done}):S.msgs;
+  if(!L.length){w.appendChild(el('div','empty','Everything is done. 👍'));return}
+  L.forEach(function(m){
     var day=m.t.slice(0,6);
     if(day!==lastDay){w.appendChild(el('div','day',day));lastDay=day}
     var c=el('div','msg'+(m.from===S.me?' mine':'')+(m.to!=='Everyone'?' private':'')+(m.done?' done':'')+(m.urgent?' urgent':''));
@@ -139,6 +145,11 @@ function draw(){
   if(S.stick){var l=$('list');l.scrollTop=l.scrollHeight}
 }
 
+// hide the notes that are done (remembered on this PC)
+try{S.hide=localStorage.getItem('hideDone')==='1'}catch(e){}
+function drawHide(){$('hd').textContent=S.hide?'Show done':'Hide done';$('hd').setAttribute('aria-pressed',String(!!S.hide))}
+$('hd').onclick=function(){S.hide=!S.hide;try{localStorage.setItem('hideDone',S.hide?'1':'0')}catch(e){}drawHide();draw()};drawHide();
+$('again').onclick=function(){$('again').hidden=true;$('wmsg').textContent='Opening Messages…';post({a:'init'})};
 function ago(s){if(s<20)return 'now';if(s<90)return s+' sec ago';var m=Math.round(s/60);return m<60?m+' min ago':Math.round(m/60)+' h ago'}
 function drawSess(){
   var on=S.sess.filter(function(x){return x.online}).length;
@@ -173,14 +184,19 @@ wv.addEventListener('message',function(e){
       if(m.lastName){$('nm').value=m.lastName}break;
     case 'loginResult':$('go').disabled=false;if(!m.ok)$('lerr').textContent=m.msg||'Could not sign in.';break;
     case 'list':
-      S.me=m.me;S.msgs=m.msgs||[];S.names=m.names||[];show('main');$('me').textContent='Signed in as '+S.me;
+      S.me=m.me;S.msgs=m.msgs||[];S.names=m.names||[];show('main');$('off').hidden=true;$('me').textContent='Signed in as '+S.me;
+      S.sess=m.sessions||[];drawSess();
+      // nothing new: leave the page alone (keeps selected text and an open list as they are)
+      var sig=JSON.stringify([S.me,S.msgs,S.names]);if(sig===S.sig)break;S.sig=sig;
       var sel=$('to'),keep=sel.value||S.toVal;sel.innerHTML='';
       var ev=document.createElement('option');ev.value='Everyone';ev.textContent='Everyone';sel.appendChild(ev);
       S.names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n===S.me?'Myself (reminder)':n;sel.appendChild(o)});
       sel.value=keep;if(sel.value!==keep)sel.value='Everyone';
-      S.sess=m.sessions||[];drawSess();draw();break;
+      draw();break;
     case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('urg').checked=false;$('rem').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else $('perr').textContent=m.msg||'Could not send.';break;
-    case 'err':$('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
+    case 'offline':if($('main').style.display==='none'&&$('login').hidden&&$('nolink').hidden){$('wmsg').textContent=m.msg;$('again').hidden=false}else{$('off').textContent=m.msg;$('off').hidden=false}break;
+    case 'err':if($('wait').style.display!=='none'){$('wmsg').textContent='Could not reach the clinic app. Check the internet.';$('again').hidden=false}
+      $('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
   }
 });
 document.addEventListener('keydown',function(e){if(e.repeat)return;var k=e.key,a=null;

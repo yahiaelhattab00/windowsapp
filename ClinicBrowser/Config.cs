@@ -31,8 +31,8 @@ namespace ElhattabPortals
         {
             int refresh = 0;
             if (Links != null) foreach (var l in Links) if (l != null && l.Url == OneAppUrl) refresh = l.Refresh;
-            Links = new List<LinkItem> { new LinkItem(OneAppTitle, OneAppUrl) { Refresh = refresh } };
-            SyncUrl = OneAppUrl;
+            Links = new List<LinkItem> { new LinkItem(OneAppTitle, TestUrl ?? OneAppUrl) { Refresh = refresh } };
+            SyncUrl = TestUrl ?? OneAppUrl;
         }
 
         public List<LinkItem> Links { get; set; }
@@ -67,9 +67,11 @@ namespace ElhattabPortals
             SyncUrl = ""; PinSalt = ""; PinHash = ""; LastVersion = ""; LastTab = ""; BoardName = ""; BoardToken = ""; LaunchId = "";
         }
 
+        public static string TestUrl;                    // self-test only: a made-up page on this PC instead of the clinic app
+        public static string TestDir;                    // self-test only: another folder instead of the real one
         public static string Dir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ElhattabPortals"); }
+            get { return TestDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ElhattabPortals"); }
         }
         static string FilePath { get { return Path.Combine(Dir, "config.json"); } }
 
@@ -94,7 +96,7 @@ namespace ElhattabPortals
                             if (c.BoardName == null) c.BoardName = "";
                             if (c.BoardToken == null) c.BoardToken = "";
                             if (c.LaunchId == null) c.LaunchId = "";
-                            if (c.SyncUrl != OneAppUrl) { c.BoardToken = ""; c.BoardName = ""; c.BoardSeen = 0; }   // Messages moved to the new sheet: sign in again once
+                            if (c.SyncUrl != (TestUrl ?? OneAppUrl)) { c.BoardToken = ""; c.BoardName = ""; c.BoardSeen = 0; }   // Messages moved to the new sheet: sign in again once
                             if (!c.IdleOff1) { c.IdleMinutes = 0; c.IdleOff1 = true; }
                             c.Normalize();
                             return c;
@@ -103,6 +105,7 @@ namespace ElhattabPortals
                     catch
                     {
                         File.Copy(FilePath, FilePath + ".bad", true);              // keep the unreadable file, never overwrite it silently
+                        if (File.Exists(FilePath + ".bak")) { File.Copy(FilePath + ".bak", FilePath, true); File.Delete(FilePath + ".bak"); return Load(); }     // last good settings (PIN included)
                     }
                 }
             }
@@ -116,8 +119,13 @@ namespace ElhattabPortals
             Directory.CreateDirectory(Dir);
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
-            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
-            else File.Move(tmp, FilePath);
+            for (int i = 0; ; i++)
+                try
+                {
+                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak"); else File.Move(tmp, FilePath);
+                    return;
+                }
+                catch (Exception ex) when (i < 3 && (ex is IOException || ex is UnauthorizedAccessException)) { System.Threading.Thread.Sleep(60); }     // antivirus may hold the file for a moment
         }
 
         /* ---------- local admin PIN (stored as a salted hash, never as text) ---------- */

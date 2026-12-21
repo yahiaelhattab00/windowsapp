@@ -12,13 +12,13 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace ElhattabPortals
 {
-    public class MainForm : Form
+    public partial class MainForm : Form
     {
         // Where the website goes, in CSS pixels (1.4.0, Elhattab X-Ray's layout drawn by ui/index.html + style.css):
         // the side rail and its gap on the left, the header line on top, and 6 px inside the rounded page card (#frame).
         // Keep in step with --padl, --headh, --padr and --padb in ui/style.css.
         const int LeftCss = 110 + 6, TopCss = 72 + 6, RightCss = 18 + 6, BottomCss = 14 + 6;
-        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline, Ready; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -44,9 +44,10 @@ namespace ElhattabPortals
             Controls.Add(shell);
             Load += async (s, e) => await Boot();
             Resize += (s, e) => LayoutViews();
-            Activated += (s, e) => FocusActive();
+            Activated += (s, e) => { FocusActive(); if (active != null && active.IsBoard && active.Unread > 0) { var pb = BoardPoll(); } };     // back on Messages: mark them read
             DpiChanged += (s, e) => LayoutViews();
             SetupTray();
+            SingleInstance.Listen(() => { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)OpenFromTray); });
             // 1.5 activity log: what is used and what fails on this PC, for the doctor's Claude (Activity.cs)
             try
             {
@@ -59,6 +60,12 @@ namespace ElhattabPortals
             idleTimer.Tick += async (s, e) =>
             {
                 double sec = IdleSeconds();
+                // nobody has used this PC for 2 hours: install a downloaded update now (PCs that are never switched off)
+                if (sec >= 7200 && sec < 86400 * 7 && sec != 9999 && !quitting && !idleUpdate && !adminOpen && Updater.PendingVersion() != null)
+                {
+                    idleUpdate = true;
+                    if (Updater.ApplyPending()) { keepLogin = true; quitting = true; Close(); return; }
+                }
                 if (sec < 60) { idleDone = false; return; }
                 if (sec >= 9999 || idleDone || cfg.IdleMinutes <= 0 || quitting) return;
                 if (sec >= cfg.IdleMinutes * 60) { idleDone = true; await SignOutAll(); }
@@ -107,7 +114,19 @@ namespace ElhattabPortals
             catch { }
         }
 
-        int Px(int css) { return (int)Math.Round(css * DeviceDpi / 96.0); }
+        // the display size of the screen the window is on now (DeviceDpi stays at the main screen's value)
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+        int Px(int css)
+        {
+            double d = 0; try { if (IsHandleCreated) d = GetDpiForWindow(Handle); } catch { }
+            return (int)Math.Round(css * (d > 0 ? d : DeviceDpi) / 96.0);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x02E0 && IsHandleCreated) try { BeginInvoke((Action)LayoutViews); } catch { }      // moved to a screen with another display size
+        }
 
         void LayoutViews()
         {
@@ -140,13 +159,19 @@ namespace ElhattabPortals
                 cw.SetVirtualHostNameToFolderMapping("app.local", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Allow);
                 cw.WebMessageReceived += (s, e) => OnShellMessage(e.WebMessageAsJson);
                 cw.NavigationCompleted += async (s, e) => { await InitShell(); };
+                cw.ProcessFailed += (s, e) =>
+                {
+                    Log.Write("Rail process problem: " + e.ProcessFailedKind); if (quitting) return;
+                    if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) RestartApp("browser engine stopped");
+                    else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && ++shellReloads <= 3) BeginInvoke((Action)(() => { try { cw.Reload(); } catch { } }));
+                };
                 cw.Navigate("https://app.local/index.html");
             }
             catch (Exception ex)
             {
                 Log.Write("Start failed", ex);
-                MessageBox.Show("The app could not start.\r\n\r\nIf this PC says WebView2 is missing, install the 'Microsoft Edge WebView2 Runtime' from Microsoft (free), then open the app again.\r\n\r\n" + ex.Message,
-                    "Elhattab Portals", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (MessageBox.Show("The app could not start. It usually means this PC is missing Microsoft WebView2 (free).\r\n\r\nPress Yes to download it from Microsoft, install it, then open the app again.\r\n\r\n" + ex.Message,
+                    "Elhattab Portals", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) OpenExternal("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                 quitting = true; Close();
             }
         }
@@ -187,11 +212,10 @@ namespace ElhattabPortals
         bool shellReady;
         async Task InitShell()
         {
-            if (shellReady) return;
+            if (shellReady) { adminOpen = false; unlocked = false; ShowActive(); SendInit(); return; }       // the rail was reloaded
             shellReady = true;
-            await BuildTabs();
-            Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
-            foreach (var t in tabs) PushTab(t);
+            await BuildTabs(SendInit);
+            SendInit();
             if (!cfg.AutoStartSet) { cfg.AutoStartSet = true; cfg.Save(); SetStartup(true); }       // start with Windows by default (can be switched off in Admin)
             if (!cfg.TrayDefaultSet) { cfg.TrayDefaultSet = true; cfg.TrayOn = false; cfg.Save(); try { if (tray != null) tray.Visible = false; } catch { } }     // closing = quit by default
             if (cfg.StartFull && !full) ToggleFull();
@@ -203,6 +227,16 @@ namespace ElhattabPortals
             ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); };      // still running after 8 seconds = the update is good
             ok.Start();
         }
+
+        int shellReloads; bool idleUpdate;
+        void SendInit()
+        {
+            Send(new Dictionary<string, object> { { "t", "init" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id }, { "version", Updater.CurrentText }, { "firstRun", !cfg.HasPin && cfg.Links.Count == 0 } });
+            foreach (var t in tabs) PushTab(t);
+            SendWindow(); SendWho();
+        }
+        void SendWindow() { Send(new Dictionary<string, object> { { "t", "win" }, { "full", full } }); }
+        void SendWho() { Send(new Dictionary<string, object> { { "t", "who" }, { "name", string.IsNullOrEmpty(cfg.BoardToken) ? "" : cfg.BoardName } }); }
 
         void Send(Dictionary<string, object> m)
         {
@@ -219,7 +253,7 @@ namespace ElhattabPortals
         }
 
         // ------------------------------------------------------------------ tabs
-        async Task BuildTabs()
+        async Task BuildTabs(Action listed = null)
         {
             string keepUrl = active == null ? cfg.LastTab : active.Link.Url;
             foreach (var t in tabs) { if (t.Auto != null) { t.Auto.Stop(); t.Auto.Dispose(); } Controls.Remove(t.View); t.View.Dispose(); }
@@ -228,27 +262,37 @@ namespace ElhattabPortals
             foreach (var l in cfg.Links)
             {
                 var t = new Tab { Id = "t" + (++n), Link = l };
-                t.View = new WebView2();
+                t.View = new WebView2 { Visible = false };
                 Controls.Add(t.View);
                 tabs.Add(t);
             }
             if (BoardEnabled)
             {
                 var bt = new Tab { Id = "t" + (++n), Link = new LinkItem("Messages", "about:board"), IsBoard = true };
-                bt.View = new WebView2();
+                bt.View = new WebView2 { Visible = false };
                 Controls.Add(bt.View);
                 tabs.Add(bt);
             }
             LayoutViews();
-            foreach (var t in tabs) { var tt = t; await StartView(tt); }
             active = tabs.Find(x => x.Link.Url == keepUrl) ?? (tabs.Count > 0 ? tabs[0] : null);
+            if (listed != null) listed();                                  // the rail shows the tabs straight away, before the website answers
+            foreach (var t in tabs.ToArray())
+            {
+                var tt = t; var slow = new System.Windows.Forms.Timer { Interval = 15000 };     // a slow website: show whatever is there
+                slow.Tick += (s, e) => { slow.Stop(); slow.Dispose(); MarkReady(tt); }; slow.Start();
+                await StartView(tt);
+            }
             ShowActive();
         }
 
+        // the page is shown once it has something to draw; until then the "Opening..." card of ui/index.html is visible
+        void MarkReady(Tab t) { if (t.Ready || quitting || !tabs.Contains(t)) return; t.Ready = true; if (t == active) ShowActive(); }
+
         void ShowActive()
         {
-            foreach (var t in tabs) t.View.Visible = !adminOpen && t == active;
-            if (active != null && !adminOpen) { active.View.BringToFront(); FocusActive(); }
+            foreach (var t in tabs) t.View.Visible = !adminOpen && t == active && t.Ready;
+            Send(new Dictionary<string, object> { { "t", "active" }, { "id", active == null ? "" : active.Id }, { "admin", adminOpen } });     // a pop-up or a patient link can change the tab too
+            if (active != null && !adminOpen && active.Ready) { active.View.BringToFront(); FocusActive(); }
         }
 
         // keyboard goes to the open page (not the toolbar), so the app's own shortcuts work right away
@@ -271,6 +315,7 @@ namespace ElhattabPortals
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId).Replace("{{HOSTS}}", ClinicHostsJs));
                 cw.DocumentTitleChanged += (s, e) => PushTab(t);
+                cw.DOMContentLoaded += (s, e) => MarkReady(t);
                 cw.ProcessFailed += (s, e) => OnProcessFailed(t, e);
                 SetupAutoRefresh(t);
                 cw.NavigationStarting += (s, e) =>
@@ -309,7 +354,12 @@ namespace ElhattabPortals
                 };
                 cw.SourceChanged += (s, e) => PushTab(t);
                 cw.HistoryChanged += (s, e) => PushTab(t);
-                cw.NewWindowRequested += (s, e) => { e.Handled = true; OpenExternal(e.Uri); };
+                cw.NewWindowRequested += (s, e) =>
+                {
+                    e.Handled = true;
+                    if (string.IsNullOrEmpty(e.Uri) || e.Uri == "about:blank") { var _ = BlankWindow(e); return; }
+                    OpenExternal(e.Uri);
+                };
                 cw.WebMessageReceived += (s, e) =>
                 {
                     string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
@@ -320,6 +370,31 @@ namespace ElhattabPortals
                 cw.Navigate(t.Link.Url);
             }
             catch (Exception ex) { Log.Write("Tab failed to start: " + t.Link.Title, ex); t.Loading = false; PushTab(t); }
+        }
+
+        // The page opens an empty window first and gives it its address later ("Save + WhatsApp" on a prescription).
+        // A hidden window waits for that address, which then opens like any other outside link.
+        async Task BlankWindow(CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            var d = e.GetDeferral(); WebView2 w = null; bool gone = false;
+            Action close = () => { if (gone) return; gone = true; try { BeginInvoke((Action)(() => { try { Controls.Remove(w); w.Dispose(); } catch { } })); } catch { } };
+            try
+            {
+                w = new WebView2 { Visible = false, Size = new Size(10, 10) };
+                Controls.Add(w);
+                await w.EnsureCoreWebView2Async(env);
+                w.CoreWebView2.NavigationStarting += (s, a) =>
+                {
+                    if (a.Uri == "about:blank" || a.Uri == "") return;
+                    a.Cancel = true; OpenExternal(a.Uri); close();
+                };
+                w.CoreWebView2.WindowCloseRequested += (s, a) => close();
+                e.NewWindow = w.CoreWebView2;
+                var tm = new System.Windows.Forms.Timer { Interval = 120000 };         // never used: tidy up
+                tm.Tick += (s, a) => { tm.Stop(); tm.Dispose(); close(); }; tm.Start();
+            }
+            catch (Exception ex) { Log.Write("Blank window", ex); close(); }
+            finally { d.Complete(); }
         }
 
         void PushTab(Tab t)
@@ -347,10 +422,12 @@ namespace ElhattabPortals
             catch { return 0; }
         }
 
+        public static Action<string> OpenHook;             // self-test only: note the link instead of opening it
         static void OpenExternal(string url)
         {
             try
             {
+                if (OpenHook != null) { OpenHook(url); return; }
                 Uri u;
                 if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return;
                 var ok = new[] { "http", "https", "tel", "mailto", "sms", "whatsapp" };
@@ -382,10 +459,12 @@ namespace ElhattabPortals
                 case "back": if (cw != null && cw.CanGoBack) cw.GoBack(); break;
                 case "forward": if (cw != null && cw.CanGoForward) cw.GoForward(); break;
                 case "reload":
-                    if (active != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.Link.Url); } else cw.Reload(); }
+                    if (cw != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.Link.Url); } else cw.Reload(); }
                     break;
-                case "home": if (active != null) { active.Offline = false; cw.Navigate(active.IsBoard ? "https://app.local/board.html" : active.Link.Url); } break;
+                case "home": if (cw != null) { active.Offline = false; cw.Navigate(active.IsBoard ? "https://app.local/board.html" : active.Link.Url); } break;
                 case "full": ToggleFull(); break;
+                case "min": WindowState = FormWindowState.Minimized; break;
+                case "close": Close(); break;
                 case "gear":
                     unlocked = false; adminOpen = true; ShowActive();   // hide the portal views so the PIN box is not covered
                     Send(new Dictionary<string, object> { { "t", "needPin" }, { "hasPin", cfg.HasPin } });
@@ -457,6 +536,7 @@ namespace ElhattabPortals
             {
                 var links = ReadLinks(m.ContainsKey("links") ? m["links"] : null);
                 cfg.Links = links; cfg.SyncUrl = Str(m, "syncUrl");
+                bool boardWas = cfg.BoardOff;
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
                 cfg.StartFull = !(m.ContainsKey("startFull") && m["startFull"] is bool && !(bool)m["startFull"]);
                 cfg.TrayOn = !(m.ContainsKey("trayOn") && m["trayOn"] is bool && !(bool)m["trayOn"]);
@@ -468,7 +548,8 @@ namespace ElhattabPortals
                 cfg.Save();
                 SetStartup(m.ContainsKey("startWithWindows") && m["startWithWindows"] is bool && (bool)m["startWithWindows"]);
                 adminOpen = false; unlocked = false;
-                await BuildTabs();
+                if (boardWas != cfg.BoardOff) await BuildTabs();         // only this setting changes the tabs: otherwise the open page stays as it is
+                else ShowActive();
                 Send(new Dictionary<string, object> { { "t", "tabs" }, { "tabs", TabList() }, { "active", active == null ? "" : active.Id } });
                 foreach (var t in tabs) PushTab(t);
                 Send(new Dictionary<string, object> { { "t", "saveResult" }, { "ok", true } });
@@ -536,8 +617,11 @@ namespace ElhattabPortals
                 Log.Write("Portal process problem in " + t.Link.Title + ": " + e.ProcessFailedKind); Activity.Error("portal_process", e.ProcessFailedKind.ToString());
                 if (quitting) return;
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { RestartApp("browser engine stopped"); return; }
+                // the graphics and helper processes come back by themselves: reloading would lose what is being typed
+                if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+                    && e.ProcessFailedKind != CoreWebView2ProcessFailedKind.FrameRenderProcessExited) return;
                 if ((DateTime.Now - t.RecoverStart).TotalMinutes > 2) { t.RecoverStart = DateTime.Now; t.Recoveries = 0; }
-                if (++t.Recoveries > 3) { Log.Write("Giving up reloading " + t.Link.Title); return; }   // avoid an endless reload loop
+                if (++t.Recoveries > 3) { Log.Write("Giving up reloading " + t.Link.Title); Toast("The page keeps stopping. Press Reload."); return; }   // avoid an endless reload loop
                 var tm = new System.Windows.Forms.Timer { Interval = 1500 };
                 tm.Tick += (s, a) =>
                 {
@@ -559,7 +643,7 @@ namespace ElhattabPortals
                 File.WriteAllText(f, DateTime.Now.ToString("o"));
                 Log.Write("Restarting: " + why);
                 string exe = Application.ExecutablePath;
-                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & start \"\" \"" + exe + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & start \"\" \"" + exe + "\" --restart") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 keepLogin = true; quitting = true; Close();
             }
             catch (Exception ex) { Log.Write("Restart failed", ex); }
@@ -604,6 +688,7 @@ namespace ElhattabPortals
         Tab BoardTab() { return tabs.Find(x => x.IsBoard); }
         System.Windows.Forms.Timer boardTimer;
         bool boardBusy, boardFirst;
+        int boardFails, boardWait;
         int boardMax;
 
         async Task StartBoardView(Tab t)
@@ -617,6 +702,7 @@ namespace ElhattabPortals
                 cw.Settings.IsZoomControlEnabled = false;
                 cw.SetVirtualHostNameToFolderMapping("app.local", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Allow);
                 cw.WebMessageReceived += (s, e) => OnBoardMessage(e.WebMessageAsJson);
+                cw.DOMContentLoaded += (s, e) => MarkReady(t);
                 cw.NewWindowRequested += (s, e) => { e.Handled = true; };
                 cw.Navigate("https://app.local/board.html");
             }
@@ -636,7 +722,7 @@ namespace ElhattabPortals
             object ex;
             if (r != null && r.TryGetValue("expired", out ex) && ex is bool && (bool)ex)
             {
-                cfg.BoardToken = ""; cfg.Save();
+                cfg.BoardToken = ""; cfg.Save(); SendWho();
                 await BoardShowState("Please sign in again.");
                 throw new Exception("Please sign in again.");
             }
@@ -675,13 +761,13 @@ namespace ElhattabPortals
                             object tk;
                             if (IsOk(r) && r.TryGetValue("token", out tk) && tk != null)
                             {
-                                cfg.BoardName = Str(m, "name"); cfg.BoardToken = Convert.ToString(tk); boardFirst = true; cfg.Save();
+                                cfg.BoardName = Str(m, "name"); cfg.BoardToken = Convert.ToString(tk); boardFirst = true; cfg.Save(); SendWho();
                                 await BoardPoll();
                             }
                             else ToBoard(new Dictionary<string, object> { { "t", "loginResult" }, { "ok", false }, { "msg", MsgOf(r, "Could not sign in.") } });
                             break;
                         }
-                    case "logout": try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { } cfg.BoardToken = ""; cfg.Save(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
+                    case "logout": try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { } cfg.BoardToken = ""; cfg.Save(); SendWho(); var bt0 = BoardTab(); if (bt0 != null) { bt0.Unread = 0; PushTab(bt0); } await BoardShowState(null); break;
                     case "patient": { string pid = Str(m, "pid"); if (System.Text.RegularExpressions.Regex.IsMatch(pid, @"^\d{1,8}$")) OpenPatient(pid); break; }
                     case "post":
                         {
@@ -711,9 +797,11 @@ namespace ElhattabPortals
             boardBusy = true;
             try
             {
+                boardWait = 0;
                 var bt1 = BoardTab();
                 bool looking = bt1 != null && active == bt1 && !adminOpen && Visible && Form.ActiveForm == this;
                 var r = await BoardCall("board_list", new Dictionary<string, object> { { "pc", Environment.MachineName }, { "ver", Updater.CurrentText }, { "seen", looking } });
+                boardFails = 0;
                 if (!IsOk(r)) return;
                 int maxId = 0, unread = 0;
                 var list = r.ContainsKey("msgs") ? r["msgs"] as System.Collections.IEnumerable : null;
@@ -734,13 +822,18 @@ namespace ElhattabPortals
                     }
                 boardMax = maxId;
                 var bt = BoardTab();
-                bool viewing = bt != null && active == bt && !adminOpen;
+                bool viewing = bt != null && active == bt && !adminOpen && Visible && Form.ActiveForm == this;     // minimised or behind another window is not "reading"
                 if (viewing) { if (maxId > cfg.BoardSeen) { cfg.BoardSeen = maxId; cfg.Save(); } unread = 0; }
                 if (bt != null) { bt.Unread = unread; PushTab(bt); }
                 ToBoard(new Dictionary<string, object> { { "t", "list" }, { "me", Str(r, "me") }, { "msgs", r["msgs"] }, { "names", r.ContainsKey("names") ? r["names"] : null }, { "sessions", r.ContainsKey("sessions") ? r["sessions"] : null } });
                 BoardNotify(r, viewing);
             }
-            catch (Exception ex) { Log.Write("Message check failed", ex); }
+            catch (Exception ex)
+            {
+                if (boardFails++ == 0) Log.Write("Message check failed", ex);           // once, not every minute while the internet is down
+                boardWait = Math.Min(300000, 30000 * (1 << Math.Min(boardFails, 4)));   // then 1, 2, 4, 5 minutes
+                if (!string.IsNullOrEmpty(cfg.BoardToken)) ToBoard(new Dictionary<string, object> { { "t", "offline" }, { "msg", "Could not reach the clinic app. Trying again by itself." } });
+            }
             finally { boardBusy = false; }
         }
 
@@ -929,7 +1022,7 @@ namespace ElhattabPortals
             try
             {
                 v.ZoomFactor = cfg.Zoom >= 0.25 && cfg.Zoom <= 5 ? cfg.Zoom : 1.0;
-                v.ZoomFactorChanged += (s, e) => { try { if (Math.Abs(v.ZoomFactor - cfg.Zoom) > 0.001) { cfg.Zoom = v.ZoomFactor; cfg.Save(); } } catch { } };
+                v.ZoomFactorChanged += (s, e) => { try { if (Math.Abs(v.ZoomFactor - cfg.Zoom) > 0.001) { cfg.Zoom = v.ZoomFactor; cfg.Save(); Toast("Zoom " + Math.Round(cfg.Zoom * 100) + "%"); } } catch { } };
             }
             catch (Exception ex) { Log.Write("Zoom", ex); }
         }
@@ -939,11 +1032,11 @@ namespace ElhattabPortals
         {
             try
             {
-                try { if (toast != null && !toast.IsDisposed) toast.Hide(); } catch { }
+                try { if (toast != null && !toast.IsDisposed) toast.Clear(); } catch { }
                 if (!string.IsNullOrEmpty(cfg.BoardToken))
                 {
                     try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { }
-                    cfg.BoardToken = ""; cfg.Save();
+                    cfg.BoardToken = ""; cfg.Save(); SendWho();
                 }
                 foreach (var t in tabs.ToArray())
                     if (!t.IsBoard && !t.Offline && t.View.CoreWebView2 != null)
@@ -963,8 +1056,9 @@ namespace ElhattabPortals
             boardTimer.Tick += async (s, e) =>
             {
                 var bt = BoardTab();
-                boardTimer.Interval = (bt != null && active == bt && !adminOpen) ? 20000 : 60000;     // gentle on the Google quota
+                boardTimer.Interval = (bt != null && active == bt && !adminOpen) ? 20000 : 60000;     // gentle on the server's daily limit
                 await BoardPoll();
+                if (boardWait > 0) boardTimer.Interval = boardWait;
             };
             boardTimer.Start();
         }
@@ -992,8 +1086,8 @@ namespace ElhattabPortals
         // ------------------------------------------------------------------ updates
         void StartUpdates()
         {
-            var _ = DoCheckUpdate(false);
             updTimer = new System.Windows.Forms.Timer { Interval = 4 * 60 * 60 * 1000 };
+            var _ = DoCheckUpdate(false);
             updTimer.Tick += (s, e) => { var __ = DoCheckUpdate(false); };
             updTimer.Start();
         }
@@ -1002,6 +1096,7 @@ namespace ElhattabPortals
         {
             if (manual) SendOnUi(new Dictionary<string, object> { { "t", "update" }, { "state", "downloading" }, { "msg", "Checking..." } });
             var r = await Task.Run(() => Updater.CheckAndDownload());
+            if (updTimer != null) updTimer.Interval = r.State == "error" ? 10 * 60 * 1000 : 4 * 60 * 60 * 1000;      // no internet yet (PC just switched on): try again in 10 minutes
             if (r.State == "none" && !manual) return;
             if (r.State == "error") Log.Write("Update check: " + r.Msg);
             if (r.State == "error" && !manual) return;
@@ -1022,7 +1117,7 @@ namespace ElhattabPortals
                 {
                     if (!string.IsNullOrEmpty(cfg.BoardToken))
                     {
-                        cfg.BoardToken = ""; cfg.Save();
+                        cfg.BoardToken = ""; cfg.Save(); SendWho();
                         if (bt != null) { bt.Unread = 0; PushTab(bt); }
                         await BoardShowState(null);
                     }
@@ -1032,7 +1127,7 @@ namespace ElhattabPortals
                 if (name.Length == 0 || tk.Length == 0) return;
                 if (cfg.BoardName == name && cfg.BoardToken == tk) return;
                 if (cfg.BoardName != name) { cfg.BoardSeen = 0; }
-                cfg.BoardName = name; cfg.BoardToken = tk; boardFirst = true; cfg.Save();
+                cfg.BoardName = name; cfg.BoardToken = tk; boardFirst = true; cfg.Save(); SendWho();
                 await BoardPoll();
             }
             catch (Exception ex) { Log.Write("Portal sign-in sync", ex); }
@@ -1084,12 +1179,14 @@ setInterval(tick,1500);tick();
         {
             if (!full) { prevState = WindowState; prevBorder = FormBorderStyle; FormBorderStyle = FormBorderStyle.None; WindowState = FormWindowState.Normal; WindowState = FormWindowState.Maximized; full = true; }
             else { FormBorderStyle = prevBorder; WindowState = prevState; full = false; }
+            SendWindow();
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         static bool GetStartup() { try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("ElhattabPortals") != null; } catch { return false; } }
         static void SetStartup(bool on)
         {
+            if (AppConfig.TestDir != null) return;               // self-test
             try
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))

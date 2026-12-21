@@ -3,13 +3,13 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `4319a00` · 2026-12-21
+Commit: `a3ed112` · 2026-12-21
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| ElhattabPortals | `ClinicBrowser/` | 1.5.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Activity log: Elhattab Portals now counts which buttons are used and what goes wrong on this PC (pages that fail to load |
+| ElhattabPortals | `ClinicBrowser/` | 1.6.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Full screen now has its own minimise and close buttons, top right. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
 | Elhattab X-Ray | `XRay/` | 2.95.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Activity log: Elhattab X-Ray now counts which parts are used, how long things take and what goes wrong on this PC, and s |
@@ -19,12 +19,13 @@ Commit: `4319a00` · 2026-12-21
 
 ### `build.yml`: Build and release
 
-Runs on pushes to: main
+Runs on pushes to: main, 'portals-*'
 
 - Work out version
 - Build
 - Check output
 - Check loader is 64-bit
+- Self-test
 - Package
 - Publish release
 
@@ -228,9 +229,10 @@ Runs on pushes to: main, 'xray-*'
 | `Activity.cs` | Activity log (Elhattab Portals 1.5, same as Elhattab X-Ray 2.95): counts what is used on this PC and what goes wrong, one day at a time, so the doctor's Claude can read it and suggest fixes and updates. Kept in activi... |
 | `Config.cs` | Talks to AppLinks.gs in the clinic's Apps Script project (optional). |
 | `MainForm.cs` |  |
-| `Program.cs` |  |
+| `Program.cs` | Opening the app a second time shows the window that is already open. |
 | `ReplyForm.cs` |  |
-| `ToastForm.cs` |  |
+| `SelfTest.cs` | Self-test (ElhattabPortals.exe --selftest folder): opens the real window on a made-up page served by this PC and checks updates in an Arabic folder, settings recovery, pop-ups, Messages while minimised, links opened l... |
+| `ToastForm.cs` | 1 at 100 % display size, 1.5 at 150 %... (the text already grows by itself). |
 | `Updater.cs` | Checks GitHub Releases, downloads + verifies the zip, and swaps the files when the app restarts. |
 
 ## `Montage/`
@@ -264,6 +266,11 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-21 Remove the temporary picture step
+- 2026-12-21 Portals: rail follows pop-ups, docs
+- 2026-12-21 TEMP: test pictures in the log
+- 2026-12-21 Elhattab Portals 1.6.0: audit fixes (WhatsApp from prescriptions, missed pop-ups, updates, full screen buttons, loading card) and a self-test
+- 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Elhattab X-Ray 2.95.0 and Elhattab Portals 1.5.0: activity log (features used, timings, errors, masked) sent hourly to the clinic app for Claude to read (#104)
 - 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Elhattab Portals 1.4.0: the same look as Elhattab X-Ray (includes 1.3.4 one sign-in) (#103)
@@ -274,8 +281,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 X-Ray 2.92.0: choose the tooth in the New patient card
 - 2026-12-20 Docs: refresh generated reference
-- 2026-12-20 Elhattab Montage 2.0.0: like Canva (items, templates, backgrounds, pages) (#100)
-- 2026-12-20 Docs: refresh generated reference
-- 2026-12-20 Docs: handbook for every app (incl. X-Ray and Hataba) + reference regenerated on every push
-- 2026-12-20 Elhattab X-Ray 2.91.0: Low dose - shorter timer, still a clean HD picture (#99)
-- 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)

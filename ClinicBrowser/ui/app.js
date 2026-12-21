@@ -21,6 +21,8 @@ if (!wv) {
     emit({ t: 'init', tabs: fake.links.map(function (l, i) { return { id: 't' + (i + 1), title: l.title }; }), active: 't1', version: '1.0.0', firstRun: false });
     emit({ t: 'tab', id: 't1', loading: false, canBack: false, canForward: false, host: 'script.google.com' });
     emit({ t: 'tab', id: 't2', loading: true, canBack: false, canForward: false, host: '' });
+    if (location.search.indexOf('full') >= 0) emit({ t: 'win', full: true });
+    if (location.search.indexOf('who') >= 0) emit({ t: 'who', name: 'Doctor' });
     if (location.search.indexOf('upd') >= 0) emit({ t: 'update', state: 'ready', version: 'v1.1.0' });
     if (location.search.indexOf('gear') >= 0) wv.postMessage({ a: 'gear' });
   }, 50);
@@ -31,7 +33,7 @@ function post(o) { try { wv.postMessage(o); } catch (e) {} }
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 var P = { msg: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
-  full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', dl: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
+  full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', dl: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', min: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' };
 function svg(name) { var d = P[name]; return '<svg viewBox="0 0 24 24">' + (d.charAt(0) === '<' ? d : '<path d="' + d + '"/>') + '</svg>'; }
@@ -39,7 +41,7 @@ var toastTimer = 0;
 function toast(msg) { var t = $('toast'); t.textContent = msg; t.className = 'show'; clearTimeout(toastTimer); S.flash = msg; renderToolbar(); toastTimer = setTimeout(function () { t.className = ''; S.flash = ''; renderToolbar(); }, 3500); }
 
 /* ------------------------------------------------------------------ state + browser chrome */
-var S = { tabs: [], active: '', upd: { state: 'none' }, adminOpen: false, admin: null, version: '', manual: false, flash: '' };
+var S = { tabs: [], active: '', upd: { state: 'none' }, adminOpen: false, admin: null, version: '', manual: false, flash: '', who: '', full: false };
 
 function cur() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].id === S.active) return S.tabs[i]; return null; }
 
@@ -59,14 +61,16 @@ function renderToolbar() {
   var t = cur();
   $('bBack').disabled = !t || !t.canBack; $('bFwd').disabled = !t || !t.canForward;
   $('bReload').disabled = !t; $('bHome').disabled = !t;
-  var a = $('addr'); a.className = !t ? 'none' : (t.loading ? 'loading' : '') + (t.offline ? ' off' : '');
+  var b = boardTab(), a = $('addr'); a.className = !t ? 'none' : (t.loading ? 'loading' : '') + (t.offline ? ' off' : '');
   var nm = t ? (t.title || 'Portal') : '';
   $('addrText').textContent = S.flash ? S.flash : !t ? 'No portals yet' : (t.offline ? 'No internet connection' : (t.loading ? 'Loading...' : (t.host ? 'Connected' : 'Ready')));
   a.title = t && t.host ? t.host : '';
   // header line and rail, like Elhattab X-Ray
   $('pgTitle').textContent = S.adminOpen ? 'Admin' : (nm || 'Elhattab Dental Clinic');
-  $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : 'Elhattab Dental Clinic');
-  var b = boardTab();
+  $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : (S.who ? 'Signed in as ' + S.who : 'Elhattab Dental Clinic'));
+  $('bMin').hidden = $('bClose').hidden = !S.full;
+  $('bFull').title = S.full ? 'Leave full screen (F11)' : 'Full screen (F11)';
+  $('spText').textContent = b && t && b.id === t.id ? 'Opening Messages…' : 'Opening the clinic app…';
   $('bHome').className = 'rb' + (!S.adminOpen && t && !(b && b.id === t.id) ? ' on' : '');
   $('bGear').className = 'rb' + (S.adminOpen ? ' on' : '');
   $('ver').textContent = S.version ? 'v' + S.version : '';
@@ -100,6 +104,9 @@ function setupToolbar() {
   $('bGear').onclick = function () { post({ a: 'gear' }); };
   $('bUpd').onclick = function () { post({ a: 'applyUpdate' }); };
   $('bCheck').innerHTML = svg('dl');
+  $('bMin').innerHTML = svg('min'); $('bMin').onclick = function () { post({ a: 'min' }); };
+  $('bClose').innerHTML = svg('x'); $('bClose').onclick = function () { post({ a: 'close' }); };
+  Array.prototype.forEach.call(document.querySelectorAll('.rb,.sb'), function (x) { x.setAttribute('aria-label', x.title); });
   $('bCheck').onclick = function () { S.manual = true; S.upd = { state: 'checking' }; renderToolbar(); toast('Checking for updates...'); post({ a: 'checkUpdate' }); };
 }
 
@@ -239,8 +246,10 @@ wv.addEventListener('message', function (e) {
       if (m.version) S.version = m.version;
       S.tabs = (m.tabs || []).map(function (x) { return { id: x.id, title: x.title }; }); S.active = m.active || ''; renderAll();
       if (m.t === 'init' && m.firstRun) post({ a: 'gear' }); break;
-    case 'active': S.active = m.id; renderAll(); break;
+    case 'active': S.active = m.id; if (m.admin === false) { closeModal(); if (S.adminOpen) closeAdmin(); } renderAll(); break;
     case 'tab': mergeTab(m); renderAll(); break;
+    case 'win': S.full = !!m.full; renderToolbar(); break;
+    case 'who': S.who = m.name || ''; renderToolbar(); break;
     case 'needPin': pinModal(m.hasPin); break;
     case 'pinResult': if (!m.ok && S.pinErr) S.pinErr(m.msg); break;
     case 'adminData': openAdmin(m); break;
