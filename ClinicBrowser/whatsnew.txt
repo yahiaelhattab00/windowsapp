@@ -1,1 +1,2 @@
-When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When the clinic server reaches its free daily limit, you see the server's own message with the time it comes back.
+New look, the same as Elhattab X-Ray: a side bar on the left with Home, Messages, updates, full screen and Admin, a header with back, forward, reload and the connection status, and the clinic website in a rounded card. Everything works as before.
+One sign-in now covers every section: patient entry, the dashboard, inventory and Messages no longer ask again after you sign in on the main page. Closing the app still signs you out.

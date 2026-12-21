@@ -7,22 +7,35 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="chrome">
-  <div id="tabbar" hidden><div id="tabs" role="tablist"></div></div>
-  <div id="toolbar">
+<!-- Same layout as Elhattab X-Ray: a side rail on the left, a header line, and the page in a rounded card.
+     The clinic website itself is drawn by the app inside #frame (MainForm.LayoutViews uses the same sizes). -->
+<div id="rail">
+  <div class="railcard">
     <img id="brand" src="logo-mark.png" alt="Elhattab Dental Clinic" title="Home">
-    <button id="bBack" class="ib" title="Back (Alt+Left)"></button>
-    <button id="bFwd" class="ib" title="Forward (Alt+Right)"></button>
-    <button id="bReload" class="ib" title="Reload (F5)"></button>
-    <button id="bHome" class="ib" title="Back to the start page of this tab"></button>
-    <div id="addr"><span id="addrIcon"></span><span id="addrText"></span></div>
-    <button id="bMsg" class="msgb" title="Messages" hidden><span class="mi"></span><span class="ml">Messages</span><span id="msgCnt" class="cnt" hidden></span></button>
-    <button id="bCheck" class="ib" title="Check for updates"></button>
-    <button id="bUpd" class="upd" hidden></button>
-    <button id="bFull" class="ib" title="Full screen (F11)"></button>
-    <button id="bGear" class="ib" title="Admin: add or remove portals"></button>
+    <div id="ver"></div>
+    <div class="rtop">
+      <button id="bHome" class="rb" title="Home: back to the start page"></button>
+      <button id="bMsg" class="rb" title="Messages" hidden><span class="mi"></span><span id="msgCnt" class="cnt" hidden></span></button>
+    </div>
+    <div class="rbot">
+      <button id="bCheck" class="rb" title="Check for updates"></button>
+      <button id="bFull" class="rb" title="Full screen (F11)"></button>
+      <button id="bGear" class="rb" title="Admin: settings for this PC (Ctrl+Shift+A)"></button>
+    </div>
   </div>
 </div>
+<div id="head">
+  <div class="ttl"><div id="pgTitle"></div><div id="pgSub">Elhattab Dental Clinic</div></div>
+  <div class="hr">
+    <button id="bUpd" class="upd" hidden></button>
+    <button id="bBack" class="sb" title="Back (Alt+Left)"></button>
+    <button id="bFwd" class="sb" title="Forward (Alt+Right)"></button>
+    <button id="bReload" class="sb" title="Reload (F5)"></button>
+    <div id="addr"><span id="addrIcon"></span><span id="addrText"></span></div>
+  </div>
+</div>
+<div id="frame"></div>
+<div id="tabbar" hidden><div id="tabs" role="tablist"></div></div>
 <div id="admin" hidden></div>
 <div id="modal" hidden></div>
 <div id="toast"></div>
