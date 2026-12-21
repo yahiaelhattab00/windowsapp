@@ -74,7 +74,7 @@ namespace ElhattabXRay
                 string bat = Path.Combine(RB, "rollback.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
                 File.WriteAllText(bat,
-                    "@echo off\r\ntaskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
+                    "@echo off\r\nchcp 65001 >nul\r\ntaskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
                     "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
                     "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
                     "start \"\" \"" + exe + "\"\r\n");
@@ -301,7 +301,7 @@ namespace ElhattabXRay
                 // the sensor service runs from the app's folder: stop it so its file can be replaced. If the files still
                 // can't be copied in, the download is kept (failed.txt) and tried again later, instead of being thrown away.
                 string script =
-                    "@echo off\r\n" +
+                    "@echo off\r\nchcp 65001 >nul\r\n" +
                     "taskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\n" +
                     "set tries=0\r\n" +
                     ":wait\r\n" +

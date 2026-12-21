@@ -142,7 +142,7 @@ namespace ElhattabXRay
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + UserExe + "\"") { UseShellExecute = false });
                 // remove the old folder once this copy has exited (we are still admin here)
                 string bat = Path.Combine(Path.GetTempPath(), "elhattab-xray-move.cmd");
-                File.WriteAllText(bat, "@echo off\r\nping 127.0.0.1 -n 6 >nul\r\nrd /s /q \"" + from + "\" >nul 2>&1\r\ndel \"%~f0\"\r\n");
+                File.WriteAllText(bat, "@echo off\r\nchcp 65001 >nul\r\nping 127.0.0.1 -n 6 >nul\r\nrd /s /q \"" + from + "\" >nul 2>&1\r\ndel \"%~f0\"\r\n");
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 Log.Write("Moved; the app now runs without admin rights from " + to);
                 return true;
@@ -183,7 +183,7 @@ namespace ElhattabXRay
                 const string rc = " /E /R:5 /W:3 /NP /NFL /NDL /NJH /NJS";
                 bool hasTrainer = Directory.Exists(oldTrainer);
                 var b = new System.Text.StringBuilder();
-                b.Append("@echo off\r\n");
+                b.Append("@echo off\r\nchcp 65001 >nul\r\n");
                 b.Append(":wait\r\ntasklist /FI \"PID eq " + pid + "\" | find \"" + pid + "\" >nul && (ping 127.0.0.1 -n 2 >nul & goto wait)\r\n");
                 b.Append("taskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nping 127.0.0.1 -n 3 >nul\r\n");
                 b.Append("robocopy \"" + oldProg + "\" \"" + prog + "\"" + rc + " >nul\r\nif errorlevel 8 goto fail\r\n");
