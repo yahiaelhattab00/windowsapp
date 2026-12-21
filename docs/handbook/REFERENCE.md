@@ -3,16 +3,16 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `eac9925` · 2026-12-21
+Commit: `4319a00` · 2026-12-21
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| ElhattabPortals | `ClinicBrowser/` | 1.4.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New look, the same as Elhattab X-Ray: a side bar on the left with Home, Messages, updates, full screen and Admin, a head |
+| ElhattabPortals | `ClinicBrowser/` | 1.5.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Activity log: Elhattab Portals now counts which buttons are used and what goes wrong on this PC (pages that fail to load |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.94.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The home page now shows today's patients from the clinic app's schedule, in time order, under "On the schedule today". |
+| Elhattab X-Ray | `XRay/` | 2.95.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Activity log: Elhattab X-Ray now counts which parts are used, how long things take and what goes wrong on this PC, and s |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -78,6 +78,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (faint 16-bit X-rays come out clear)
 - Self-test (sensor service never loses a picture)
 - Self-test (sensor shots are kept and listed)
+- Self-test (activity log - counting, masking, day file)
 - Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
 - Self-test (names typed with the wrong keyboard layout are found)
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
@@ -102,11 +103,13 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-lowdose` | low-dose clean-up and exposure reading on a made-up X-ray |
 | `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
 | `--selftest-capture` | sensor shots: raw copies, ledger, listing |
+| `--selftest-activity` | activity log: counting, masking, day file |
 
 ## `XRay/`
 
 | File | What it is |
 |---|---|
+| `Activity.cs` | Activity log (2.95): counts what is used on this PC and what goes wrong, one day at a time, so the doctor's Claude can read it and suggest fixes and updates. Kept in activity.json beside the settings (the last 10 days... |
 | `Anatomy.cs` | How Hataba places an X-ray in the mouth, the way Dr. Yahia does: 1. Turned the right way (as the X-ray is shown): crowns pointing down = upper jaw, crowns up = lower jaw. 2. The main tooth is in the middle. Its distal... |
 | `Assistant.cs` | One thing the assistant found, in the X-ray file's own pixels (so it stays put when the X-ray is turned). |
 | `Avatar.cs` | Male / female for each patient. KP Dental saves "male" for everyone unless changed, so a confirmed choice (made here) wins, then KP's "female", then a guess from the first name. |
@@ -222,6 +225,7 @@ Runs on pushes to: main, 'xray-*'
 
 | File | What it is |
 |---|---|
+| `Activity.cs` | Activity log (Elhattab Portals 1.5, same as Elhattab X-Ray 2.95): counts what is used on this PC and what goes wrong, one day at a time, so the doctor's Claude can read it and suggest fixes and updates. Kept in activi... |
 | `Config.cs` | Talks to AppLinks.gs in the clinic's Apps Script project (optional). |
 | `MainForm.cs` |  |
 | `Program.cs` |  |
@@ -260,6 +264,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-21 Elhattab X-Ray 2.95.0 and Elhattab Portals 1.5.0: activity log (features used, timings, errors, masked) sent hourly to the clinic app for Claude to read (#104)
+- 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Elhattab Portals 1.4.0: the same look as Elhattab X-Ray (includes 1.3.4 one sign-in) (#103)
 - 2026-12-20 Docs: refresh generated reference
 - 2026-12-21 Elhattab X-Ray 2.94.0: today's clinic schedule on the home page (#102)
@@ -273,5 +279,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-20 Docs: handbook for every app (incl. X-Ray and Hataba) + reference regenerated on every push
 - 2026-12-20 Elhattab X-Ray 2.91.0: Low dose - shorter timer, still a clean HD picture (#99)
 - 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)
-- 2026-12-19 Elhattab X-Ray 2.89.0: each X-ray shows who took it, like KP Dental's logins (#97)
-- 2026-12-19 Elhattab X-Ray 2.88.0: X-rays from another clinic's KP Dental no longer go to the patient open here (#96)
