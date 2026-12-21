@@ -1036,15 +1036,15 @@ namespace ElhattabXRay
                 sigs.Add(string.Join("\u0001", p.Id, p.Name, p.Code, p.Phone1, p.Phone2, p.Gender, p.AgeText, n.ToString(), t, S.IsPinned(p.Id) ? "1" : ""));
             }
             var old = Cards();
-            int keep = old.Count > 0 && gridRows == rows && old.Count == gridSigs.Count && sigs.Count >= old.Count && gridSigs.SequenceEqual(sigs.Take(old.Count)) ? old.Count : 0;
+            int kept = old.Count > 0 && gridRows == rows && old.Count == gridSigs.Count && sigs.Count >= old.Count && gridSigs.SequenceEqual(sigs.Take(old.Count)) ? old.Count : 0;
             string selId = sameKey && homeSel >= 0 && homeSel < old.Count ? old[homeSel].P.Id : null;
             int scroll = sameKey ? -grid.AutoScrollPosition.Y : 0;
             gridSigs.Clear(); gridSigs.AddRange(sigs); gridRows = rows;
-            if (selId == null || keep == 0) { if (homeSel >= 0 && homeSel < old.Count) old[homeSel].Kb = false; homeSel = -1; }
+            if (selId == null || kept == 0) { if (homeSel >= 0 && homeSel < old.Count) old[homeSel].Kb = false; homeSel = -1; }
             grid.SuspendLayout();
-            foreach (var c in grid.Controls.Cast<Control>().Where(c => keep == 0 || !(c is PatientCard)).ToList()) { grid.Controls.Remove(c); c.Dispose(); }
-            for (int i = 0; i < keep; i++) { old[i].P = list[i]; old[i].Invalidate(); }
-            foreach (var p in list.Take(max).Skip(keep))
+            foreach (var c in grid.Controls.Cast<Control>().Where(c => kept == 0 || !(c is PatientCard)).ToList()) { grid.Controls.Remove(c); c.Dispose(); }
+            for (int i = 0; i < kept; i++) { old[i].P = list[i]; old[i].Invalidate(); }
+            foreach (var p in list.Take(max).Skip(kept))
             {
                 int n; counts.TryGetValue(p.Id, out n);
                 string t; last.TryGetValue(p.Id, out t);
@@ -1066,8 +1066,8 @@ namespace ElhattabXRay
             }
             grid.ResumeLayout();
             if (rows) { SizeRows(); grid.PerformLayout(); SizeRows(); }
-            if (keep == 0 || !sameKey) try { grid.AutoScrollPosition = new Point(0, scroll); } catch { }
-            if (selId != null && keep == 0)
+            if (kept == 0 || !sameKey) try { grid.AutoScrollPosition = new Point(0, scroll); } catch { }
+            if (selId != null && kept == 0)
             {
                 var now = Cards(); int at = now.FindIndex(c => c.P.Id == selId);
                 if (at >= 0) { homeSel = at; now[at].Kb = true; now[at].Invalidate(); }
