@@ -67,7 +67,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | What | Where |
 |---|---|
 | Program | `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (Settings → "The program" → Move… can move it) |
-| Settings, logs, update files, Hataba's files | `C:\ProgramData\ElhattabXRay` (or where "Move…" put it): `settings.json` (+ `.bak`), `log.txt`, `crash.txt`, `crashes.txt`, `recycle-bin.json`, `rollback\`, `sensor-driver\` |
+| Settings, logs, update files, Hataba's files | `C:\ProgramData\ElhattabXRay` (or where "Move…" put it): `settings.json` (+ `.bak`), `log.txt`, `crash.txt`, `crashes.txt`, `activity.json` (activity log, last 10 days), `recycle-bin.json`, `rollback\`, `sensor-driver\` |
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
 | Hataba's shared brain | `<KP folder>\.elhattab\hataba\brain` (all PCs), or this PC only; trainer files in `%LOCALAPPDATA%\ElhattabXRay\trainer` |
@@ -84,6 +84,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Patients not syncing with the clinic app | Settings → Clinic app: status line; link the PC again with a new code. After failures it waits 5 → 60 minutes. Also check the clinic app's daily limit (clinic handbook, "Fixing"). |
 | Update never installs | Settings → About → Check for updates; `log.txt` says why. The release must have the zip and tag `xr-v<version>`. |
 | A release workflow failed | GitHub → Actions → the failed run: the self-test step prints its `report.txt`. |
+| Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+): each PC counts features used, timings and errors (masked) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |
 | Hataba misbehaves | Settings → Hataba card (quiet rules, Do Not Disturb, light mode for slow PCs). His brain is optional; delete the shared brain folder to go back to the built-in rules. |
 
 Rules when fixing: smallest change, never delete X-rays or patient records, keep self-tests passing, add a self-test for

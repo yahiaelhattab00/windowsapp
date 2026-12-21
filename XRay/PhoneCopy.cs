@@ -178,7 +178,7 @@ namespace ElhattabXRay
                 var r = Call(HttpMethod.Put, "/_xr/up?i=" + Uri.EscapeDataString(id), token, null, body, new Dictionary<string, string> {
                     { "x-thumb-length", c.Thumb.Length.ToString() }, { "x-width", c.W.ToString() }, { "x-height", c.H.ToString() } });
                 if (r == null) { if (lastCode == 413 || lastCode == 415) lock (L) { lg.Skip.Add(key); lg.Need.Remove(id); } else if (lastCode == 404) lock (L) { lg.Need.Remove(id); lg.Digest = ""; } else break; }
-                else { lock (L) { lg.Need.Remove(id); lg.Sent++; } done++; }
+                else { lock (L) { lg.Need.Remove(id); lg.Sent++; } done++; Activity.Use("phone_copy.sent"); }
                 Thread.Sleep(Light.On ? 3000 : 1000);
             }
             if (lg.Skip.Count > 2000) lock (L) lg.Skip.RemoveRange(0, lg.Skip.Count - 2000);

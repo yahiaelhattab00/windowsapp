@@ -433,6 +433,7 @@ namespace ElhattabXRay
             var ab = Add("About");
             ab.Row("Version", "Elhattab X-Ray v" + Updater.CurrentText + " · updates install by themselves when the PC is free, or at the next start");
             ab.Row("Settings and logs", Settings.Dir);
+            ab.Row("Activity log", "Counts what is used on this PC and what goes wrong (no patient names, phones or X-rays) and sends it to the clinic app about once an hour, so Claude can suggest fixes and updates." + (Activity.Status != "" ? " Last: " + Activity.Status + "." : ""), Tg(!S.ActivityOff, v => S.ActivityOff = !v));
             ab.Row("Passcode for Settings", "Settings open only with your passcode (they stay open 10 minutes after). Each PC keeps its own passcode.", Tg(!S.SettingsUnlocked, v => S.SettingsUnlocked = !v));
             ab.Row("", null, null, Buttons(Btn("Change passcode", () => Passcode.Change(FindForm()), "\uE72E")));
             ab.Row("", null, null, Buttons(Btn("Check for updates", () => { var c = CheckUpdates; if (c != null) c(); }, ""),

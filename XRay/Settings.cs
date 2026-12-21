@@ -135,6 +135,7 @@ namespace ElhattabXRay
         public int ImageTuning { get; set; }             // version of the image look the default style was last set for
         public int LightMode { get; set; }               // light mode for slower PCs: 0 Auto (on by itself on a slow PC), 1 On, 2 Off (this PC)
         public int ZoomSpeed { get; set; }               // X-ray zoom per wheel notch: 0 Gentle (default), 1 Normal, 2 Fast (the old feel)
+        public bool ActivityOff { get; set; }            // 2.95 activity log off on this PC (Activity.cs)
         public int PhoneCopies { get; set; }             // 2.77 phone copies for the clinic app: 0 Last 12 months (default), 1 Last 3 months, 2 All, 3 Off
         public int UiZoom { get; set; }                  // UI size in percent: 90, 100 (0 = 100), 110, 120
         public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue
@@ -455,6 +456,7 @@ namespace ElhattabXRay
                 }
             }
             catch { }
+            if (ex != null) Activity.Error(msg, ex);         // 2.95: every logged error is counted in the activity log
         }
     }
     /// <summary>A look saved under a name in the viewer (Presets ▾), usable on any X-ray.</summary>

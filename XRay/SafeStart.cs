@@ -71,6 +71,7 @@ namespace ElhattabXRay
         /// <summary>Writes a fatal error down (full details in crash.txt) so the next start can be a safe one.</summary>
         public static void Crashed(string where, Exception ex, bool count = true)
         {
+            if (count) try { Activity.Crash(where, ex); } catch { }
             try
             {
                 Directory.CreateDirectory(Dir);

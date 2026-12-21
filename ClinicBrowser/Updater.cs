@@ -216,6 +216,7 @@ namespace ElhattabPortals
                 }
             }
             catch { }
+            if (ex != null) Activity.Error(msg, ex);         // 1.5: every logged error is counted in the activity log
         }
     }
 }

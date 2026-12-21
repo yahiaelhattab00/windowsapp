@@ -47,6 +47,14 @@ namespace ElhattabPortals
             Activated += (s, e) => FocusActive();
             DpiChanged += (s, e) => LayoutViews();
             SetupTray();
+            // 1.5 activity log: what is used and what fails on this PC, for the doctor's Claude (Activity.cs)
+            try
+            {
+                Activity.IsOff = () => cfg.ActivityOff;
+                Activity.Start();
+                Shown += (s, e) => { try { Activity.Took("start", (long)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { } };
+            }
+            catch (Exception ex) { Log.Write("Activity log", ex); }
             idleTimer = new System.Windows.Forms.Timer { Interval = 30000 };
             idleTimer.Tick += async (s, e) =>
             {
@@ -281,7 +289,7 @@ namespace ElhattabPortals
                     {
                         // the website answered, so the internet works: never say "no internet" here
                         t.Fails++;
-                        Log.Write("Website answered " + code + " for " + t.Link.Title);
+                        Log.Write("Website answered " + code + " for " + t.Link.Title); Activity.Error("website_answered", "HTTP " + code);
                         if (code != 503)        // 503 = the clinic server's own page (for example "daily limit reached"): show it as it is
                         {
                             t.Offline = true;
@@ -292,7 +300,7 @@ namespace ElhattabPortals
                     else if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !t.Offline)
                     {
                         t.Offline = true; t.Fails++;
-                        Log.Write("Could not load " + t.Link.Title + " (" + e.WebErrorStatus + ")");
+                        Log.Write("Could not load " + t.Link.Title + " (" + e.WebErrorStatus + ")"); Activity.Error("could_not_load", e.WebErrorStatus.ToString());
                         int wait = Math.Min(60, 5 * (1 << Math.Min(t.Fails - 1, 4)));      // 5, 10, 20, 40, 60 seconds
                         cw.NavigateToString(OfflineHtml.Replace("{{WAIT}}", wait.ToString()));
                     }
@@ -358,6 +366,7 @@ namespace ElhattabPortals
             Dictionary<string, object> m;
             try { m = ser.Deserialize<Dictionary<string, object>>(json); } catch { return; }
             string a = Str(m, "a");
+            if (a != "") Activity.Use("ui." + a);
             var cw = active == null ? null : active.View.CoreWebView2;
             switch (a)
             {
@@ -420,7 +429,7 @@ namespace ElhattabPortals
             var links = new List<object>();
             foreach (var l in cfg.Links) links.Add(new Dictionary<string, object> { { "title", l.Title }, { "url", l.Url }, { "refresh", l.Refresh } });
             Send(new Dictionary<string, object> { { "t", "pinResult" }, { "ok", true } });
-            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff }, { "trayOn", cfg.TrayOn }, { "startFull", cfg.StartFull }, { "idleMin", cfg.IdleMinutes } });
+            Send(new Dictionary<string, object> { { "t", "adminData" }, { "links", links }, { "syncUrl", cfg.SyncUrl ?? "" }, { "startWithWindows", GetStartup() }, { "version", Updater.CurrentText }, { "boardOn", !cfg.BoardOff }, { "trayOn", cfg.TrayOn }, { "startFull", cfg.StartFull }, { "idleMin", cfg.IdleMinutes }, { "actOn", !cfg.ActivityOff }, { "actStatus", Activity.Status } });
         }
 
         static List<LinkItem> ReadLinks(object o)
@@ -451,6 +460,7 @@ namespace ElhattabPortals
                 cfg.BoardOff = m.ContainsKey("boardOn") && m["boardOn"] is bool && !(bool)m["boardOn"];
                 cfg.StartFull = !(m.ContainsKey("startFull") && m["startFull"] is bool && !(bool)m["startFull"]);
                 cfg.TrayOn = !(m.ContainsKey("trayOn") && m["trayOn"] is bool && !(bool)m["trayOn"]);
+                cfg.ActivityOff = m.ContainsKey("actOn") && m["actOn"] is bool && !(bool)m["actOn"];
                 if (tray != null) tray.Visible = cfg.TrayOn;
                 int im; if (int.TryParse(Str(m, "idleMin"), out im) && im >= 0 && im <= 600) cfg.IdleMinutes = im;
                 string np = Str(m, "newPin"); if (np.Length >= 4) cfg.SetPin(np);
@@ -523,7 +533,7 @@ namespace ElhattabPortals
         {
             try
             {
-                Log.Write("Portal process problem in " + t.Link.Title + ": " + e.ProcessFailedKind);
+                Log.Write("Portal process problem in " + t.Link.Title + ": " + e.ProcessFailedKind); Activity.Error("portal_process", e.ProcessFailedKind.ToString());
                 if (quitting) return;
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { RestartApp("browser engine stopped"); return; }
                 if ((DateTime.Now - t.RecoverStart).TotalMinutes > 2) { t.RecoverStart = DateTime.Now; t.Recoveries = 0; }
