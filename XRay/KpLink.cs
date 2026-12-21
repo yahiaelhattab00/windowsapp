@@ -27,6 +27,7 @@ namespace ElhattabXRay
         readonly List<string> pending = new List<string>();
         DateTime lastEvent = DateTime.MinValue, capturedAt = DateTime.MinValue, lastStart = DateTime.MinValue;
         volatile bool stop;
+        DateTime lastWatchTry = DateTime.Now;
         AutomationElement btn; DateTime lastScan = DateTime.MinValue;
         bool warnedUnsupported;
 
@@ -89,6 +90,12 @@ namespace ElhattabXRay
             while (!stop)
             {
                 Thread.Sleep(200);
+                // the clinic server was off or restarted: look for its folder again every 30 seconds, so KP Dental's new X-rays keep arriving
+                if (!Watching && (DateTime.Now - lastWatchTry).TotalSeconds >= 30)
+                {
+                    lastWatchTry = DateTime.Now;
+                    try { if (Directory.Exists(WatchRoot())) StartWatcher(); } catch (Exception ex) { Log.Write("Folder watch retry", ex); }
+                }
                 List<string> batch = null;
                 lock (gate)
                 {

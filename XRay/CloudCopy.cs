@@ -142,7 +142,10 @@ namespace ElhattabXRay
                 {
                     if (File.Exists(db))
                     {
-                        string sig = new FileInfo(db).LastWriteTimeUtc.Ticks.ToString();
+                        // KP's newest records can be in the -wal file only: its time counts too, or a day's work could wait for the next copy
+                        long at = new FileInfo(db).LastWriteTimeUtc.Ticks; var wal = new FileInfo(db + "-wal");
+                        if (wal.Exists && wal.Length > 0) at = Math.Max(at, wal.LastWriteTimeUtc.Ticks);
+                        string sig = at.ToString();
                         string key = target.Id + "|db-snapshot";
                         string had; done.TryGetValue(key, out had);
                         if (had != sig)

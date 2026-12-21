@@ -123,6 +123,9 @@ namespace ElhattabXRay
         /// <summary>Drops what was read, so the next look reads KP's database again.</summary>
         public void Forget() { lock (L) { cache = null; sqlStats = null; cacheStamp = DateTime.MinValue; } }
 
+        /// <summary>Can KP's database be reached now? (The clinic server may be off.) Can take long on a dead network: not for the window's thread.</summary>
+        public bool Reachable() { try { return File.Exists(dbPath); } catch { return false; } }
+
         /// <summary>True when KP Dental (or anyone) changed the database since it was last read.</summary>
         public bool ChangedOnDisk()
         {
@@ -192,8 +195,8 @@ namespace ElhattabXRay
         void SaveExtras()
         {
             // one save at a time, so the same .tmp file isn't written by two threads and an older copy can't land after a newer one
-            try { lock (extrasSave) { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(ExtrasPath, t, true); } }
-            catch (Exception ex) { Log.Write("Could not save " + ExtrasPath, ex); }
+            try { lock (extrasSave) { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(ExtrasPath, t, true); } Store.NoteSave(ExtrasPath, null, null); }
+            catch (Exception ex) { Store.NoteSave(ExtrasPath, ex, SaveExtras); }
         }
 
         // ------------------------------------------------------------------ patients
@@ -791,7 +794,8 @@ namespace ElhattabXRay
             System.Threading.Tasks.Task.Run(() => { try { var d = Assistant.SharedDir; if (d != null) SyncExtras(d); } catch { } });
         }
 
-        bool extrasDirty = true;
+        volatile bool extrasDirty = true;
+        readonly Dictionary<string, string> extrasRead = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // the other PCs' files as last read (size and time): unchanged ones aren't read again
         static readonly object extrasSync = new object();
         /// <summary>Shares this PC's X-ray settings (turns the KP database can't hold, looks, marks, series, removed X-rays)
         /// with the other PCs: each PC writes its own file; the newest change to each X-ray wins.</summary>
@@ -807,6 +811,8 @@ namespace ElhattabXRay
                 foreach (var file in Directory.GetFiles(dir, "*.json"))
                 {
                     if (string.Equals(Path.GetFileNameWithoutExtension(file), me, StringComparison.OrdinalIgnoreCase)) continue;
+                    var fi = new FileInfo(file); string stamp = fi.Length + ":" + fi.LastWriteTimeUtc.Ticks, seen;
+                    if (extrasRead.TryGetValue(file, out seen) && seen == stamp) continue;
                     Extras o;
                     try { o = Json().Deserialize<Extras>(File.ReadAllText(file, Encoding.UTF8)); } catch (Exception ex) { Log.Write("X-ray settings from " + Path.GetFileName(file) + " could not be read", ex); continue; }
                     if (o == null) continue;
@@ -822,13 +828,14 @@ namespace ElhattabXRay
                         if (o.Series != null)
                             foreach (var s in o.Series) if (s != null && !extras.Series.Any(x => x.Id == s.Id)) { extras.Series.Add(s); changed = true; }
                     }
+                    extrasRead[file] = stamp;
                 }
                 if (changed) { SaveExtras(); extrasDirty = true; }
                 if (extrasDirty)
                 {
-                    string t; lock (L) t = Json().Serialize(extras);
-                    Store.WriteAtomic(Path.Combine(dir, me + ".json"), t);
-                    extrasDirty = false;
+                    extrasDirty = false;       // before reading them, so a change made while the file is written goes with the next one
+                    try { string t; lock (L) t = Json().Serialize(extras); Store.WriteAtomic(Path.Combine(dir, me + ".json"), t); }
+                    catch { extrasDirty = true; throw; }
                 }
             }
             finally { System.Threading.Monitor.Exit(extrasSync); }

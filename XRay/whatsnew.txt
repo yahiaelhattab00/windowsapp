@@ -1,3 +1,5 @@
-Activity log: Elhattab X-Ray now counts which parts are used, how long things take and what goes wrong on this PC, and sends it to the clinic app about once an hour, so Claude can suggest fixes and updates.
-It never sends patient names, phone numbers, money or X-rays: only counts, timings, the version and error messages with numbers and names hidden.
-You can turn it off in Settings → About → Activity log, or for every PC in the clinic app (Settings → Activity log).
+X-rays start right under their date again: the big empty space under each day on a patient's page is gone.
+The patients list keeps its place: a sync or a new X-ray no longer jumps you back to the top, and "Show more" brings the rest of a long list.
+No match? You can add what you typed as a new patient with one click. The search box says what it searches, and the Inbox button shows how many X-rays wait.
+New warning line at the top if a change could not be written to the disk (it is tried again by itself), the clinic server is off, or a disk is nearly full.
+If the clinic server restarts, this PC finds KP Dental's new X-rays again by itself.

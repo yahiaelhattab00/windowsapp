@@ -43,6 +43,13 @@ namespace ElhattabXRay
         public static Font F(string family, float size) { return new Font(family, size * Zoom); }
         public static Font F(string family, float size, FontStyle style) { return new Font(family, size * Zoom, style); }
 
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
+        /// <summary>Dark scroll bars on a scrolling panel in the dark theme (they stayed white).</summary>
+        public static void DarkBars(Control c)
+        {
+            if (Dark) c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+        }
+
         public static void SetZoom(int percent)
         {
             if (Array.IndexOf(ZoomSteps, percent) < 0) percent = 100;
@@ -370,6 +377,9 @@ namespace ElhattabXRay
     {
         public string Glyph; public bool Active; bool hover;
         public Image Pic;                 // a picture instead of a glyph (Hataba)
+        int badge;
+        /// <summary>A small orange number on the button (X-rays waiting in the Inbox); 0 = none.</summary>
+        public int Badge { get { return badge; } set { if (badge != value) { badge = value; Invalidate(); } } }
         public RailButton(string glyph, string tip, ToolTip tt)
         {
             Glyph = glyph;
@@ -393,6 +403,14 @@ namespace ElhattabXRay
                 return;
             }
             TextRenderer.DrawText(g, Glyph, Theme.Icons, ClientRectangle, Active ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (badge > 0)
+            {
+                string t = badge > 99 ? "99+" : badge.ToString();
+                int h = Theme.Z(18), w = Math.Max(h, TextRenderer.MeasureText(t, Theme.Caps).Width + 2);
+                var r = new Rectangle(Width - w - 1, 1, w, h);
+                using (var p = Theme.Round(r, h / 2f)) using (var b = new SolidBrush(Theme.Orange)) g.FillPath(b, p);
+                TextRenderer.DrawText(g, t, Theme.Caps, r, Color.FromArgb(30, 24, 10), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
         }
     }
 
@@ -461,27 +479,25 @@ namespace ElhattabXRay
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
         readonly Label hint = new Label { Text = "Ctrl K", AutoSize = true, Font = Theme.Small };
         readonly Label icon = new Label { Text = "", Font = Theme.F("Segoe MDL2 Assets", 12f), AutoSize = true };
-        readonly Label place = new Label { AutoSize = true, Font = Theme.F("Segoe UI", 12f) };
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
         public SearchBox(string placeholder)
         {
             Radius = 26; Height = 54; Padding = new Padding(0);
-            place.Text = placeholder;
-            Controls.Add(icon); Controls.Add(Box); Controls.Add(hint); Controls.Add(place);
-            place.Click += (s, e) => Box.Focus();
-            Box.TextChanged += (s, e) => place.Visible = Box.Text == "";
+            Controls.Add(icon); Controls.Add(Box); Controls.Add(hint);
+            // Windows' own hint inside the box, shown with the cursor in it too (a label behind the box was never seen)
+            Box.HandleCreated += (s, e) => SendMessage(Box.Handle, 0x1501, (IntPtr)1, placeholder);
             Resize += (s, e) => Layout_();
         }
         void Layout_()
         {
             icon.Location = new Point(20, (Height - icon.Height) / 2);
             Box.Location = new Point(52, (Height - Box.Height) / 2); Box.Width = Math.Max(50, Width - 140);
-            place.Location = new Point(50, (Height - place.Height) / 2);
             hint.Location = new Point(Width - hint.Width - 22, (Height - hint.Height) / 2);
         }
         public void Recolor()
         {
-            Box.BackColor = icon.BackColor = hint.BackColor = place.BackColor = Theme.Panel;
-            Box.ForeColor = Theme.Text; icon.ForeColor = place.ForeColor = hint.ForeColor = Theme.Dim;
+            Box.BackColor = icon.BackColor = hint.BackColor = Theme.Panel;
+            Box.ForeColor = Theme.Text; icon.ForeColor = hint.ForeColor = Theme.Dim;
             Invalidate();
         }
     }
@@ -549,8 +565,9 @@ namespace ElhattabXRay
         {
             DateTime d; if (!Store.TryDateTime(when, out d)) return "No X-rays yet";
             var span = DateTime.Now - d;
-            if (span.TotalMinutes < 60) return "just now";
-            if (span.TotalDays < 1) return (int)span.TotalHours + " hours ago";
+            if (span.TotalMinutes < 5) return "just now";
+            if (span.TotalMinutes < 60) return (int)span.TotalMinutes + " minutes ago";
+            if (span.TotalDays < 1) return (int)span.TotalHours + (span.TotalHours < 2 ? " hour ago" : " hours ago");
             if (span.TotalDays < 2) return "yesterday";
             if (span.TotalDays < 31) return (int)span.TotalDays + " days ago";
             if (span.TotalDays < 365) { int m = (int)(span.TotalDays / 30.4); return m + (m == 1 ? " month ago" : " months ago"); }
@@ -581,7 +598,7 @@ namespace ElhattabXRay
             // count + when
             TextRenderer.DrawText(g, Count.ToString(), Theme.F("Segoe UI Semibold", 18f), new Point(Theme.Z(14), Theme.Z(86)), Theme.Text);
             int nw = TextRenderer.MeasureText(Count.ToString(), Theme.F("Segoe UI Semibold", 18f)).Width;
-            TextRenderer.DrawText(g, "X-rays", Theme.Small, new Point(Theme.Z(12) + nw, Theme.Z(98)), Theme.Dim);
+            TextRenderer.DrawText(g, Count == 1 ? "X-ray" : "X-rays", Theme.Small, new Point(Theme.Z(12) + nw, Theme.Z(98)), Theme.Dim);
             TextRenderer.DrawText(g, Ago(Last), Theme.Small, new Point(Theme.Z(16), Theme.Z(122)), Theme.Dim);
             // arrow
             using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34));

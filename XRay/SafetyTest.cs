@@ -56,6 +56,20 @@ namespace ElhattabXRay
                 check(l.Patients().Any(p => p.Name == "Test patient"), "a damaged data file opens from its last good copy, not empty");
                 check(Directory.GetFiles(lib, "xray-data.json.bad-*").Length == 1, "the damaged file is kept aside, not written over");
 
+                // 4b. a save that can't be written (file held by another program, disk full) is noticed, kept in memory and written later
+                string held = Path.Combine(root, "held"); Directory.CreateDirectory(held);
+                var hl = new LocalLibrary(held);
+                hl.SavePatient(new Patient { Id = "h1", Name = "First" });
+                check(Store.SaveError == null, "a save that worked leaves no warning");
+                using (new FileStream(Path.Combine(held, "xray-data.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    hl.SavePatient(new Patient { Id = "h2", Name = "Second" });
+                    check(Store.SaveError != null, "a save that failed is noticed, not only logged");
+                    check(!Store.RetrySaves(), "the warning stays while the file still can't be written");
+                }
+                check(Store.RetrySaves() && Store.SaveError == null, "the failed save works again once the file is free");
+                check(new LocalLibrary(held).Patients().Count == 2, "nothing entered while saving failed is lost");
+
                 // 5. clinic app: empty never wipes
                 var pt = new Patient { Id = "p1", Name = "Old name", Phone1 = "0100", Address = "Damietta", MedicalHistory = "allergy note" };
                 ClinicSync.Fill(pt, new Dictionary<string, object> { { "n", "" }, { "p1", "" }, { "a", "" }, { "m", "" } });

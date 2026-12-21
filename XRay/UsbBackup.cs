@@ -154,7 +154,7 @@ namespace ElhattabXRay
                 done++;
                 if (done % 50 == 0) Say("Backing up to " + PlaceNames[place] + "… " + done + " of " + ids.Count + " patients");
                 List<XImage> list;
-                try { list = Store.ImagesOf(pid, true); } catch (Exception ex) { Log.Write("USB backup: X-rays of " + pid + " unreadable", ex); continue; }
+                try { list = Store.ImagesOf(pid, true); } catch (Exception ex) { failed++; if (firstError == null) firstError = ex.Message; Log.Write("USB backup: X-rays of " + pid + " unreadable", ex); continue; }
                 foreach (var x in list)
                 {
                     if (x.PatientId == "filed-to-kp") continue;

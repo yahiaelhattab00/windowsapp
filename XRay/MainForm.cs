@@ -379,10 +379,10 @@ namespace ElhattabXRay
             // KP Dental may add patients or X-rays at any time: refresh when its database changes
             kpTimer.Tick += (s, e) =>
             {
-                var kl = Store.Lib as KpLibrary;
-                if (kl != null && kl.ChangedOnDisk()) QueueRefresh();
+                CheckKp();
             };
             kpTimer.Start();
+            var health = new Timer { Interval = 30000 }; health.Tick += (s, e) => CheckHealth(false); health.Start(); CheckHealth(false);
             if (Store.OpenError != null) { Balloon("KP Dental's data folder can't be used: " + Store.OpenError); Store.OpenError = null; }
             else if (Store.Lib.IsKp && !S.KpRecoveryAsked) BeginInvoke((Action)(() => AskRecovery(false)));
         }
@@ -406,7 +406,7 @@ namespace ElhattabXRay
                 if (OursInFront()) lastUsed = DateTime.Now;
                 if (!updateReady || (DateTime.Now - lastXray).TotalMinutes < 10) return;
                 if (Idle.Seconds() < 600) return;
-                if (Capturing()) return;
+                if (Capturing() || Store.SaveError != null) return;
                 if (!Updater.AutoInstallAllowed()) return;
                 Updater.NoteAutoInstall();
                 Log.Write("Installing the update while the PC is free");
@@ -506,6 +506,7 @@ namespace ElhattabXRay
             statsPage = new StatsPage(S) { OpenPatient = p => OpenPatient(p) };
             content.Controls.Add(statsPage);
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
+            content.Controls.Add(BuildWarnBar());
 
             Controls.Add(content); Controls.Add(rail);
             // UI size: every box of the window grows or shrinks with the text (built at normal size, then scaled once)
@@ -641,6 +642,7 @@ namespace ElhattabXRay
 
             grid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back, Padding = new Padding(0, 4, 0, 10) };
             grid.Resize += (s, e) => SizeRows();
+            Theme.DarkBars(grid); gridSigs.Clear(); homeSel = -1;
 
             home.Controls.Add(grid); home.Controls.Add(listHeader); home.Controls.Add(noteRow); home.Controls.Add(tools); home.Controls.Add(recentRow); home.Controls.Add(scheduleRow); home.Controls.Add(searchRow); home.Controls.Add(hello);
         }
@@ -888,6 +890,8 @@ namespace ElhattabXRay
             seriesPanel.Controls.Add(mount); seriesPanel.Controls.Add(guide); seriesPanel.Controls.Add(sHead);
 
             thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
+            Theme.DarkBars(thumbs);
+            thumbs.Resize += (s, e) => { int w = DayWidth(); foreach (var h in thumbs.Controls.OfType<Label>()) if (!h.AutoSize && h.Width != w) h.Width = w; };
             photoStrip = new PhotoStrip { Dock = DockStyle.Bottom, Visible = false };
             xrays.Controls.Add(thumbs); xrays.Controls.Add(photoStrip); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(BuildUndoBar()); xrays.Controls.Add(selBar); xrays.Controls.Add(xHead);
 
@@ -920,8 +924,11 @@ namespace ElhattabXRay
         void OpenPatient(Patient p)
         {
             Activity.Use("patient.open");
+            if (kpAway != null) { ShowWarnings(); return; }
             var before = current;
-            current = Store.GetPatient(p.Id) ?? p;
+            Patient fresh;
+            try { fresh = Store.GetPatient(p.Id); } catch (Exception ex) when (KpTrouble(ex)) { return; }
+            current = fresh ?? p;
             inboxSelected = false;
             if (before == null || before.Id != current.Id) { activeSeries = null; nextSlot = 0; pendingTeeth = Session.WorkingOn(current.Id); showRemoved = false; }
             if (before == null || before.Id != current.Id) { severalTgl.Checked = S.SeveralByDefault; selectMode = false; selected.Clear(); thumbSel = -1; Chairside.Greet(current); }
@@ -948,7 +955,16 @@ namespace ElhattabXRay
         // ------------------------------------------------------------------ patients page
         void FillPatients()
         {
-            if (!onHome) { homeDirty = true; return; }
+            if (!onHome || kpAway != null) { homeDirty = true; return; }
+            try { FillPatientsNow(); }
+            catch (Exception ex) when (KpTrouble(ex)) { homeDirty = true; }
+        }
+
+        // what the patients page shows now: the same list again (a sync, a new X-ray elsewhere) keeps its cards, scroll place and highlight
+        readonly List<string> gridSigs = new List<string>(); string gridKey = ""; bool gridRows; int gridMax;
+
+        void FillPatientsNow()
+        {
             homeDirty = false;
             bool searching = search.Text.Trim() != "";
             var list = Store.Search(search.Text, sort == "count" ? "recent" : sort);
@@ -992,7 +1008,7 @@ namespace ElhattabXRay
             stPatients.Value = total.ToString("N0"); stPatients.Invalidate();
             stXrays.Value = counts.Where(kv => kv.Key != "").Sum(kv => kv.Value).ToString("N0"); stXrays.Invalidate();
             int inbox; counts.TryGetValue("", out inbox);
-            rbInbox.Glyph = "\uE715"; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
+            rbInbox.Glyph = "\uE715"; rbInbox.Badge = inbox; tips.SetToolTip(rbInbox, inbox > 0 ? "Inbox – " + inbox + " X-rays not filed yet" : "Inbox");
 
             bool rows = S.PatientView == 1;
             if (viewSeg != null) viewSeg.SetQuiet(rows ? 1 : 0);
@@ -1005,12 +1021,30 @@ namespace ElhattabXRay
             }
             if (hideEmptyTgl != null && hideEmptyTgl.Checked != S.HideEmptyPatients) hideEmptyTgl.Checked = S.HideEmptyPatients;
 
-            int max = rows ? 600 : 240;
-            homeSel = -1;
-            grid.SuspendLayout();
-            foreach (Control c in grid.Controls.Cast<Control>().ToList()) c.Dispose();
-            grid.Controls.Clear();
+            string key = search.Text.Trim() + "|" + sort + "|" + FiltersOn + "|" + S.PatientSeenDays + "|" + S.HideEmptyPatients + "|" + rows;
+            bool sameKey = key == gridKey; gridKey = key;
+            // cards are added a page at a time; Windows can't place controls lower than about 32,000 pixels, so there is an end to it
+            int step = rows ? 400 : 240;
+            int across = rows ? 1 : Math.Max(1, grid.ClientSize.Width / Theme.Z(246));
+            int cap = Math.Max(step / 2, 30000 / (rows ? PatientCard.RowHeight + Theme.Z(4) : Theme.Z(164)) * across);
+            if (!sameKey || gridMax < step) gridMax = step;
+            int max = Math.Min(gridMax, cap);
+            var sigs = new List<string>(Math.Min(max, list.Count));
             foreach (var p in list.Take(max))
+            {
+                int n; counts.TryGetValue(p.Id, out n); string t; last.TryGetValue(p.Id, out t);
+                sigs.Add(string.Join("\u0001", p.Id, p.Name, p.Code, p.Phone1, p.Phone2, p.Gender, p.AgeText, n.ToString(), t, S.IsPinned(p.Id) ? "1" : ""));
+            }
+            var old = Cards();
+            int keep = old.Count > 0 && gridRows == rows && old.Count == gridSigs.Count && sigs.Count >= old.Count && gridSigs.SequenceEqual(sigs.Take(old.Count)) ? old.Count : 0;
+            string selId = sameKey && homeSel >= 0 && homeSel < old.Count ? old[homeSel].P.Id : null;
+            int scroll = sameKey ? -grid.AutoScrollPosition.Y : 0;
+            gridSigs.Clear(); gridSigs.AddRange(sigs); gridRows = rows;
+            if (selId == null || keep == 0) { if (homeSel >= 0 && homeSel < old.Count) old[homeSel].Kb = false; homeSel = -1; }
+            grid.SuspendLayout();
+            foreach (var c in grid.Controls.Cast<Control>().Where(c => keep == 0 || !(c is PatientCard)).ToList()) { grid.Controls.Remove(c); c.Dispose(); }
+            for (int i = 0; i < keep; i++) { old[i].P = list[i]; old[i].Invalidate(); }
+            foreach (var p in list.Take(max).Skip(keep))
             {
                 int n; counts.TryGetValue(p.Id, out n);
                 string t; last.TryGetValue(p.Id, out t);
@@ -1023,18 +1057,138 @@ namespace ElhattabXRay
                 };
                 grid.Controls.Add(card);
             }
+            if (list.Count == 0) grid.Controls.Add(EmptyCard(searching, total, hiddenEmpty + hiddenOther));
+            else if (list.Count > max && max < cap)
+            {
+                var more = Theme.Btn("Show more  ·  " + (list.Count - max).ToString("N0") + " left", (s, e) => BeginInvoke((Action)(() => { gridMax += step; search.Focus(); FillPatients(); })));
+                more.Glyph = "\uE70D"; more.Height = Theme.Z(44); more.AutoWidth(); more.TabStop = false; more.Margin = new Padding(0, Theme.Z(8), 0, Theme.Z(16));
+                grid.Controls.Add(more);
+            }
             grid.ResumeLayout();
             if (rows) { SizeRows(); grid.PerformLayout(); SizeRows(); }
+            if (keep == 0 || !sameKey) try { grid.AutoScrollPosition = new Point(0, scroll); } catch { }
+            if (selId != null && keep == 0)
+            {
+                var now = Cards(); int at = now.FindIndex(c => c.P.Id == selId);
+                if (at >= 0) { homeSel = at; now[at].Kb = true; now[at].Invalidate(); }
+            }
 
             string hiddenText = hiddenEmpty + hiddenOther == 0 ? "" :
                 (hiddenEmpty > 0 && hiddenOther == 0 ? hiddenEmpty + " with no X-rays hidden" : (hiddenEmpty + hiddenOther) + " hidden by the filter") + " · search finds them";
             string shown = list.Count.ToString("N0") + (list.Count == 1 ? " patient" : " patients");
             if (list.Count == 0)
                 gridNote.Text = searching ? "No patient matches \"" + search.Text.Trim() + "\"." : total == 0 ? "No patients yet. Add one with New patient." : "No patients shown · " + hiddenText;
-            else if (list.Count > max) gridNote.Text = "Showing " + max + " of " + list.Count.ToString("N0") + " — search to find the rest";
+            else if (list.Count > max) gridNote.Text = "Showing " + max + " of " + list.Count.ToString("N0") + (max < cap ? "   ·   Show more is at the end of the list, or type to search" : "   ·   type to search for the rest");
             else if (inbox > 0) gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : "") + "   ·   " + inbox + " X-ray(s) waiting in the Inbox";
             else gridNote.Text = shown + (hiddenText != "" ? " (" + hiddenText + ")" : searching ? "" : "   ·   type to search, arrow keys to move, Enter to open, right-click for options");
             gridNote.ForeColor = inbox > 0 && list.Count <= max ? Theme.Orange : Theme.Dim;
+        }
+
+        /// <summary>Shown instead of an empty page: why nothing is here and the one button that helps.</summary>
+        Control EmptyCard(bool searching, int total, int hidden)
+        {
+            string q = search.Text.Trim();
+            string title = searching ? "No patient matches \u201c" + (q.Length > 40 ? q.Substring(0, 40) + "…" : q) + "\u201d" : total == 0 ? "No patients yet" : "No patients to show";
+            string sub = searching ? "Check the spelling, or try part of the name, the code or the phone number. Removed patients are in the Recycle bin."
+                       : total == 0 ? "Add your first patient, then take an X-ray: it goes into their file by itself."
+                       : hidden + (hidden == 1 ? " patient is" : " patients are") + " hidden by the filter.";
+            var card = new Card { Size = new Size(Theme.Z(560), Theme.Z(190)), Margin = new Padding(0, Theme.Z(16), 0, 0) };
+            var t = L(title, Theme.F("Segoe UI Semibold", 14f), Theme.Text); t.AutoSize = false; t.AutoEllipsis = true; t.SetBounds(Theme.Z(26), Theme.Z(24), Theme.Z(508), Theme.Z(32));
+            var d = L(sub, Theme.UiFont, Theme.Dim); d.AutoSize = false; d.SetBounds(Theme.Z(26), Theme.Z(60), Theme.Z(508), Theme.Z(48));
+            Pill b;
+            if (!searching && total > 0) { b = Theme.Btn("Show every patient", (s, e) => BeginInvoke((Action)(() => { S.PatientSeenDays = 0; S.PatientPinnedOnly = false; S.HideEmptyPatients = false; S.Save(); FillPatients(); })), 0, true); b.Glyph = "\uE71C"; }
+            else { b = Theme.Btn(searching ? "Add as a new patient" : "New patient", (s, e) => BeginInvoke((Action)NewPatient), 0, true); b.Glyph = "\uE710"; }
+            b.Height = Theme.Z(42); b.AutoWidth(); b.TabStop = false; b.Location = new Point(Theme.Z(24), Theme.Z(122));
+            card.Controls.Add(t); card.Controls.Add(d); card.Controls.Add(b);
+            return card;
+        }
+
+        // ------------------------------------------------------------------ warnings the doctor must see (2.96)
+        // One orange line at the top of every page: changes not on the disk yet, KP Dental's data out of reach, a disk nearly full.
+        Panel warnBar; Label warnLabel;
+        string kpAway, diskLow; DateTime kpAwayAt; bool kpChecking, healthBusy; int kpMisses, healthTicks;
+
+        Panel BuildWarnBar()
+        {
+            warnBar = new Panel { Dock = DockStyle.Top, Height = 50, Visible = false, BackColor = Theme.Back, Padding = new Padding(0, 0, 0, 8) };
+            var card = new Card { Dock = DockStyle.Fill, Radius = 14, Padding = new Padding(16, 4, 6, 4), Fill = Theme.Mix(Theme.Panel, Theme.Orange, 0.22) };
+            warnLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
+            var again = Theme.Btn("Try again", (s, e) => { kpAwayAt = DateTime.MinValue; CheckHealth(true); }); again.Dock = DockStyle.Right;
+            card.Controls.Add(warnLabel); card.Controls.Add(again);
+            warnBar.Controls.Add(card);
+            ShowWarnings();
+            return warnBar;
+        }
+
+        void ShowWarnings()
+        {
+            if (warnBar == null) return;
+            string save = Store.SaveError;
+            string msg = save != null ? "Not on the disk yet: " + save.Trim().TrimEnd('.') + ". Everything is kept in memory and tried again every 30 seconds. Please don't close the app or turn off the PC."
+                       : kpAway ?? diskLow;
+            if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); }
+            warnBar.Visible = msg != null;
+        }
+
+        /// <summary>True when the error came from KP's database (clinic server off, file locked): said in the bar instead of an error box.</summary>
+        bool KpTrouble(Exception ex)
+        {
+            if (!(Store.Lib is KpLibrary) || !(ex is Microsoft.Data.Sqlite.SqliteException || ex is IOException || ex is UnauthorizedAccessException)) return false;
+            Log.Write("KP Dental's data can't be read now", ex);
+            SetKpAway();
+            return true;
+        }
+
+        void SetKpAway()
+        {
+            kpAwayAt = DateTime.Now;
+            if (kpAway == null) Log.Write("KP Dental's data is out of reach: " + ClinicServer.XrayRoot(S));
+            kpAway = "KP Dental's patients can't be reached now. Is the clinic server PC on? The list comes back by itself; new X-rays from the sensor are kept.";
+            ShowWarnings();
+        }
+
+        /// <summary>Is KP's database there, and did it change? Asked on a helper thread: on a dead network this can take half a minute.</summary>
+        void CheckKp()
+        {
+            var kl = Store.Lib as KpLibrary;
+            if (kl == null) { if (kpAway != null) { kpAway = null; ShowWarnings(); } return; }
+            if (kpChecking) return;
+            kpChecking = true;
+            Task.Run(() => { bool there = kl.Reachable(); return new[] { there, there && kl.ChangedOnDisk() }; }).ContinueWith(t => OnUi(() =>
+            {
+                kpChecking = false;
+                if (t.IsFaulted || !ReferenceEquals(Store.Lib, kl)) return;
+                if (!t.Result[0]) { if (++kpMisses >= 2) SetKpAway(); return; }
+                kpMisses = 0;
+                bool back = kpAway != null && (DateTime.Now - kpAwayAt).TotalSeconds >= 15;
+                if (back) { kpAway = null; Log.Write("KP Dental's data is back"); ShowWarnings(); }
+                if (kpAway == null && (back || t.Result[1])) QueueRefresh();
+            }));
+        }
+
+        /// <summary>Every 30 seconds: failed saves are tried again; every 5 minutes: is there room on the disks?</summary>
+        void CheckHealth(bool now)
+        {
+            if (healthBusy) return;
+            healthBusy = true;
+            bool disks = now || healthTicks++ % 10 == 0;
+            Task.Run(() =>
+            {
+                if (Store.SaveError != null && Store.RetrySaves()) Log.Write("Saved after all: everything is on the disk again");
+                return disks ? new[] { Store.DataDir, S.KpDataDir, Settings.Dir }.Select(LowDisk).FirstOrDefault(m => m != null) : diskLow;
+            }).ContinueWith(t => OnUi(() => { healthBusy = false; if (!t.IsFaulted) diskLow = t.Result; ShowWarnings(); }));
+            if (now) CheckKp();
+        }
+
+        static string LowDisk(string dir)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(dir) || dir.StartsWith(@"\\")) return null;
+                var d = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir)));
+                return d.IsReady && d.AvailableFreeSpace < 2L << 30 ? "Only " + DataMove.Gb(d.AvailableFreeSpace) + " left on drive " + d.Name.TrimEnd('\\') + " (free some space soon, or new X-rays may stop saving)." : null;
+            }
+            catch { return null; }
         }
 
         /// <summary>The "Recently opened" row: patients opened lately on this PC, newest first (removed ones left out).</summary>
@@ -1371,6 +1525,10 @@ namespace ElhattabXRay
 
         static readonly Size[] ThumbSizes = { new Size(150, 196), new Size(196, 252), new Size(270, 344) };
 
+        /// <summary>A day's title is as wide as the page, so its X-rays start right under it. (A forced line break left an empty
+        /// space as tall as an X-ray under each day.)</summary>
+        int DayWidth() { return Math.Max(200, thumbs.Width - SystemInformation.VerticalScrollBarWidth - 14); }
+
         void ShowThumbs()
         {
             if (thumbs == null) return;
@@ -1403,10 +1561,8 @@ namespace ElhattabXRay
                 if (day != lastDay)
                 {
                     int count = list.Count(y => y.TakenAt.Date == x.TakenAt.Date);
-                    var h = new Label { Text = day + "    " + count, AutoSize = true, ForeColor = Theme.Dim, Font = Theme.Bold, Margin = new Padding(2, lastDay == null ? 2 : 18, 6, 6), BackColor = Theme.Panel };
+                    var h = new Label { Text = day + "    " + count, AutoSize = false, Size = new Size(DayWidth(), Theme.Bold.Height + 4), ForeColor = Theme.Dim, Font = Theme.Bold, Margin = new Padding(2, lastDay == null ? 2 : 18, 6, 6), BackColor = Theme.Panel };
                     thumbs.Controls.Add(h);
-                    thumbs.SetFlowBreak(h, true);
-                    if (thumbs.Controls.Count > 1) thumbs.SetFlowBreak(thumbs.Controls[thumbs.Controls.Count - 2], true);
                     lastDay = day;
                 }
                 var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, Size = size, Selected = selected.Contains(x.Id) };
@@ -1427,14 +1583,20 @@ namespace ElhattabXRay
             BeginInvoke((Action)(() =>
             {
                 refreshQueued = false;
+                ShowWarnings();
+                if (kpAway != null) { homeDirty = true; return; }
+                try
+                {
                 if (onHome) FillPatients(); else homeDirty = true;
                 if (current != null && !onHome)
                 {
                     var fresh = Store.GetPatient(current.Id);
                     if (fresh != null) { current = fresh; ShowPatient(); }
                 }
-                else if (inboxSelected && !onHome) ShowThumbs();
+                else if (inboxSelected && !onHome) { int seen = Store.Patients.Count; ShowThumbs(); }     // (reading the patients notes KP's change as seen, or the Inbox was drawn again every 3 seconds)
                 if (viewer != null && !viewer.IsDisposed) viewer.Refresh(ViewerList());
+                }
+                catch (Exception ex) when (KpTrouble(ex)) { homeDirty = true; }
             }));
         }
 
@@ -3161,6 +3323,7 @@ namespace ElhattabXRay
 
         void InstallUpdate(bool hidden)
         {
+            if (Store.SaveError != null && !Store.RetrySaves()) { ShowWarnings(); return; }      // never restart over changes that aren't on the disk
             // the app always opens again by itself after an update, with its window showing
             if (Updater.ApplyPending()) { reallyExit = true; Close(); }
         }
@@ -3176,6 +3339,9 @@ namespace ElhattabXRay
                 if (!hintShown) { hintShown = true; Balloon("Still running by the clock, so new X-rays keep being saved. Right-click the icon → Exit to close."); }
                 return;
             }
+            if (Store.SaveError != null && !Store.RetrySaves() && e.CloseReason != CloseReason.WindowsShutDown &&
+                MessageBox.Show(this, "Some changes are not on the disk yet: " + Store.SaveError + "\n\nClosing now loses them. Close anyway?", "Elhattab X-Ray", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            { e.Cancel = true; reallyExit = false; ShowWarnings(); return; }
             if (!reallyExit && updateReady) Updater.ApplyPending();
             kp.Stop();
             if (sensor != null) sensor.Stop();

@@ -176,6 +176,26 @@ namespace ElhattabXRay
             else System.IO.File.Move(tmp, path);
         }
 
+        // ------------------------------------------------------------------ saves that failed (2.96)
+        // A disk that is full or a file another program holds used to be only a line in the log, while the screen said "Saved".
+        // Now each file that couldn't be written is remembered with how to write it again: the main window says so and retries.
+        static readonly Dictionary<string, KeyValuePair<string, Action>> unsaved = new Dictionary<string, KeyValuePair<string, Action>>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Why the newest changes are not on the disk yet, or null when everything is saved.</summary>
+        public static string SaveError { get { lock (unsaved) return unsaved.Count == 0 ? null : unsaved.Values.First().Key; } }
+        /// <summary>A save of this file worked (ex null) or failed; retry writes it again.</summary>
+        public static void NoteSave(string path, Exception ex, Action retry)
+        {
+            lock (unsaved) { if (ex == null) unsaved.Remove(path); else unsaved[path] = new KeyValuePair<string, Action>(ex.Message, retry); }
+            if (ex != null) Log.Write("Could not save " + path, ex);
+        }
+        /// <summary>Tries the failed saves again. True when everything is on the disk.</summary>
+        public static bool RetrySaves()
+        {
+            List<Action> todo; lock (unsaved) todo = unsaved.Values.Select(v => v.Value).ToList();
+            foreach (var a in todo) a();
+            return SaveError == null;
+        }
+
         /// <summary>A data file that exists but can't be read is kept as .bad-(time) before anything can write over it.</summary>
         public static void KeepDamaged(string path)
         {
@@ -489,13 +509,21 @@ namespace ElhattabXRay
                 {
                     lock (L) text = Json().Serialize(db);
                     Store.WriteAtomic(DbPath, text, true);
+                    Store.NoteSave(DbPath, null, null);
+                }
+            }
+            catch (Exception ex) { Store.NoteSave(DbPath, ex, Save); return; }
+            try
+            {
+                lock (saveGate)
+                {
                     string bdir = Path.Combine(dir, "backup");
                     Directory.CreateDirectory(bdir);
                     string today = Path.Combine(bdir, "xray-data-" + DateTime.Today.ToString("yyyyMMdd") + ".json");
-                    if (!System.IO.File.Exists(today)) System.IO.File.WriteAllText(today, text, Encoding.UTF8);
+                    if (!System.IO.File.Exists(today)) System.IO.File.Copy(DbPath, today);
                 }
             }
-            catch (Exception ex) { Log.Write("Could not save the data file", ex); }
+            catch (Exception ex) { Log.Write("Could not keep today's copy of the data file", ex); }
         }
 
         public List<Patient> Patients() { lock (L) return db.Patients.Where(p => !p.Removed).Select(p => p.Copy()).ToList(); }
