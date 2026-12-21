@@ -1685,7 +1685,7 @@ namespace ElhattabXRay
                 driverProblem = null;
                 sensor = new SensorHost(S);
                 sensor.NewXray += (path, older) => OnUi(() => OnSensorShot(path, older));
-                sensor.StateChanged += (st, msg) => OnUi(() => ShowState(st, msg));
+                sensor.StateChanged += (st, msg) => OnUi(() => { ShowState(st, msg); if (st != SensorState.Captured && toast != null && !toast.IsDisposed) toast.HideTaking(); });
                 sensor.Progress += (st, msg) => OnUi(() => SensorProgress(st, msg));
                 sensor.OldUnfiled += n => OnUi(() => Balloon(n + " X-ray" + (n == 1 ? "" : "s") + " from the sensor in the last 60 days never reached a patient. They are kept: Settings → Sensor → Sensor shots."));
                 return true;
@@ -2374,7 +2374,7 @@ namespace ElhattabXRay
             try
             {
                 if (toast == null || toast.IsDisposed) { toast = new CaptureToast(); toast.OnAction = OpenSensorShots; }
-                toast.Set(step, title, detail, pic, this, !S.CaptureSmall);
+                toast.Set(step, title, detail, pic, this, !S.CaptureSmall && step != CaptureToast.Step.Receiving);
             }
             catch (Exception ex) { Log.Write("Capture window", ex); }
         }
@@ -2384,13 +2384,19 @@ namespace ElhattabXRay
         {
             switch (st)
             {
-                // 2.93: "busy" alone shows nothing. The sensor driver here also reports "receiving" when another clinic takes an
-                // X-ray (it then ends 20 s later as "no picture"), so the card waits for a real picture from this PC's sensor ("saving").
-                case "busy": Log.Write("Sensor reports receiving (" + msg + "); the card waits for a picture"); break;
+                // 2.97: the small strip says an X-ray is being taken; the big card still waits for a real picture ("saving").
+                // The driver here also reports "receiving" when another clinic takes an X-ray, so with no picture the strip
+                // closes by itself (HideTaking) and no error is shown. It never covers an X-ray being filed or a failure.
+                case "busy":
+                    Log.Write("Sensor reports receiving (" + msg + "); the big card waits for a picture");
+                    if (filingShot != null || (toast != null && !toast.IsDisposed && toast.Holding)) break;
+                    var to = S.AutoFile && !inboxSelected ? current : null;
+                    ShowToast(CaptureToast.Step.Receiving, "X-ray being taken…", (to != null ? "For " + to.Name + "." : "No patient open: it goes to the Inbox.") + " Waiting for the picture from the sensor.");
+                    break;
                 case "saving": if (filingShot != null) break;     // the picture is already shown
                     ShowToast(CaptureToast.Step.Saving, "Picture received, saving…", ForWhom().Replace("Putting it in", "It goes into")); break;
-                // nothing was shown for "busy", so nothing to take back: usually another clinic's exposure, not ours
-                case "noimage": Log.Write("Sensor: no picture after receiving (often another clinic's X-ray); nothing shown"); break;
+                // the strip closes with the state change, without an error: usually another clinic's exposure, not ours
+                case "noimage": Log.Write("Sensor: no picture after receiving (often another clinic's X-ray)"); break;
                 case "savefailed": ShowToast(CaptureToast.Step.Saving, "Saving the picture another way…", "The sensor service couldn't write it normally; its raw copy is added in a few seconds."); break;
             }
         }

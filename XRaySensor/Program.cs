@@ -386,6 +386,7 @@ namespace ElhattabSensor
 
         // after "receiving" with no picture for this long, say so instead of waiting forever
         static DateTime busySince = DateTime.MinValue;
+        const int BusySeconds = 10;           // a picture normally comes about a second after the shot; one that comes later is still kept
         static void Busy(string why)
         {
             if ((DateTime.Now - lastImage).TotalSeconds < 3) return;      // the driver's own messages right after a picture
@@ -395,9 +396,9 @@ namespace ElhattabSensor
         }
         static void CheckBusy()
         {
-            if (busySince == DateTime.MinValue || (DateTime.Now - busySince).TotalSeconds < 20) return;
+            if (busySince == DateTime.MinValue || (DateTime.Now - busySince).TotalSeconds < BusySeconds) return;
             busySince = DateTime.MinValue;
-            Log("No picture came 20 s after the sensor started receiving");
+            Log("No picture came " + BusySeconds + " s after the sensor started receiving");
             State("noimage", "No picture came from the sensor");
             ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(4000); if (connected && busySince == DateTime.MinValue) State("ready", "Sensor ready"); });
         }
@@ -413,13 +414,19 @@ namespace ElhattabSensor
                 int w = 300, h = 220; var px = new short[w * h];
                 for (int i = 0; i < px.Length; i++) px[i] = unchecked((short)(50000 + (i % w) * 40));
                 connected = true;
+                // an exposure starts: "busy" at once, and "no picture" when none came in time (another clinic's X-ray)
+                Busy("test"); bool taking = File.ReadAllText(stateFile).StartsWith("busy|");
+                CheckBusy(); taking &= File.ReadAllText(stateFile).StartsWith("busy|");
+                busySince = DateTime.Now.AddSeconds(-BusySeconds - 1); CheckBusy();
+                taking &= File.ReadAllText(stateFile).StartsWith("noimage|") && busySince == DateTime.MinValue;
                 Received(px, w, h); Received(px, w, h);           // two at once: both must be kept
                 for (int i = 0; i < 100 && (Directory.GetFiles(dir, "*.png").Length < 2 || Directory.GetFiles(dir, "*.raw16").Length > 0); i++) Thread.Sleep(100);
                 var pngs = Directory.GetFiles(dir, "*.png"); var raws = Directory.GetFiles(dir, "*.raw16");
                 var st = File.ReadAllText(stateFile);
                 var report = new StringBuilder();
                 report.AppendLine("pngs " + pngs.Length + ", raws left " + raws.Length + ", state " + st);
-                bool ok = pngs.Length == 2 && raws.Length == 0 && st.StartsWith("captured|");
+                bool ok = pngs.Length == 2 && raws.Length == 0 && st.StartsWith("captured|") && taking;
+                report.AppendLine("taking sign " + taking);
                 if (ok)
                 {
                     using (var fs = File.OpenRead(pngs[0]))

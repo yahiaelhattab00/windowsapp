@@ -273,7 +273,7 @@ namespace ElhattabXRay
                     if (firstRunDone && (DateTime.Now - lastSweep).TotalSeconds >= 5) { lastSweep = DateTime.Now; Sweep(); }
                 }
                 catch (Exception ex) { Log.Write("Sensor host", ex); }
-                Thread.Sleep(700);
+                Thread.Sleep(300);          // short, so "X-ray being taken" shows at once
             }
         }
 
@@ -312,7 +312,7 @@ namespace ElhattabXRay
             switch (st)
             {
                 case "ready": Set(SensorState.Ready, "Sensor ready"); break;
-                case "busy": break;          // 2.93: may be another clinic's exposure; the status changes only when a picture comes ("saving")
+                case "busy": Set(SensorState.Captured, "X-ray being taken…"); break;      // back to ready by itself if no picture comes
                 case "saving": Set(SensorState.Captured, "Saving X-ray…"); break;
                 case "captured": Set(SensorState.Captured, "X-ray received"); break;
                 case "noimage": Set(SensorState.Ready, "Sensor ready"); break;
