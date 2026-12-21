@@ -3,13 +3,13 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `aa44a04` · 2026-12-20
+Commit: `eac9925` · 2026-12-21
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| ElhattabPortals | `ClinicBrowser/` | 1.3.3 | `v…` | `ElhattabPortals.zip` | `build.yml` | When the clinic website has a problem, the app now says so (with the error) instead of "No internet connection". When th |
+| ElhattabPortals | `ClinicBrowser/` | 1.4.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New look, the same as Elhattab X-Ray: a side bar on the left with Home, Messages, updates, full screen and Admin, a head |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
 | Elhattab X-Ray | `XRay/` | 2.94.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The home page now shows today's patients from the clinic app's schedule, in time order, under "On the schedule today". |
@@ -260,6 +260,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-21 Elhattab Portals 1.4.0: the same look as Elhattab X-Ray (includes 1.3.4 one sign-in) (#103)
+- 2026-12-20 Docs: refresh generated reference
 - 2026-12-21 Elhattab X-Ray 2.94.0: today's clinic schedule on the home page (#102)
 - 2026-12-20 Docs: refresh generated reference
 - 2026-12-20 Elhattab X-Ray 2.93.0: no 'Taking the X-ray' / 'No picture' for other clinics' exposures (#101)
@@ -273,5 +275,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-20 Elhattab X-Ray 2.90.0: another clinic's X-ray shows nothing on this screen (#98)
 - 2026-12-19 Elhattab X-Ray 2.89.0: each X-ray shows who took it, like KP Dental's logins (#97)
 - 2026-12-19 Elhattab X-Ray 2.88.0: X-rays from another clinic's KP Dental no longer go to the patient open here (#96)
-- 2026-12-18 Elhattab X-Ray 2.87.0: book a new patient in the clinic schedule from the New patient card (Arabic section) (#95)
-- 2026-12-18 Elhattab X-Ray 2.86.0: Sync patients button on the patients page and in the tray menu (#94)
