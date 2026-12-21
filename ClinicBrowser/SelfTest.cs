@@ -98,7 +98,7 @@ namespace ElhattabPortals
             MainForm.OpenHook = u => { lock (Opened) Opened.Add(u); };
             var cfg = new AppConfig { AutoStartSet = true, TrayDefaultSet = true, IdleOff1 = true, ActivityOff = true, StartFull = false, BoardName = "Doctor", BoardToken = "test", BoardSeen = 1, LaunchId = "test", LastVersion = Updater.CurrentText, SyncUrl = AppConfig.TestUrl };
             cfg.SetPin("4321"); cfg.Save();
-            var f = new MainForm();
+            var f = new MainForm { TopMost = true };
             f.Shown += async (s, e) => { try { await f.TestSteps(); } catch (Exception ex) { Check("window steps", false, ex.ToString()); } f.Close(); };
             Application.Run(f);
             l.Stop();
@@ -161,6 +161,8 @@ namespace ElhattabPortals
             var bt = BoardTab();
             OnShellMessage("{\"a\":\"select\",\"id\":\"" + bt.Id + "\"}"); await Until(() => !boardBusy, 5); await BoardPoll(); await Task.Delay(1500); SelfTest.Shot("5-messages");
             SelfTest.Check("Messages lists the notes", await bt.View.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.msg').length") == "1");
+            OnShellMessage("{\"a\":\"select\",\"id\":\"" + main.Id + "\"}"); ShowBoard(); await Task.Delay(500);
+            SelfTest.Check("the rail follows when a pop-up opens Messages", await shell.CoreWebView2.ExecuteScriptAsync("document.getElementById('bMsg').className") == "\"rb on\"");
             WindowState = FormWindowState.Minimized; await Task.Delay(800);
             SelfTest.NewestId = 2; await Until(() => !boardBusy, 5); await BoardPoll(); await Task.Delay(500); SelfTest.Shot("6-popup-minimised");
             SelfTest.Check("urgent note pops up while minimised on Messages", toast != null && toast.Visible && bt.Unread == 1, "unread " + bt.Unread);

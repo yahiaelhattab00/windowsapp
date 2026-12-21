@@ -291,6 +291,7 @@ namespace ElhattabPortals
         void ShowActive()
         {
             foreach (var t in tabs) t.View.Visible = !adminOpen && t == active && t.Ready;
+            Send(new Dictionary<string, object> { { "t", "active" }, { "id", active == null ? "" : active.Id }, { "admin", adminOpen } });     // a pop-up or a patient link can change the tab too
             if (active != null && !adminOpen && active.Ready) { active.View.BringToFront(); FocusActive(); }
         }
 

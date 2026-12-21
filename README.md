@@ -10,13 +10,13 @@ Windows app that shows the clinic portals as browser-style tabs.
 3. Use the **Elhattab Portals** shortcut on the Desktop.
 
 ## Updates
-The app checks this repository's latest Release at start and every 4 hours, downloads it, and installs it the next time the app opens (or when you press **Update ready**). Nothing to reinstall.
+The app checks this repository's latest Release at start and every 4 hours (10 minutes after a failed check), downloads it, and installs it the next time the app opens, when you press **Update ready**, or when nobody has used the PC for 2 hours. Nothing to reinstall.
 
 ## Publish a new version
 Any push to `main` that raises `<Version>` in `ClinicBrowser/ClinicBrowser.csproj` is built and released automatically. Easiest: double-click `Publish-Update.cmd` on a PC that has Git for Windows, type the new version and a one-line note. The note is shown once to users after they update (`ClinicBrowser/whatsnew.txt`). To roll back, delete that Release on GitHub.
 
 ## Admin
-Gear icon (or Ctrl+Shift+A), PIN protected: add/remove/reorder portals, share the list with other PCs, start with Windows, check for updates.
+Gear icon (or Ctrl+Shift+A), PIN protected: Messages on/off, start with Windows, full screen, keep running by the clock, automatic sign-out, activity log, check for updates. The app opens one site, the clinic app (`AppConfig.OneAppUrl`).
 
 `server_AppLinks.gs` is the file to add to the clinic Apps Script project (for sharing the list between PCs).
 

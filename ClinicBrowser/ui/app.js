@@ -246,7 +246,7 @@ wv.addEventListener('message', function (e) {
       if (m.version) S.version = m.version;
       S.tabs = (m.tabs || []).map(function (x) { return { id: x.id, title: x.title }; }); S.active = m.active || ''; renderAll();
       if (m.t === 'init' && m.firstRun) post({ a: 'gear' }); break;
-    case 'active': S.active = m.id; renderAll(); break;
+    case 'active': S.active = m.id; if (m.admin === false) { closeModal(); if (S.adminOpen) closeAdmin(); } renderAll(); break;
     case 'tab': mergeTab(m); renderAll(); break;
     case 'win': S.full = !!m.full; renderToolbar(); break;
     case 'who': S.who = m.name || ''; renderToolbar(); break;

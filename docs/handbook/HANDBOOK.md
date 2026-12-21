@@ -38,7 +38,7 @@ xrdist\ElhattabXRay.exe                     # run it
 xrdist\ElhattabXRay.exe --selftest-safety C:\temp\t   # one self-test; exit code 0 = passed (full list in REFERENCE.md)
 ```
 Other apps: `dotnet build KPHelper/KPHelper.csproj`, `ClinicBrowser/ClinicBrowser.csproj`, `Montage/Montage.csproj`.
-Without a Windows PC, push to a branch named `xray-*` (X-Ray), `kp-*` or `mt-*`: GitHub Actions builds and runs every
+Without a Windows PC, push to a branch named `xray-*` (X-Ray), `kp-*`, `mt-*` or `portals-*` (Elhattab Portals; its self-test is `ElhattabPortals.exe --selftest <folder>`, on a made-up page): GitHub Actions builds and runs every
 self-test there without releasing.
 
 Hataba's trainer: `XRay/trainer/setup-trainer.ps1` installs a private Python + PyTorch on a clinic PC; or open
@@ -51,7 +51,8 @@ Hataba's trainer: `XRay/trainer/setup-trainer.ps1` installs a private Python + P
 3. Push to `main`. The app's workflow builds, runs the self-tests, and publishes a GitHub Release with the zip.
    For Elhattab Portals, `Publish-Update.cmd` does steps 1–3 for you.
 4. PCs update by themselves: X-Ray checks a few seconds after start and every 15 minutes and installs at the next start
-   or when nobody has used it for a minute (no X-ray in the last 3 minutes); the others check every 4 hours.
+   or when nobody has used it for a minute (no X-ray in the last 3 minutes); the others check every 4 hours
+   (Portals: again after 10 minutes if a check failed, and it installs by itself when nobody has used the PC for 2 hours).
    The "Update ready" line or the update button installs straight away.
 
 **Roll back.** Each X-Ray PC puts the previous version back by itself if a new version fails to start 3 times, and
@@ -71,6 +72,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
 | Hataba's shared brain | `<KP folder>\.elhattab\hataba\brain` (all PCs), or this PC only; trainer files in `%LOCALAPPDATA%\ElhattabXRay\trainer` |
+| Elhattab Portals | Program `%LOCALAPPDATA%\ElhattabPortals\app`; settings (`config.json` + `.bak`), `log.txt`, `rollback\` in `%APPDATA%\ElhattabPortals` |
 | KP Sensor Helper | `C:\ProgramData\KPSensorHelper` (settings and log) |
 
 ## 6. Fixing problems
