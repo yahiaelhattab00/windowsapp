@@ -435,10 +435,13 @@ namespace ElhattabXRay
             var tile = new Rectangle(P(14), P(12), P(54), bh - P(24));
             Retro.Fill(g, Retro.Ink, tile); tile.Inflate(-P(3), -P(3)); Retro.Fill(g, Retro.Green, tile);
             var wear = st == WorkClock.State.Ready ? "cup" : st == WorkClock.State.Break ? "sip" : st == WorkClock.State.Xray ? "film" : st == WorkClock.State.Quiet ? "phones" : st == WorkClock.State.Paused ? "nightcap" : st == WorkClock.State.Done ? "crowned" : null;
-            HatabaArt.Draw(g, new RectangleF(tile.X, tile.Y, tile.Width, tile.Height), HatabaMood.Happy, false, PointF.Empty, 0, 0, st == WorkClock.State.Paused, wear == null ? null : new[] { wear }, false, st == WorkClock.State.Break ? "sleepy" : st == WorkClock.State.Xray ? "think" : null);
+            // twice its size and cut to the tile: only his face and body show
+            int hz = Math.Max(1, P(2)); var clip = g.Save(); g.SetClip(tile);
+            HatabaArt.Draw(g, new RectangleF(tile.X + (tile.Width - HatabaArt.CW * hz) / 2, tile.Y - P(11), HatabaArt.CW * hz, HatabaArt.CH * hz), HatabaMood.Happy, false, PointF.Empty, 0, 0, st == WorkClock.State.Paused, wear == null ? null : new[] { wear }, false, st == WorkClock.State.Break ? "sleepy" : st == WorkClock.State.Xray ? "think" : null);
+            g.Restore(clip);
             int left = P(80), right = bw - P(16);
-            Retro.Text(g, Clock(), left, P(12), Math.Max(1, P(4)), Retro.Ink, Retro.GoldDark);
-            Retro.Text(g, line, left, P(43), Math.Max(1, P(1.8)), Retro.Ink);
+            Retro.Text(g, Clock(), left, P(13), Math.Max(1, P(3)), Retro.Ink, Retro.GoldDark);
+            Retro.Text(g, line, left, P(40), Math.Max(1, P(1.8)), Retro.Ink);
             Retro.Progress(g, new Rectangle(left, P(59), right - left, P(12)), part, c, Color.White, Math.Max(1, P(3)));
             var dr = new Rectangle(right - P(14), P(11), P(14), P(14)); Retro.Fill(g, Retro.Ink, dr); dr.Inflate(-P(3), -P(3)); Retro.Fill(g, dot, dr);
         }

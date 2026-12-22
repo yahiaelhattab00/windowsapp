@@ -560,7 +560,7 @@ namespace ElhattabXRay
                     return r.Right < hello.Width && !hello.Controls.Cast<Control>().Any(c => c != workBar && c.Visible && (c == clock ? new Rectangle(clock.Right - clock.PillWidth(), clock.Top, clock.PillWidth(), clock.Height) : c.Bounds).IntersectsWith(r));
                 };
                 Size full = new Size((int)(335 * barK), (int)(83 * barK)), line = new Size((int)(240 * barK), (int)(40 * barK));
-                int fx = Math.Max(greet.Right, greetSub.Right) + 24, ly = greetSub.Top - (line.Height - greetSub.Height) / 2;
+                int fx = Math.Max(greet.Right, greetSub.Right) + 24, ly = Math.Max(greet.Bottom + 1, greetSub.Top - (line.Height - greetSub.Height) / 2);
                 bool on = WorkClock.On;
                 if (on && room(full, fx, 4)) workBar.Bounds = new Rectangle(new Point(fx, 4), full);
                 else if (on && room(line, greetSub.Right + 24, ly)) workBar.Bounds = new Rectangle(new Point(greetSub.Right + 24, ly), line);
