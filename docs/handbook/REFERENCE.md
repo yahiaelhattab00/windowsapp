@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `1322ad7` · 2026-12-22
+Commit: `44c2ce7` · 2026-12-22
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `1322ad7` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.6.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Arabic spelling corrected in the "website has a problem" and "no internet" messages. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.98.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hataba has a work clock. A small pixel bar on the main window counts your work today and says when the next break comes; |
+| Elhattab X-Ray | `XRay/` | 2.98.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Break screens no longer appear by themselves, so patients never see them. When a break is ready, Hataba's clock bar only |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -139,7 +139,7 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaBook.cs` (Hataba) | Hataba's X-ray book: what dental radiology teaches about reading periapicals and bitewings, written for him in plain words (not copied from any textbook). He uses it to explain what he marks, to warn about look-alikes... |
 | `HatabaCard.cs` (Hataba) | Hataba's card (2.76): opens when you click him. What he kept for you (with 👍 / 👎), today's X-rays and likely retakes, how often he's been right, and Quiz me / Do Not Disturb / Chat. Same retro look as his bubble. Th... |
 | `HatabaChat.cs` (Hataba) | What Hataba can see right now (filled in by the window he stands in). |
-| `HatabaClock.cs` (Hataba) | Hataba's work clock: a small pixel bar on the main window that counts the day's work, a Today list under it, and break popups (stand up, tea, coffee, clinic done). Popups never come up over a patient or an X-ray. Ever... |
+| `HatabaClock.cs` (Hataba) | Hataba's work clock: a small pixel bar on the main window that counts the day's work, a Today list under it, and breaks (stand up, tea, coffee, clinic done). Nothing ever comes up by itself: patients see this screen, ... |
 | `HatabaFire.cs` (Hataba) | Retro pixel flames that rise up the bottom of a window for a few seconds when Hataba is furious. Only over the window he stands in (never the patient's screen), clicks go straight through it, and it ends by itself. Se... |
 | `HatabaGames.cs` (Hataba) | Little games to play with Hataba between patients: Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock-paper-scissors, dental style), Which way up? (you and Hataba race to put your own X-ra... |
 | `HatabaParty.cs` (Hataba) | Party games for 2 to 4 players on one PC, in English, with Hataba as the host: Hataba's quiz, Reaction race, Draw and guess, Connect four, Hataba says. Each player has one key: player 1 = A, player 2 = L, player 3 = Z... |
@@ -272,6 +272,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Hataba: break screens never appear by themselves (2.98.1)
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba's clock bar: bigger Hataba, more air, small bar on small screens
 - 2026-12-22 Hataba's work clock, break popups and notes in the retro look (2.98.0)
 - 2026-12-22 Docs: refresh generated reference
@@ -285,5 +287,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 Clearer Inbox note on the patients page
 - 2026-12-21 Merge main (Portals 1.6.0)
 - 2026-12-21 Updates also install when the PC's folder has Arabic letters (batch files are read as UTF-8); the update test runs in such a folder
-- 2026-12-21 Docs: refresh generated reference
-- 2026-12-21 Remove the temporary picture step
