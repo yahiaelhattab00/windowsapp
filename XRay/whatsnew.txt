@@ -1,1 +1,1 @@
-Break screens no longer appear by themselves, so patients never see them. When a break is ready, Hataba's clock bar only shows a yellow dot and the word BREAK, with no sound. The break pictures open only when you click the clock bar and press PEEK or DONE, and they close when an X-ray is taken.
+New "Suggest" tab on the right edge of each big window. Write what you want changed or fixed, type your clinic app password, and press Send. It goes to Claude to work on. The password is asked again after 10 minutes. The chairside screen patients see does not have the tab.

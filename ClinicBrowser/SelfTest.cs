@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
@@ -17,7 +18,7 @@ namespace ElhattabPortals
     {
         static string dir; static int failed;
         static readonly List<string> report = new List<string>();
-        public static int NewestId = 1;
+        public static int NewestId = 1; public static string Said = "";
         public static readonly List<string> Opened = new List<string>();
 
         public static void Check(string what, bool ok, string more = "")
@@ -112,6 +113,12 @@ namespace ElhattabPortals
                 if (c.Request.HttpMethod == "POST")
                 {
                     type = "application/json";
+                    if (c.Request.Url.AbsolutePath == "/say")
+                    {
+                        string sent = new StreamReader(c.Request.InputStream, Encoding.UTF8).ReadToEnd(); if (sent.Contains("\"pw\":\"right\"")) Said = sent;
+                        var sb = Encoding.UTF8.GetBytes(sent.Contains("\"pw\":\"right\"") ? "{\"ok\":true,\"id\":1}" : "{\"ok\":false,\"pw\":true,\"msg\":\"Wrong password.\"}");
+                        c.Response.ContentType = type; c.Response.OutputStream.Write(sb, 0, sb.Length); c.Response.Close(); return;
+                    }
                     var msgs = new StringBuilder();
                     for (int i = 1; i <= NewestId; i++) msgs.Append(i > 1 ? "," : "").Append("{\"id\":" + i + ",\"t\":\"21 Dec 10:0" + i + "\",\"from\":\"Assistant\",\"to\":\"Everyone\",\"text\":\"Made-up note " + i + "\",\"done\":" + (i == 1 ? "true,\"doneBy\":\"Doctor\"" : "false") + ",\"urgent\":" + (i == 2 ? "true" : "false") + ",\"remind\":0,\"seen\":[]}");
                     body = "{\"ok\":true,\"me\":\"Doctor\",\"msgs\":[" + msgs + "],\"names\":[\"Assistant\",\"Doctor\"],\"sessions\":[]}";
@@ -138,6 +145,17 @@ namespace ElhattabPortals
             await Until(() => main.View.CoreWebView2 != null, 20); await Task.Delay(1500); SelfTest.Shot("1-opening");
             SelfTest.Check("page shown once it is there", await Until(() => main.Ready && main.View.Visible && !main.Loading, 40));
             await Task.Delay(1500); SelfTest.Shot("2-page");
+
+            // the doctor's Suggest tab: there, in the margin beside the page, and it sends only with the right password
+            var st = Controls.OfType<ElhattabSuggest.SuggestTab>().FirstOrDefault();
+            SelfTest.Check("Suggest tab beside the page", st != null && st.Visible && !st.Bounds.IntersectsWith(main.View.Bounds), st == null ? "none" : st.Bounds + " / " + main.View.Bounds);
+            SelfTest.Check("the page's own tab is switched off", await main.View.CoreWebView2.ExecuteScriptAsync("window.__elhSuggest") == "1");
+            ElhattabSuggest.Suggest.Endpoint = "http://localhost:8793/say";
+            var no = await ElhattabSuggest.Suggest.Send("Made-up", "wrong", "page");
+            SelfTest.Check("Suggest: wrong password refused", !no.Ok && no.Password && !ElhattabSuggest.Suggest.Unlocked, no.Msg);
+            var yes = await ElhattabSuggest.Suggest.Send("Made-up اقتراح", "right", "page");
+            SelfTest.Check("Suggest: sent with the right password, words unchanged", yes.Ok && ElhattabSuggest.Suggest.Unlocked && (string)ser.Deserialize<Dictionary<string, object>>(SelfTest.Said)["text"] == "Made-up اقتراح", yes.Msg);
+            using (var sf = new ElhattabSuggest.SuggestForm("page")) { sf.TopMost = true; sf.Show(this); await Task.Delay(800); SelfTest.Shot("2b-suggest"); sf.Close(); }
 
             // "Save + WhatsApp": an empty window that gets its address a second later
             await main.View.CoreWebView2.ExecuteScriptAsync("window.mark=1;var w=window.open('about:blank','_blank');window.gotWin=!!w;setTimeout(function(){w.location.href='https://wa.me/201?text=hi'},1000)");

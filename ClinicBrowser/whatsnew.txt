@@ -1,1 +1,1 @@
-Arabic spelling corrected in the "website has a problem" and "no internet" messages.
+New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clinic app password, and press Send. It goes to Claude to work on.
