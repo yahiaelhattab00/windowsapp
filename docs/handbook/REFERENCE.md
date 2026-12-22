@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `8845f23` · 2026-12-22
+Commit: `a419259` · 2026-12-22
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `8845f23` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.99.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The "X-ray being taken…" window is back, with the patient's name, as soon as your sensor starts. The loading card follow |
+| Elhattab X-Ray | `XRay/` | 2.99.3 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Safer with several rooms: while KP Dental on this PC has the sensor, an X-ray is moved to the patient open here only if  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -271,6 +271,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Elhattab X-Ray 2.99.3: a KP Dental X-ray goes to the open patient only when its KP login is this PC's
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.2: always 'Ready for' the open patient; case timer keys on the number pad (5 start, 4 pause, 6 end)
 - 2026-12-22 Elhattab X-Ray 2.99.2: the 'X-ray being taken' window is back, only with a patient's page open
 - 2026-12-22 Docs: refresh generated reference
@@ -284,5 +286,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba's clock bar: bigger Hataba, more air, small bar on small screens
 - 2026-12-22 Hataba's work clock, break popups and notes in the retro look (2.98.0)
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Elhattab X-Ray 2.97.2: home folder after 'Move the program' to a drive root is put right; update safety copy never copies a folder into itself (#105)
