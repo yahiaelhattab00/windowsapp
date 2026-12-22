@@ -2306,6 +2306,13 @@ namespace ElhattabXRay
             return t == DateTime.MinValue ? "" : (int)(DateTime.Now - t).TotalMilliseconds + " ms after the sensor sent it";
         }
 
+        /// <summary>The X-ray's KP login is known and is this PC's (set by hand, else the one learned here).</summary>
+        internal static bool KpLoginIsHere(string by, string setByHand, string learned)
+        {
+            string here = !string.IsNullOrWhiteSpace(setByHand) ? setByHand.Trim() : (learned ?? "").Trim();
+            return here != "" && string.Equals((by ?? "").Trim(), here, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>KP Dental saved an X-ray into its own folder (KP keeps driving the sensor).
         /// It goes to the patient open here; if none is open here, the patient KP chose is opened.</summary>
         void OnKpXray(XImage x)
@@ -2321,6 +2328,13 @@ namespace ElhattabXRay
                 // gets its list brought up to date quietly.
                 Log.Write("KP X-ray " + x.Id + " (KP patient " + x.PatientId + ") is not from this PC's sensor (" + why + "): left with its own patient, nothing shown");
                 if (current != null && current.Id == x.PatientId && !onHome) QueueRefresh();
+                return;
+            }
+            // KP's Acquisition page seen here says this PC may have taken it, not that it did: another room can save at the same
+            // moment. An X-ray moves from KP's patient to the one open here only when its KP login is this PC's (2.99.3).
+            if (at != null && !samePatient && !KpLoginIsHere(x.TakenBy, S.TakenBy, S.KpUserHere))
+            {
+                Log.Write("KP X-ray " + x.Id + " stays with its KP patient " + x.PatientId + ", not the one open here: its KP login doesn't show that this PC took it");
                 return;
             }
             kp.MarkCaptured();

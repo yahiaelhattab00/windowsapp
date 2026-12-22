@@ -1,3 +1,4 @@
+Safer with several rooms: while KP Dental on this PC has the sensor, an X-ray is moved to the patient open here only if it was taken with this PC's KP login. Any other X-ray stays with the patient chosen in KP Dental.
 The "X-ray being taken…" window is back, with the patient's name, as soon as your sensor starts. The loading card follows when the picture arrives.
 It shows only while a patient's page is open. If the sensor reacts to an X-ray in another room, it closes by itself after 5 seconds, and Hataba and the sensor status don't change.
 Always ready: with a patient open, the viewer says "Ready for" that patient by itself. You don't need to press Take X-ray first.

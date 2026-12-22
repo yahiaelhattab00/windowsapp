@@ -150,6 +150,8 @@ namespace ElhattabXRay
                 ok(Decide("unfiled", -1, false, false, true) == "drop", "thumbs down: never again, even chatty");
                 ok(Decide("somethingnew", 0, false, false, false) == "wait", "unknown kind waits");
                 var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
+                ok(MainForm.KpLoginIsHere("Clinic 2", "", "clinic 2 ") && MainForm.KpLoginIsHere("Dr", "Dr", "Clinic 2"), "KP X-ray with this PC's login: may go to the open patient");
+                ok(!MainForm.KpLoginIsHere("Clinic 3", "", "Clinic 2") && !MainForm.KpLoginIsHere("", "", "") && !MainForm.KpLoginIsHere(null, "", "Clinic 2") && !MainForm.KpLoginIsHere("Clinic 2", "", ""), "KP X-ray with another or no login: never moved to the open patient");
                 Func<Keys, bool, bool, string> pad = (k, ext, run) => { Keys f; return Cases.PadKey(k, ext, run, out f) ? f.ToString() : "-"; };
                 ok(pad(Keys.NumPad5, false, false) == "F6" && pad(Keys.NumPad4, false, true) == "F7" && pad(Keys.NumPad6, false, true) == "F8", "number pad 5 4 6: start, pause, end");
                 ok(pad(Keys.NumPad5, false, true) == "None", "number pad 5 while the timer runs: no lap");
