@@ -850,6 +850,19 @@ namespace ElhattabXRay
         public static string Text = "Sensor";
         public static event Action Changed;
         public static void Set(Color c, string t) { if (c == Dot && t == Text) return; Dot = c; Text = t; var h = Changed; if (h != null) h(); }
+
+        static bool had;
+        static DateTime lostAt = DateTime.MinValue;
+        /// <summary>The sensor service's own word for its state. Only a sensor that worked and then went away counts as lost;
+        /// an X-ray on its way, KP Dental holding the sensor, or a PC without a sensor does not.</summary>
+        public static void Track(string raw, DateTime now)
+        {
+            if (raw == "nosensor") { if (had && lostAt == DateTime.MinValue) lostAt = now; }
+            else if (raw == "inuse") { had = false; lostAt = DateTime.MinValue; }
+            else if (raw != null && raw != "connecting" && raw != "error") { had = true; lostAt = DateTime.MinValue; }
+        }
+        /// <summary>Lost for 30 seconds: the service reconnects by itself within a few, so a short drop says nothing.</summary>
+        public static bool Lost(DateTime now) { return lostAt != DateTime.MinValue && (now - lostAt).TotalSeconds >= 30; }
     }
 
     /// <summary>The X-ray's note under Label tooth / Note (click to edit), like Victor Ray.</summary>

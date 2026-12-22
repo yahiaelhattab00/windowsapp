@@ -1,2 +1,2 @@
-New "Suggest" tab on the right edge of each big window. Write what you want changed or fixed, type your clinic app password, and press Send. It goes to Claude to work on. The password is asked again after 10 minutes. The chairside screen patients see does not have the tab.
-The work clock and the breaks are gone from the main window. The new look stays only on what Hataba says: every time he talks, his words come in a pixel box with his face.
+Hataba no longer says "the sensor isn't connected" while an X-ray is being taken. He says it only if the sensor really stays unplugged for half a minute.
+X-rays taken in other rooms no longer show "X-ray being taken…" here. The loading card opens only when a picture comes from this PC's own sensor.

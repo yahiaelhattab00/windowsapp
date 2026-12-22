@@ -236,11 +236,6 @@ namespace ElhattabXRay
             };
         }
 
-        /// <summary>On screen with an X-ray being saved, or with a failure: a new exposure's strip must not cover it.</summary>
-        public bool Holding { get { return Visible && (step == Step.Saving || step == Step.Filing || step == Step.Failed); } }
-        /// <summary>Closes the "X-ray being taken" strip when no picture followed; any other step stays.</summary>
-        public void HideTaking() { if (Visible && step == Step.Receiving) { hide.Stop(); spin.Stop(); Hide(); } }
-
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams
         {

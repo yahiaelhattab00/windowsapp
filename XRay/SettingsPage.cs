@@ -285,7 +285,7 @@ namespace ElhattabXRay
             tDirect.Changed += () => { S.Save(); MessageBox.Show(this, "Close and open Elhattab X-Ray for this to take effect.", "Sensor"); };
             lDriver = sen.Row("Sensor driver", "Checking…", null, Buttons(Btn("Check now", () => CheckDriver(true), ""), Btn("Back up now", BackupDriver, ""), Btn("Restore…", RestoreDriver, ""))).Desc;
             CheckDriver(false);
-            sen.Row("Show capture progress", "A small strip says when an X-ray is being taken, then a loading screen shows it until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
+            sen.Row("Show capture progress", "A loading screen shows each X-ray from this PC's sensor until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
             sen.Row("Big loading screen", "On: a large card in the middle of the screen once the picture arrives. Off: a small strip at the bottom.", Tg(!S.CaptureSmall, v => S.CaptureSmall = !v));
             sen.Row("Sensor shots", "Every picture the sensor sent in the last 60 days, kept even if it never reached a patient. Put any of them into the open patient or the Inbox.", null, Buttons(Btn("Open…", () => { var o = OpenShots; if (o != null) o(); }, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
@@ -478,7 +478,7 @@ namespace ElhattabXRay
             ai.Row("Hataba", "On: he stands in the main window and the viewer and reads every X-ray you open.", Tg(S.AssistantOn, v => Hataba.Set(v)));
             ai.Row("Talks by himself", "Off (new in 2.76): he only speaks when you click or ask him, or when something needs you (an X-ray went to the Inbox, he turned one, the sensor isn't connected). Everything else waits as a gold dot. On: greetings, comments and chit-chat like before.",
                 Tg(S.HatabaTalks, v => Hataba.SetTalks(v)));
-            ai.Row("Nap while an X-ray is being taken", "He sleeps from the moment the sensor fires until you close the new X-ray (at most 15 minutes), then wakes up. Right-click him → Do Not Disturb to make him nap for an hour or until you wake him.",
+            ai.Row("Nap while an X-ray is being taken", "He sleeps from the moment the picture arrives until you close the new X-ray (at most 15 minutes), then wakes up. Right-click him → Do Not Disturb to make him nap for an hour or until you wake him.",
                 Tg(S.HatabaAutoNap, v => { S.HatabaAutoNap = v; S.Save(); }));
             {
                 var votes = S.HatabaVotes ?? new Dictionary<string, int>();

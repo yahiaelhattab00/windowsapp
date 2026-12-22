@@ -150,6 +150,12 @@ namespace ElhattabXRay
                 ok(Decide("unfiled", -1, false, false, true) == "drop", "thumbs down: never again, even chatty");
                 ok(Decide("somethingnew", 0, false, false, false) == "wait", "unknown kind waits");
                 var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
+                SensorStatus.Track("nosensor", t0); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "PC without a sensor: he never says it isn't connected");
+                foreach (var st in new[] { "ready", "busy", "saving", "captured", "noimage", "ready" }) { SensorStatus.Track(st, t0); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "sensor " + st + ": not lost"); }
+                SensorStatus.Track("nosensor", t0); SensorStatus.Track("connecting", t0.AddSeconds(5)); ok(!SensorStatus.Lost(t0.AddSeconds(20)), "a short drop says nothing");
+                SensorStatus.Track("nosensor", t0.AddSeconds(25)); ok(SensorStatus.Lost(t0.AddSeconds(31)), "unplugged for 30 s: lost");
+                SensorStatus.Track("ready", t0.AddSeconds(40)); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "connected again: not lost");
+                SensorStatus.Track("nosensor", t0); SensorStatus.Track("inuse", t0); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "KP Dental has the sensor: not lost");
                 Func<int, string, string, string, bool, XImage> X = (min, pat, teeth, series, hidden) => new XImage { PatientId = pat, Taken = t0.AddMinutes(min).ToString("yyyy-MM-dd HH:mm:ss"), Teeth = teeth, SeriesId = series, Hidden = hidden };
                 var day = new List<XImage> { X(0, "a", "46", "", false), X(1, "a", "46", "", false), X(2, "a", "36", "", false), X(10, "a", "36", "", false), X(11, "b", "11", "s1", false), X(12, "b", "11", "s1", false), X(20, "c", "", "", true) };
                 int r = HatabaCard.Retakes(day);
@@ -1321,7 +1327,7 @@ namespace ElhattabXRay
             {
                 lifeCheck = now.AddSeconds(2);
                 double idle = IdleMinutes(); int h = now.Hour;
-                bool sensorBad = SensorStatus.Dot == Theme.Red;
+                bool sensorBad = SensorStatus.Lost(now);      // not the red dot: red means an X-ray is coming in
                 string was = life;
                 life = sensorBad ? "sick" : idle > 60 || ((h >= 0 && h < 6) && idle > 5) ? "asleep" : idle > 25 || (h >= 22 && idle > 3) ? "sleepy" : idle > 8 ? "bored" : "awake";
                 if (was == "asleep" && life != "asleep") { vig = null; move = Move.None; React(HatabaMood.Shock); DoMove("Jump"); if (!bubble.Visible && Chatty) bubble.Say(Hataba.Pick("Huh?! I'm awake, I'm awake!", "Zzz… oh! Welcome back, doctor!", "*yawn* …what did I miss?"), 4); }
