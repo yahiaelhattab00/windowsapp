@@ -217,7 +217,6 @@ namespace ElhattabXRay
                 updateLink.Location = new Point(Math.Max(0, chairPill.Left - updateLink.PreferredWidth - 14), chairPill.Top + (chairPill.Height - updateLink.PreferredHeight) / 2);
                 updateLink.BringToFront();
             }
-            if (workBar != null && !workBar.IsDisposed) workBar.Refit();
             if (updateLink2 != null && chairPill2 != null)
             {
                 int right = chairPill2.Left - 14;
@@ -351,7 +350,6 @@ namespace ElhattabXRay
                     return first + ": " + imgs.Count + (imgs.Count == 1 ? " X-ray" : " X-rays") + when + ". Open one and I'll read it with you.";
                 };
                 Hataba.Switched += OnHatabaSwitched;
-                WorkClock.Start(this, () => onHome && home != null && home.Visible);
                 if (!string.IsNullOrEmpty(S.LastVersion) && S.LastVersion != Updater.CurrentText)
                     Hataba.Say("Hi! I'm Hataba (حطبة), new in version " + Updater.CurrentText + ". I read your X-rays with you: root filling length, dark areas at root tips, upper/lower. Click me any time; Ctrl+J hides me.", HatabaMood.Wave, 14, null, "greeting");
                 else Hataba.Say(Hataba.Greeting(), HatabaMood.Wave, 9, null, "greeting");
@@ -526,7 +524,6 @@ namespace ElhattabXRay
             if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
         }
 
-        ClockBar workBar;       // Hataba's work clock in the header
         void BuildHome()
         {
             home = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
@@ -547,27 +544,6 @@ namespace ElhattabXRay
             homeUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
             homeRef = SmallBtn("\uE72C", "Refresh: read patients and X-rays again (F5)", RefreshNow);
             hello.Controls.Add(homeStatus); hello.Controls.Add(clock); hello.Controls.Add(chairPill); hello.Controls.Add(updateLink); hello.Controls.Add(homeUpd); hello.Controls.Add(homeRef);
-            workBar = WorkClock.MakeBar(); workBar.Visible = false; hello.Controls.Add(workBar);
-            float barK = 0;
-            workBar.Fit = () =>
-            {
-                // between the greeting and the buttons: the full bar, else one small line, else none
-                if (!hello.Visible) return;                      // nothing in it reads as visible yet
-                if (barK == 0) barK = workBar.Height / 83f;      // the window's scaling has sized it by now
-                Func<Size, int, int, bool> room = (sz, x, y) =>
-                {
-                    var r = new Rectangle(x - 10, y, sz.Width + 20, sz.Height);
-                    return r.Right < hello.Width && !hello.Controls.Cast<Control>().Any(c => c != workBar && c.Visible && (c == clock ? new Rectangle(clock.Right - clock.PillWidth(), clock.Top, clock.PillWidth(), clock.Height) : c.Bounds).IntersectsWith(r));
-                };
-                Size full = new Size((int)(335 * barK), (int)(83 * barK)), line = new Size((int)(240 * barK), (int)(40 * barK));
-                int fx = Math.Max(greet.Right, greetSub.Right) + 24, ly = Math.Max(greet.Bottom + 1, greetSub.Top - (line.Height - greetSub.Height) / 2);
-                bool on = WorkClock.On;
-                if (on && room(full, fx, 4)) workBar.Bounds = new Rectangle(new Point(fx, 4), full);
-                else if (on && room(line, greetSub.Right + 24, ly)) workBar.Bounds = new Rectangle(new Point(greetSub.Right + 24, ly), line);
-                else on = false;
-                workBar.Visible = on;
-            };
-            hello.VisibleChanged += (s, e) => workBar.Refit();
             hello.Resize += (s, e) =>
             {
                 homeStatus.Location = new Point(hello.Width - homeStatus.Width, 6);

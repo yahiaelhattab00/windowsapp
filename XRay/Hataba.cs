@@ -153,6 +153,18 @@ namespace ElhattabXRay
                 Func<int, string, string, string, bool, XImage> X = (min, pat, teeth, series, hidden) => new XImage { PatientId = pat, Taken = t0.AddMinutes(min).ToString("yyyy-MM-dd HH:mm:ss"), Teeth = teeth, SeriesId = series, Hidden = hidden };
                 var day = new List<XImage> { X(0, "a", "46", "", false), X(1, "a", "46", "", false), X(2, "a", "36", "", false), X(10, "a", "36", "", false), X(11, "b", "11", "s1", false), X(12, "b", "11", "s1", false), X(20, "c", "", "", true) };
                 int r = HatabaCard.Retakes(day);
+                using (var f = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 900, 600) })
+                {
+                    f.Show();
+                    using (var b = new HatabaBuddy(f, "main", () => f.ClientRectangle))
+                    {
+                        b.NoteShot("findings", "I see a darker area at the tip of the root. Please check it, doctor.", HatabaMood.Alert, System.IO.Path.Combine(folder, "note-look.png"));
+                        b.NoteShot("autofix", "I turned it upside down so it reads the right way. Ctrl+Z puts it back.", HatabaMood.Think, System.IO.Path.Combine(folder, "note-turn.png"));
+                        b.NoteShot(null, "Okay, I'll stay quiet. Click me when you want me; a gold dot means I have a note.", HatabaMood.Happy, System.IO.Path.Combine(folder, "talk.png"));
+                        b.NoteShot(null, "تمام يا دكتور!", HatabaMood.Happy, System.IO.Path.Combine(folder, "talk-ar.png"));
+                    }
+                }
+                ok(true, "his notes and talk drew");
                 ok(r == 2, "retakes: same tooth within 3 min + a removed one = 2 (got " + r + ")");
             }
             catch (Exception ex) { log.Add("FAIL " + ex); fails++; }
@@ -833,8 +845,6 @@ namespace ElhattabXRay
         };
         static readonly Dictionary<string, Part[]> propsArt = new Dictionary<string, Part[]>
         {
-            { "arms", new[] { new Part(3, 5, "KKKK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWW", "KWWW", "KKKK"), new Part(25, 5, "KKKK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "KWWK", "WWWK", "WWWK", "KKKK") } },
-            { "crowned", new[] { new Part(10, 4, "K...K...K...K", "KK.KYK.KYK.KK", "KYKYYYKYYYKYK", "KYYYRYYYBYYYK", "KYYYYYYYYYYYK", "KKKKKKKKKKKKK") } },
             { "book1", new[] { new Part(7, 23, "KKKKKKKKKKKKKKKKKK", "KBBBBBBBKKBBBBBBBK", "KBppppppBBppppppBK", "KBpssspBKKBpssspBK", "KBppppppBBppppppBK", "KBpsspBBKKBBpsspBK", "KKKKKKKKKKKKKKKKKK") } },
             { "book2", new[] { new Part(7, 23, "KKKKKKKKKKKKKKKKKK", "KBBBBBBBKKBBBBBBBK", "KBpsspBBBBppppppBK", "KBppppppKKBpsspBBK", "KBpssspBBBppppppBK", "KBppppppKKBpssspBK", "KKKKKKKKKKKKKKKKKK") } },
             { "cup", new[] { new Part(24, 22, ".KKKKK..", "KwwwwwKK", "KwnnnwK.K", "KwwwwwKK.", "KwwwwwK..", ".KKKKK...") } },
@@ -982,9 +992,6 @@ namespace ElhattabXRay
             menu.Items.Add("What do you see?", null, (s, e) => SayWhatNow());
             menu.Items.Add("His card — today and how I'm doing", null, (s, e) => ShowCard());
             menu.Items.Add("Quiz me — 5 X-rays…", null, (s, e) => { var q = Hataba.OpenQuiz; if (q != null) q(); });
-            var today = new ToolStripMenuItem("Today — work clock and breaks", null, (s, e) => WorkClock.TogglePanel());
-            menu.Items.Add(today);
-            menu.Opening += (s, e) => today.Visible = place == "main" && WorkClock.On;
             var dnd = new ToolStripMenuItem("Do Not Disturb");
             var dnd1 = new ToolStripMenuItem("For 1 hour", null, (s, e) => { Hataba.Nap(TimeSpan.FromHours(1)); bubble.Hide(); });
             var dndAll = new ToolStripMenuItem("Until I wake him", null, (s, e) => { Hataba.Nap(null); bubble.Hide(); });
@@ -1298,7 +1305,7 @@ namespace ElhattabXRay
 
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
-        internal static double IdleMinutes()
+        static double IdleMinutes()
         {
             var li = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
             if (!GetLastInputInfo(ref li)) return 0;
@@ -1884,8 +1891,9 @@ namespace ElhattabXRay
                 case "sensor": return "THE SENSOR"; default: return "HATABA";
             }
         }
-        void PaintNote(Graphics g)
+        protected override void OnPaint(PaintEventArgs e)
         {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.None;
             int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail, bd = P(4);
             bool alert = kind == "sensor" || NoteTitle() == "LOOK HERE"; Color top = alert ? Color.FromArgb(214, 52, 60) : Retro.Green;
             g.Clear(Retro.Ink); Retro.Fill(g, Retro.Paper, new Rectangle(bd, bd, bw - 2 * bd, bh - 2 * bd));
@@ -1897,6 +1905,8 @@ namespace ElhattabXRay
             if (face) HatabaArt.Draw(g, new RectangleF(P(10), P(HeadH), P(FaceW - 8), P(78)), alert ? HatabaMood.Alert : NoteMood == HatabaMood.Think ? HatabaMood.Think : HatabaMood.Happy, false, PointF.Empty, 0, 0, false, kind == "newxray" || kind == "autofix" || kind == "turnask" ? new[] { "film" } : null);
             int x = P(14) + (face ? P(FaceW) : 0);
             TextRenderer.DrawText(g, text.Substring(0, Math.Min(shown, text.Length)) + (shown < text.Length ? "█" : ""), mono, new Rectangle(x, P(HeadH + 8), bw - x - P(12), noteH), Retro.Ink, TextFormatFlags.WordBreak | TextFormatFlags.Left);
+            upBox = downBox = okBox = Rectangle.Empty;
+            if (kind == null) return;
             int y = P(HeadH) + noteH + P(4), h = P(28);
             okBox = new Rectangle(x, y, P(76), h); upBox = new Rectangle(okBox.Right + P(8), y, P(34), h); downBox = new Rectangle(upBox.Right + P(6), y, P(34), h);
             Retro.Button(g, okBox, "GOT IT", head, Retro.Go, Color.White, P(3)); Retro.Button(g, upBox, "👍", head, Retro.Grey, Retro.Ink, P(3)); Retro.Button(g, downBox, "👎", head, Retro.Grey, Retro.Ink, P(3));
@@ -1914,21 +1924,16 @@ namespace ElhattabXRay
             if (IsDisposed || buddy.IsDisposed || buddy.Host == null || buddy.Host.IsDisposed) return;
             text = s; shown = 0; ShownAt = DateTime.Now;
             TalkUntil = DateTime.Now.AddMilliseconds(Math.Max(700, Math.Min(2500, (s ?? "").Length * 30)));
-            int w = P(kind != null ? 380 : 300);
+            int w = P(kind != null ? 380 : 340);
             var gut = buddy.Gutter();
             if (!gut.IsEmpty && gut.Width >= P(170)) w = Math.Min(w, gut.Width - P(4));          // as wide as the black strip beside the X-ray
             using (var g = CreateGraphics())
             {
-                var sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32), 1000), TextFormatFlags.WordBreak);
-                noteH = 0;
-                if (kind != null)      // a note of his own: title, his face and buttons
-                {
-                    face = w >= P(260);
-                    sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32) - (face ? P(FaceW) : 0), 1000), TextFormatFlags.WordBreak);
-                    noteH = Math.Max(sz.Height + P(8), face ? P(82) : 0);
-                    Size = new Size(w, P(HeadH) + noteH + P(46) + P(20));
-                }
-                else Size = new Size(w, sz.Height + P(58));
+                // title and his face; a note of his own (kind) has buttons too
+                face = w >= P(260);
+                var sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32) - (face ? P(FaceW) : 0), 1000), TextFormatFlags.WordBreak);
+                noteH = Math.Max(sz.Height + P(8), face ? P(82) : 0);
+                Size = new Size(w, P(HeadH) + noteH + P(kind != null ? 46 : 12) + P(20));
             }
             Region = Shape();
             Place();
@@ -1990,24 +1995,6 @@ namespace ElhattabXRay
             Location = best;
         }
         static double Area(Rectangle r) { return r.IsEmpty ? 0 : (double)r.Width * r.Height; }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.None;
-            if (kind != null) { PaintNote(g); return; }
-            int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail, bd = P(3);
-            Color ink = Color.FromArgb(38, 30, 28), paper = Color.FromArgb(255, 250, 232), green = Color.FromArgb(51, 96, 66), gold = Color.FromArgb(214, 176, 72);
-            g.Clear(ink);                                                                // border + shadow colour
-            using (var b = new SolidBrush(paper)) g.FillRectangle(b, bd, bd, bw - 2 * bd, bh - 2 * bd);
-            using (var b = new SolidBrush(green)) g.FillRectangle(b, bd, bd, bw - 2 * bd, P(20));
-            // tail inside
-            int tx = bw - P(46), step = P(4);
-            using (var b = new SolidBrush(paper)) for (int i = 0; i < 2; i++) g.FillRectangle(b, tx + bd + i * step, bh - bd + i * step - step, P(16) - i * step - 2 * bd, step + (i == 0 ? bd : 0));
-            TextRenderer.DrawText(g, "▶ HATABA · حطبة", head, new Rectangle(P(12), bd, bw - P(24), P(20)), gold, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-            upBox = downBox = okBox = Rectangle.Empty;
-            TextRenderer.DrawText(g, text.Substring(0, Math.Min(shown, text.Length)) + (shown < text.Length ? "█" : ""), mono,
-                new Rectangle(P(14), P(30), bw - P(28), bh - P(36)), ink, TextFormatFlags.WordBreak | TextFormatFlags.Left);
-        }
 
         protected override void Dispose(bool disposing) { if (disposing) { hide.Dispose(); type.Dispose(); } base.Dispose(disposing); }
     }

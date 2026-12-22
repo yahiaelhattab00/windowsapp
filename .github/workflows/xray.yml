@@ -109,12 +109,6 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-quiet', "$pwd\quiettest" -Wait -PassThru
           Get-Content quiettest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Hataba quiet self-test failed ($($p.ExitCode))" }
-      - name: Self-test (Hataba's work clock - breaks, rounds, days)
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-clock', "$pwd\clocktest" -Wait -PassThru
-          Get-Content clocktest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw "work clock self-test failed ($($p.ExitCode))" }
       - name: Self-test (compare view - Link, fit, dates)
         shell: pwsh
         run: |

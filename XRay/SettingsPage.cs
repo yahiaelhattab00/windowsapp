@@ -488,16 +488,6 @@ namespace ElhattabXRay
                     : (liked.Count > 0 ? "👍 always shows: " + string.Join(", ", liked) + ". " : "") + (hid.Count > 0 ? "👎 hidden: " + string.Join(", ", hid) + "." : "");
                 ai.Row("Notes you liked or hid", what, null, Buttons(Btn("Reset 👍 / 👎", () => { S.HatabaVotes = new Dictionary<string, int>(); S.Save(); Refresh_(); }, "")));
             }
-            ai.Row("Work clock", "The small clock on the main window. It counts your work today and stops when nobody uses the PC for 10 minutes. Click it for Today. When a break is ready it only shows a yellow dot and the word BREAK; nothing pops up.", Tg(S.HatabaClock, v => { S.HatabaClock = v; S.Save(); }));
-            Func<int[], int, Action<int>, Segmented> times = (opts, cur, set) =>
-            {
-                var sg = new Segmented(opts.Select(o => o < 60 ? o + " min" : o / 60 + (o % 60 > 0 ? "½" : "") + " h").ToArray()); sg.SetQuiet(Math.Max(0, Array.IndexOf(opts, cur))); sg.Width = sg.NeededWidth();
-                sg.Changed += () => { set(opts[sg.Index]); S.Save(); };
-                return sg;
-            };
-            ai.Row("Stand up after", "Minutes of work before the first break.", times(new[] { 20, 30, 45 }, S.HatabaStandMin, v => S.HatabaStandMin = v));
-            ai.Row("Tea after", "Hours of work before tea.", times(new[] { 60, 90 }, S.HatabaTeaMin, v => S.HatabaTeaMin = v));
-            ai.Row("Coffee after", "Hours of work before coffee. Then the breaks start again.", times(new[] { 120, 150, 180 }, S.HatabaCoffeeMin, v => S.HatabaCoffeeMin = v));
             ai.Row("Fix turned and mirrored X-rays", "Hataba turns new X-rays so the crowns face the bite, and mirrors them back when the tooth you chose is on the other side from what the picture shows. Ctrl+Z in the viewer undoes a fix. Off: X-rays keep only the turn from \"Turning new X-rays\"."
                 + (S.HatabaFixUndos > 0 ? " You've undone " + S.HatabaFixUndos + " of his fixes on this PC." : ""), Tg(S.HatabaFixesXrays, v => OrientFix.Set(v)));
             ai.Row("Ask me before turning", "On: Hataba shows the turn he suggests above the X-ray, with a small picture, and turns it only when you press Right. Wrong leaves it as it is. Off: he turns it himself and Ctrl+Z undoes it."

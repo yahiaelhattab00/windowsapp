@@ -1,1 +1,1 @@
-Break screens no longer appear by themselves, so patients never see them. When a break is ready, Hataba's clock bar only shows a yellow dot and the word BREAK, with no sound. The break pictures open only when you click the clock bar and press PEEK or DONE, and they close when an X-ray is taken.
+The work clock and the breaks are gone from the main window. The new look stays only on what Hataba says: every time he talks, his words come in a pixel box with his face.
