@@ -3,16 +3,16 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `8721713` · 2026-12-22
+Commit: `390cee9` · 2026-12-22
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| ElhattabPortals | `ClinicBrowser/` | 1.6.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Arabic spelling corrected in the "website has a problem" and "no internet" messages. |
+| ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.98.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The work clock and the breaks are gone from the main window. The new look stays only on what Hataba says: every time he  |
+| Elhattab X-Ray | `XRay/` | 2.99.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New "Suggest" tab on the right edge of each big window. Write what you want changed or fixed, type your clinic app passw |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -186,6 +186,7 @@ Runs on pushes to: main, 'xray-*'
 | `Shortcuts.cs` | Keyboard shortcuts sheet (F1). |
 | `StatsPage.cs` | Statistics: patients, X-rays, busy times, teeth, sensor use and case times. |
 | `Store.cs` | A measurement or mark drawn on an X-ray. Points are in the original file's pixels. |
+| `Suggest.cs` | "Suggest" tab (X-Ray 2.99, Portals 1.7; one file used by both): a slim tab on the right edge of each big window. The doctor writes a suggestion or a problem, types his clinic password, and it goes to the clinic app (/... |
 | `TeachForm.cs` | Teaching mode: unlabelled X-rays one after another, labelled in a few seconds each. Turn with ← → (or Q/E), mirror with H, type the main tooth (FDI, e.g. 46), Enter saves and goes on, S skips, Esc closes. Hataba pre-f... |
 | `Teeth.cs` | FDI tooth numbers, series templates and the automatic orientation of new X-rays. |
 | `Thumbs.cs` | Small previews, made in the background and kept in memory. |
@@ -270,6 +271,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Suggest tab for the doctor: X-Ray 2.99.0, Portals 1.7.0
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Remove Hataba's work clock and breaks; everything he says has the new look (2.98.2)
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba: break screens never appear by themselves (2.98.1)
@@ -283,5 +286,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 X-Ray: noise clean-up no longer fails on perfectly flat areas
 - 2026-12-21 Elhattab X-Ray 2.97.0: say 'X-ray being taken' as soon as the sensor starts
-- 2026-12-21 Docs: refresh generated reference
-- 2026-12-21 Clearer Inbox note on the patients page
