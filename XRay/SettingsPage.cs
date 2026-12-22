@@ -816,7 +816,7 @@ namespace ElhattabXRay
         string Browse(string start, string what)
         {
             using (var d = new FolderBrowserDialog { SelectedPath = start ?? "", Description = what })
-                return d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath.TrimEnd('\\') : null;
+                return d.ShowDialog(this) == DialogResult.OK ? HomeFix.Rooted(d.SelectedPath.Length > 3 ? d.SelectedPath.TrimEnd('\\') : d.SelectedPath) : null;   // a drive stays D:\ (D: alone means "the current folder on D:")
         }
 
         void ChangeKpData()

@@ -32,6 +32,8 @@ namespace ElhattabXRay
             // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)
             // build check: ElhattabXRay.exe --selftest-activity <folder>  (activity log: counting, masking, day file)
             if (args.Length >= 2 && args[0] == "--selftest-activity") { Environment.Exit(Activity.SelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-home <folder>  (a drive-relative home folder is put right)
+            if (args.Length >= 2 && args[0] == "--selftest-home") { Environment.Exit(HomeFix.SelfTest(args[1])); return; }
             if (args.Length >= 2 && args[0] == "--selftest-capture") { Environment.Exit(CaptureLog.SelfTest(args[1])); return; }
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -61,6 +63,7 @@ namespace ElhattabXRay
             using (var mutex = new Mutex(true, @"Local\ElhattabXRay", out created))
             {
                 if (!created) return;
+                HomeFix.Run();                                                  // a home folder saved as "D:Folder" (no \) is put right, before the settings are read
                 if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
                 SafeStart.Begin();                                              // two crashes in a row: open with the extras paused

@@ -156,7 +156,7 @@ namespace ElhattabXRay
         /// <summary>Where "Move the program" put a part of the app ("HomeDir", "TrainerDir"), or null.</summary>
         public static string Pointer(string name)
         {
-            try { using (var k = Registry.CurrentUser.OpenSubKey(PointerKey)) return k == null ? null : k.GetValue(name) as string; }
+            try { using (var k = Registry.CurrentUser.OpenSubKey(PointerKey)) return k == null ? null : HomeFix.Rooted(k.GetValue(name) as string); }
             catch { return null; }
         }
 
@@ -168,6 +168,7 @@ namespace ElhattabXRay
             error = null;
             try
             {
+                root = Path.GetFullPath(HomeFix.Rooted(root));             // never "D:Elhattab X-Ray" (read from whatever folder is current on D:)
                 string prog = Path.Combine(root, "Program"), home = Path.Combine(root, "Home"), trainer = Path.Combine(root, "Trainer");
                 string oldProg = Updater.AppDir, oldHome = Settings.Dir, oldTrainer = Brain.TrainerDir;
                 Directory.CreateDirectory(prog); Directory.CreateDirectory(home);

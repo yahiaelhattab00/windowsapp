@@ -62,6 +62,12 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-capture', "$pwd\capturetest" -Wait -PassThru
           Get-Content capturetest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "capture self-test failed ($($p.ExitCode))" }
+      - name: Self-test (a home folder saved without its drive's \ is put right)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-home', "$pwd\hometest" -Wait -PassThru
+          Get-Content hometest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "home folder self-test failed ($($p.ExitCode))" }
       - name: Self-test (activity log - counting, masking, day file)
         shell: pwsh
         run: |

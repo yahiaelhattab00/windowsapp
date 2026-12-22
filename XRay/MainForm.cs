@@ -319,6 +319,7 @@ namespace ElhattabXRay
             Guarded("Sensor status", () => ShowState(kp.State));
             Log.Write("App started" + (SafeStart.On ? " in safe mode " + SafeStart.Level : ""));
             if (Light.On) Log.Write("Light mode on. " + Light.PcLine);
+            Guarded("Home folder check", HomeFix.Report);
             if (SafeStart.On)
             {
                 Text += "  —  safe mode";
