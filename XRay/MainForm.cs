@@ -305,6 +305,14 @@ namespace ElhattabXRay
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
             });
+            // 2.99: the doctor's "Suggest" tab on every big window, never on the chairside screen patients see (Suggest.cs)
+            Guarded("Suggest tab", () =>
+            {
+                ElhattabSuggest.Suggest.Wanted = f => !(f is PatientScreen) && f.ClientSize.Width >= 640 && f.ClientSize.Height >= 420 &&
+                    (f is MainForm || f is ViewerForm || f is CompareForm || f.FormBorderStyle == FormBorderStyle.Sizable);
+                ElhattabSuggest.Suggest.ScreenOf = f => Task.FromResult(f != this ? f.GetType().Name : onSettings ? "Settings" : onStats ? "Statistics" : onHome ? "Patients" : inboxSelected ? "Inbox" : "Patient page");
+                ElhattabSuggest.Suggest.Start("xray", Updater.CurrentText);
+            });
             Guarded("KP Dental link", () => kp.Start());
             // every time Elhattab X-Ray opens it takes the sensor, also from KP Dental: an earlier "give it to KP Dental" lasts
             // only until KP Dental closes or Elhattab X-Ray is opened again (2.73)

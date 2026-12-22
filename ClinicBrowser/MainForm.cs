@@ -56,6 +56,16 @@ namespace ElhattabPortals
                 Shown += (s, e) => { try { Activity.Took("start", (long)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { } };
             }
             catch (Exception ex) { Log.Write("Activity log", ex); }
+            // 1.7: the doctor's "Suggest" tab in the right margin of the window (XRay/Suggest.cs); the page's own tab is then not shown
+            ElhattabSuggest.Suggest.Wanted = f => f == this;
+            ElhattabSuggest.Suggest.ScreenOf = async f =>
+            {
+                if (adminOpen) return "Admin";
+                if (active == null) return "Start";
+                if (active.IsBoard) return "Messages";
+                try { return "page " + (ser.Deserialize<string>(await active.View.CoreWebView2.ExecuteScriptAsync("window.BOOT&&String(BOOT.app||'')||''")) ?? ""); } catch { return "page"; }
+            };
+            ElhattabSuggest.Suggest.Start("portals", Updater.CurrentText);
             idleTimer = new System.Windows.Forms.Timer { Interval = 30000 };
             idleTimer.Tick += async (s, e) =>
             {
@@ -311,6 +321,7 @@ namespace ElhattabPortals
                 cw.Settings.AreDevToolsEnabled = false;
                 cw.Settings.IsStatusBarEnabled = false;
                 HookZoom(t.View);
+                await cw.AddScriptToExecuteOnDocumentCreatedAsync("window.__elhSuggest=1");
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(HideBannerJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(BadgeJs);
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(AuthJs.Replace("{{LID}}", cfg.LaunchId).Replace("{{HOSTS}}", ClinicHostsJs));

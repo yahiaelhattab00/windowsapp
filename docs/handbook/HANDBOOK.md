@@ -87,6 +87,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Patients not syncing with the clinic app | Settings → Clinic app: status line; link the PC again with a new code. After failures it waits 5 → 60 minutes. Also check the clinic app's daily limit (clinic handbook, "Fixing"). |
 | Update never installs | Settings → About → Check for updates; `log.txt` says why. The release must have the zip and tag `xr-v<version>`. |
 | A release workflow failed | GitHub → Actions → the failed run: the self-test step prints its `report.txt`. |
+| Read the doctor's suggestions | "Suggest" tab (X-Ray 2.99+, Portals 1.7+; one file for both, `XRay/Suggest.cs`): posts to the clinic app (`/_say/send`) with the doctor's clinic password; read them in D1 `elhattab-activity`, table `say` (clinic handbook). A change in `XRay/Suggest.cs` needs a new version of both apps. |
 | Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+): each PC counts features used, timings and errors (masked) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |
 | Hataba misbehaves | Settings → Hataba card (quiet rules, Do Not Disturb, light mode for slow PCs). His brain is optional; delete the shared brain folder to go back to the built-in rules. |
 
