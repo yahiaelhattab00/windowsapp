@@ -55,7 +55,7 @@ namespace ElhattabXRay
         readonly NumericUpDown bPaid = new NumericUpDown { Minimum = 0, Maximum = 10000000, ThousandsSeparator = true, TextAlign = HorizontalAlignment.Center };
         readonly NumericUpDown bLeft = new NumericUpDown { Minimum = 0, Maximum = 10000000, ThousandsSeparator = true, TextAlign = HorizontalAlignment.Center };
         static readonly string[] StatusEn = { "Scheduled", "Done", "Cancelled", "No show", "Postponed" };
-        static readonly string[] StatusAr = { "محجوز", "تم", "ملغي", "لم يحضر", "مؤجل" };
+        static readonly string[] StatusAr = { "محجوز", "تم", "ملغى", "لم يحضر", "مؤجل" };
         static readonly Dictionary<string, string> OpAr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "endo", "علاج عصب" }, { "root canal", "علاج عصب" }, { "composite", "حشو تجميلي" }, { "filling", "حشو" },
             { "cleaning / scaling", "تنظيف وإزالة جير" }, { "scaling", "إزالة جير" }, { "check-up", "كشف" }, { "whitening", "تبييض" },

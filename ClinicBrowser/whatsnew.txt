@@ -1,6 +1,1 @@
-Full screen now has its own minimise and close buttons, top right.
-Prescriptions: "Save + WhatsApp" now opens WhatsApp (it did nothing in this app before).
-Messages: you now get the pop-up when the app is minimised, even if Messages was the last page open. Urgent notes and reminders wait for each other instead of one covering the other. New "Hide done" button.
-Opening the app shows a proper loading card, and the name of who is signed in is under the title.
-Opening the app twice brings its window to the front. Saving Admin no longer reloads the page you are on.
-Updates: tried again after 10 minutes if the internet was not ready, and installed by itself on PCs nobody has used for 2 hours.
+Arabic spelling corrected in the "website has a problem" and "no internet" messages.

@@ -1239,14 +1239,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 .b{max-width:440px;padding:30px}h1{font-size:22px;margin:0 0 8px}p{margin:4px 0;color:#555}
 button{margin-top:22px;background:#334E3D;color:#C2A44D;border:0;border-radius:10px;padding:14px 34px;font-size:17px;font-weight:bold;cursor:pointer}
 .rule{width:70px;height:3px;background:#C2A44D;margin:16px auto}</style></head><body><div class='b'>
-<h1>The website has a problem</h1><h1 dir='rtl'>يوجد مشكلة في الموقع</h1><div class='rule'></div>
+<h1>The website has a problem</h1><h1 dir='rtl'>توجد مشكلة في الموقع</h1><div class='rule'></div>
 <p>Your internet is working. The website answered with error {{CODE}}, so the problem is on the website's side.</p>
 <p dir='rtl'>الإنترنت يعمل. الموقع رد بالخطأ {{CODE}}، فالمشكلة من جهة الموقع.</p>
 <button onclick=""window.chrome.webview.postMessage('retry')"">Retry &nbsp;/&nbsp; إعادة المحاولة</button>
 <p id='w' style='margin-top:18px;font-size:13px'></p><p id='wa' dir='rtl' style='font-size:13px'></p></div>
 <script>
 var left={{WAIT}};
-function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائياً بعد '+left+' ث';}
+function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائيًا بعد '+left+' ث';}
 show();setInterval(function(){if(left>0){left--;show();if(left===0)window.chrome.webview.postMessage('retry');}},1000);
 </script></body></html>";
 
@@ -1261,7 +1261,7 @@ button{margin-top:22px;background:#334E3D;color:#C2A44D;border:0;border-radius:1
 <p id='w' style='margin-top:18px;font-size:13px'></p><p id='wa' dir='rtl' style='font-size:13px'></p></div>
 <script>
 var N={{WAIT}},left=N;
-function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائياً بعد '+left+' ث';}
+function show(){document.getElementById('w').textContent='Trying again automatically in '+left+' s';document.getElementById('wa').textContent='إعادة المحاولة تلقائيًا بعد '+left+' ث';}
 function go(){window.chrome.webview.postMessage('retry');}
 function check(){var c=new AbortController();var t=setTimeout(function(){c.abort();},6000);
   fetch('https://www.gstatic.com/generate_204',{mode:'no-cors',cache:'no-store',signal:c.signal}).then(function(){clearTimeout(t);go();}).catch(function(){clearTimeout(t);left=N;show();});}
