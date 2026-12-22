@@ -82,6 +82,13 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-safety', "$pwd\safetytest" -Wait -PassThru
           Get-Content safetytest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "safety self-test failed ($($p.ExitCode))" }
+      - name: Self-test (a clinic change KP's database refuses is kept and tried again)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force owedtest | Out-Null
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-owed', "$pwd\owedtest" -Wait -PassThru
+          Get-Content owedtest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "owed-change self-test failed ($($p.ExitCode))" }
       - name: Self-test (names typed with the wrong keyboard layout are found)
         shell: pwsh
         run: |

@@ -47,6 +47,10 @@ namespace ElhattabXRay
             public List<Dictionary<string, object>> Appts = new List<Dictionary<string, object>>(); // bookings from the new-patient form, until the clinic app saves them
             public List<string> Ops = new List<string>();                                     // the clinic app's operations list (for the booking chips)
             public List<Dictionary<string, object>> Today = new List<Dictionary<string, object>>(); // today's and tomorrow's bookings in the clinic app's schedule
+            // 3.00: changes from the clinic app that KP Dental's database refused (locked by another PC, ...): kept and tried again
+            // at every sync, and sent back as if done, so the clinic app doesn't take this PC's older value for a new edit here.
+            // X-Ray id -> { field: value to write, field + "~": the value here when it failed, "~r": "1"/"0" removed, "~t": first failure ms }
+            public Dictionary<string, Dictionary<string, string>> Owed = new Dictionary<string, Dictionary<string, string>>();
             public int Every = 180;
         }
         static State state;
@@ -68,13 +72,14 @@ namespace ElhattabXRay
                 if (state.Unmerged == null) state.Unmerged = new List<string>();
                 if (state.Acks == null) state.Acks = new List<Dictionary<string, object>>();
                 if (state.DoneQ == null) state.DoneQ = new List<string>();
+                if (state.Owed == null) state.Owed = new Dictionary<string, Dictionary<string, string>>();
                 if (state.Appts == null) state.Appts = new List<Dictionary<string, object>>();
                 if (state.Ops == null) state.Ops = new List<string>();
                 if (state.Today == null) state.Today = new List<Dictionary<string, object>>();
                 return state;
             }
         }
-        static void SaveState() { lock (L) { try { Directory.CreateDirectory(Settings.Dir); Store.WriteAtomic(StatePath, Js().Serialize(state)); } catch (Exception ex) { Log.Write("Clinic sync state not saved", ex); } } }
+        static void SaveState() { lock (L) { if (state == null) return; try { Directory.CreateDirectory(Settings.Dir); Store.WriteAtomic(StatePath, Js().Serialize(state)); } catch (Exception ex) { Log.Write("Clinic sync state not saved", ex); } } }
 
         public static bool Linked { get { var S = Settings.Current; return S != null && Token(S) != ""; } }
 
@@ -419,12 +424,157 @@ namespace ElhattabXRay
         }
         static long Ms(DateTime t) { return (long)(t.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
 
+        // ------------------------------------------------------------------ changes KP Dental's database refused (3.00)
+        static readonly string[] OwedKeys = { "n", "p1", "dob", "g", "a", "m" };
+        /// <summary>A patient field as this PC sends it to the clinic app.</summary>
+        static string Cur(Patient p, string k)
+        {
+            switch (k)
+            {
+                case "n": return p.Name ?? "";
+                case "p1": return p.Phone1 ?? "";
+                case "dob": return Dob(p);
+                case "g": return p.Gender == "Male" || p.Gender == "Female" ? p.Gender : "";
+                case "a": return p.Address ?? "";
+                case "m": return p.MedicalHistory ?? "";
+            }
+            return "";
+        }
+        /// <summary>The fields Fill would really change (it never writes an empty value or a bad date).</summary>
+        static Dictionary<string, string> Wanted(Patient p, Dictionary<string, object> f)
+        {
+            var w = new Dictionary<string, string>();
+            foreach (var k in OwedKeys)
+            {
+                if (!f.ContainsKey(k)) continue;
+                string v = Str(f, k); DateTime b;
+                if (k == "g" ? v != "Male" && v != "Female" : k == "dob" ? !Store.TryDate(v, out b) : v == "") continue;
+                if (v != Cur(p, k)) w[k] = v;
+            }
+            return w;
+        }
+        static Patient Snapshot(Patient p) { return new Patient { Name = p.Name, Phone1 = p.Phone1, BirthDate = p.BirthDate, AgeYears = p.AgeYears, AgeOn = p.AgeOn, Gender = p.Gender, Address = p.Address, MedicalHistory = p.MedicalHistory }; }
+        static void Restore(Patient p, Patient b) { p.Name = b.Name; p.Phone1 = b.Phone1; p.BirthDate = b.BirthDate; p.AgeYears = b.AgeYears; p.AgeOn = b.AgeOn; p.Gender = b.Gender; p.Address = b.Address; p.MedicalHistory = b.MedicalHistory; }
+
+        /// <summary>"SQLite 5/5" for the activity log (its error text is hidden there; the code isn't).</summary>
+        static string Why(Exception ex)
+        {
+            var e = ex as Microsoft.Data.Sqlite.SqliteException ?? ex.InnerException as Microsoft.Data.Sqlite.SqliteException;
+            return e != null ? "SQLite " + e.SqliteErrorCode + "/" + e.SqliteExtendedErrorCode : ex.GetType().Name;
+        }
+        /// <summary>A write to KP Dental's database, tried again twice after a short wait when another PC holds it (busy or locked).</summary>
+        static void KpWrite(Action a)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { a(); return; }
+                catch (Microsoft.Data.Sqlite.SqliteException e) when ((e.SqliteErrorCode == 5 || e.SqliteErrorCode == 6) && i < 2) { Thread.Sleep(3000); }
+            }
+        }
+        /// <summary>Keeps a refused change to try again; a newer refused change of the same field replaces it.</summary>
+        static void Owe(State st, string x, Dictionary<string, string> want, Patient before, bool? removed, bool wasRemoved)
+        {
+            lock (L)
+            {
+                Dictionary<string, string> o;
+                if (!st.Owed.TryGetValue(x, out o)) st.Owed[x] = o = new Dictionary<string, string> { { "~t", Ms(DateTime.Now).ToString() } };
+                if (want != null) foreach (var kv in want) { if (!o.ContainsKey(kv.Key + "~")) o[kv.Key + "~"] = Cur(before, kv.Key); o[kv.Key] = kv.Value; }
+                if (removed.HasValue) { if (!o.ContainsKey("~r~")) o["~r~"] = wasRemoved ? "1" : "0"; o["~r"] = removed.Value ? "1" : "0"; }
+                SaveState();
+            }
+        }
+        /// <summary>Before each sync: try the refused changes again. A field edited here since then is dropped (the newer edit wins),
+        /// and so is everything older than 7 days.</summary>
+        static void PayOwed(State st)
+        {
+            List<string> keys; lock (L) keys = st.Owed.Keys.ToList();
+            foreach (var x in keys)
+            {
+                Dictionary<string, string> o; lock (L) if (!st.Owed.TryGetValue(x, out o)) continue;
+                long t0; long.TryParse(o.ContainsKey("~t") ? o["~t"] : "0", out t0);
+                var p = Store.GetPatient(x) ?? Store.RemovedPatients().FirstOrDefault(q => q.Id == x);
+                if (p == null || Ms(DateTime.Now) - t0 > 7L * 864e5) { lock (L) { st.Owed.Remove(x); SaveState(); } Log.Write("Clinic sync: gave up a change for patient " + x + (p == null ? " (not on this PC any more)" : " (7 days)")); continue; }
+                var f = new Dictionary<string, object>();
+                foreach (var k in OwedKeys) if (o.ContainsKey(k)) { if (Cur(p, k) == (o.ContainsKey(k + "~") ? o[k + "~"] : "")) f[k] = o[k]; else lock (L) { o.Remove(k); o.Remove(k + "~"); } }
+                try
+                {
+                    if (f.Count > 0)
+                    {
+                        var before = Snapshot(p);
+                        Fill(p, f);
+                        try { KpWrite(() => Store.Lib.SavePatient(p)); }
+                        catch { Restore(p, before); throw; }
+                        lock (L) { string old; long t = 0; if (st.Hash.TryGetValue(x, out old) && old.Contains("|")) long.TryParse(old.Substring(old.IndexOf('|') + 1), out t); st.Hash[x] = HashOf(p) + "|" + t; foreach (var k in f.Keys) { o.Remove(k); o.Remove(k + "~"); } }
+                    }
+                    if (o.ContainsKey("~r"))
+                    {
+                        bool want = o["~r"] == "1";
+                        if (p.Removed != want && (p.Removed ? "1" : "0") == (o.ContainsKey("~r~") ? o["~r~"] : "")) KpWrite(() => Store.Lib.SetPatientRemoved(x, want));
+                        lock (L) { o.Remove("~r"); o.Remove("~r~"); }
+                    }
+                    lock (L) { if (!o.Keys.Any(k => !k.StartsWith("~"))) st.Owed.Remove(x); SaveState(); }
+                    if (!st.Owed.ContainsKey(x)) Log.Write("Clinic sync: a change refused earlier is now done for patient " + x);
+                }
+                catch (Exception ex) { lock (L) SaveState(); Log.Write("Clinic sync: owed change still not done (" + Why(ex) + ")", ex); }
+            }
+        }
+        /// <summary>What this PC sends for a patient whose change is still owed: the clinic app's value, as if it were done.</summary>
+        static void Overlay(Dictionary<string, object> d, Patient p, State st)
+        {
+            Dictionary<string, string> o; if (!st.Owed.TryGetValue(p.Id, out o)) return;
+            foreach (var k in OwedKeys) if (o.ContainsKey(k) && Cur(p, k) == (o.ContainsKey(k + "~") ? o[k + "~"] : "")) d[k] = o[k];
+            if (o.ContainsKey("~r") && (p.Removed ? "1" : "0") == (o.ContainsKey("~r~") ? o["~r~"] : "")) { if (o["~r"] == "1") d["r"] = true; else d.Remove("r"); }
+        }
+
+        /// <summary>Build check: ElhattabXRay.exe --selftest-owed &lt;folder&gt;. A change KP Dental's database refuses is kept, sent back as
+        /// done (so the clinic app keeps its newer value), dropped when the patient is edited here since, and busy writes are tried again.</summary>
+        public static int OwedSelfTest(string dir)
+        {
+            var rep = new StringBuilder(); int bad = 0;
+            Action<bool, string> ok = (c, n) => { rep.AppendLine((c ? "ok   " : "FAIL ") + n); if (!c) bad++; };
+            try
+            {
+                var st = new State();
+                var p = new Patient { Id = "7", Name = "Old Name", Phone1 = "0100", Gender = "", Address = "", MedicalHistory = "" };
+                var f = new Dictionary<string, object> { { "n", "New Name" }, { "p1", "" }, { "g", "Female" }, { "dob", "not a date" } };
+                var want = Wanted(p, f);
+                ok(want.Count == 2 && want.ContainsKey("n") && want.ContainsKey("g"), "only the fields that would really change are kept (empty and bad dates never wipe)");
+                var q = new Patient { Id = "", Name = "Old Name", Phone1 = "0100" };
+                var b = Snapshot(q); Fill(q, f); Restore(q, b);
+                ok(q.Name == "Old Name" && q.Gender != "Female", "a refused write puts the patient back as KP Dental has it");
+                Owe(st, "7", want, p, null, false);
+                var d = new Dictionary<string, object> { { "x", "7" }, { "n", p.Name }, { "g", "" } };
+                Overlay(d, p, st);
+                ok(Convert.ToString(d["n"]) == "New Name" && Convert.ToString(d["g"]) == "Female", "the owed change is sent as done, so the clinic app keeps its value");
+                p.Name = "Edited here";
+                var d2 = new Dictionary<string, object> { { "x", "7" }, { "n", p.Name }, { "g", "" } };
+                Overlay(d2, p, st);
+                ok(Convert.ToString(d2["n"]) == "Edited here" && Convert.ToString(d2["g"]) == "Female", "a field edited here since then is sent as edited (the newer edit wins)");
+                Owe(st, "7", null, p, true, false);
+                var d3 = new Dictionary<string, object> { { "x", "7" } };
+                Overlay(d3, p, st);
+                ok(d3.ContainsKey("r") && (bool)d3["r"], "an owed removal is sent as done");
+                ok(Why(new Microsoft.Data.Sqlite.SqliteException("database is locked", 5)).StartsWith("SQLite 5/"), "the log names the SQLite error code");
+                int n = 0;
+                KpWrite(() => { if (++n < 3) throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5); });
+                ok(n == 3, "a busy database is tried again (twice)");
+                n = 0;
+                try { KpWrite(() => { n++; throw new Microsoft.Data.Sqlite.SqliteException("constraint failed", 19); }); } catch { }
+                ok(n == 1, "other errors are not tried again at once");
+            }
+            catch (Exception ex) { ok(false, "crashed: " + ex); }
+            try { Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "report.txt"), rep.ToString()); } catch { }
+            return bad == 0 ? 0 : 1;
+        }
+
         static string Run()
         {
             var S = Settings.Current;
             if (S == null || Token(S) == "") { Say("Not linked"); return "This PC isn't linked to the clinic app."; }
             Say("Syncing…");
             var st = St();
+            bool owed; lock (L) owed = st.Owed.Count > 0;
+            if (owed) PayOwed(st);
             var all = Store.Patients.Select(p => { p.Removed = false; return p; }).Concat(Store.RemovedPatients().Select(p => { p.Removed = true; return p; }))
                 .Where(p => !string.IsNullOrEmpty(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).ToList();
             long now = Ms(DateTime.Now);
@@ -450,6 +600,7 @@ namespace ElhattabXRay
                         { "a", p.Address ?? "" }, { "m", p.MedicalHistory ?? "" }, { "u", t } };
                     if (counts != null) { int c; d["i"] = counts.TryGetValue(p.Id, out c) ? c : 0; }
                     if (p.Removed) d["r"] = true;
+                    if (st.Owed.Count > 0) Overlay(d, p, st);
                     if (st.AskAdd.Contains(p.Id)) d["add"] = true;
                     list.Add(d);
                 }
@@ -545,8 +696,18 @@ namespace ElhattabXRay
                             else if (op == "upd" && f != null)
                             {
                                 var p = Store.GetPatient(x); if (p == null) continue;
+                                var want = Wanted(p, f); var before = Snapshot(p);
                                 Fill(p, f);
-                                Store.Lib.SavePatient(p);
+                                try { KpWrite(() => Store.Lib.SavePatient(p)); }
+                                catch (Exception ex)
+                                {
+                                    // KP's database refused it: put the patient back as it is in KP, and keep the change to try again
+                                    Restore(p, before);
+                                    if (want.Count > 0) Owe(st, x, want, before, null, false);
+                                    Log.Write("Clinic sync: upd not done, kept to try again (" + Why(ex) + ")", ex);
+                                    continue;
+                                }
+                                lock (L) { if (st.Owed.ContainsKey(x)) { foreach (var k in want.Keys) { st.Owed[x].Remove(k); st.Owed[x].Remove(k + "~"); } if (!st.Owed[x].Keys.Any(k => !k.StartsWith("~"))) st.Owed.Remove(x); } }
                                 lock (L) { string old; long t = 0; if (st.Hash.TryGetValue(x, out old) && old.Contains("|")) long.TryParse(old.Substring(old.IndexOf('|') + 1), out t); st.Hash[x] = HashOf(p) + "|" + t; }
                                 updated++;
                             }
@@ -589,11 +750,20 @@ namespace ElhattabXRay
                             }
                             else if (op == "rm" || op == "back")
                             {
-                                Store.Lib.SetPatientRemoved(x, op == "rm");
+                                bool rmv = op == "rm";
+                                var pr = Store.GetPatient(x) ?? Store.RemovedPatients().FirstOrDefault(q => q.Id == x);
+                                try { KpWrite(() => Store.Lib.SetPatientRemoved(x, rmv)); }
+                                catch (Exception ex)
+                                {
+                                    if (pr != null) Owe(st, x, null, pr, rmv, pr.Removed);
+                                    Log.Write("Clinic sync: " + op + " not done, kept to try again (" + Why(ex) + ")", ex);
+                                    continue;
+                                }
+                                lock (L) { Dictionary<string, string> ow; if (st.Owed.TryGetValue(x, out ow)) { ow.Remove("~r"); ow.Remove("~r~"); if (!ow.Keys.Any(k => !k.StartsWith("~"))) st.Owed.Remove(x); } }
                                 removed++;
                             }
                         }
-                        catch (Exception ex) { Log.Write("Clinic sync: one change not done", ex); }
+                        catch (Exception ex) { Log.Write("Clinic sync: one change not done (" + Str(o, "o") + ", " + Why(ex) + ")", ex); }
                     }
                 }
                 finally { Interlocked.Decrement(ref applying); }

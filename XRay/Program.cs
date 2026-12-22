@@ -29,6 +29,8 @@ namespace ElhattabXRay
             if (args.Length >= 2 && args[0] == "--selftest-keyboard") { Environment.Exit(KeyboardSwap.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-safety <folder>  (folder move, data file copies, clinic sync never wipes)
             if (args.Length >= 2 && args[0] == "--selftest-safety") { Environment.Exit(SafetyTest.Run(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-owed <folder>  (a clinic change KP's database refuses is kept and tried again)
+            if (args.Length >= 2 && args[0] == "--selftest-owed") { Environment.Exit(ClinicSync.OwedSelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)
             // build check: ElhattabXRay.exe --selftest-activity <folder>  (activity log: counting, masking, day file)
             if (args.Length >= 2 && args[0] == "--selftest-activity") { Environment.Exit(Activity.SelfTest(args[1])); return; }
