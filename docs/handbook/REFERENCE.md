@@ -3,16 +3,16 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `68f7155` · 2026-12-21
+Commit: `25f9f62` · 2026-12-22
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| ElhattabPortals | `ClinicBrowser/` | 1.6.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Full screen now has its own minimise and close buttons, top right. |
+| ElhattabPortals | `ClinicBrowser/` | 1.6.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Arabic spelling corrected in the "website has a problem" and "no internet" messages. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.97.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | A small strip and the sensor status now say "X-ray being taken…" as soon as the sensor starts, with the patient's name.  |
+| Elhattab X-Ray | `XRay/` | 2.97.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Arabic spelling corrected: "Cancelled" in the booking card. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -266,6 +266,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Arabic spelling: Portals 1.6.1, X-Ray 2.97.1
+- 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 X-Ray: noise clean-up no longer fails on perfectly flat areas
 - 2026-12-21 Elhattab X-Ray 2.97.0: say 'X-ray being taken' as soon as the sensor starts
 - 2026-12-21 Docs: refresh generated reference
@@ -279,5 +281,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 TEMP: test pictures in the log
 - 2026-12-21 X-Ray 2.96.0: failed saves are shown and retried, clinic server off is handled, X-rays sit under their date, patients list keeps its place
 - 2026-12-21 Elhattab Portals 1.6.0: audit fixes (WhatsApp from prescriptions, missed pop-ups, updates, full screen buttons, loading card) and a self-test
-- 2026-12-21 Docs: refresh generated reference
-- 2026-12-21 Elhattab X-Ray 2.95.0 and Elhattab Portals 1.5.0: activity log (features used, timings, errors, masked) sent hourly to the clinic app for Claude to read (#104)
