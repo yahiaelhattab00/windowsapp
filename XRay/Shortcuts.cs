@@ -18,13 +18,13 @@ namespace ElhattabXRay
             new[] { "A patient's page",
                 "Arrow keys, Home, End|Move between X-rays", "Enter|Open in the viewer", "Space|Tick / untick", "Ctrl+A|Tick all", "S|Select mode",
                 "R / Shift+R|Turn right / left", "T|Which teeth", "M|Move to another patient", "Ctrl+Z|Undo the last move", "X|Export", "Delete|Remove from the list",
-                "F2 · N · P|Edit · Notes · Pin", "Ctrl+T|Case timer", "Ctrl+I|Import files", "Backspace|Back to patients" },
+                "F2 · N · P|Edit · Notes · Pin", "5 · 4 · 6 (number pad)|Case timer: start · pause · end", "Ctrl+I|Import files", "Backspace|Back to patients" },
             new[] { "Viewer",
                 "← → · Home · End|Previous · next · first · last", "R / Shift+R ( ] / [ )|Turn right / left", "H|Mirror", "I|Inverse (again: back to HD)",
                 "5|HD (every X-ray opens in HD)", "1 2 3 4|Soft · Natural · Crisp · Original", "S|Sharpen Off/1/2/3", "O|Low dose: clean the grain of a short exposure", "E · C|Endo · Color (again: back to HD)", "D · Shift+D|Bone density box · D1–D5 map", "+ − 0 Z|Zoom in · out · fit · 1:1",
                 "L|Magnifier", "B|Compare (drag thumbnails onto the X-ray to add more)", "J|Hataba on / off", "Ctrl+Shift+J|Chat with Hataba", "F or F11|Full screen", "Shift+↑↓|Brightness", "Shift+←→|Contrast", "Ctrl+↑↓|Gamma", "Backspace|Reset adjustments",
                 "M K A|Length · canal · angle", "Shift+C|Calibrate", "Q · X|Arrow · text", "G|Teach Hataba (draw around something)", "V|Show / hide marks", "Delete · Ctrl+Z|Remove last mark",
-                "T · N|Teeth · note", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
+                "T · N|Teeth · note", "5 · 4 · 6 (number pad)|Case timer: start · pause · end", "U · W|Show on Chairside · back to welcome", "Ctrl+C · Ctrl+S · Ctrl+P · P|Copy · export · print · to phone",
                 "Right-click / Menu key|All options", "Right-drag|Brightness and contrast" },
             new[] { "Compare",
                 "Wheel · drag · double-click|Zoom · move · fit", "L|Link on / off (zoom and move all together)", "0|Fit all", "A|Add an X-ray of this patient",
@@ -54,7 +54,7 @@ namespace ElhattabXRay
                     int[] ys = { 92, 92, 92 };
                     for (int gi = 0; gi < Groups.Length; gi++)
                     {
-                        int col = gi <= 1 ? 0 : gi - 1;
+                        int col = gi <= 1 ? 0 : gi == 4 ? 1 : gi - 1;      // Compare goes under the patient's page (there are three columns)
                         var grp = Groups[gi];
                         int x = 28 + col * (colW + 20), y = ys[col];
                         int h = 44 + (grp.Length - 1) * 24 + 12;

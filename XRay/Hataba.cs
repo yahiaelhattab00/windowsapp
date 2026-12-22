@@ -150,6 +150,11 @@ namespace ElhattabXRay
                 ok(Decide("unfiled", -1, false, false, true) == "drop", "thumbs down: never again, even chatty");
                 ok(Decide("somethingnew", 0, false, false, false) == "wait", "unknown kind waits");
                 var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
+                Func<Keys, bool, bool, string> pad = (k, ext, run) => { Keys f; return Cases.PadKey(k, ext, run, out f) ? f.ToString() : "-"; };
+                ok(pad(Keys.NumPad5, false, false) == "F6" && pad(Keys.NumPad4, false, true) == "F7" && pad(Keys.NumPad6, false, true) == "F8", "number pad 5 4 6: start, pause, end");
+                ok(pad(Keys.NumPad5, false, true) == "None", "number pad 5 while the timer runs: no lap");
+                ok(pad(Keys.Clear, false, false) == "F6" && pad(Keys.Left, false, true) == "F7" && pad(Keys.Right, false, true) == "F8", "number pad with Num Lock off");
+                ok(pad(Keys.Left, true, true) == "-" && pad(Keys.Right, true, true) == "-" && pad(Keys.D5, false, false) == "-", "arrow keys and the top row keep their own jobs");
                 SensorStatus.Track("nosensor", t0); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "PC without a sensor: he never says it isn't connected");
                 foreach (var st in new[] { "ready", "busy", "saving", "captured", "noimage", "ready" }) { SensorStatus.Track(st, t0); ok(!SensorStatus.Lost(t0.AddMinutes(5)), "sensor " + st + ": not lost"); }
                 SensorStatus.Track("nosensor", t0); SensorStatus.Track("connecting", t0.AddSeconds(5)); ok(!SensorStatus.Lost(t0.AddSeconds(20)), "a short drop says nothing");

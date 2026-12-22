@@ -758,9 +758,9 @@ namespace ElhattabXRay
             header.Controls.Add(headFace);
             pageUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
             pageRef = SmallBtn("\uE72C", "Refresh: read this patient's X-rays again (F5)", RefreshNow);
-            pageGo = SmallBtn("\uE768", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6)", () => CaseKey(Keys.F6));
-            pagePause = SmallBtn("\uE769", "Case timer: pause / carry on (F7)", () => CaseKey(Keys.F7));
-            pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8)", () => CaseKey(Keys.F8));
+            pageGo = SmallBtn("\uE768", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6, or 5 on the number pad)", () => CaseKey(Keys.F6));
+            pagePause = SmallBtn("\uE769", "Case timer: pause / carry on (F7, or 4 on the number pad)", () => CaseKey(Keys.F7));
+            pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8, or 6 on the number pad)", () => CaseKey(Keys.F8));
             header.Controls.Add(pageUpd); header.Controls.Add(pageRef); header.Controls.Add(pageGo); header.Controls.Add(pagePause); header.Controls.Add(pageEnd);
             header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             header.Resize += (s, e) =>
@@ -812,7 +812,7 @@ namespace ElhattabXRay
             severalTgl.Changed += () => SetMode();
             severalRow = Row("Several in a row", "Keep the tooth for each X-ray", severalTgl);
             autoTgl = new Toggle { Checked = S.AutoFile };
-            autoTgl.Changed += () => { S.AutoFile = autoTgl.Checked; S.Save(); };
+            autoTgl.Changed += () => { S.AutoFile = autoTgl.Checked; S.Save(); ShowReadyFor(); };
             var autoRow = Row("Automatic", "New X-rays go into this patient", autoTgl);
             tips.SetToolTip(autoTgl, "When on, every new X-ray from the sensor goes straight into the patient open here.\nWhen off it goes to the Inbox.");
             sensorLine = new Label { Dock = DockStyle.Top, Height = 40, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
@@ -1478,6 +1478,7 @@ namespace ElhattabXRay
         void ShowPatient()
         {
             bool inbox = inboxSelected;
+            ShowReadyFor();
             details.Visible = take.Visible = !inbox && current != null;
             inboxCard.Visible = inbox;
             editBtn.Visible = notesBtn.Visible = pinBtn.Visible = !inbox && current != null;
@@ -1727,10 +1728,19 @@ namespace ElhattabXRay
             if (pageStatus != null) pageStatus.Set(c, t);
             if (setPage != null) setPage.SetStatus(c, t);
             SensorStatus.Set(c, t);
+            ShowReadyFor();
             if (S.Sounds && st == SensorState.Ready && lastSoundState != SensorState.Ready && lastSoundState != SensorState.Unknown) { try { System.Media.SystemSounds.Asterisk.Play(); } catch { } }
             lastSoundState = st;
             if (sensorLine != null) { sensorLine.Text = "●  " + t; sensorLine.ForeColor = c == Theme.Grey ? Theme.Dim : c; }
             if (setPage != null) setPage.SetOwner(OwnerText());
+        }
+
+        /// <summary>The viewer says who the next X-ray goes to without pressing Take X-ray: the patient open here.</summary>
+        void ShowReadyFor()
+        {
+            if (lastState != SensorState.Ready || switching) return;
+            bool to = S.AutoFile && current != null && !inboxSelected;
+            SensorStatus.Set(Theme.Green, to ? "Ready for " + (current.Name ?? "").Trim().Split(' ')[0] + " – take the X-ray" : "Sensor ready");
         }
 
         // ------------------------------------------------------------------ who uses the sensor: KP Dental or this app
@@ -3318,7 +3328,7 @@ namespace ElhattabXRay
                 kp.Restart();
                 if (Store.OpenError != null) { MessageBox.Show(this, "KP Dental's data folder can't be used:\n" + Store.OpenError, "Settings"); Store.OpenError = null; }
                 else if (Store.Lib.IsKp && !recover) AskRecovery(true);
-                current = null; activeSeries = null;
+                current = null; activeSeries = null; ShowReadyFor();
                 homeDirty = true;
             }
             if (recover && Store.Lib.IsKp) AskRecovery(true);
@@ -3610,6 +3620,7 @@ namespace ElhattabXRay
             if (k == (Keys.Control | Keys.N)) { NewPatient(); return true; }
             if (k == (Keys.Control | Keys.A) && page != null && page.Visible && !(ActiveControl is TextBox)) { SelectAll(); return true; }
             if (onHome && home.Visible && (ActiveControl == null || ActiveControl == search || !(ActiveControl is TextBox)) && HomeKey(k)) return true;
+            Keys ck; if (page != null && page.Visible && !(ActiveControl is TextBox) && Cases.PadKey(k, msg.LParam, out ck)) { if (ck != Keys.None) CaseKey(ck); return true; }
             if (page != null && page.Visible && !(ActiveControl is TextBox) && PageKey(k)) return true;
             return base.ProcessCmdKey(ref msg, k);
         }

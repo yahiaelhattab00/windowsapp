@@ -65,6 +65,23 @@ namespace ElhattabXRay
         static string FilePath { get { return Path.Combine(Settings.Dir, "cases.json"); } }
         public static event Action Changed;
 
+        /// <summary>The case timer from the number pad: 5 start or carry on, 4 pause, 6 end, as the F6 / F7 / F8 it stands for
+        /// (None: 5 while it already runs, which must not add a lap). With Num Lock off the same keys arrive as Clear and as
+        /// arrows without the "extended" bit that the real arrow keys have.</summary>
+        public static bool PadKey(System.Windows.Forms.Keys k, IntPtr lParam, out System.Windows.Forms.Keys timer)
+        {
+            var a = Active;
+            return PadKey(k, (lParam.ToInt64() & (1L << 24)) != 0, a != null && !a.Paused, out timer);
+        }
+        internal static bool PadKey(System.Windows.Forms.Keys k, bool extended, bool ticking, out System.Windows.Forms.Keys timer)
+        {
+            timer = System.Windows.Forms.Keys.None;
+            if (k == System.Windows.Forms.Keys.NumPad5 || k == System.Windows.Forms.Keys.Clear) { if (!ticking) timer = System.Windows.Forms.Keys.F6; return true; }
+            if (k == System.Windows.Forms.Keys.NumPad4 || (k == System.Windows.Forms.Keys.Left && !extended)) { timer = System.Windows.Forms.Keys.F7; return true; }
+            if (k == System.Windows.Forms.Keys.NumPad6 || (k == System.Windows.Forms.Keys.Right && !extended)) { timer = System.Windows.Forms.Keys.F8; return true; }
+            return false;
+        }
+
         static List<CaseRecord> All_()
         {
             if (list != null) return list;

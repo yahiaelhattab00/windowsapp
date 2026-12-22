@@ -635,9 +635,9 @@ namespace ElhattabXRay
             // timer buttons: start / lap / carry on (F6), pause (F7), end (F8)
             int tbx = 158;
             foreach (var tb in new[] {
-                new ToolBtn("\u25B6", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6)", tips, (a, b) => CaseKey(Keys.F6), 36),
-                new ToolBtn("\u23F8", "Case timer: pause / carry on (F7)", tips, (a, b) => CaseKey(Keys.F7), 36),
-                new ToolBtn("\u25A0", "Case timer: end the case (F8)", tips, (a, b) => CaseKey(Keys.F8), 36) })
+                new ToolBtn("\u25B6", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6, or 5 on the number pad)", tips, (a, b) => CaseKey(Keys.F6), 36),
+                new ToolBtn("\u23F8", "Case timer: pause / carry on (F7, or 4 on the number pad)", tips, (a, b) => CaseKey(Keys.F7), 36),
+                new ToolBtn("\u25A0", "Case timer: end the case (F8, or 6 on the number pad)", tips, (a, b) => CaseKey(Keys.F8), 36) })
             { tb.Height = 34; tb.Location = new Point(tbx, 54); tb.BackColor = Theme.VPanel; headBox.Controls.Add(tb); tbx += 38; }
             y = 0;
             // sensor state and Take X-ray (like Victor Ray)
@@ -1965,6 +1965,7 @@ namespace ElhattabXRay
         {
             if (ActiveControl is TextBox) return base.ProcessCmdKey(ref msg, k);
             if (k == Keys.F6 || k == Keys.F7 || k == Keys.F8) { CaseKey(k); return true; }
+            Keys ck; if (Cases.PadKey(k, msg.LParam, out ck)) { if (ck != Keys.None) CaseKey(ck); return true; }
             if (img == null && k != Keys.Escape && k != Keys.F11) return base.ProcessCmdKey(ref msg, k);
             switch (k)
             {
