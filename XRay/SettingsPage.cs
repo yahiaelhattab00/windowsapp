@@ -285,7 +285,7 @@ namespace ElhattabXRay
             tDirect.Changed += () => { S.Save(); MessageBox.Show(this, "Close and open Elhattab X-Ray for this to take effect.", "Sensor"); };
             lDriver = sen.Row("Sensor driver", "Checking…", null, Buttons(Btn("Check now", () => CheckDriver(true), ""), Btn("Back up now", BackupDriver, ""), Btn("Restore…", RestoreDriver, ""))).Desc;
             CheckDriver(false);
-            sen.Row("Show capture progress", "A loading screen shows each X-ray from this PC's sensor until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
+            sen.Row("Show capture progress", "With a patient open, a small window says when an X-ray is being taken, then a loading screen shows it until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
             sen.Row("Big loading screen", "On: a large card in the middle of the screen once the picture arrives. Off: a small strip at the bottom.", Tg(!S.CaptureSmall, v => S.CaptureSmall = !v));
             sen.Row("Sensor shots", "Every picture the sensor sent in the last 60 days, kept even if it never reached a patient. Put any of them into the open patient or the Inbox.", null, Buttons(Btn("Open…", () => { var o = OpenShots; if (o != null) o(); }, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));

@@ -2378,7 +2378,7 @@ namespace ElhattabXRay
         CaptureToast toast;
         void ShowToast(CaptureToast.Step step, string title, string detail, Bitmap pic = null)
         {
-            if (step == CaptureToast.Step.Receiving || step == CaptureToast.Step.Saving) Hataba.PatientInChair();   // he naps while the X-ray is taken
+            if (step == CaptureToast.Step.Saving) Hataba.PatientInChair();   // he naps once a picture comes (Receiving may be another room's X-ray)
             if (!S.CaptureProgress) { if (pic != null) pic.Dispose(); return; }
             try
             {
@@ -2388,17 +2388,27 @@ namespace ElhattabXRay
             catch (Exception ex) { Log.Write("Capture window", ex); }
         }
 
+        DateTime busyAt = DateTime.MinValue;       // the sensor started receiving; for the activity log: how long pictures take, how often none comes
         /// <summary>What the sensor service says about the shot under way.</summary>
         void SensorProgress(string st, string msg)
         {
             switch (st)
             {
-                // "busy" also comes when another room takes an X-ray (with no picture after it), so nothing is shown for it (2.93, again
-                // in 2.99.1): the card opens when this PC's sensor sends a picture ("saving"), about a second after the shot.
-                case "busy": Log.Write("Sensor reports receiving (" + msg + "); nothing shown until a picture comes"); break;
-                case "saving": if (filingShot != null) break;     // the picture is already shown
+                // "busy" also comes when another room takes an X-ray (with no picture after it). So the small window shows only while a
+                // patient's page is open here, closes by itself after 5 s without a picture, and changes nothing else: not the
+                // sensor's status, not Hataba. It never covers an X-ray being filed or a failure.
+                case "busy":
+                    busyAt = DateTime.Now; Activity.Use("sensor.busy");
+                    bool own = S.AutoFile && current != null && !inboxSelected && !onHome;
+                    Log.Write("Sensor reports receiving (" + msg + "); " + (own ? "small window until the picture comes" : "no patient open, nothing shown"));
+                    if (!own || filingShot != null || (toast != null && !toast.IsDisposed && toast.Holding)) break;
+                    ShowToast(CaptureToast.Step.Receiving, "X-ray being taken…", "For " + current.Name + ". Waiting for the picture from the sensor.");
+                    break;
+                case "saving":
+                    if (busyAt != DateTime.MinValue) { Activity.Max("ms.sensor.wait", (long)(DateTime.Now - busyAt).TotalMilliseconds); busyAt = DateTime.MinValue; }
+                    if (filingShot != null) break;     // the picture is already shown
                     ShowToast(CaptureToast.Step.Saving, "Picture received, saving…", ForWhom().Replace("Putting it in", "It goes into")); break;
-                case "noimage": Log.Write("Sensor: no picture after receiving (often another clinic's X-ray)"); break;
+                case "noimage": busyAt = DateTime.MinValue; Activity.Use("sensor.no_picture"); Log.Write("Sensor: no picture after receiving (often another clinic's X-ray)"); break;
                 case "savefailed": ShowToast(CaptureToast.Step.Saving, "Saving the picture another way…", "The sensor service couldn't write it normally; its raw copy is added in a few seconds."); break;
             }
         }

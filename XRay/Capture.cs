@@ -236,6 +236,9 @@ namespace ElhattabXRay
             };
         }
 
+        /// <summary>On screen with an X-ray being saved, or with a failure: a new exposure's window must not cover it.</summary>
+        public bool Holding { get { return Visible && (step == Step.Saving || step == Step.Filing || step == Step.Failed); } }
+
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams
         {
@@ -256,6 +259,7 @@ namespace ElhattabXRay
             hide.Stop();
             if (s == Step.Done) { hide.Interval = big ? 2000 : 4500; hide.Start(); }
             else if (s == Step.NoImage) { hide.Interval = 9000; hide.Start(); }
+            else if (s == Step.Receiving) { hide.Interval = 5000; hide.Start(); }     // no picture: usually another room's X-ray
             else if (busy) { hide.Interval = 60000; hide.Start(); }        // never stuck on the screen
             try
             {

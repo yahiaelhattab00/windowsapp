@@ -1,2 +1,2 @@
-Hataba no longer says "the sensor isn't connected" while an X-ray is being taken. He says it only if the sensor really stays unplugged for half a minute.
-X-rays taken in other rooms no longer show "X-ray being taken…" here. The loading card opens only when a picture comes from this PC's own sensor.
+The "X-ray being taken…" window is back, with the patient's name, as soon as your sensor starts. The loading card follows when the picture arrives.
+It shows only while a patient's page is open. If the sensor reacts to an X-ray in another room, it closes by itself after 5 seconds, and Hataba and the sensor status don't change.
