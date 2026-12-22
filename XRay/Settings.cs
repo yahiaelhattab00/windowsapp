@@ -102,7 +102,6 @@ namespace ElhattabXRay
         public int HatabaQuizMatched { get; set; }        // … and agreed with the doctor
         public string HatabaQuizDay { get; set; }         // the last day he offered a quiz
         public bool HatabaClock { get; set; }             // his work clock and breaks on the main window (this PC)
-        public bool HatabaBreakPopups { get; set; }       // … and the break popups
         public int HatabaStandMin { get; set; }           // minutes of work before each break
         public int HatabaTeaMin { get; set; }
         public int HatabaCoffeeMin { get; set; }
@@ -318,7 +317,7 @@ namespace ElhattabXRay
             RotateUpper = 0; RotateLower = 0; RotateBitewing = 0; MirrorLeft = false;
             MmPerPixel = 0;
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
-            HatabaClock = true; HatabaBreakPopups = true; HatabaStandMin = 30; HatabaTeaMin = 60; HatabaCoffeeMin = 120;
+            HatabaClock = true; HatabaStandMin = 30; HatabaTeaMin = 60; HatabaCoffeeMin = 120;
             HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantModel = true; AssistantOverlay = true;
             LastVersion = "";
             SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;

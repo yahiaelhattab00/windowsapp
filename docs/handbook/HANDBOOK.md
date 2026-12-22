@@ -88,7 +88,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Update never installs | Settings → About → Check for updates; `log.txt` says why. The release must have the zip and tag `xr-v<version>`. |
 | A release workflow failed | GitHub → Actions → the failed run: the self-test step prints its `report.txt`. |
 | Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+): each PC counts features used, timings and errors (masked) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |
-| Hataba misbehaves | Settings → Hataba card (quiet rules, Do Not Disturb, work clock and break popups, light mode for slow PCs). The work clock's day is in `hataba-clock.json` beside `settings.json`; deleting it only resets the clock. His brain is optional; delete the shared brain folder to go back to the built-in rules. |
+| Hataba misbehaves | Settings → Hataba card (quiet rules, Do Not Disturb, work clock, light mode for slow PCs). The work clock's day is in `hataba-clock.json` beside `settings.json`; deleting it only resets the clock. His brain is optional; delete the shared brain folder to go back to the built-in rules. |
 
 Rules when fixing: smallest change, never delete X-rays or patient records, keep self-tests passing, add a self-test for
 anything that could lose data.

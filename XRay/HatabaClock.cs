@@ -11,8 +11,9 @@ using System.Windows.Forms;
 namespace ElhattabXRay
 {
     /// <summary>
-    /// Hataba's work clock: a small pixel bar on the main window that counts the day's work, a Today list under it, and break
-    /// popups (stand up, tea, coffee, clinic done). Popups never come up over a patient or an X-ray. Everything is a still
+    /// Hataba's work clock: a small pixel bar on the main window that counts the day's work, a Today list under it, and breaks
+    /// (stand up, tea, coffee, clinic done). Nothing ever comes up by itself: patients see this screen, so a ready break is only a
+    /// yellow dot and one word in the bar. The break screens open when the doctor clicks. Everything is a still
     /// picture drawn by the app itself; the bar redraws once a second at most, and not at all while the clock is stopped.
     /// </summary>
     public static class WorkClock
@@ -70,19 +71,19 @@ namespace ElhattabXRay
             }
         }
 
-        public class Kind { public string Title, Soon, Ready, English, Arabic; public Color Color; public int BreakMin; }
+        public class Kind { public string Title, English, Arabic; public Color Color; public int BreakMin; }
         public static readonly Kind[] Kinds =
         {
-            new Kind { Title = "STAND UP!", Soon = "STAND", Ready = "TIME TO STAND", Color = Color.FromArgb(63, 127, 224), BreakMin = 3, English = "{0} in the chair.\nStretch your back, doctor.", Arabic = "قوم افرد ضهرك شوية يا دكتور" },
-            new Kind { Title = "TEA TIME", Soon = "TEA", Ready = "TEA IS READY", Color = Color.FromArgb(214, 52, 60), BreakMin = 10, English = "{0} of work done.\nYour glass of tea is waiting.", Arabic = "وقت كوباية شاي يا دكتور" },
-            new Kind { Title = "COFFEE BREAK", Soon = "COFFEE", Ready = "COFFEE IS READY", Color = Color.FromArgb(51, 96, 66), BreakMin = 15, English = "{0} of work. Coffee first,\nthen the next patient.", Arabic = "فنجان قهوة وارجع يا دكتور" },
+            new Kind { Title = "STAND UP!", Color = Color.FromArgb(63, 127, 224), BreakMin = 3, English = "{0} in the chair.\nStretch your back, doctor.", Arabic = "قوم افرد ضهرك شوية يا دكتور" },
+            new Kind { Title = "TEA TIME", Color = Color.FromArgb(214, 52, 60), BreakMin = 10, English = "{0} of work done.\nYour glass of tea is waiting.", Arabic = "وقت كوباية شاي يا دكتور" },
+            new Kind { Title = "COFFEE BREAK", Color = Color.FromArgb(51, 96, 66), BreakMin = 15, English = "{0} of work. Coffee first,\nthen the next patient.", Arabic = "فنجان قهوة وارجع يا دكتور" },
             new Kind { Title = "CLINIC DONE", Color = Color.FromArgb(201, 70, 127), English = "{0}.\nGo home, doctor!", Arabic = "خلصنا النهارده. روّح يا دكتور!" },
         };
 
         internal static WorkDay Day = new WorkDay();
         internal static State Now = State.Off;
         internal static int BreakKind = -1; internal static DateTime BreakStart, BreakEnd;
-        static DateTime snooze = DateTime.MinValue, last, saved, doneAt;
+        static DateTime last, saved, doneAt;
         static bool dirty, wasPaused;
         static Form host; static Func<bool> homeShown;
         static Timer timer;
@@ -129,7 +130,7 @@ namespace ElhattabXRay
                 return;
             }
             bool wasOff = Now == State.Off;
-            if (Day.Roll(now)) { dirty = true; BreakKind = -1; snooze = DateTime.MinValue; }
+            if (Day.Roll(now)) { dirty = true; BreakKind = -1; }
             bool xray = Hataba.Dnd && !Hataba.NapAsked;
             double idle = HatabaBuddy.IdleMinutes();
             if (Day.Done && xray && Hataba.LastXray > doneAt) { Day.Done = false; dirty = true; }       // one more patient after all
@@ -143,32 +144,21 @@ namespace ElhattabXRay
                 Day.Add(dt); dirty = true;
                 Now = xray ? State.Xray : Hataba.NapAsked ? State.Quiet : Day.Due(Mins) >= 0 ? State.Ready : State.Working;
             }
-            bool mayShow = MayShow(xray);
-            if (popup != null && !popup.Peek && !mayShow) ClosePopup();
-            if (panel != null && !HomeVisible()) ClosePanel();
-            if (popup != null && popup.Peek && !HomeVisible()) ClosePopup();
-            var s = Settings.Current;
-            // three quiet seconds first, so it never comes up under a click or while typing a name
-            if (Now == State.Ready && s.HatabaBreakPopups && mayShow && popup == null && panel == null && now >= snooze && idle * 60 >= 3) ShowPopup(Day.Due(Mins), false);
+            if (panel != null && (xray || !HomeVisible())) ClosePanel();
+            if (popup != null && (xray || !HomeVisible())) ClosePopup();
             if (dirty && (now - saved).TotalSeconds >= 60) Save();
             if (bar != null && !bar.IsDisposed) { if (wasOff) bar.Refit(); bar.Update_(); }
             if (panel != null) panel.Update_();
         }
 
         static bool HomeVisible() { return host != null && !host.IsDisposed && host.Visible && host.WindowState != FormWindowState.Minimized && homeShown(); }
-        static bool MayShow(bool xray)
-        {
-            if (xray || Hataba.NapAsked || !HomeVisible()) return false;
-            return Form.ActiveForm == host;                   // the viewer, a dialog or another program is in front: wait
-        }
 
-        internal static void ShowPopup(int kind, bool peek)
+        internal static void ShowPopup(int kind)
         {
             ClosePopup();
-            popup = new BreakPopup(kind, peek, host);
+            popup = new BreakPopup(kind, host);
             popup.FormClosed += (s, e) => popup = null;
             popup.Show(host);
-            if (!peek) HatabaSound.Mood(HatabaMood.Happy);
         }
         static void ClosePopup() { var p = popup; popup = null; if (p != null && !p.IsDisposed) p.Close(); }
         static void ClosePanel() { var p = panel; panel = null; if (p != null && !p.IsDisposed) p.Close(); }
@@ -191,9 +181,7 @@ namespace ElhattabXRay
             Day.Mark(kind, 1); Changed();
         }
         internal static void EndBreak() { BreakKind = -1; Changed(); }
-        internal static void Skip(int kind) { ClosePopup(); if (Day.Due(Mins) == kind) Day.Mark(kind, 2); Changed(); }
-        internal static void Later() { ClosePopup(); snooze = DateTime.Now.AddMinutes(10); }
-        internal static void FinishDay() { ClosePanel(); BreakKind = -1; Day.Done = true; doneAt = DateTime.Now; Changed(); ShowPopup(3, false); }
+        internal static void FinishDay() { ClosePanel(); BreakKind = -1; Day.Done = true; doneAt = DateTime.Now; Changed(); ShowPopup(3); }
         internal static void BackToWork() { Day.Done = false; Changed(); }
         static void Changed() { dirty = true; Save(); if (timer != null) Tick(); }
 
@@ -251,7 +239,7 @@ namespace ElhattabXRay
                 Now = State.Working; BreakKind = -1;
                 using (var b = new ClockBar { Size = new Size(240, 40) }) Shot(b, Path.Combine(folder, "bar-small.png"));
                 using (var p = new TodayPanel(null, Rectangle.Empty)) { p.SetCounts(9, 14); Shot(p, Path.Combine(folder, "today.png")); }
-                for (int i = 0; i < 4; i++) using (var p = new BreakPopup(i, i == 1, null)) { p.SetCounts(9, 14); Shot(p, Path.Combine(folder, "popup-" + i + ".png")); }
+                for (int i = 0; i < 4; i++) using (var p = new BreakPopup(i, null)) { p.SetCounts(9, 14); Shot(p, Path.Combine(folder, "popup-" + i + ".png")); }
                 using (var f = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 900, 600) })
                 {
                     f.Show();
@@ -402,13 +390,13 @@ namespace ElhattabXRay
             part = k < 0 ? 1 : d.Pos / (m[k] * 60.0); c = k < 0 ? Retro.Green : WorkClock.Kinds[k].Color;
             switch (WorkClock.Now)
             {
-                case WorkClock.State.Break: part = (DateTime.Now - WorkClock.BreakStart).TotalSeconds / Math.Max(1, (WorkClock.BreakEnd - WorkClock.BreakStart).TotalSeconds); c = WorkClock.Kinds[WorkClock.BreakKind].Color; return "ON A BREAK";
-                case WorkClock.State.Ready: return due >= 0 ? WorkClock.Kinds[due].Ready : "";
+                case WorkClock.State.Break: part = (DateTime.Now - WorkClock.BreakStart).TotalSeconds / Math.Max(1, (WorkClock.BreakEnd - WorkClock.BreakStart).TotalSeconds); c = WorkClock.Kinds[WorkClock.BreakKind].Color; return "PAUSED";
+                case WorkClock.State.Ready: return "BREAK";      // patients can read this: no more than one word
                 case WorkClock.State.Xray: c = Color.FromArgb(120, 200, 220); return "X-RAY...";
                 case WorkClock.State.Quiet: c = grey; return "QUIET";
                 case WorkClock.State.Paused: c = grey; return "PAUSED";
                 case WorkClock.State.Done: part = 1; c = WorkClock.Kinds[3].Color; return "CLINIC DONE";
-                default: return next < 0 ? "" : WorkClock.Kinds[next].Soon + " IN " + WorkClock.InText(m[next] * 60 - d.Pos);
+                default: return next < 0 ? "" : "BREAK IN " + WorkClock.InText(m[next] * 60 - d.Pos);
             }
         }
 
@@ -434,10 +422,10 @@ namespace ElhattabXRay
             }
             var tile = new Rectangle(P(14), P(12), P(54), bh - P(24));
             Retro.Fill(g, Retro.Ink, tile); tile.Inflate(-P(3), -P(3)); Retro.Fill(g, Retro.Green, tile);
-            var wear = st == WorkClock.State.Ready ? "cup" : st == WorkClock.State.Break ? "sip" : st == WorkClock.State.Xray ? "film" : st == WorkClock.State.Quiet ? "phones" : st == WorkClock.State.Paused ? "nightcap" : st == WorkClock.State.Done ? "crowned" : null;
+            var wear = st == WorkClock.State.Xray ? "film" : st == WorkClock.State.Quiet ? "phones" : st == WorkClock.State.Paused ? "nightcap" : st == WorkClock.State.Done ? "crowned" : null;
             // twice its size and cut to the tile: only his face and body show
             int hz = Math.Max(1, P(2)); var clip = g.Save(); g.SetClip(tile);
-            HatabaArt.Draw(g, new RectangleF(tile.X + (tile.Width - HatabaArt.CW * hz) / 2, tile.Y - P(11), HatabaArt.CW * hz, HatabaArt.CH * hz), HatabaMood.Happy, false, PointF.Empty, 0, 0, st == WorkClock.State.Paused, wear == null ? null : new[] { wear }, false, st == WorkClock.State.Break ? "sleepy" : st == WorkClock.State.Xray ? "think" : null);
+            HatabaArt.Draw(g, new RectangleF(tile.X + (tile.Width - HatabaArt.CW * hz) / 2, tile.Y - P(11), HatabaArt.CW * hz, HatabaArt.CH * hz), HatabaMood.Happy, false, PointF.Empty, 0, 0, st == WorkClock.State.Paused, wear == null ? null : new[] { wear }, false, st == WorkClock.State.Xray ? "think" : null);
             g.Restore(clip);
             int left = P(80), right = bw - P(16);
             Retro.Text(g, Clock(), left, P(13), Math.Max(1, P(3)), Retro.Ink, Retro.GoldDark);
@@ -496,13 +484,13 @@ namespace ElhattabXRay
         protected abstract void Draw(Graphics g);
     }
 
-    /// <summary>A break popup: its name, a pixel picture, one line in English and in Arabic, and Nice / In 10 min.</summary>
+    /// <summary>A break popup: its name, a pixel picture, one line in English and in Arabic. Only opens on a click.</summary>
     public class BreakPopup : RetroForm
     {
-        readonly int kind; public readonly bool Peek; int patients = -1, xrays;
-        public BreakPopup(int kind, bool peek, Form host) : base(host, 400, 512)
+        readonly int kind; int patients = -1, xrays;
+        public BreakPopup(int kind, Form host) : base(host, 400, 512)
         {
-            this.kind = kind; Peek = peek;
+            this.kind = kind;
             if (host == null) return;
             PlaceIn(new Point(host.Left + (host.Width - Width) / 2, host.Top + (host.Height - Height) / 2));
             if (kind == 3) Shown += (s, e) => WorkClock.Count(this, SetCounts);
@@ -520,14 +508,9 @@ namespace ElhattabXRay
             TextRenderer.DrawText(g, string.Format(w.English, first), Mono, new Rectangle(P(12), P(350), BoxW - P(24), P(46)), Retro.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, w.Arabic, Ar, new Rectangle(P(12), P(396), BoxW - P(24), P(32)), Retro.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.NoPadding);
             int y = P(442), h = P(44);
-            if (Peek) Btn(g, new Rectangle(mid - P(60), y, P(120), h), "OK", true, Close);
-            else if (kind == 3) Btn(g, new Rectangle(mid - P(80), y, P(160), h), "GOOD NIGHT", true, Close);
-            else
-            {
-                Btn(g, new Rectangle(mid - P(118), y, P(104), h), "NICE", true, () => WorkClock.StartBreak(kind));
-                Btn(g, new Rectangle(mid, y, P(118), h), "IN 10 MIN", false, WorkClock.Later);
-            }
-            CloseBox(g, () => { if (Peek || kind == 3) Close(); else WorkClock.Skip(kind); });
+            if (kind < 3) Btn(g, new Rectangle(mid - P(60), y, P(120), h), "OK", true, Close);
+            else Btn(g, new Rectangle(mid - P(80), y, P(160), h), "GOOD NIGHT", true, Close);
+            CloseBox(g, Close);
         }
     }
 
@@ -571,7 +554,7 @@ namespace ElhattabXRay
                 else if (due >= i) Btn(g, b, "GO", true, () => WorkClock.StartBreak(kind));
                 else
                 {
-                    Btn(g, b, "PEEK", false, () => WorkClock.ShowPopup(kind, true));
+                    Btn(g, b, "PEEK", false, () => WorkClock.ShowPopup(kind));
                     TextRenderer.DrawText(g, "IN " + WorkClock.InText(m[i] * 60 - d.Pos), MonoSmall, new Rectangle(BoxW - P(110), y + P(60), P(92), P(20)), Retro.Dim, TextFormatFlags.Right | TextFormatFlags.NoPadding);
                 }
                 if (i < 3) for (int x = Bd; x < BoxW - Bd; x += P(10)) Retro.Fill(g, Color.FromArgb(216, 207, 186), new Rectangle(x, y + P(88), Math.Min(P(6), BoxW - Bd - x), P(2)));
