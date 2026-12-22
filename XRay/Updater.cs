@@ -41,8 +41,16 @@ namespace ElhattabXRay
         static void CopyDir(string from, string to)
         {
             Directory.CreateDirectory(to);
+            string toFull = Path.GetFullPath(to).TrimEnd('\\'), dataFull = Path.GetFullPath(Settings.Dir).TrimEnd('\\');
             foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
-            foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+            foreach (var d in Directory.GetDirectories(from))
+            {
+                string full = Path.GetFullPath(d).TrimEnd('\\');
+                // never copy a folder into itself (the safety copy or the settings folder inside the program folder)
+                if (full.Equals(toFull, StringComparison.OrdinalIgnoreCase) || toFull.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase)
+                    || full.Equals(dataFull, StringComparison.OrdinalIgnoreCase) || dataFull.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+            }
         }
 
         static Version ReadVer(string file)
