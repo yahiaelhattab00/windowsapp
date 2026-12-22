@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `44c2ce7` · 2026-12-22
+Commit: `8721713` · 2026-12-22
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `44c2ce7` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.6.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Arabic spelling corrected in the "website has a problem" and "no internet" messages. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.98.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Break screens no longer appear by themselves, so patients never see them. When a break is ready, Hataba's clock bar only |
+| Elhattab X-Ray | `XRay/` | 2.98.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The work clock and the breaks are gone from the main window. The new look stays only on what Hataba says: every time he  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -86,7 +86,6 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
 - Self-test (Hataba quiet rules)
-- Self-test (Hataba's work clock - breaks, rounds, days)
 - Self-test (compare view - Link, fit, dates)
 - Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
 - Update test (an old copy downloads the newest release and installs it at its next start)
@@ -101,7 +100,6 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-levels` | writes report.txt there, exit code 0 = passed |
 | `--selftest-compare` | Compare: Link, fit, dates, take off |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
-| `--selftest-clock` | Hataba: work clock, breaks, days |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
 | `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
 | `--selftest-lowdose` | low-dose clean-up and exposure reading on a made-up X-ray |
@@ -139,10 +137,10 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaBook.cs` (Hataba) | Hataba's X-ray book: what dental radiology teaches about reading periapicals and bitewings, written for him in plain words (not copied from any textbook). He uses it to explain what he marks, to warn about look-alikes... |
 | `HatabaCard.cs` (Hataba) | Hataba's card (2.76): opens when you click him. What he kept for you (with 👍 / 👎), today's X-rays and likely retakes, how often he's been right, and Quiz me / Do Not Disturb / Chat. Same retro look as his bubble. Th... |
 | `HatabaChat.cs` (Hataba) | What Hataba can see right now (filled in by the window he stands in). |
-| `HatabaClock.cs` (Hataba) | Hataba's work clock: a small pixel bar on the main window that counts the day's work, a Today list under it, and breaks (stand up, tea, coffee, clinic done). Nothing ever comes up by itself: patients see this screen, ... |
 | `HatabaFire.cs` (Hataba) | Retro pixel flames that rise up the bottom of a window for a few seconds when Hataba is furious. Only over the window he stands in (never the patient's screen), clicks go straight through it, and it ends by itself. Se... |
 | `HatabaGames.cs` (Hataba) | Little games to play with Hataba between patients: Cavity bugs (zap the bugs before they eat the tooth), Brush · Floss · Bug (rock-paper-scissors, dental style), Which way up? (you and Hataba race to put your own X-ra... |
 | `HatabaParty.cs` (Hataba) | Party games for 2 to 4 players on one PC, in English, with Hataba as the host: Hataba's quiz, Reaction race, Draw and guess, Connect four, Hataba says. Each player has one key: player 1 = A, player 2 = L, player 3 = Z... |
+| `HatabaRetro.cs` (Hataba) | The retro look of what Hataba says: pixel letters, thick boxes, square buttons. |
 | `HatabaRun.cs` (Hataba) | Super Hataba (سوبر حطبة): a side-scrolling jump-and-run game starring Hataba, in the games window. Three short levels (Smile Street, Plaque Caves, Sugar Mountain): run and jump, stomp cavity bugs and flying sugar cube... |
 | `HatabaSound.cs` (Hataba) | Hataba's little retro sounds: 8-bit chirps made in code (no sound files), so they match his pixel look. Settings → Hataba → "His sounds": Normal, Soft or Off (kept per PC, because each PC has its own speakers). |
 | `HatabaWardrobe.cs` (Hataba) | What Hataba wears. Automatic: holidays first (Ramadan lantern, Eid party hat, New Year Santa hat), then the weather in Damietta (umbrella when it rains, beanie and scarf when it's cold, sunglasses on a hot sunny day),... |
@@ -272,6 +270,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Remove Hataba's work clock and breaks; everything he says has the new look (2.98.2)
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba: break screens never appear by themselves (2.98.1)
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba's clock bar: bigger Hataba, more air, small bar on small screens
@@ -285,5 +285,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 Elhattab X-Ray 2.97.0: say 'X-ray being taken' as soon as the sensor starts
 - 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 Clearer Inbox note on the patients page
-- 2026-12-21 Merge main (Portals 1.6.0)
-- 2026-12-21 Updates also install when the PC's folder has Arabic letters (batch files are read as UTF-8); the update test runs in such a folder
