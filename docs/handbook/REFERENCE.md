@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `25f9f62` · 2026-12-22
+Commit: `8dfbe37` · 2026-12-22
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `25f9f62` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.6.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Arabic spelling corrected in the "website has a problem" and "no internet" messages. |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.97.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Arabic spelling corrected: "Cancelled" in the booking card. |
+| Elhattab X-Ray | `XRay/` | 2.97.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Fixes the program's home folder after "Move the program" to a drive (for example D:). It was saved without the "\" after |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -79,6 +79,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (faint 16-bit X-rays come out clear)
 - Self-test (sensor service never loses a picture)
 - Self-test (sensor shots are kept and listed)
+- Self-test (a home folder saved without its drive's \ is put right)
 - Self-test (activity log - counting, masking, day file)
 - Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
 - Self-test (names typed with the wrong keyboard layout are found)
@@ -105,6 +106,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
 | `--selftest-capture` | sensor shots: raw copies, ledger, listing |
 | `--selftest-activity` | activity log: counting, masking, day file |
+| `--selftest-home` | a drive-relative home folder is put right |
 
 ## `XRay/`
 
@@ -144,6 +146,7 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaWipe.cs` (Hataba) | Hataba cleans the screen: pixel smudges and dust appear on the window, a cloth sweeps across in rows wiping them off, and sparkles twinkle where it's clean. About 4 seconds, only over the window he stands in (never th... |
 | `HatabaXO.cs` (Hataba) | X O (tic-tac-toe): against Hataba (easy or hard) or two players on one PC. Click a square or press 1 to 9 (1 = top left, 9 = bottom right). Nothing here runs until the game is opened. |
 | `HelpForm.cs` | Short how-to guides, plus "Report a problem", which saves a report file (the log with patient names taken out) on the Desktop for the doctor to send to whoever he chooses. Nothing is sent from here. |
+| `HomeFix.cs` | "Move the program" to a drive's root (for example D:) used to save the new home as "D:Elhattab X-Ray\Home", with no "\" after the drive. Windows reads such a path from whatever folder is current on D:, which depends o... |
 | `ImageLoader.cs` | A grey X-ray image, 8 bits per pixel, row by row. |
 | `ImageOps.cs` | The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filt... |
 | `Install.cmd` |  |
@@ -266,6 +269,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Elhattab X-Ray 2.97.2: home folder after 'Move the program' to a drive root is put right; update safety copy never copies a folder into itself (#105)
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Arabic spelling: Portals 1.6.1, X-Ray 2.97.1
 - 2026-12-21 Docs: refresh generated reference
 - 2026-12-21 X-Ray: noise clean-up no longer fails on perfectly flat areas
@@ -279,5 +284,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-21 Fix a name clash in the patients list
 - 2026-12-21 Portals: rail follows pop-ups, docs
 - 2026-12-21 TEMP: test pictures in the log
-- 2026-12-21 X-Ray 2.96.0: failed saves are shown and retried, clinic server off is handled, X-rays sit under their date, patients list keeps its place
-- 2026-12-21 Elhattab Portals 1.6.0: audit fixes (WhatsApp from prescriptions, missed pop-ups, updates, full screen buttons, loading card) and a self-test
