@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `390cee9` · 2026-12-22
+Commit: `400eb60` · 2026-12-22
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `390cee9` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.99.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New "Suggest" tab on the right edge of each big window. Write what you want changed or fixed, type your clinic app passw |
+| Elhattab X-Ray | `XRay/` | 2.99.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hataba no longer says "the sensor isn't connected" while an X-ray is being taken. He says it only if the sensor really s |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -271,6 +271,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-22 Elhattab X-Ray 2.99.1: no false 'sensor isn't connected' while an X-ray is taken; other rooms' X-rays show nothing
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Suggest tab for the doctor: X-Ray 2.99.0, Portals 1.7.0
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Remove Hataba's work clock and breaks; everything he says has the new look (2.98.2)
@@ -284,5 +286,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Arabic spelling: Portals 1.6.1, X-Ray 2.97.1
 - 2026-12-21 Docs: refresh generated reference
-- 2026-12-21 X-Ray: noise clean-up no longer fails on perfectly flat areas
-- 2026-12-21 Elhattab X-Ray 2.97.0: say 'X-ray being taken' as soon as the sensor starts
