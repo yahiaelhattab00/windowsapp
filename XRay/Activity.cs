@@ -86,6 +86,7 @@ namespace ElhattabXRay
         public static string Clean(string s)
         {
             s = s ?? "";
+            s = Regex.Replace(s, @"SQLite Error \d+: '(.*?)'\.?(?=\s|$)", "SQLite error: $1");      // the database's own words, not data
             s = Regex.Replace(s, @"\S+@\S+", "@");
             s = Regex.Replace(s, @"https?://\S+", "<url>");
             s = Regex.Replace(s, @"[A-Za-z]:\\[^\s""']*|\\\\[^\s""']+", "<path>");
@@ -135,13 +136,30 @@ namespace ElhattabXRay
             if (ms > slowMs) Use("slow." + what);
         }
         /// <summary>Something went wrong (called by Log.Write for every logged exception).</summary>
-        public static void Error(string where, Exception ex) { Error(where, ex == null ? "" : ex.GetType().Name + ": " + ex.Message); }
-        public static void Error(string where, string msg)
+        public static void Error(string where, Exception ex)
+        {
+            if (ex == null) { Error(where, ""); return; }
+            var i = ex; while (i.InnerException != null) i = i.InnerException;
+            Error(where, ex.GetType().Name + ": " + ex.Message + (i != ex ? " < " + i.GetType().Name + ": " + i.Message : ""), At(i));
+        }
+        /// <summary>Where in the program it went wrong: up to three method names of ours from the stack (names only, no values).</summary>
+        static string At(Exception ex)
+        {
+            try
+            {
+                var all = Regex.Matches(ex.StackTrace ?? "", @"^\s*at ([^\s(]+)", RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+                var ours = all.Where(x => x.StartsWith("Elhattab") || x.StartsWith("KPSensorHelper")).ToList();
+                var s = string.Join(" < ", (ours.Count > 0 ? ours : all).Take(3).Select(x => x.Substring(x.IndexOf('.') + 1)));
+                return s == "" ? "" : " @ " + (s.Length > 110 ? s.Substring(0, 110) : s);
+            }
+            catch { return ""; }
+        }
+        public static void Error(string where, string msg, string at = "")
         {
             try
             {
                 if (!On) return;
-                string w = Key(where), m = Clean(msg); if (w == "") w = "?"; if (m == "") m = "?";
+                string w = Key(Clean(where)), m = Clean(msg) + at; if (w == "") w = "?"; if (m == "") m = "?";
                 string now = DateTime.Now.ToString("s");
                 lock (L)
                 {
@@ -154,8 +172,8 @@ namespace ElhattabXRay
             }
             catch { }
         }
-        /// <summary>A crash: counted and saved straight away (the app may be about to close).</summary>
-        public static void Crash(string where, Exception ex) { Use("crash"); Error("crash." + where, ex); Save(); }
+        /// <summary>A crash: counted and saved straight away (the app may be about to close), and sent within minutes if it stays open.</summary>
+        public static void Crash(string where, Exception ex) { Use("crash"); Error("crash." + where, ex); Save(); sendAt = DateTime.Now; }
 
         /// <summary>Starts the clock: saves every 5 minutes when something changed, sends a few minutes after start, then about hourly.</summary>
         public static void Start()
@@ -261,6 +279,9 @@ namespace ElhattabXRay
                 ok(t.N["open_patient"] == 2, "uses counted under one key");
                 ok(t.N["slow.start"] == 1 && t.N["max.ms.start"] == 5000, "slow and max kept");
                 ok(t.E.Count == 1 && t.E[0].N == 2 && t.E[0].M == "Exception: Answered ### for \"…\"", "same error counted once, masked");
+                try { throw new InvalidOperationException("SQLite Error 5: 'database is locked'."); }
+                catch (Exception ex) { Error("USB backup: files\\kpf_152122211_de", ex); }
+                ok(t.E.Count == 2 && t.E[1].M == "InvalidOperationException: SQLite error: database is locked @ Activity.SelfTest" && !t.E[1].W.Contains("152"), "error says where in the program: " + t.E[1].W + " | " + t.E[1].M);
                 for (int i = 0; i < 300; i++) Use("k" + i);
                 ok(t.N.Count <= MaxKeys, "keys capped");
                 var js = Js().Serialize(book); var back = Js().Deserialize<Book>(js);

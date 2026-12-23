@@ -1,3 +1,5 @@
 Settings, Backup, Back up now: if there is already a backup, the app asks "Update the old one" or "Make a new save".
 Both copy only new or changed X-rays, and the check for what is new is quicker on USB, network and Google Drive places.
 The old backup is removed only after the new one is finished and has everything the old one had. If anything is missing, both are kept.
+The USB backup now also copies X-rays that KP Dental keeps only as loose files. Before, these were left out.
+Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient names, phone numbers or X-rays are sent.
