@@ -208,6 +208,9 @@ namespace ElhattabXRay
 
                 check(UsbBackup.Newest(s) == null, "backup: no old backup is found on an empty drive (nothing to ask)");
                 run(true);
+                string loose = UsbBackup.FileFor(new XImage { Id = "kpf:152/a.jpg", File = "a.jpg" }, "152"), plain = UsbBackup.FileFor(new XImage { Id = "abc", File = "x.PNG" }, "152");
+                string to = new FileInfo(Path.Combine(drive, loose)).FullName; Directory.CreateDirectory(Path.GetDirectoryName(to)); File.Copy(pic, to);
+                check(File.Exists(to) && Path.GetDirectoryName(loose) == Path.Combine("files", "152") && plain == Path.Combine("files", "152", "abc.png"), "backup: a loose KP file gets a name Windows accepts, other X-rays keep theirs: " + loose);
                 var one = UsbBackup.Snapshots(drive);
                 check(one.Count == 1 && UsbBackup.Newest(s) != null, "backup: the first one is made and found");
                 Store.Lib.AddImage(pic, "b1", DateTime.Now, null);

@@ -1,1 +1,1 @@
-New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clinic app password, and press Send. It goes to Claude to work on.
+Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient names, phone numbers or X-rays are sent.

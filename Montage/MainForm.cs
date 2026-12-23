@@ -811,6 +811,7 @@ namespace ElhattabMontage
 
         void SavePicture()
         {
+            Activity.Use("picture.save");
             if (_doc.Pages.Count > 1)
             {
                 var ans = MessageBox.Show(this, "This montage has " + _doc.Pages.Count + " pages.\n\nYes: save all pages (numbered 1, 2, 3…)\nNo: save only this page", "Elhattab Montage", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);

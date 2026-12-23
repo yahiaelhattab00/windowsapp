@@ -177,7 +177,7 @@ namespace ElhattabXRay
                 foreach (var x in list)
                 {
                     if (x.PatientId == "filed-to-kp") continue;
-                    string rel = Path.Combine("files", Safe(pid == "" ? "inbox" : pid), x.Id + Path.GetExtension(x.File ?? "").ToLowerInvariant());
+                    string rel = FileFor(x, pid);
                     try
                     {
                         var src = new FileInfo(x.FullPath);
@@ -347,6 +347,8 @@ namespace ElhattabXRay
             return false;
         }
 
+        /// <summary>Where an X-ray goes in the backup. A loose KP file's id ("kpf:12/name.jpg") is not a file name, so it is made safe.</summary>
+        internal static string FileFor(XImage x, string pid) { return Path.Combine("files", Safe(pid == "" ? "inbox" : pid), Safe(x.Id) + Path.GetExtension(x.File ?? "").ToLowerInvariant()); }
         static string Safe(string s) { foreach (var c in Path.GetInvalidFileNameChars()) s = (s ?? "").Replace(c, '_'); return s; }
 
         public static List<string> Snapshots(string dir)

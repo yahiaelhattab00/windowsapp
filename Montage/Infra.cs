@@ -88,6 +88,7 @@ namespace ElhattabMontage
                 File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + (ex != null ? ": " + ex : "") + Environment.NewLine);
             }
             catch { }
+            if (ex != null) Activity.Error(msg, ex);
         }
     }
 
