@@ -1063,7 +1063,7 @@ namespace ElhattabXRay
                 card.MouseUp += (s, e) =>
                 {
                     var pc = (PatientCard)s;
-                    if (e.Button == MouseButtons.Right) ShowCardMenu(pc, e.Location);
+                    if (e.Button == MouseButtons.Right || (e.Button == MouseButtons.Left && pc.MoreBounds.Contains(e.Location))) ShowCardMenu(pc, e.Location);
                     else if (e.Button == MouseButtons.Left) OpenPatient(pc.P);
                 };
                 grid.Controls.Add(card);
@@ -1378,6 +1378,34 @@ namespace ElhattabXRay
             greetSub.Text = DateTime.Now.ToString("dddd, d MMMM yyyy") + "  ·  " + clinic;
         }
 
+        /// <summary>"Change picture": twelve faces to choose from, or back to the one the app picks.</summary>
+        ToolStripMenuItem PictureMenu(Patient p)
+        {
+            var m = new ToolStripMenuItem("Change picture");
+            string own = AvatarChoice.Of(p.Id); char age = Avatar.AgeBand(p); int size = LogicalToDeviceUnits(36);
+            Action<string> set = v => { AvatarChoice.Set(p.Id, v); FillPatients(); foreach (var c in Cards()) c.Invalidate(); };
+            m.DropDownItems.Add("Pick by itself", null, (s, e) => set("")).Font = new Font(cardMenu.Font, own == "" ? FontStyle.Bold : FontStyle.Regular);
+            foreach (var sex in new[] { "m", "f" })
+                for (int i = 0; i < 6; i++)
+                {
+                    string v = sex + i;
+                    var it = new ToolStripMenuItem((sex == "m" ? "Man " : "Woman ") + (i + 1), Avatar.Sample(v, age, size), (s, e) => set(v)) { ImageScaling = ToolStripItemImageScaling.None };
+                    if (v == own) it.Font = new Font(cardMenu.Font, FontStyle.Bold);
+                    m.DropDownItems.Add(it);
+                }
+            return m;
+        }
+
+        /// <summary>The number as WhatsApp wants it (Egyptian mobiles get 20 in front), "" when it isn't a mobile number.</summary>
+        public static string WhatsAppNumber(string phone)
+        {
+            var d = new string((phone ?? "").Select(c => c >= '٠' && c <= '٩' ? (char)(c - '٠' + '0') : c).Where(c => c >= '0' && c <= '9').ToArray());
+            if (d.StartsWith("00")) d = d.Substring(2);
+            if (d.Length == 11 && d.StartsWith("01")) return "2" + d;
+            if (d.Length == 10 && d.StartsWith("1")) return "20" + d;
+            return d.Length >= 11 && d.Length <= 15 && !d.StartsWith("0") ? d : "";
+        }
+
         void ShowCardMenu(PatientCard card, Point at)
         {
             cardMenu.Items.Clear();
@@ -1386,6 +1414,17 @@ namespace ElhattabXRay
             bool pinned = S.IsPinned(p.Id);
             cardMenu.Items.Add((pinned ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
             cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientCardForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
+            cardMenu.Items.Add("Notes…", null, (s, e) => { OpenPatient(p); EditNotes(); });
+            cardMenu.Items.Add("Import X-ray files…", null, (s, e) => { OpenPatient(p); ImportFiles(); });
+            cardMenu.Items.Add(PictureMenu(p));
+            string phone = !string.IsNullOrWhiteSpace(p.Phone1) ? p.Phone1.Trim() : (p.Phone2 ?? "").Trim();
+            if (phone != "")
+            {
+                cardMenu.Items.Add("Copy phone number   " + phone, null, (s, e) => { try { Clipboard.SetText(phone); } catch { } });
+                string wa = WhatsAppNumber(phone);
+                if (wa != "") cardMenu.Items.Add("Open WhatsApp chat", null, (s, e) => { try { System.Diagnostics.Process.Start("https://wa.me/" + wa); } catch (Exception ex) { Log.Write("WhatsApp", ex); } });
+            }
+            cardMenu.Items.Add(new ToolStripSeparator());
             cardMenu.Items.Add("Start the case timer", null, (s, e) => { Cases.Start(p, false); OpenPatient(p); });
             if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));
             string cs = ClinicSync.StatusOf(p.Id);
@@ -1396,7 +1435,7 @@ namespace ElhattabXRay
             foreach (var m in Merges.Into(p.Id).Take(3))
             { var rec = m; cardMenu.Items.Add("Undo merge with " + rec.FromName, null, (s, e) => UndoMerge(rec)); }
             cardMenu.Items.Add(new ToolStripSeparator());
-            cardMenu.Items.Add("Remove patient…   (Delete)", null, (s, e) => RemovePatient(p));
+            cardMenu.Items.Add("Delete patient…   (Delete)", null, (s, e) => RemovePatient(p));
             cardMenu.Items.Add("Recycle bin…", null, (s, e) => ShowRemovedPatients());
             cardMenu.Show(card, at);
         }
@@ -2853,8 +2892,8 @@ namespace ElhattabXRay
         {
             Activity.Use("patient.remove");
             if (p == null) return;
-            if (MessageBox.Show(this, "Take " + p.Name + " off the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
-                (Store.Lib.IsKp ? " (KP Dental hides them too)" : "") + " and stay in the recycle bin for " + RecycleBin.Days + " days, where you can put them back.", "Remove patient", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Delete " + p.Name + " from the patients list?\n\nNothing is erased: the patient and X-rays are kept" +
+                (Store.Lib.IsKp ? " (KP Dental hides them too)" : "") + " and stay in the recycle bin for " + RecycleBin.Days + " days, where you can put them back.", "Delete patient", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             try { Store.SetPatientRemoved(p.Id, true); S.Pin(p.Id, false); }
             catch (Exception ex) { Log.Write("Could not remove patient", ex); MessageBox.Show(this, "The patient could not be removed: " + ex.Message, "Remove patient"); return; }
             if (current != null && current.Id == p.Id) ShowHome(); else FillPatients();
@@ -3508,7 +3547,7 @@ namespace ElhattabXRay
             m.Items.Add("Select X-rays   (S)", null, (s, e) => { selectMode = true; UpdateSelBar(); });
             m.Items.Add("Greet on the Chairside screen", null, (s, e) => { OpenScreen(); Chairside.Greet(p); });
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Remove patient…   (Ctrl+Delete)", null, (s, e) => RemovePatient(p));
+            m.Items.Add("Delete patient…   (Ctrl+Delete)", null, (s, e) => RemovePatient(p));
             m.Show(at, where);
         }
 

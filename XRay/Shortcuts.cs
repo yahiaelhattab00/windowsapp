@@ -14,7 +14,7 @@ namespace ElhattabXRay
                 "F1 or ?|This list", "Ctrl+F1|Help and Report a problem", "Ctrl+K or just type|Search patients", "Ctrl+N|New patient", "Ctrl+1 / 2 / 3 / 4|Patients · Inbox · Statistics · Settings",
                 "F9|Chairside screen: welcome", "Shift+F9|Chairside screen: close", "Ctrl+D|Light / dark", "Ctrl+Shift+F|Hataba fixing X-rays: stop / start", "Esc|Back" },
             new[] { "Patients",
-                "Arrow keys|Move between patients", "Enter|Open", "F2|Edit details", "P|Pin / unpin", "Delete|Remove patient", "Menu key|Options" },
+                "Arrow keys|Move between patients", "Enter|Open", "F2|Edit details", "P|Pin / unpin", "Delete|Delete patient", "Menu key|Options" },
             new[] { "A patient's page",
                 "Arrow keys, Home, End|Move between X-rays", "Enter|Open in the viewer", "Space|Tick / untick", "Ctrl+A|Tick all", "S|Select mode",
                 "R / Shift+R|Turn right / left", "T|Which teeth", "M|Move to another patient", "Ctrl+Z|Undo the last move", "X|Export", "Delete|Remove from the list",

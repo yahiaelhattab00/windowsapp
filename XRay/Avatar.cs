@@ -74,12 +74,40 @@ namespace ElhattabXRay
         }
     }
 
-    /// <summary>Illustrated profile picture: a man (blue) or a woman in hijab (rose); initials when not known.</summary>
+    /// <summary>The picture chosen by hand for a patient ("m0".."m5", "f0".."f5"), kept on this PC in avatars.json. None = picked by itself.</summary>
+    public static class AvatarChoice
+    {
+        static Dictionary<string, string> map;
+        static string FilePath { get { return Path.Combine(Settings.Dir, "avatars.json"); } }
+        static Dictionary<string, string> Map
+        {
+            get
+            {
+                if (map != null) return map;
+                try { if (File.Exists(FilePath)) map = new JavaScriptSerializer().Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)); }
+                catch (Exception ex) { Log.Write("Could not read the chosen pictures", ex); }
+                return map ?? (map = new Dictionary<string, string>());
+            }
+        }
+        public static bool Valid(string v) { return v != null && v.Length == 2 && (v[0] == 'm' || v[0] == 'f') && v[1] >= '0' && v[1] <= '5'; }
+        public static string Of(string id) { string v; return !string.IsNullOrEmpty(id) && Map.TryGetValue(id, out v) && Valid(v) ? v : ""; }
+        public static void Set(string id, string v)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            if (Valid(v)) Map[id] = v; else Map.Remove(id);
+            try { Directory.CreateDirectory(Settings.Dir); Store.WriteAtomic(FilePath, new JavaScriptSerializer().Serialize(Map)); }
+            catch (Exception ex) { Log.Write("Could not save the chosen picture", ex); }
+        }
+    }
+
+    /// <summary>Illustrated profile picture: men and women (hijab) with different faces, hair and colours, children and older
+    /// patients by their age; initials when man or woman is not known. The same patient always gets the same face.</summary>
     public static class Avatar
     {
         public static void Draw(Graphics g, RectangleF r, Patient p, bool onDark = false)
         {
             string gender = Genders.Of(p);
+            if (p != null && AvatarChoice.Of(p.Id) != "") gender = AvatarChoice.Of(p.Id)[0] == 'f' ? "Female" : "Male";     // the picture chosen for this patient
             var oldSm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
             Color baseC = gender == "Female" ? Theme.Female : gender == "Male" ? Theme.Male : Theme.Mix(Theme.Brand, Theme.Gold, 0.35);
             using (var clip = new GraphicsPath())
@@ -98,42 +126,131 @@ namespace ElhattabXRay
                 }
                 else
                 {
-                    float u = r.Width / 100f; float x0 = r.X, y0 = r.Y;
-                    Func<float, float, PointF> P = (x, y) => new PointF(x0 + x * u, y0 + y * u);
-                    Color skin = Color.FromArgb(241, 205, 176), shirt = Theme.Mix(baseC, Color.Black, 0.05);
-                    if (gender == "Male")
-                    {
-                        using (var b = new SolidBrush(shirt)) g.FillEllipse(b, x0 + 14 * u, y0 + 70 * u, 72 * u, 60 * u);            // shoulders
-                        using (var b = new SolidBrush(Theme.Mix(skin, Color.Black, 0.08))) g.FillRectangle(b, x0 + 43 * u, y0 + 58 * u, 14 * u, 16 * u); // neck
-                        using (var b = new SolidBrush(skin)) g.FillEllipse(b, x0 + 31 * u, y0 + 22 * u, 38 * u, 44 * u);             // face
-                        using (var hair = new GraphicsPath())                                                                       // short hair
-                        {
-                            hair.AddArc(x0 + 29 * u, y0 + 16 * u, 42 * u, 34 * u, 180, 180);
-                            hair.AddLine(P(71, 33), P(66, 36)); hair.AddLine(P(66, 36), P(34, 36)); hair.AddLine(P(34, 36), P(29, 33));
-                            hair.CloseFigure();
-                            using (var b = new SolidBrush(Color.FromArgb(58, 44, 36))) g.FillPath(b, hair);
-                        }
-                        using (var pen = new Pen(Color.White, 3 * u)) g.DrawLines(pen, new[] { P(42, 74), P(50, 84), P(58, 74) });   // collar
-                    }
-                    else
-                    {
-                        Color scarf = Theme.Mix(baseC, Color.Black, 0.12);
-                        using (var b = new SolidBrush(Theme.Mix(scarf, Color.Black, 0.1))) g.FillEllipse(b, x0 + 12 * u, y0 + 70 * u, 76 * u, 60 * u);   // shoulders
-                        using (var hijab = new GraphicsPath())
-                        {
-                            hijab.AddBezier(P(50, 12), P(22, 12), P(18, 44), P(24, 66));
-                            hijab.AddBezier(P(24, 66), P(28, 82), P(72, 82), P(76, 66));
-                            hijab.AddBezier(P(76, 66), P(82, 44), P(78, 12), P(50, 12));
-                            using (var b = new SolidBrush(scarf)) g.FillPath(b, hijab);
-                        }
-                        using (var b = new SolidBrush(skin)) g.FillEllipse(b, x0 + 34 * u, y0 + 26 * u, 32 * u, 38 * u);              // face
-                        using (var pen = new Pen(Theme.Mix(scarf, Color.White, 0.35), 2.2f * u)) g.DrawArc(pen, x0 + 31 * u, y0 + 22 * u, 38 * u, 44 * u, 200, 140);
-                    }
+                    Look look = LookOf(p, gender);
+                    var st = g.Save();
+                    g.TranslateTransform(r.X, r.Y); g.ScaleTransform(r.Width / 100f, r.Height / 100f);
+                    Face(g, look.Sex == "f", look.N, AgeBand(p));
+                    g.Restore(st);
                 }
                 g.Clip = oldClip;
             }
             using (var pen = new Pen(onDark ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(40, 0, 0, 0), 1f)) g.DrawEllipse(pen, r);
             g.SmoothingMode = oldSm;
+        }
+
+        // ------------------------------------------------------------------ the faces, drawn in a 100 x 100 box
+        const string
+            P_shirt = "M8 104 C8 82 28 74 50 74 C72 74 92 82 92 104 Z",
+            P_neck = "M42 56 L58 56 L58 73 C58 81 42 81 42 73 Z",
+            P_vneck = "M39 74 C43 83 57 83 61 74 L56 73 C54 79 46 79 44 73 Z",
+            P_face = "M31 41 C31 22 69 22 69 41 L69 48 C69 61 59 69 50 69 C41 69 31 61 31 48 Z",
+            P_h0 = "M29 45 C25 24 38 14 53 16 C68 15 75 28 71 45 C69 39 67 35 64 32 C54 36 42 34 37 30 C33 34 31 39 29 45 Z",
+            P_h1 = "M29.5 44 C27 18 73 18 70.5 44 C69 36 66 31 50 31 C34 31 31 36 29.5 44 Z",
+            P_h2 = "M29 45 C24 38 25 31 30 28 C29 20 38 17 42 19 C46 13 56 14 58 18 C65 15 72 21 70 28 C76 32 75 39 71 45 C70 39 67 36 63 35 C59 38 55 34 50 35 C45 38 41 34 37 35 C33 37 30 40 29 45 Z",
+            P_h3 = "M29 48 C26 36 28 29 34 25 C32 32 33 39 31 48 Z M71 48 C74 36 72 29 66 25 C68 32 67 39 69 48 Z",
+            P_beard = "M31 45 C32 63 41 73 50 73 C59 73 68 63 69 45 C67 52 62 53 57 52.5 C53 51.5 47 51.5 43 52.5 C38 53 33 52 31 45 Z",
+            P_stache = "M41 55 C44 51 49 52 50 53 C51 52 56 51 59 55 C55 57 52 56 50 55 C48 56 45 57 41 55 Z",
+            P_brows = "M37.5 40.5 C39.5 38.5 43 38.5 45 40 M55 40 C57 38.5 60.5 38.5 62.5 40.5",
+            P_smile = "M44 58 C47 62 53 62 56 58",
+            P_scarf = "M50 11 C25 11 20 33 23 56 C24 70 14 78 12 104 L88 104 C86 78 76 70 77 56 C80 33 75 11 50 11 Z",
+            P_wface = "M33.5 43 C33.5 24 66.5 24 66.5 43 C67 57 58 67.5 50 67.5 C42 67.5 33 57 33.5 43 Z",
+            P_band = "M34.5 37 C38 24 62 24 65.5 37 C60 30.5 40 30.5 34.5 37 Z",
+            P_fold = "M27 62 C38 82 58 84 76 66 M30 78 C42 90 60 92 74 82",
+            P_long = "M50 14 C27 14 23 34 25 54 C26 68 24 76 21 84 C34 90 66 90 79 84 C76 76 74 68 75 54 C77 34 73 14 50 14 Z",
+            P_fringe = "M31.5 45 C31 27 42 22 52 23 C64 23 70 32 68.5 45 C65 38 58 34 52 28 C47 35 38 38 31.5 45 Z",
+            P_tails = "M27 34 C16 30 11 42 15 56 C18 62 24 58 26 50 Z M73 34 C84 30 89 42 85 56 C82 62 76 58 74 50 Z",
+            P_boy = "M28 44 C24 20 42 15 52 17 C70 16 76 28 72 44 C70 38 68 36 66 33 C60 37 56 33 53 30 C48 36 40 34 36 32 C32 36 30 39 28 44 Z",
+            P_kface = "M29 43 C29 23 71 23 71 43 L71 50 C71 63 60 69 50 69 C40 69 29 63 29 50 Z";
+        static readonly Color[] Skins = { C(0xF6D7BD), C(0xEBC19E), C(0xCF9A72) }, Hairs = { C(0x2E2420), C(0x4A3427), C(0x1F1D22) },
+            Shirts = { C(0x3F7CC4), C(0x2F6B5B), C(0x5A6B85), C(0xC08A3E), C(0x7A5AA6), C(0x334E3D) },
+            Scarfs = { C(0xD0628C), C(0x8A6BB8), C(0x3E8E8A), C(0xC99A5B), C(0x4E6FA8), C(0xA8505A) };
+        static readonly int[] SkinOf = { 0, 1, 0, 2, 1, 1 };
+        static Color C(int rgb) { return Color.FromArgb(255, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255); }
+
+        struct Look { public string Sex; public int N; }
+        static Look LookOf(Patient p, string gender)
+        {
+            string own = p == null ? "" : AvatarChoice.Of(p.Id);
+            if (own != "") return new Look { Sex = own.Substring(0, 1), N = own[1] - '0' };
+            uint h = 2166136261; foreach (char ch in p == null ? "" : p.Id ?? "") h = unchecked((h ^ ch) * 16777619);
+            h ^= h >> 15;
+            bool f = gender == "Female";
+            return new Look { Sex = f ? "f" : "m", N = (int)(h % (f ? 5u : 6u)) };      // the woman without hijab (5) only when chosen
+        }
+
+        /// <summary>'k' child (under 13), 'o' older (60 and over), 'a' everyone else and when the age isn't known.</summary>
+        public static char AgeBand(Patient p)
+        {
+            int y; if (p == null || !int.TryParse(p.AgeText, out y)) return 'a';
+            return y < 13 && (y > 0 || !string.IsNullOrEmpty(p.BirthDate)) ? 'k' : y >= 60 && y < 130 ? 'o' : 'a';
+        }
+
+        /// <summary>One of the twelve pictures, for the "Change picture" menu.</summary>
+        public static Bitmap Sample(string look, char age, int size)
+        {
+            var b = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.ScaleTransform(size / 100f, size / 100f); using (var bg = new SolidBrush(look[0] == 'f' ? C(0xF8DCE6) : C(0xD3E3F5))) g.FillEllipse(bg, 0, 0, 100, 100); using (var c = new GraphicsPath()) { c.AddEllipse(0, 0, 100, 100); g.SetClip(c); } Face(g, look[0] == 'f', look[1] - '0', age); }
+            return b;
+        }
+
+        static readonly Dictionary<string, PointF[][]> parsed = new Dictionary<string, PointF[][]>();
+        /// <summary>Reads "M x y C … L … Z" (the letters used above) into a path.</summary>
+        static GraphicsPath Shape(string d)
+        {
+            PointF[][] segs;
+            if (!parsed.TryGetValue(d, out segs))
+            {
+                var l = new List<PointF[]>(); var at = new PointF(); char cmd = 'M'; var t = d.Split(' '); int i = 0;
+                Func<PointF> pt = () => new PointF(float.Parse(t[i++], System.Globalization.CultureInfo.InvariantCulture), float.Parse(t[i++], System.Globalization.CultureInfo.InvariantCulture));
+                t = System.Text.RegularExpressions.Regex.Replace(d, "([MLCZ])", " $1 ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                while (i < t.Length)
+                {
+                    if (char.IsLetter(t[i][0])) cmd = t[i++][0];
+                    if (cmd == 'Z') { l.Add(null); continue; }
+                    if (cmd == 'M') { at = pt(); l.Add(new[] { at }); cmd = 'L'; }
+                    else if (cmd == 'L') { var e = pt(); l.Add(new[] { at, e }); at = e; }
+                    else { var a = pt(); var b = pt(); var e = pt(); l.Add(new[] { at, a, b, e }); at = e; }
+                }
+                segs = l.ToArray(); lock (parsed) parsed[d] = segs;
+            }
+            var p = new GraphicsPath(FillMode.Winding);
+            foreach (var s in segs) if (s == null) p.CloseFigure(); else if (s.Length == 1) p.StartFigure(); else if (s.Length == 2) p.AddLine(s[0], s[1]); else p.AddBezier(s[0], s[1], s[2], s[3]);
+            return p;
+        }
+
+        static void Face(Graphics g, bool woman, int n, char age)
+        {
+            bool kid = age == 'k', old = age == 'o', beard = !woman && !kid && (n == 1 || n == 4);
+            Color skin = Skins[SkinOf[n]], hair = old ? (n % 2 == 1 ? C(0xB9BBBE) : C(0xD9DADB)) : Hairs[n % 3], shirt = Shirts[n], scarf = Scarfs[n], ink = C(0x33261F);
+            Func<Color, double, Color> dark = (c, t) => Theme.Mix(c, Color.Black, t);
+            Action<string, Color> fill = (d, c) => { using (var p = Shape(d)) using (var b = new SolidBrush(c)) g.FillPath(b, p); };
+            Action<string, Color, float> line = (d, c, w) => { using (var p = Shape(d)) using (var pen = new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(pen, p); };
+            Action<float, float, float, float, Color> dot = (x, y, rx, ry, c) => { using (var b = new SolidBrush(c)) g.FillEllipse(b, x - rx, y - ry, rx * 2, ry * 2); };
+            if (woman && !kid && n < 5)
+            {
+                fill(P_scarf, scarf); line(P_fold, dark(scarf, 0.16), 2.2f); fill(P_wface, skin); fill(P_band, dark(scarf, 0.28));
+            }
+            else if (woman)
+            {
+                fill(kid ? P_tails : P_long, hair); fill(P_shirt, scarf); fill(P_neck, dark(skin, 0.1)); fill(kid ? P_kface : P_wface, skin); fill(P_fringe, hair);
+                if (kid) { dot(26.5f, 36, 3, 3, scarf); dot(73.5f, 36, 3, 3, scarf); }
+            }
+            else
+            {
+                fill(P_shirt, shirt); fill(P_neck, dark(skin, 0.1)); fill(P_vneck, dark(shirt, 0.25));
+                dot(30, 47, 4.5f, 5.5f, dark(skin, 0.06)); dot(70, 47, 4.5f, 5.5f, dark(skin, 0.06));
+                fill(kid ? P_kface : P_face, skin);
+                if (beard) fill(P_beard, hair);
+                fill(kid ? (n % 2 == 1 ? P_h2 : P_boy) : old && n % 3 == 0 ? P_h3 : n % 3 == 0 ? P_h0 : n % 3 == 1 ? P_h1 : P_h2, hair);
+                if (old && !beard) fill(P_stache, hair);
+            }
+            float ey = kid ? 48 : 46.5f, eh = kid ? 3.2f : 2.9f;
+            dot(42, ey, 2.5f, eh, ink); dot(58, ey, 2.5f, eh, ink); dot(42.9f, ey - 1, 0.9f, 0.9f, Color.White); dot(58.9f, ey - 1, 0.9f, 0.9f, Color.White);
+            line(P_brows, old ? C(0x8D8D8D) : Hairs[n % 3], 1.8f);
+            var blush = Color.FromArgb(70, 226, 110, 100); dot(37.5f, 54, 3.4f, 2.2f, blush); dot(62.5f, 54, 3.4f, 2.2f, blush);
+            line(P_smile, beard ? Color.White : C(0x9A4B3F), 2f);
+            if (old && n % 2 == 0)
+                using (var pen = new Pen(C(0x55585C), 1.7f)) { g.DrawEllipse(pen, 35.6f, 40.1f, 12.8f, 12.8f); g.DrawEllipse(pen, 51.6f, 40.1f, 12.8f, 12.8f); g.DrawLine(pen, 48.4f, 46, 51.6f, 46); }
         }
 
         public static string Initials(string name)

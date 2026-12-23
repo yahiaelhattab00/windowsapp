@@ -509,6 +509,16 @@ namespace ElhattabXRay
         /// <summary>Shown as one line of the patient list (List view) instead of a card.</summary>
         public readonly bool Row;
         public static int RowHeight { get { return Theme.Z(56); } }
+        /// <summary>The "…" button: opens the card's menu (the same one as a right-click).</summary>
+        public Rectangle MoreBounds { get { return Row ? new Rectangle(Width - 78, (Height - 28) / 2, 28, 28) : new Rectangle(Width - Theme.Z(44), Theme.Z(16), Theme.Z(30), Theme.Z(30)); } }
+        bool overMore;
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); bool o = MoreBounds.Contains(e.Location); if (o != overMore) { overMore = o; Invalidate(); } }
+        void PaintMore(Graphics g)
+        {
+            var r = MoreBounds;
+            if (overMore) using (var b = new SolidBrush(Theme.Mix(Theme.Panel, Theme.Primary, 0.22))) g.FillEllipse(b, r);
+            TextRenderer.DrawText(g, "\uE712", Theme.F("Segoe MDL2 Assets", 11f), r, hover || Kb ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
         public PatientCard(Patient p, int count, string last, bool row = false)
         {
             P = p; Count = count; Last = last; Row = row;
@@ -554,12 +564,13 @@ namespace ElhattabXRay
             TextRenderer.DrawText(g, phone == "" ? "–" : phone, Theme.UiFont, new Rectangle(c[2], 0, c[3] - c[2] - 8, Height), Theme.Dim, mid);
             TextRenderer.DrawText(g, Count.ToString(), Theme.F("Segoe UI Semibold", 11f), new Rectangle(c[3], 0, c[4] - c[3] - 8, Height), Count == 0 ? Theme.Dim : Theme.Text, mid);
             string ago = Ago(Last), date = LastDate(Last);
-            TextRenderer.DrawText(g, date == "" ? ago : date + "  ·  " + ago, Theme.Small, new Rectangle(c[4], 0, c[5] - c[4] - 8, Height), Theme.Dim, mid);
+            TextRenderer.DrawText(g, date == "" ? ago : date + "  ·  " + ago, Theme.Small, new Rectangle(c[4], 0, c[5] - c[4] - 38, Height), Theme.Dim, mid);
+            PaintMore(g);
             using (var b = new SolidBrush(hover || Kb ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.18))) g.FillEllipse(b, Width - 42, (Height - 28) / 2, 28, 28);
             TextRenderer.DrawText(g, "\uE76C", Theme.F("Segoe MDL2 Assets", 8.5f), new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = overMore = false; Invalidate(); }
 
         public static string Ago(string when)
         {
@@ -585,14 +596,15 @@ namespace ElhattabXRay
                 using (var pen = new Pen(Kb ? Theme.Accent : hover ? Theme.Accent : Theme.Border, Kb ? 3f : 1f)) g.DrawPath(pen, p);
             }
             // profile picture: man / woman / initials
-            Avatar.Draw(g, new RectangleF(Theme.Z(16), Theme.Z(12), Theme.Z(40), Theme.Z(40)), P);
+            Avatar.Draw(g, new RectangleF(Theme.Z(15), Theme.Z(10), Theme.Z(46), Theme.Z(46)), P);
+            PaintMore(g);
             // pinned mark (the patient code isn't shown)
             if (Pinned)
-                TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 11f), new Rectangle(Width - Theme.Z(44), Theme.Z(20), Theme.Z(26), Theme.Z(24)), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 11f), new Rectangle(Width - Theme.Z(70), Theme.Z(20), Theme.Z(26), Theme.Z(24)), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // clinic app mark: ✓ synced, ? maybe the same patient
             string cs = ClinicSync.StatusOf(P.Id);
             if (cs == "s" || cs == "m")
-                TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", Theme.F("Segoe UI Semibold", 13f), new Rectangle(Pinned ? Width - Theme.Z(70) : Width - Theme.Z(44), Theme.Z(20), Theme.Z(26), Theme.Z(24)), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", Theme.F("Segoe UI Semibold", 13f), new Rectangle(Pinned ? Width - Theme.Z(96) : Width - Theme.Z(70), Theme.Z(20), Theme.Z(26), Theme.Z(24)), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             // name
             TextRenderer.DrawText(g, P.Name, Theme.F("Segoe UI Semibold", 11.5f), new Rectangle(Theme.Z(16), Theme.Z(56), Width - Theme.Z(30), Theme.Z(26)), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
             // count + when
