@@ -45,7 +45,7 @@ Keys '^k'
 Shot 'm-2-search'
 Click 300 390; Start-Sleep 2; Shot 'm-3-page'
 [W.U]::SetCursorPos(588,336)|Out-Null; Start-Sleep -Milliseconds 300; 1..2|%{[W.U]::mouse_event(2,0,0,0,0);[W.U]::mouse_event(4,0,0,0,0);Start-Sleep -Milliseconds 80}; Start-Sleep 5; Shot 'm-4-viewer'
-[W.U]::SetCursorPos(130,420)|Out-Null; Start-Sleep 1; Shot 'm-5-tip'
+[W.U]::SetCursorPos(130,370)|Out-Null; Start-Sleep 1; [W.U]::SetCursorPos(134,373)|Out-Null; [W.U]::mouse_event(1,1,0,0,0); Start-Sleep 2; Shot 'm-5-tip'
 Keys '{ESC}'; Start-Sleep 1; [W.U]::SetCursorPos(1000,1000)|Out-Null
 Go 'd' 1 4898
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
