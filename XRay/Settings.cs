@@ -73,6 +73,7 @@ namespace ElhattabXRay
         public double LowDoseTarget { get; set; }        // exposure reading (CNR) that is "enough quality"; 0 = not set, use this PC's usual
         public bool SeveralByDefault { get; set; }
         public bool Sounds { get; set; }
+        public bool ShowHints { get; set; }              // names under the icon buttons (3.3)
         public bool ThumbsAlwaysShown { get; set; }      // false: the viewer's thumbnails slide in when the mouse is near the right edge
         public int SensorLife { get; set; }
         public int SensorShots { get; set; }
@@ -136,7 +137,8 @@ namespace ElhattabXRay
         public int LightMode { get; set; }               // light mode for slower PCs: 0 Auto (on by itself on a slow PC), 1 On, 2 Off (this PC)
         public int ZoomSpeed { get; set; }               // X-ray zoom per wheel notch: 0 Gentle (default), 1 Normal, 2 Fast (the old feel)
         public bool ActivityOff { get; set; }            // 2.95 activity log off on this PC (Activity.cs)
-        public int PhoneCopies { get; set; }             // 2.77 phone copies for the clinic app: 0 Last 12 months (default), 1 Last 3 months, 2 All, 3 Off
+        public int PhoneCopies { get; set; }             // 2.77 online copies for the clinic app: 0 Last 12 months, 1 Last 3 months, 2 All (default since 3.2.2), 3 Off
+        public int PhoneTuning { get; set; }             // 3.2.2: the range was set to All once
         public int UiZoom { get; set; }                  // UI size in percent: 90, 100 (0 = 100), 110, 120
         public int Palette { get; set; }                 // 0 Elhattab, 1 Indigo, 2 Clinic blue
         public int ThemeMode { get; set; }               // 0 light, 1 dark, 2 follow Windows (-1 = not set yet)
@@ -315,7 +317,7 @@ namespace ElhattabXRay
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
             HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantModel = true; AssistantOverlay = true;
             LastVersion = "";
-            SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
+            SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; ShowHints = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
             ScreenOn = false; ScreenMonitor = -1; ScreenWelcome = "Welcome to Elhattab Dental Clinic";
             ScreenLines = "BDS – Mansoura Manchester Dental Programme (MMDP)\r\nRestorative dentistry  ·  Endodontics\r\nFixed prosthodontics  ·  Implants";
@@ -358,13 +360,14 @@ namespace ElhattabXRay
                         if (s.ImageTuning < 2800) { s.DefaultStyle = 1; s.ImageTuning = 2800; }   // 2.80.0: X-rays open with the new Natural, matched to Victor Ray
                         if (s.ImageTuning < 2830) { s.DefaultStyle = KpStyle; s.ImageTuning = 2830; }   // 2.83.0: X-rays open in HD (KP Dental's own HD view)
                         if (s.SortTuning < 2820) { s.PatientSort = null; s.SortTuning = 2820; }        // 2.82.0: patients sorted by last X-ray by default
+                        if (s.PhoneTuning < 3220) { if (s.PhoneCopies != 3) s.PhoneCopies = 2; s.PhoneTuning = 3220; }   // 3.2.2: the doctor chose all patients' X-rays
                         s.sharedSig = s.SharedSig();
                         return s; }
                 }
             }
             catch (Exception ex) { Log.Write("Settings could not be read (" + Path.GetFileName(file) + ")", ex); if (file == FilePath) damaged = true; }
             if (damaged) Store.KeepDamaged(FilePath);
-            return new Settings { ThemeMode = 0, ImageTuning = 2830, DefaultStyle = KpStyle, SortTuning = 2820 };
+            return new Settings { ThemeMode = 0, ImageTuning = 2830, DefaultStyle = KpStyle, SortTuning = 2820, PhoneCopies = 2, PhoneTuning = 3220 };
         }
 
         // Hataba's choices and the passcode are the same on every PC (shared through the KP folder)

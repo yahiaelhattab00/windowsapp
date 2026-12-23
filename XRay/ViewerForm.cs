@@ -542,7 +542,7 @@ namespace ElhattabXRay
         List<XImage> list; int index;
         XImage img; GrayImage src;
         readonly ImageCanvas canvas = new ImageCanvas { Dock = DockStyle.Fill };
-        readonly ToolTip tips = new ToolTip();
+        readonly ToolTip tips = new ToolTip { InitialDelay = 300, ReshowDelay = 80, AutoPopDelay = 20000 };
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
         readonly FlowLayoutPanel strip = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 8, 4, 8) };
         readonly FlatSlider sBright = new FlatSlider(), sContrast = new FlatSlider(), sGamma = new FlatSlider { Minimum = 20, Maximum = 300, Default = 100 };
@@ -631,6 +631,10 @@ namespace ElhattabXRay
             Func<string, Label> caps = t => new Label { Text = t, Font = Theme.Caps, ForeColor = Theme.VDim, AutoSize = true, BackColor = Theme.VPanel };
             Func<FlowLayoutPanel> row = () => new FlowLayoutPanel { Width = 268, Height = 40, WrapContents = false, BackColor = Theme.VPanel, Margin = new Padding(0) };
 
+            // hints: a short name under every icon of a row (Settings → Appearance → Hints)
+            int nh = S.ShowHints ? ToolBtn.NameHeight : 0;
+            Action<FlowLayoutPanel, string[]> names = (r, n) => { if (nh == 0) return; r.Height += nh; int i = 0; foreach (var b in r.Controls.OfType<ToolBtn>()) if (i < n.Length) b.Named(n[i++]); };
+
             // header: ← name / date
             var back = new ToolBtn("←", "Back (Esc)", tips, (a, b) => Close(), 36);
             back.Location = new Point(0, 2); headBox.Controls.Add(back);
@@ -664,18 +668,21 @@ namespace ElhattabXRay
             bTooth = new Pill { Text = "Label tooth", OnDark = true, Glyph = "", Height = 36 }; bTooth.AutoWidth(); bTooth.Click += (a, b) => LabelTooth();
             var bNote = new Pill { Text = "Note", OnDark = true, Glyph = "", Height = 36 }; bNote.AutoWidth(); bNote.Click += (a, b) => EditNote();
             r0.Controls.Add(bTooth); r0.Controls.Add(bNote);
+            tips.SetToolTip(bTooth, "Say which tooth this X-ray shows");
+            tips.SetToolTip(bNote, "Write a note that stays with this X-ray");
             put(r0, 46);
             noteCard.SetBounds(0, y, 268, 36); noteCard.Click += (a, b) => EditNote(); stack.Controls.Add(noteCard); y += 44;
 
             put(caps("IMAGE"), 22);
             var r1 = row();
-            r1.Controls.Add(new ToolBtn("↺", "Turn left", tips, (a, b) => Turn(-90)));
+            r1.Controls.Add(new ToolBtn("↺", "Turn the X-ray to the left", tips, (a, b) => Turn(-90)));
             r1.Controls.Add(new ToolBtn("↻", "Turn right (R)", tips, (a, b) => Turn(90)));
-            r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
+            r1.Controls.Add(new ToolBtn("⇋", "Mirror: swap left and right, for an X-ray taken the wrong way round", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
             r1.Controls.Add(bInvert = new ToolBtn("◐", "Inverse: black and white swapped (I)", tips, (a, b) => SetLook(Looks.Inverse)));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
             r1.Controls.Add(bLowDose = new ToolBtn("☢", "Low dose: clean the grain of a short exposure, then HD (O)", tips, (a, b) => ToggleLowDose()));
-            put(r1, 48);
+            names(r1, new[] { "Left", "Right", "Mirror", "Inverse", "Reset", "Clean" });
+            put(r1, 48 + nh);
 
             put(caps("VIEW"), 22);
             var r2 = row();
@@ -683,10 +690,12 @@ namespace ElhattabXRay
             r2.Controls.Add(lZoom); lZoom.BackColor = Theme.VPanel;
             r2.Controls.Add(new ToolBtn("+", "Zoom in (+)", tips, (a, b) => canvas.ZoomAt(ZoomFeel.Step, Mid()), 34));
             r2.Controls.Add(new ToolBtn("⛶", "Fit to window (0)", tips, (a, b) => canvas.Fit(), 36));
-            r2.Controls.Add(new ToolBtn("1:1", "Actual size", tips, (a, b) => canvas.Actual(), 38));
+            r2.Controls.Add(new ToolBtn("1:1", "Actual size: one dot of the X-ray is one dot of the screen", tips, (a, b) => canvas.Actual(), 38));
             r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
             r2.Controls.Add(new ToolBtn("⤢", "Full screen (F11)", tips, (a, b) => ToggleFull(), 34));
-            put(r2, 48);
+            lZoom.Margin = new Padding(0); foreach (var zb in r2.Controls.OfType<ToolBtn>()) zb.Margin = new Padding(0, 0, 1, 4);   // the last button was cut off
+            names(r2, new[] { "Out", "In", "Fit", "Actual", "Lens", "Full" });
+            put(r2, 48 + nh);
 
             put(caps("MEASURE"), 22);
             var r3 = row();
@@ -696,7 +705,8 @@ namespace ElhattabXRay
             r3.Controls.Add(Tb("⟷", Tool.Calibrate, "Calibrate: draw over something of known length (e.g. a file), then type its length (Shift+C)", 40));
             r3.Controls.Add(Tb("▣", Tool.Density, "Bone density: drag a box on the bone, D1–D5 estimate (D)", 40));
             r3.Controls.Add(bShowMarks = new ToolBtn("👁", "Show or hide measurements and marks", tips, (a, b) => { canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); }, 40));
-            put(r3, 44);
+            names(r3, new[] { "Length", "Canal", "Angle", "Scale", "Bone", "Hide" });
+            put(r3, 44 + nh);
 
             put(caps("MARK"), 22);
             var r4 = row();
@@ -708,7 +718,8 @@ namespace ElhattabXRay
             r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 34));
             r4.Controls.Add(new ToolBtn("✕", "Remove all measurements and marks", tips, (a, b) =>
             { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 34));
-            put(r4, 48);
+            names(r4, new[] { "Arrow", "Circle", "Pen", "Text", "Teach", "Undo", "Clear" });
+            put(r4, 48 + nh);
 
             put(caps("ADJUST"), 22);
             foreach (var t in new[] { Tuple.Create("Brightness", sBright), Tuple.Create("Contrast", sContrast), Tuple.Create("Gamma", sGamma) })
@@ -735,9 +746,11 @@ namespace ElhattabXRay
             var ls = new Label { Text = "Style", AutoSize = false, Size = new Size(268, 22), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
             ls.Location = new Point(0, y); stack.Controls.Add(ls); y += 24;
             styleSeg.SetBounds(0, y, 268, 34); styleSeg.BackColor = Theme.VPanel; stack.Controls.Add(styleSeg); y += 44;
+            tips.SetToolTip(styleSeg, "The look of the X-ray. HD suits most X-rays, Endo shows canals and files, Inverse swaps black and white, Color adds colours. The original is never changed.");
             var lsh = new Label { Text = "Sharpen", AutoSize = false, Size = new Size(268, 22), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.VText, BackColor = Theme.VPanel, Font = Theme.Bold };
             lsh.Location = new Point(0, y); stack.Controls.Add(lsh); y += 24;
             sharpSeg.SetBounds(0, y, 268, 34); sharpSeg.BackColor = Theme.VPanel; stack.Controls.Add(sharpSeg); y += 46;
+            tips.SetToolTip(sharpSeg, "Makes edges clearer. Too much also makes the grain stronger.");
             var rf = row(); rf.Height = 44;
             bDmap = new Pill { Text = "D1–D5", OnDark = true, Height = 36, Width = 85, Margin = new Padding(0, 0, 6, 0) };
             tips.SetToolTip(bDmap, "Bone density map: D1 red · D2 orange · D3 yellow · D4 green · D5 blue (estimate) (Shift+D)");
@@ -842,6 +855,14 @@ namespace ElhattabXRay
             more.Click += (a, b) => moreMenu.Show(more, 0, more.Height);
             r5.Controls.Add(more);
             panel.Controls.Add(r5);           // always visible at the bottom, like Victor Ray
+            if (nh > 0)
+            {
+                r5.Height = 54;
+                var exNames = new Panel { Dock = DockStyle.Bottom, Height = 15, BackColor = Theme.VPanel };
+                var en = new[] { "Copy", "Print", "Export", "Phone", "Compare" };
+                for (int i = 0; i < en.Length; i++) exNames.Controls.Add(new Label { Text = en[i], AutoSize = false, Size = new Size(54, 15), Location = new Point(i * 55 - 3, 0), Font = Theme.F("Segoe UI", 7f), ForeColor = Theme.VDim, BackColor = Theme.VPanel, TextAlign = ContentAlignment.MiddleCenter });
+                panel.Controls.Add(exNames);  // added last, so it sits under the row of buttons
+            }
             y += 8;
             stack.Height = y;
 

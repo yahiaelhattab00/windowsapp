@@ -3,17 +3,17 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `2b394ee` · 2026-12-23
+Commit: `2f73a11` · 2026-12-23
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| Elhattab Before After | `BeforeAfter/` | 1.0.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.0.0 |
-| ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
-| KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
-| Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 3.1.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Every patient card has a "…" button with all its options: pin, edit, notes, import X-rays, change picture, copy the phon |
+| Elhattab Before After | `BeforeAfter/` | 1.0.1 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
+| ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
+| KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
+| Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
+| Elhattab X-Ray | `XRay/` | 3.3.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Clicks no longer wait while X-rays are being sent online. The sending now goes on when nobody is using the PC. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -186,7 +186,7 @@ Runs on pushes to: main, 'xray-*'
 | `Passcode.cs` | Settings are locked with the doctor's passcode. Once opened, they stay open for 10 minutes after you leave them. |
 | `PatientCardForm.cs` | Add or edit a patient on one clean card: name (matches show while typing, so nobody is added twice), male/female, age, phone; more details fold out. Save opens the patient, ready for the X-ray. |
 | `PatientScreen.cs` | The Chairside screen: the monitor on the dental unit. Shows your welcome (logo, name, details, clock), greets the patient by first name, and shows an X-ray big when you send one. It never takes the keyboard or mouse f... |
-| `PhoneCopy.cs` | Phone copies (2.77): small JPEG copies of the X-rays of patients who are in both apps go to the clinic app, so staff can see them read-only on a phone and send the patient a private link. The originals never leave thi... |
+| `PhoneCopy.cs` | Online copies (2.77 as small phone copies; full size since 3.2.2): a high-quality JPEG of each X-ray, as it looks in the app, goes to the clinic app, so staff can see it read-only on a phone or a PC elsewhere and send... |
 | `PhoneShare.cs` | "To phone": shows a QR code; the phone (on the clinic's Wi-Fi) opens the X-ray from this PC and can save it. A tiny web server runs only while the window is open, with a random address that changes every time. |
 | `Photos.cs` | Outside images kept with a patient beside the X-rays: a panorama from a centre, intra-oral or face photos, a scan of a referral. Stored in this app's folder: photos\&lt;patient&gt;\ with a small photos.json list. |
 | `Printing.cs` | Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top. Used for printing and for PDF. |
@@ -309,18 +309,18 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
-- 2026-12-23 Elhattab X-Ray 3.1.0: options button on every patient card, new patient pictures
+- 2026-12-23 Elhattab X-Ray 3.3.2: clicks no longer wait for the online copies
+- 2026-12-23 Test: a click on the open X-ray while an online copy is being made (shows the lag)
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab Before After 1.0.0 (#108)
+- 2026-12-23 Elhattab X-Ray 3.3.1: women's and girls' pictures redrawn (suggestion 3)
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 X-Ray 3.0.0: circle and pen marks, X-rays in the last 12 months, phone search with Arabic digits
+- 2026-12-23 Hints: fuller words for mirror, turn and actual size
+- 2026-12-23 Hints: names stay inside the side rail, Full screen button no longer cut off
+- 2026-12-23 Hints: names under the icon buttons (X-Ray 3.3.0, Portals 1.8.0)
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 2.99.5: put back other clinics' X-rays moved into this PC's patients (#107)
+- 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
+- 2026-12-23 Phone copy test: a missing file, not an empty path
+- 2026-12-23 Elhattab X-Ray 3.2.2: small copies of X-rays really reach the clinic app (last 3 months)
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 2.99.4: clinic changes KP's database refuses are kept and tried again, never overwritten by older details (#106)
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Elhattab X-Ray 2.99.3: a KP Dental X-ray goes to the open patient only when its KP login is this PC's
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Elhattab X-Ray 2.99.2: always 'Ready for' the open patient; case timer keys on the number pad (5 start, 4 pause, 6 end)
-- 2026-12-22 Elhattab X-Ray 2.99.2: the 'X-ray being taken' window is back, only with a patient's page open
-- 2026-12-22 Docs: refresh generated reference
+- 2026-12-23 Crash reports say where it happened; Montage, Before After and KP Helper send crash and usage reports
+- 2026-12-23 Docs: refresh generated reference

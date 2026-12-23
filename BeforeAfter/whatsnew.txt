@@ -5,3 +5,4 @@ Elhattab Before After 1.1.0
 - After an update the app opens the same project again, with your latest changes.
 - If a new version doesn't start on a PC, the app goes back to the previous one by itself.
 - Fixed: updates could be missed, or fail on a PC whose Windows user name is in Arabic.
+- From 1.0.1: the app sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No patient names or photos are sent.

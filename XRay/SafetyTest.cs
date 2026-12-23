@@ -140,9 +140,9 @@ namespace ElhattabXRay
                 }
                 finally { Settings.DefaultStyleNow = keepDefault; }
 
-                // 8. phone copies (2.77): only linked patients, not removed, in range; the version follows the look; copies fit the clinic app
+                // 8. phone copies (2.77): every patient, not removed, in range; the version follows the look; copies fit the clinic app
                 var ps = new Settings();
-                check(PhoneCopy.Months(0) == 12 && PhoneCopy.Months(1) == 3 && PhoneCopy.Months(2) == 0 && PhoneCopy.Months(3) == -1, "phone copies: the range setting means 12 months by default, 3 months, all, or off");
+                check(PhoneCopy.Months(0) == 12 && PhoneCopy.Months(1) == 3 && PhoneCopy.Months(2) == 0 && PhoneCopy.Months(3) == -1, "online copies: the range setting means 12 months, 3 months, all, or off");
                 var now = new DateTime(2026, 12, 17, 12, 0, 0);
                 var imgs = new List<XImage> {
                     new XImage { Id = "a", PatientId = "p1", Taken = "2026-12-01 10:00:00" },
@@ -150,24 +150,36 @@ namespace ElhattabXRay
                     new XImage { Id = "c", PatientId = "", Taken = "2026-12-03 10:00:00" },
                     new XImage { Id = "d", PatientId = "p2", Taken = "2026-12-04 10:00:00" },
                     new XImage { Id = "e", PatientId = "p1", Taken = "2025-06-01 10:00:00" } };
-                Func<string, string> stOf = id => id == "p1" ? "s" : "m";
-                check(string.Join(",", PhoneCopy.Wanted(ps, stOf, imgs, now).Select(x => x.Id)) == "a", "phone copies: only X-rays of linked patients, not removed, filed, and within 12 months");
-                ps.PhoneCopies = 2; check(string.Join(",", PhoneCopy.Wanted(ps, stOf, imgs, now).Select(x => x.Id)) == "a,e", "phone copies: All includes older X-rays");
-                ps.PhoneCopies = 3; check(PhoneCopy.Wanted(ps, stOf, imgs, now).Count == 0, "phone copies: Off sends nothing (and the clinic app's copies are taken off)");
+                check(string.Join(",", PhoneCopy.Wanted(ps, imgs, now).Select(x => x.Id)) == "a,d", "online copies: X-rays of every patient, not removed, filed, and within 12 months");
+                ps.PhoneCopies = 2; check(string.Join(",", PhoneCopy.Wanted(ps, imgs, now).Select(x => x.Id)) == "a,d,e", "online copies: All includes older X-rays");
+                ps.PhoneCopies = 3; check(PhoneCopy.Wanted(ps, imgs, now).Count == 0, "online copies: Off sends nothing (and the clinic app's copies are taken off)");
                 ps.PhoneCopies = 0;
-                var vx = new XImage { Id = "v", PatientId = "p1" }; string v1 = PhoneCopy.Ver(vx, ps);
-                check(v1 == PhoneCopy.Ver(vx, ps), "phone copies: an unchanged X-ray keeps its version (not sent again)");
-                vx.Brightness = 20; string v2 = PhoneCopy.Ver(vx, ps); vx.Brightness = 0; vx.Rotation = 90; string v3 = PhoneCopy.Ver(vx, ps);
-                check(v2 != v1 && v3 != v1 && v3 != v2, "phone copies: a brightness change or a turn makes a new version, so the phone shows it");
+                string pcFile = Path.Combine(Path.GetTempPath(), "phone-copy-" + Guid.NewGuid().ToString("N") + ".png");
+                using (var pb = new Bitmap(400, 300)) pb.Save(pcFile, System.Drawing.Imaging.ImageFormat.Png);
+                try
+                {
+                    var full = PhoneCopy.FilesOf(new[] { "p1", "p2", "", "p1" }, id => new List<XImage> { new XImage { Id = "f" + id, PatientId = id, File = pcFile, Taken = "2026-12-01 10:00:00" } });
+                    check(string.Join(",", full.Select(x => x.Id)) == "fp1,fp2", "online copies: every patient's X-rays are read, once each");
+                    check(PhoneCopy.Make(full[0]) != null, "online copies: a copy is really made from an X-ray file");
+                    check(PhoneCopy.Make(new XImage { Id = "n", PatientId = "p1", File = pcFile + ".gone" }) == null, "online copies: an X-ray without its file is left out");
+                    check(PhoneCopy.Ver(full[0]) != PhoneCopy.Ver(new XImage { Id = "n", PatientId = "p1" }), "online copies: the version knows the file");
+                }
+                finally { try { File.Delete(pcFile); } catch { } }
+                var vx = new XImage { Id = "v", PatientId = "p1" }; string v1 = PhoneCopy.Ver(vx);
+                check(v1 == PhoneCopy.Ver(vx), "online copies: an unchanged X-ray keeps its version (not sent again)");
+                vx.Brightness = 20; string v2 = PhoneCopy.Ver(vx); vx.Brightness = 0; vx.Rotation = 90; string v3 = PhoneCopy.Ver(vx);
+                check(v2 != v1 && v3 != v1 && v3 != v2, "online copies: a brightness change or a turn makes a new version, so the phone shows it");
                 using (var big = new Bitmap(3000, 2000, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
                 {
                     var rnd = new Random(7);
                     using (var g = Graphics.FromImage(big)) for (int i = 0; i < 4000; i++) using (var br = new SolidBrush(Color.FromArgb(rnd.Next(256), rnd.Next(256), rnd.Next(256)))) g.FillRectangle(br, rnd.Next(3000), rnd.Next(2000), 40, 40);
                     var cp = PhoneCopy.Make(big);
-                    check(cp != null && cp.W == 1600 && cp.H == 1067 && cp.Thumb[0] == 0xFF && cp.Thumb[1] == 0xD8 && cp.Full[0] == 0xFF && cp.Full[1] == 0xD8 && cp.Thumb.Length + cp.Full.Length < 1900 * 1024 && cp.Thumb.Length < cp.Full.Length,
-                        "phone copies: a phone-sized JPEG (1600 px) and a small one, together under the clinic app's 1.9 MB" + (cp == null ? "" : " (" + cp.Thumb.Length / 1024 + " KB + " + cp.Full.Length / 1024 + " KB)"));
-                    using (var small = new Bitmap(800, 600)) { var cs = PhoneCopy.Make(small); check(cs != null && cs.W == 800 && cs.H == 600, "phone copies: a small X-ray is never made bigger"); }
+                    check(cp != null && cp.W == 3000 && cp.H == 2000 && cp.Thumb[0] == 0xFF && cp.Thumb[1] == 0xD8 && cp.Full[0] == 0xFF && cp.Full[1] == 0xD8 && cp.Thumb.Length + cp.Full.Length < 6 * 1024 * 1024 && cp.Thumb.Length < cp.Full.Length,
+                        "online copies: a full-size JPEG and a small one, together under the clinic app's 6 MB" + (cp == null ? "" : " (" + cp.Thumb.Length / 1024 + " KB + " + cp.Full.Length / 1024 + " KB)"));
+                    using (var small = new Bitmap(800, 600)) { var cs = PhoneCopy.Make(small); check(cs != null && cs.W == 800 && cs.H == 600, "online copies: a small X-ray is never made bigger"); }
                 }
+
+                ClicksDuringCopies(Path.Combine(root, "clicks"), check);
 
                 string baby; var ct = PatientCardForm.ClinicTeeth("16 36 47 21 55", out baby);
                 check(string.Join(",", ct) == "UR6,LL6,LR7,UL1" && baby == "55", "new patient tooth: FDI teeth become the clinic app's codes (baby teeth go in the notes)");
@@ -179,11 +191,103 @@ namespace ElhattabXRay
                 yl.Add(new XImage { Taken = "2026-11-01 10:00:00", Hidden = true });
                 check(Store.InLastYear(yl, yNow) == 2, "12-month count: older, undated and removed X-rays aren't counted");
 
+                BackupUpdate(Path.Combine(root, "usb"), check);
+
                 try { Directory.Delete(root, true); } catch { }
             }
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }
             try { File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString()); } catch { }
             return ok ? 0 : 1;
+        }
+
+        /// <summary>3.3.2: while an online copy is being made, a click on the open X-ray must not wait for it, and the copies
+        /// must not push the open X-ray's finished picture out of memory.</summary>
+        static void ClicksDuringCopies(string dir, Action<bool, string> check)
+        {
+            Directory.CreateDirectory(dir);
+            var made = new List<string>(); var started = new System.Threading.ManualResetEventSlim();
+            Func<string, XImage> xray = name =>
+            {
+                string f = Path.Combine(dir, name + ".png"); var px = new ushort[240 * 180];
+                for (int i = 0; i < px.Length; i++) px[i] = (ushort)(i % 240 * 270);
+                Levels.WriteGray16(f, px, 240, 180, 96, 96, true);
+                return new XImage { Id = name, PatientId = "p", File = f, Style = Settings.KpStyle, LowDose = LowDose.Off };
+            };
+            try
+            {
+                KpHd.TestMake = (src, dst) =>
+                {
+                    string n = Path.GetFileNameWithoutExtension(src);
+                    lock (made) made.Add(n);
+                    if (n.StartsWith("copy")) { started.Set(); System.Threading.Thread.Sleep(n == "copy0" ? 3000 : 1); }
+                    using (var b = new Bitmap(240, 180)) b.Save(dst, System.Drawing.Imaging.ImageFormat.Png);
+                    return true;
+                };
+                var open = xray("open"); var g = ImageLoader.Load(open.FullPath);
+                var first = KpHd.For(open, g);
+                check(first != null, "clicks during copies: the open X-ray has its HD picture");
+                var copies = Enumerable.Range(0, 6).Select(i => xray("copy" + i)).ToList();
+                var job = System.Threading.Tasks.Task.Run(() => copies.All(x => PhoneCopy.Make(x) != null));
+                started.Wait(20000);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                KpHd.For(open, g);
+                long ms = sw.ElapsedMilliseconds;
+                check(ms < 1000, "clicks during copies: a click on the open X-ray doesn't wait for the copy (" + ms + " ms)");
+                check(job.Result, "clicks during copies: the copies are still made");
+                check(ReferenceEquals(KpHd.For(open, g), first), "clicks during copies: the open X-ray's picture stays in memory");
+            }
+            finally
+            {
+                KpHd.TestMake = null;
+                try { foreach (var n in made.Distinct()) foreach (var f in Directory.GetFiles(KpHd.CacheDir, n + "-*")) File.Delete(f); } catch { }
+            }
+        }
+
+        /// <summary>Back up now: "Update the old one" replaces the newest backup only when nothing would be lost; "Make a new save" keeps both.</summary>
+        static void BackupUpdate(string root, Action<bool, string> check)
+        {
+            var home = typeof(Settings).GetField("dir", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object oldHome = home.GetValue(null); var oldSettings = Settings.Current;
+            try
+            {
+                string data = Path.Combine(root, "data"), drive = Path.Combine(root, "drive"), pic = Path.Combine(root, "x.png");
+                Directory.CreateDirectory(drive); Directory.CreateDirectory(Path.Combine(root, "home"));
+                home.SetValue(null, Path.Combine(root, "home"));        // never this PC's own settings
+                using (var b = new Bitmap(20, 20)) b.Save(pic, System.Drawing.Imaging.ImageFormat.Png);
+                var s = new Settings { DataDir = data, KpDataDir = "", BackupDir = drive }; Settings.Current = s;
+                Store.Open(data, s);
+                Store.Lib.SavePatient(new Patient { Id = "b1", Name = "Backup One" });
+                var x1 = Store.Lib.AddImage(pic, "b1", DateTime.Now.AddDays(-1), null);
+                var ph = Photos.Add("b1", pic);
+                Func<bool, string> run = u => { System.Threading.Thread.Sleep(1100); return UsbBackup.RunNow(null, u).Result; };   // the lists are named to the second
+
+                check(UsbBackup.Newest(s) == null, "backup: no old backup is found on an empty drive (nothing to ask)");
+                run(true);
+                string loose = UsbBackup.FileFor(new XImage { Id = "kpf:152/a.jpg", File = "a.jpg" }, "152"), plain = UsbBackup.FileFor(new XImage { Id = "abc", File = "x.PNG" }, "152");
+                string to = new FileInfo(Path.Combine(drive, loose)).FullName; Directory.CreateDirectory(Path.GetDirectoryName(to)); File.Copy(pic, to);
+                check(File.Exists(to) && Path.GetDirectoryName(loose) == Path.Combine("files", "152") && plain == Path.Combine("files", "152", "abc.png"), "backup: a loose KP file gets a name Windows accepts, other X-rays keep theirs: " + loose);
+                var one = UsbBackup.Snapshots(drive);
+                check(one.Count == 1 && UsbBackup.Newest(s) != null, "backup: the first one is made and found");
+                Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                string said = run(true);
+                var two = UsbBackup.Snapshots(drive);
+                check(two.Count == 1 && two[0] != one[0] && UsbBackup.Read(two[0]).Images.Count == 2 && said.Contains("Old backup updated") && said.Contains("(1 new files"), "backup: updating replaces the old one and copies only the new X-ray: " + said);
+                run(false);
+                check(UsbBackup.Snapshots(drive).Count == 2, "backup: a new save keeps the old one beside it");
+                string copy = Directory.GetFiles(Path.Combine(UsbBackup.Root(drive), "photos"), ph.File, SearchOption.AllDirectories).Single();
+                File.WriteAllBytes(copy, new byte[] { 1 });              // a copy cut short
+                run(true);
+                check(new FileInfo(copy).Length == new FileInfo(pic).Length && Directory.GetFiles(drive, "*.part", SearchOption.AllDirectories).Length == 0, "backup: a damaged copy is made again, no half copies left");
+                var x3 = Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                int had = UsbBackup.Snapshots(drive).Count;
+                using (new FileStream(x3.FullPath, FileMode.Open, FileAccess.Read, FileShare.None)) said = run(true);
+                check(UsbBackup.Snapshots(drive).Count == had && said.Contains("Old backup updated, with problems"), "backup: a file that never could be copied is reported, and doesn't stop the update: " + said);
+                File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
+                int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];
+                said = run(true);
+                check(UsbBackup.Snapshots(drive).Count == before + 1 && File.Exists(newest) && said.Contains("kept too"), "backup: an update that would lose an X-ray keeps the old backup: " + said);
+            }
+            finally { Settings.Current = oldSettings; home.SetValue(null, oldHome); }
         }
 
         static void KpMove(string kp, Action<bool, string> check)

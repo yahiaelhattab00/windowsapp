@@ -22,7 +22,7 @@ All apps are C# on .NET Framework 4.8 (WinForms; Before After is WPF), so they r
 ## 2. Accounts you need
 
 - **GitHub**: `yahiaelhattab00/windowsapp` (public). Releases are made by GitHub Actions; PCs download updates from Releases.
-- **Clinic app** (for X-Ray's patient sync and phone copies): the doctor makes a link code in the clinic app (Elhattab X-Ray screen).
+- **Clinic app** (for X-Ray's patient sync and online copies): the doctor makes a link code in the clinic app (Elhattab X-Ray screen). Online copies (`XRay/PhoneCopy.cs`, Settings, Clinic app) are full-size JPEGs of every patient's X-rays in the clinic app's private storage, for viewing only: they are not a backup, and nothing in X-Ray restores from them. What was sent is kept in `phone-copies.json`, so an upload goes on where it stopped.
 - Optional, set in X-Ray Settings on the clinic server PC: a Google Drive for desktop folder or a **Cloudflare R2** bucket
   for the cloud copy; an **Anthropic API key** for Hataba's online brain (off unless the doctor turns it on).
   These keys are stored on the PC, never in git.
@@ -89,10 +89,10 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Library looks empty | Settings → Folders: check "KP Dental's data folder" and "This app's folder" still point to the right drive. `settings.json.bak` is the last good settings file. |
 | Patients not syncing with the clinic app | Settings → Clinic app: status line; link the PC again with a new code. After failures it waits 5 → 60 minutes. Also check the clinic app's daily limit (clinic handbook, "Fixing"). |
 | Update never installs | Settings → About → Check for updates; `log.txt` says why. The release must have the zip and tag `xr-v<version>`. |
-| Before After never updates | "Check for updates" under the list of cases says why; details in `%LOCALAPPDATA%\ElhattabBeforeAfter\log.txt`. Version 1.0.0 only sees the 40 newest releases of the whole repo: install the newest zip once by hand. `blocked.txt` there names a version that would not start. |
+| Before After never updates | "Check for updates" under the list of cases says why; details in `%LOCALAPPDATA%\ElhattabBeforeAfter\log.txt`. Versions 1.0.0 and 1.0.1 only see the 40 newest releases of the whole repo: install the newest zip once by hand. `blocked.txt` there names a version that would not start. |
 | A release workflow failed | GitHub → Actions → the failed run: the self-test step prints its `report.txt`. |
 | Read the doctor's suggestions | "Suggest" tab (X-Ray 2.99+, Portals 1.7+; one file for both, `XRay/Suggest.cs`): posts to the clinic app (`/_say/send`) with the doctor's clinic password; read them in D1 `elhattab-activity`, table `say` (clinic handbook). A change in `XRay/Suggest.cs` needs a new version of both apps. |
-| Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+): each PC counts features used, timings and errors (masked) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |
+| Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+, Montage 2.0.1+, Before After 1.0.1+, KP Sensor Helper 1.4.1+; `ClinicBrowser/Activity.cs` is one file for all but X-Ray, so a change there needs a new version of each): each PC counts features used, timings, crashes and errors (masked, with the method names where it happened) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |
 | Hataba misbehaves | Settings → Hataba card (quiet rules, Do Not Disturb, light mode for slow PCs). His brain is optional; delete the shared brain folder to go back to the built-in rules. |
 
 Rules when fixing: smallest change, never delete X-rays or patient records, keep self-tests passing, add a self-test for
@@ -113,7 +113,7 @@ anything that could lose data.
 | Backup | Made | Restore |
 |---|---|---|
 | KP database copy | `<app folder>\kp-backup\ypb-<date>.db` before the first change of each session and every 20 minutes | Close KP Dental and X-Ray, copy the chosen `ypb-….db` over `<KP data>\sqlite\ypb.db` (keep the current file aside first) |
-| USB / folder backups (up to 3 places) | Scheduled, Settings → Backup; every X-ray file copied once and never deleted, plus a dated patient list (newest 60) | Settings → Backup → Restore… → one patient or the whole clinic |
+| USB / folder backups (up to 3 places) | Scheduled, Settings → Backup; every X-ray file copied once and never deleted, plus a dated patient list (newest 60). Back up now can update the newest list instead of adding one: the old list is deleted only after the new one is written and holds everything the old one had | Settings → Backup → Restore… → one patient or the whole clinic |
 | Cloud copy (one PC, the clinic server) | Google Drive folder "Elhattab X-Ray backup" or a private Cloudflare R2 bucket; new/changed files only, the patients' database as a daily snapshot | Download the copy from Google Drive (or the R2 bucket) to the PC; it mirrors this app's folder (and the KP folder). Put the files back in place with the apps closed, or point Settings → Folders at the downloaded folder. Not yet tried end to end. |
 | Recycle bin | Removed patients and X-rays stay 30 days; files are never erased | Patients page → Recycle bin (top right) → Put back |
 | Sensor driver | `sensor-driver\` and "Sensor driver backup" | Settings → Sensor → Sensor driver → Restore… |

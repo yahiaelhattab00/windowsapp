@@ -9,7 +9,16 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
+// Also compiled into Elhattab Montage, Before After and KP Sensor Helper (linked in their .csproj): a change here needs a new version of each.
+#if ACT_MONTAGE
+namespace ElhattabMontage
+#elif ACT_BEFOREAFTER
+namespace ElhattabBeforeAfter
+#elif ACT_KPHELPER
+namespace KPSensorHelper
+#else
 namespace ElhattabPortals
+#endif
 {
     /// <summary>Activity log (Elhattab Portals 1.5, same as Elhattab X-Ray 2.95): counts what is used on this PC and what goes wrong, one day at a time, so the doctor's
     /// Claude can read it and suggest fixes and updates. Kept in activity.json beside the settings (the last 10 days) and
@@ -20,7 +29,19 @@ namespace ElhattabPortals
     /// on this PC; the doctor's switch in the clinic app turns it off for every PC.</summary>
     public static class Activity
     {
+#if ACT_MONTAGE
+        public static string App = "montage";
+        static string Home { get { return AppData.Dir; } }
+#elif ACT_BEFOREAFTER
+        public static string App = "beforeafter";
+        static string Home { get { return AppData.Dir; } }
+#elif ACT_KPHELPER
+        public static string App = "kphelper";
+        static string Home { get { return Settings.Dir; } }
+#else
         public static string App = "portals";
+        static string Home { get { return AppConfig.Dir; } }
+#endif
         const string Endpoint = "https://app.elhattab.online/_act/pc";
         const int MaxKeys = 200, MaxErrs = 40, KeepDays = 10;
         static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
@@ -45,7 +66,7 @@ namespace ElhattabPortals
         static int sending;
         static DateTime sendAt = DateTime.MaxValue;
         public static string Status = "";
-        static string FilePath { get { return Path.Combine(AppConfig.Dir, "activity.json"); } }
+        static string FilePath { get { return Path.Combine(Home, "activity.json"); } }
         static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
 
         /// <summary>Off when this PC's setting is off (or the clinic app said the doctor turned it off).</summary>
@@ -89,6 +110,7 @@ namespace ElhattabPortals
         public static string Clean(string s)
         {
             s = s ?? "";
+            s = Regex.Replace(s, @"SQLite Error \d+: '(.*?)'\.?(?=\s|$)", "SQLite error: $1");      // the database's own words, not data
             s = Regex.Replace(s, @"\S+@\S+", "@");
             s = Regex.Replace(s, @"https?://\S+", "<url>");
             s = Regex.Replace(s, @"[A-Za-z]:\\[^\s""']*|\\\\[^\s""']+", "<path>");
@@ -138,13 +160,30 @@ namespace ElhattabPortals
             if (ms > slowMs) Use("slow." + what);
         }
         /// <summary>Something went wrong (called by Log.Write for every logged exception).</summary>
-        public static void Error(string where, Exception ex) { Error(where, ex == null ? "" : ex.GetType().Name + ": " + ex.Message); }
-        public static void Error(string where, string msg)
+        public static void Error(string where, Exception ex)
+        {
+            if (ex == null) { Error(where, ""); return; }
+            var i = ex; while (i.InnerException != null) i = i.InnerException;
+            Error(where, ex.GetType().Name + ": " + ex.Message + (i != ex ? " < " + i.GetType().Name + ": " + i.Message : ""), At(i));
+        }
+        /// <summary>Where in the program it went wrong: up to three method names of ours from the stack (names only, no values).</summary>
+        static string At(Exception ex)
+        {
+            try
+            {
+                var all = Regex.Matches(ex.StackTrace ?? "", @"^\s*at ([^\s(]+)", RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+                var ours = all.Where(x => x.StartsWith("Elhattab") || x.StartsWith("KPSensorHelper")).ToList();
+                var s = string.Join(" < ", (ours.Count > 0 ? ours : all).Take(3).Select(x => x.Substring(x.IndexOf('.') + 1)));
+                return s == "" ? "" : " @ " + (s.Length > 110 ? s.Substring(0, 110) : s);
+            }
+            catch { return ""; }
+        }
+        public static void Error(string where, string msg, string at = "")
         {
             try
             {
                 if (!On) return;
-                string w = Key(where), m = Clean(msg); if (w == "") w = "?"; if (m == "") m = "?";
+                string w = Key(Clean(where)), m = Clean(msg) + at; if (w == "") w = "?"; if (m == "") m = "?";
                 string now = DateTime.Now.ToString("s");
                 lock (L)
                 {
@@ -157,8 +196,8 @@ namespace ElhattabPortals
             }
             catch { }
         }
-        /// <summary>A crash: counted and saved straight away (the app may be about to close).</summary>
-        public static void Crash(string where, Exception ex) { Use("crash"); Error("crash." + where, ex); Save(); }
+        /// <summary>A crash: counted and saved straight away (the app may be about to close), and sent within minutes if it stays open.</summary>
+        public static void Crash(string where, Exception ex) { Use("crash"); Error("crash." + where, ex); Save(); sendAt = DateTime.Now; }
 
         /// <summary>Starts the clock: saves every 5 minutes when something changed, sends a few minutes after start, then about hourly.</summary>
         public static void Start()
@@ -198,7 +237,7 @@ namespace ElhattabPortals
         {
             lock (L)
             {
-                try { if (book == null) return; Directory.CreateDirectory(AppConfig.Dir); var tmp = FilePath + ".tmp"; File.WriteAllText(tmp, Js().Serialize(book)); if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath); dirty = false; }
+                try { if (book == null) return; Directory.CreateDirectory(Home); var tmp = FilePath + ".tmp"; File.WriteAllText(tmp, Js().Serialize(book)); if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath); dirty = false; }
                 catch { }
             }
         }

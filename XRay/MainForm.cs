@@ -22,7 +22,7 @@ namespace ElhattabXRay
         readonly KpLink kp;
         SensorHost sensor;
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly ToolTip tips = new ToolTip();
+        readonly ToolTip tips = new ToolTip { InitialDelay = 300, ReshowDelay = 80, AutoPopDelay = 20000 };
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
@@ -304,6 +304,7 @@ namespace ElhattabXRay
                 try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
+                WatchClicks();
             });
             // 2.99: the doctor's "Suggest" tab on every big window, never on the chairside screen patients see (Suggest.cs)
             Guarded("Suggest tab", () =>
@@ -434,6 +435,28 @@ namespace ElhattabXRay
             catch { return true; }
         }
 
+        static System.Threading.Timer clickWatch; int clickBusy;
+        /// <summary>Once a second: how long would a click wait now? The longest wait and how often it was over a third of a
+        /// second go into the activity log, so a slow PC shows up there.</summary>
+        void WatchClicks()
+        {
+            clickWatch = new System.Threading.Timer(_ =>
+            {
+                if (!IsHandleCreated || IsDisposed || System.Threading.Interlocked.Exchange(ref clickBusy, 1) == 1) return;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        clickBusy = 0; long ms = sw.ElapsedMilliseconds;
+                        if (ms > 120000) return;                    // the PC was asleep
+                        Activity.Max("ms.click_wait", ms); if (ms > 300) Activity.Use("slow.click_wait");
+                    }));
+                }
+                catch { clickBusy = 0; }
+            }, null, 60000, 1000);
+        }
+
         void OnUi(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } }
 
         // ------------------------------------------------------------------ layout
@@ -477,14 +500,14 @@ namespace ElhattabXRay
             var railCard = new Card { Dock = DockStyle.Fill, Radius = 34, Padding = new Padding(0, 12, 0, 12), Fill = Theme.Rail };
             var logo = new LogoMark { Location = new Point(12, 14) };
             var ver = L("v" + Updater.CurrentText, Theme.Small, Theme.Dim);
-            rbPatients = new RailButton("", "Patients", tips);
+            rbPatients = new RailButton("", "Patients: search, open or add a patient", tips);
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
-            rbStats = new RailButton("\uE9D2", "Statistics", tips);
+            rbStats = new RailButton("\uE9D2", "Statistics: patients, X-rays, busy times, teeth, sensor use and case times", tips);
             rbStats.Click += (s, e) => OpenStats();
             rbScreen = new RailButton("\uE7F4", "Chairside screen on the dental unit (F9 welcome · Shift+F9 close · right-click for more)", tips);
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
-            rbSettings = new RailButton("", "Settings", tips);
+            rbSettings = new RailButton("", "Settings: sensor, look of the X-rays, backup, clinic app and more", tips);
             rbHataba = new RailButton("", "Hataba (حطبة), your AI assistant — click to turn him on or off (Ctrl+J)", tips) { Pic = HatabaArt.Still(HatabaArt.CW, HatabaArt.CH, HatabaMood.Happy, false), Active = Hataba.On };
             rbHataba.Click += (s, e) => Hataba.Toggle();
             var rbHelp = new RailButton("\uE897", "Help, short lessons and Report a problem (Ctrl+F1)", tips);
@@ -494,6 +517,14 @@ namespace ElhattabXRay
             rbInbox.Click += (s, e) => OpenInbox();
             rbSettings.Click += (s, e) => OpenSettings();
             rbTheme.Click += (s, e) => { S.ThemeMode = Theme.Dark ? 0 : 1; S.DarkTheme = S.ThemeMode == 1; S.Save(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); RebuildUi(); };
+            // hints: names under the icons, when the screen is tall enough for them
+            float dpi; using (var sg = Graphics.FromHwnd(IntPtr.Zero)) dpi = sg.DpiY / 96f;
+            bool named = S.ShowHints && Screen.FromControl(this).WorkingArea.Height >= 800 * Theme.Zoom * dpi;
+            if (named)
+            {
+                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbScreen.Named("Chairside");
+                rbSettings.Named("Settings"); rbHataba.Named("Hataba"); rbHelp.Named("Help"); rbTheme.Named(Theme.Dark ? "Light" : "Dark");
+            }
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
             railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
@@ -502,9 +533,9 @@ namespace ElhattabXRay
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + 12; }
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 4 : 12); }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
-                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - 12));
+                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 4 : 12)));
             };
             rail.Controls.Add(railCard);
 
@@ -579,6 +610,7 @@ namespace ElhattabXRay
             syncBtn.Glyph = "\uE895"; syncBtn.Height = 54; syncBtn.Font = newBtn.Font; syncBtn.AutoWidth(); syncBtn.Width += 10;
             syncBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             tips.SetToolTip(syncBtn, SyncTip());
+            tips.SetToolTip(newBtn, "Add a patient who isn't in the list yet. Search first, so nobody is added twice.");
             searchRow.Controls.Add(searchBox); searchRow.Controls.Add(syncBtn); searchRow.Controls.Add(newBtn);
             searchRow.Resize += (s, e) =>
             {
@@ -611,6 +643,7 @@ namespace ElhattabXRay
             tips.SetToolTip(hideLbl, "Patients without any X-ray leave the list.\nThey still show when you search, when pinned, and on the day they're added.");
             viewSeg = new Segmented("Cards", "List") { Anchor = AnchorStyles.Top | AnchorStyles.Right };
             viewSeg.SetQuiet(S.PatientView == 1 ? 1 : 0);
+            tips.SetToolTip(viewSeg, "Cards show each patient as a box. List shows more patients on the screen.");
             viewSeg.Changed += () => { S.PatientView = viewSeg.Index; S.Save(); FillPatients(); };
             tools.Controls.Add(sortSeg); tools.Controls.Add(filterBtn); tools.Controls.Add(hideEmptyTgl); tools.Controls.Add(hideLbl); tools.Controls.Add(viewSeg);
             layoutTools = () =>
@@ -740,7 +773,9 @@ namespace ElhattabXRay
             codeChip = new Pill { Primary = true, Height = 44, Location = new Point(54, 8), Font = Theme.F("Segoe UI Semibold", 13f), TabStop = false };
             lName = L("", Theme.F("Segoe UI Semibold", 18f), Theme.Text); lName.Location = new Point(220, 14);
             editBtn = Theme.Btn("Edit", (s, e) => EditPatient()); editBtn.Glyph = ""; editBtn.AutoWidth();
+            tips.SetToolTip(editBtn, "Change the name, age, phone or other details of this patient");
             notesBtn = Theme.Btn("Notes", (s, e) => EditNotes()); notesBtn.Glyph = ""; notesBtn.AutoWidth();
+            tips.SetToolTip(notesBtn, "Notes about this patient, for the clinic only");
             pinBtn = Theme.Btn("Pin", (s, e) => TogglePin()); pinBtn.Glyph = "\uE718"; pinBtn.AutoWidth();
             tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
             clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -800,6 +835,7 @@ namespace ElhattabXRay
             take = new Card { Dock = DockStyle.Top, Height = 438 };
             capSeg = new Segmented("Single", "Series");
             capSeg.Changed += () => SetMode();
+            tips.SetToolTip(capSeg, "Single: one X-ray. Series: a set, such as bitewings or a full mouth, one box after the other.");
             var takeHead = Row("Take an X-ray", null, capSeg, 46);
             takeHead.Controls[0].Font = Theme.F("Segoe UI Semibold", 12.5f);
             seriesSeg = new Segmented("Bitewings · 2", "Bitewings · 4", "Full mouth · 18");
@@ -809,9 +845,11 @@ namespace ElhattabXRay
             seriesSeg.Location = new Point(0, 6); seriesRow.Controls.Add(seriesSeg);
             seriesRow.Resize += (s, e) => seriesSeg.Width = seriesRow.Width;
             toothBtn = Theme.Btn("Choose", (s, e) => PickTooth()); toothBtn.Glyph = ""; toothBtn.AutoWidth();
+            tips.SetToolTip(toothBtn, "Choose the tooth before the X-ray, and the X-ray is named by itself");
             toothRow = Row("Tooth", "Optional — you can label it later", toothBtn);
             severalTgl = new Toggle();
             severalTgl.Changed += () => SetMode();
+            tips.SetToolTip(severalTgl, "On: the next X-rays all get the same tooth, until you choose another");
             severalRow = Row("Several in a row", "Keep the tooth for each X-ray", severalTgl);
             autoTgl = new Toggle { Checked = S.AutoFile };
             autoTgl.Changed += () => { S.AutoFile = autoTgl.Checked; S.Save(); ShowReadyFor(); };
@@ -828,6 +866,7 @@ namespace ElhattabXRay
             inboxCard = new Card { Dock = DockStyle.Top, Height = 200, Visible = false };
             inboxNote = new Label { Dock = DockStyle.Top, Height = 92, Font = Theme.UiFont, ForeColor = Theme.Dim, Text = "X-rays land here when no patient is open or Automatic is off. Right-click an X-ray to file it to a patient." };
             fileAllBtn = Theme.Btn("File all to a patient…", (s, e) => FileAll(), 0, true);
+            tips.SetToolTip(fileAllBtn, "Moves every X-ray in the Inbox to one patient");
             var fileRow = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = Theme.Panel };
             fileRow.Controls.Add(fileAllBtn); fileAllBtn.Location = new Point(0, 6);
             inboxCard.Controls.Add(fileRow); inboxCard.Controls.Add(inboxNote); inboxCard.Controls.Add(Row("Inbox", null, null, 36));
@@ -840,9 +879,12 @@ namespace ElhattabXRay
             xTitle = L("X-rays", Theme.F("Segoe UI Semibold", 13f), Theme.Text); xTitle.Location = new Point(0, 10);
             sizeSeg = new Segmented("S", "M", "L") { Width = 130 };
             sizeSeg.SetQuiet(thumbSize);
+            tips.SetToolTip(sizeSeg, "Size of the X-rays on this page: small, medium or large");
             sizeSeg.Changed += () => { thumbSize = sizeSeg.Index; ShowThumbs(); };
             removedBtn = Theme.Btn("Show removed", (s, e) => { showRemoved = !showRemoved; removedBtn.Text = showRemoved ? "Hide removed" : "Show removed"; removedBtn.AutoWidth(); xHead.PerformLayout(); ShowThumbs(); });
+            tips.SetToolTip(removedBtn, "Removed X-rays are kept. Show them here to bring one back.");
             var importBtn = Theme.Btn("Import…", null); importBtn.Glyph = ""; importBtn.AutoWidth();
+            tips.SetToolTip(importBtn, "Bring in X-rays that are already saved as files on this PC");
             var im = new ContextMenuStrip();
             im.Items.Add("X-ray files…", null, (s, e) => ImportFiles());
             im.Items.Add("KP Dental X-rays from the last day → Inbox", null, (s, e) => ImportRecent(1));
@@ -3452,7 +3494,7 @@ namespace ElhattabXRay
             catch { return true; }
         }
 
-        static class Idle
+        internal static class Idle
         {
             [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
             struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }

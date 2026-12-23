@@ -1,1 +1,1 @@
-KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when you are not using the PC. Much lighter on KP Dental. New X-rays open big in Viewer again.
+The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No patient names, photos or X-rays are sent.

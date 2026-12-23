@@ -215,8 +215,20 @@ namespace ElhattabXRay
                 {
                     if (UsbBackup.Places(S).Count == 0) choose(0);
                     if (UsbBackup.Places(S).Count == 0) return;
-                    var t = UsbBackup.RunNow(); refreshBackup();
-                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup"); })); } catch { } });
+                    // looked up in the background: a network place that is off can take a while to answer
+                    System.Threading.Tasks.Task.Run(() => UsbBackup.Running ? null : UsbBackup.Newest(S)).ContinueWith(n => { try { BeginInvoke((Action)(() =>
+                    {
+                        bool update = false;
+                        if (n.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && n.Result != null)
+                        {
+                            const string upd = "Update the old one", fresh = "Make a new save";
+                            string pick = Ask.Choice(FindForm(), "Backup", "There is already a backup from " + n.Result.Value.ToString("d MMM yyyy, " + Settings.TimeFormat) + ".", new[] { upd, fresh });
+                            if (pick == null) return;
+                            update = pick == upd;
+                        }
+                        var t = UsbBackup.RunNow(null, update); refreshBackup();
+                        t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup"); })); } catch { } });
+                    })); } catch { } });
                 }, ""),
                 Btn("Restore…", () => RestoreFrom(), ""))).Desc;
             lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
@@ -227,7 +239,7 @@ namespace ElhattabXRay
                     t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup check"); })); } catch { } });
                 }, ""))).Desc;
             lCheck.ForeColor = S.BackupCheckBad ? Theme.Red : Theme.Dim;
-            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Nothing is deleted from the backups. They hold patient records, so keep them private. On a new PC: install Elhattab X-Ray, then Settings → Backup → Restore… → Bring back the whole clinic.";
+            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Back up now asks whether to update the old backup or make a new save beside it. Nothing is deleted from the backups. They hold patient records, so keep them private. On a new PC: install Elhattab X-Ray, then Settings → Backup → Restore… → Bring back the whole clinic.";
             UsbBackup.Changed += () => { try { if (IsHandleCreated) BeginInvoke(refreshBackup); } catch { } };
 
             // ---------- Clinic app (patients in step with app.elhattab.online)
@@ -262,10 +274,10 @@ namespace ElhattabXRay
             ca.Items.Last().Note = "Removing a patient here removes it in the clinic app too, and putting it back here puts it back there. Private notes stay in each app.";
             var pc = new Segmented("Last 3 months", "Last 12 months", "All", "Off");
             pc.SetQuiet(S.PhoneCopies == 1 ? 0 : S.PhoneCopies == 2 ? 2 : S.PhoneCopies == 3 ? 3 : 1); pc.Width = pc.NeededWidth();
-            var lPhone = ca.Row("Phone copies", PhoneCopy.Text(), null, pc).Desc;
+            var lPhone = ca.Row("Online copies", PhoneCopy.Text(), null, pc).Desc;
             pc.Changed += () => { S.PhoneCopies = pc.Index == 0 ? 1 : pc.Index == 2 ? 2 : pc.Index == 3 ? 3 : 0; S.Save(); lPhone.Text = PhoneCopy.Text(); if (ClinicSync.Linked) PhoneCopy.RunNow(); };
             PhoneCopy.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lPhone.Text = PhoneCopy.Text())); } catch { } };
-            ca.Items.Last().Note = "Small copies of the X-rays of patients with the green tick go to the clinic app, so staff can open a patient on a phone, look at the X-rays (read only) and send the patient a private WhatsApp link. The originals stay on this PC. Removed X-rays and X-rays outside the range are taken off the clinic app too.";
+            ca.Items.Last().Note = "Full-size, high-quality copies of the X-rays go to the clinic app's private storage, so staff can sign in on a phone or another PC, look at them (read only) and send the patient a private WhatsApp link. The first time takes a few days; the newest go first. The originals stay on this PC. Removed X-rays and X-rays outside the range are taken off the clinic app too.";
             var lHw = ca.Row("This PC in the clinic app", "Reading this PC's network cards and serial…").Desc;
             System.Threading.Tasks.Task.Run(() => ClinicSync.HwText()).ContinueWith(r => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lHw.Text = r.Result)); } catch { } });
 
@@ -399,6 +411,7 @@ namespace ElhattabXRay
             theme.SetQuiet(S.ThemeMode == 1 ? 0 : S.ThemeMode == 2 ? 2 : 1);
             theme.Changed += () => { S.ThemeMode = theme.Index == 0 ? 1 : theme.Index == 2 ? 2 : 0; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
             ap.Row("Theme", null, theme);
+            ap.Row("Hints", "Shows each button's name under its icon. Point at any button for a longer explanation.", Tg(S.ShowHints, v => { S.ShowHints = v; var t = ThemeChanged; if (t != null) BeginInvoke(t); }));
             var sws = new ThemeSwatch[Theme.PaletteNames.Length];
             for (int i = 0; i < sws.Length; i++)
             {

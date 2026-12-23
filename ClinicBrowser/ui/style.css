@@ -33,13 +33,16 @@ svg{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-l
 .rbot{display:flex;flex-direction:column;gap:12px;margin-top:auto}
 .rb{position:relative;width:52px;height:52px;border:0;border-radius:50%;background:transparent;color:var(--mute);display:grid;place-items:center;flex:none;padding:0;transition:background .12s,color .12s}
 .rb svg{width:21px;height:21px}
+/* hints: the button's name under its icon (hidden on a low window, where there is no room) */
+.rb:after{content:attr(data-n);position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;line-height:15px;color:var(--mute);pointer-events:none}
+@media (min-height:601px){.rtop,.rbot{gap:20px}.rbot{margin-bottom:14px}}
 .rb:hover:not(:disabled){background:var(--hover);color:var(--ink)}
 .rb.on,.rb.on:hover{background:var(--green);color:var(--cream)}
 .rb:disabled{opacity:.35;cursor:default}
 .rb .mi{display:grid;place-items:center}
 .rb .cnt{position:absolute;top:2px;right:0;margin:0;border:2px solid var(--rail)}
 .rb.busy svg{animation:sp 1s linear infinite}
-@media (max-height:600px){.rtop,.rbot{gap:6px}.rb{width:46px;height:46px}#brand{width:46px;height:46px}.rtop{margin-top:12px}}
+@media (max-height:600px){.rb:after{display:none}.rtop,.rbot{gap:6px}.rb{width:46px;height:46px}#brand{width:46px;height:46px}.rtop{margin-top:12px}}
 
 /* ---------- header line (X-Ray: title + dim line on the left; status pill and small round buttons on the right) ---------- */
 #head{position:fixed;left:var(--padl);right:var(--padr);top:0;height:var(--headh);display:flex;align-items:center;gap:14px;padding-top:4px;z-index:5}

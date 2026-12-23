@@ -49,6 +49,9 @@ namespace ElhattabXRay
     {
         static GrayImage lastSrc, lastOut; static int lastStyle = -99, lastExtra = -1, lastFilter = -1, lastSharp = -1; static double lastScale;
         static readonly object cacheLock = new object();
+        /// <summary>True on the thread that makes online copies (3.3.2): it never uses the "last X-ray" memories, which belong to the
+        /// X-ray open on the screen, nor holds the locks a click may need.</summary>
+        [ThreadStatic] internal static bool Background;
         static int lastVer = -1;
 
         /// <summary>The X-ray with its style (Original / Natural / Crisp) applied. The last result is kept, so moving a slider is quick.</summary>
@@ -58,6 +61,7 @@ namespace ElhattabXRay
             lock (cacheLock)
                 if (ReferenceEquals(src, lastSrc) && style == lastStyle && scale == lastScale && lastExtra == Enhance.Extra && lastFilter == filter && lastSharp == sharpen && lastVer == Enhance.ModelVersion) return lastOut;
             var o = Enhance.Apply(src, style, scale, filter, sharpen);
+            if (Background) return o;
             lock (cacheLock) { lastSrc = src; lastStyle = style; lastExtra = Enhance.Extra; lastFilter = filter; lastSharp = sharpen; lastScale = scale; lastOut = o; lastVer = Enhance.ModelVersion; }
             return o;
         }
@@ -163,7 +167,7 @@ namespace ElhattabXRay
                 v += a1 * (v - b1[i]) + a2 * (b1[i] - b2[i]);
                 g.Px[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : (int)(v + 0.5));
             }
-            lock (cacheLock) { usSrc = s; usLevel = level; usScale = scale; usOut = g; }
+            if (!Background) lock (cacheLock) { usSrc = s; usLevel = level; usScale = scale; usOut = g; }
             return g;
         }
 

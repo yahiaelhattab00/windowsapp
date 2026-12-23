@@ -1,9 +1,1 @@
-Elhattab Montage 2.0.0, now like Canva
-- Free items on top of your photos: text boxes, shapes and arrows, icons (tooth, check, star, phone, calendar and more), extra photos, and the clinic logo.
-- Move anything by dragging it. Pull the corners to resize, the sides to stretch, the round handle to turn. Items snap to the middle and edges of the page and to each other.
-- Text: double-click to type right on the picture. Choose the font, size, colour, outline, shadow, or a coloured box behind it. Arabic is written right to left by itself.
-- Templates in the clinic's green and gold: Before / After, Case of the week, Treatment steps 1-2-3, Clinic announcement. Your photos move into them. Save your own designs as templates.
-- Backgrounds: one colour, two colours blended, or one of your photos blurred.
-- Pages: make an Instagram carousel in one project. Save picture saves every page, numbered.
-- Layers: bring items forward or back, hide or lock them.
-- Your name, logo and title can be made movable. Old projects open exactly as before.
+The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No patient names, photos or X-rays are sent.

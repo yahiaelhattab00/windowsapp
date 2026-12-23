@@ -1,1 +1,2 @@
-New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clinic app password, and press Send. It goes to Claude to work on.
+The buttons at the side now show their names under the icons.
+The clinic app inside also has hints: a line that explains each screen, and a small "?" beside the features.
