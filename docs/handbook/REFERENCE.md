@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `120acdf` · 2026-12-23
+Commit: `d09d9b2` · 2026-12-23
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `120acdf` · 2026-12-23
 | ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.3.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hints: the buttons at the side and the tools beside an X-ray now show their names under the icons. |
+| Elhattab X-Ray | `XRay/` | 3.3.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New pictures for women and girls: nicer faces, three ways of wearing the hijab, and different hair for girls. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -309,6 +309,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Elhattab X-Ray 3.3.1: women's and girls' pictures redrawn (suggestion 3)
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Hints: fuller words for mirror, turn and actual size
 - 2026-12-23 Hints: names stay inside the side rail, Full screen button no longer cut off
 - 2026-12-23 Hints: names under the icon buttons (X-Ray 3.3.0, Portals 1.8.0)
@@ -321,6 +323,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Backup update: a file that never copied doesn't stop the old list being replaced
 - 2026-12-23 Elhattab X-Ray 3.2.0: Back up now asks to update the old backup or make a new save
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 3.1.0: options button on every patient card, new patient pictures
 - 2026-12-23 Docs: refresh generated reference
