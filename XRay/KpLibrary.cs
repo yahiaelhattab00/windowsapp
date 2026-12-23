@@ -336,6 +336,48 @@ namespace ElhattabXRay
             try { using (var c = Conn()) return Doctor(c); } catch { return ""; }
         }
 
+        /// <summary>2.99.5, for the put-back list: X-rays taken with another KP login (another clinic) that this app changed
+        /// within 3 minutes of KP saving them (before 2.88 it filed each one into the patient open here), sitting on a patient
+        /// who also has X-rays taken with this PC's login. The first patient isn't recorded anywhere in KP, so the best guess is
+        /// the patient that same login took another X-ray of within 20 minutes; "" when there is none.</summary>
+        public List<PutBack.Row> TouchedFromOtherLogins(string hereLogin)
+        {
+            var rows = new List<PutBack.Row>();
+            hereLogin = (hereLogin ?? "").Trim();
+            if (hereLogin == "") return rows;
+            using (var c = Conn())
+            {
+                var cols = Columns(c, "image");
+                if (!new[] { "createby", "createtime", "updatetime", "updateby" }.All(cols.Contains)) return rows;
+                string doc = Doctor(c);
+                var all = new List<string[]>();     // id, pid, login, created, updated, updateby
+                using (var r = Cmd(c, "select id, patientId, createby, createtime, updatetime, updateby from image where ifnull(deleteflag,'0')='0' and ifnull(createby,'')<>''").ExecuteReader())
+                    while (r.Read()) all.Add(new[] { Str(r[0]), Str(r[1]), LoginName(Str(r[2])), Str(r[3]), Str(r[4]), Str(r[5]) });
+                var mine = new HashSet<string>(all.Where(a => string.Equals(a[2], hereLogin, StringComparison.OrdinalIgnoreCase)).Select(a => a[1]));
+                foreach (var a in all)
+                {
+                    if (string.Equals(a[2], hereLogin, StringComparison.OrdinalIgnoreCase) || !mine.Contains(a[1])) continue;
+                    if (doc == "" || !string.Equals(a[5].Trim(), doc, StringComparison.OrdinalIgnoreCase)) continue;
+                    DateTime made, changed;
+                    if (!Store.TryDateTime(a[3], out made) || !Store.TryDateTime(a[4], out changed)) continue;
+                    double gap = (changed - made).TotalSeconds;
+                    if (gap < 1 || gap > 180) continue;           // KP's own record has both times the same
+                    var guess = all.Where(o => o[0] != a[0] && o[1] != a[1] && !mine.Contains(o[1]) && string.Equals(o[2], a[2], StringComparison.OrdinalIgnoreCase))
+                        .Select(o => { DateTime t; return new { o, ok = Store.TryDateTime(o[3], out t), t }; })
+                        .Where(o => o.ok && Math.Abs((o.t - made).TotalMinutes) <= 20)
+                        .OrderBy(o => Math.Abs((o.t - made).TotalMinutes)).FirstOrDefault();
+                    rows.Add(new PutBack.Row
+                    {
+                        ImageId = "kp" + a[0], NowPid = a[1], TakenBy = a[2], Taken = a[3], Sure = false,
+                        BackPid = guess != null ? guess.o[1] : "",
+                        Why = guess != null ? "Best guess: " + a[2] + " took another X-ray of that patient " + (int)Math.Round(Math.Abs((guess.t - made).TotalMinutes)) + " min " + (guess.t >= made ? "later" : "earlier")
+                                            : "Taken with " + a[2] + "'s login; pick the patient it belongs to"
+                    });
+                }
+            }
+            return rows;
+        }
+
         /// <summary>Everyone who can take X-rays here: KP's logins and whoever KP recorded on its X-rays (newest first).</summary>
         public List<string> KnownLogins()
         {
