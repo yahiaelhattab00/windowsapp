@@ -1,0 +1,18 @@
+﻿OK   camera turn is respected
+OK   cropping, turning, dragging and whole photo
+OK   cropping, turning, dragging and whole photo
+OK   project save and open, photos untouched
+OK   video timing, loop meets itself
+OK   still pictures
+OK   video made: 441 frames in 24.1 s on 4 cores
+OK   a missing photo is reported
+OK   name always on screen, no jump at the end
+OK   stopping a video leaves nothing behind
+OK   4K video
+OK   newest version is found, older ones are ignored
+OK   downloaded the published version 1.1.0 and its checksum is right
+OK   a locked file: the app opens again and the download is kept for later
+OK   installed 1.1.0 in a folder with an Arabic name and opened it
+OK   a version that won't start 3 times is taken out and skipped
+OK   window
+ALL OK
