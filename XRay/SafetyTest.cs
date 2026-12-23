@@ -179,6 +179,8 @@ namespace ElhattabXRay
                     using (var small = new Bitmap(800, 600)) { var cs = PhoneCopy.Make(small); check(cs != null && cs.W == 800 && cs.H == 600, "online copies: a small X-ray is never made bigger"); }
                 }
 
+                ClicksDuringCopies(Path.Combine(root, "clicks"), check);
+
                 string baby; var ct = PatientCardForm.ClinicTeeth("16 36 47 21 55", out baby);
                 check(string.Join(",", ct) == "UR6,LL6,LR7,UL1" && baby == "55", "new patient tooth: FDI teeth become the clinic app's codes (baby teeth go in the notes)");
 
@@ -196,6 +198,49 @@ namespace ElhattabXRay
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }
             try { File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString()); } catch { }
             return ok ? 0 : 1;
+        }
+
+        /// <summary>3.3.2: while an online copy is being made, a click on the open X-ray must not wait for it, and the copies
+        /// must not push the open X-ray's finished picture out of memory.</summary>
+        static void ClicksDuringCopies(string dir, Action<bool, string> check)
+        {
+            Directory.CreateDirectory(dir);
+            var made = new List<string>(); var started = new System.Threading.ManualResetEventSlim();
+            Func<string, XImage> xray = name =>
+            {
+                string f = Path.Combine(dir, name + ".png"); var px = new ushort[240 * 180];
+                for (int i = 0; i < px.Length; i++) px[i] = (ushort)(i % 240 * 270);
+                Levels.WriteGray16(f, px, 240, 180, 96, 96, true);
+                return new XImage { Id = name, PatientId = "p", File = f, Style = Settings.KpStyle, LowDose = LowDose.Off };
+            };
+            try
+            {
+                KpHd.TestMake = (src, dst) =>
+                {
+                    string n = Path.GetFileNameWithoutExtension(src);
+                    lock (made) made.Add(n);
+                    if (n.StartsWith("copy")) { started.Set(); System.Threading.Thread.Sleep(n == "copy0" ? 3000 : 1); }
+                    using (var b = new Bitmap(240, 180)) b.Save(dst, System.Drawing.Imaging.ImageFormat.Png);
+                    return true;
+                };
+                var open = xray("open"); var g = ImageLoader.Load(open.FullPath);
+                var first = KpHd.For(open, g);
+                check(first != null, "clicks during copies: the open X-ray has its HD picture");
+                var copies = Enumerable.Range(0, 6).Select(i => xray("copy" + i)).ToList();
+                var job = System.Threading.Tasks.Task.Run(() => copies.All(x => PhoneCopy.Make(x) != null));
+                started.Wait(20000);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                KpHd.For(open, g);
+                long ms = sw.ElapsedMilliseconds;
+                check(ms < 1000, "clicks during copies: a click on the open X-ray doesn't wait for the copy (" + ms + " ms)");
+                check(job.Result, "clicks during copies: the copies are still made");
+                check(ReferenceEquals(KpHd.For(open, g), first), "clicks during copies: the open X-ray's picture stays in memory");
+            }
+            finally
+            {
+                KpHd.TestMake = null;
+                try { foreach (var n in made.Distinct()) foreach (var f in Directory.GetFiles(KpHd.CacheDir, n + "-*")) File.Delete(f); } catch { }
+            }
         }
 
         /// <summary>Back up now: "Update the old one" replaces the newest backup only when nothing would be lost; "Make a new save" keeps both.</summary>

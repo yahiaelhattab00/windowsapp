@@ -47,8 +47,8 @@ namespace ElhattabXRay
             try { path = a.FullPath; if (!File.Exists(path) || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null; } catch { return null; }
             lock (L)
             {
-                if (!kpLooked) { kpLooked = true; kpDir = KpDir(); if (kpDir == null) Log.Write("KP HD look: KP Dental's picture library (woodImage.dll) was not found; KP style uses the matched look"); }
-                if (kpDir == null) return null;
+                if (TestMake == null && !kpLooked) { kpLooked = true; kpDir = KpDir(); if (kpDir == null) Log.Write("KP HD look: KP Dental's picture library (woodImage.dll) was not found; KP style uses the matched look"); }
+                if (TestMake == null && kpDir == null) return null;
                 int[] v = null;
                 try { var k = Store.Lib as KpLibrary; if (k != null) v = k.ViewOf(a); } catch { }
                 if (v == null) v = new[] { 1, 1, 1, 254 };             // KP's defaults for a sensor X-ray
@@ -87,8 +87,12 @@ namespace ElhattabXRay
             }
         }
 
+        /// <summary>Build check only: stands in for KP's library, which isn't on the build PC.</summary>
+        internal static Func<string, string, bool> TestMake;
+
         static bool Make(string src, string dst, int[] v)
         {
+            if (TestMake != null) { Directory.CreateDirectory(CacheDir); return TestMake(src, dst); }
             string exe = Path.Combine(Updater.AppDir, "ElhattabSensor.exe");
             if (!File.Exists(exe)) { failures = 3; Log.Write("KP HD look: ElhattabSensor.exe is missing"); return false; }
             try
