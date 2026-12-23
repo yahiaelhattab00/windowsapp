@@ -39,6 +39,7 @@ namespace ElhattabXRay
             public List<string> Need { get; set; }       // copies the clinic app still asks for
             public List<string> Skip { get; set; }       // id|ver that can't be made (missing or too big), not tried again
             public int Sent { get; set; }
+            public bool OldFirst { get; set; }           // two PCs with the same X-rays: this one starts from the oldest, so they meet in the middle
             public Ledger() { Digest = ""; Need = new List<string>(); Skip = new List<string>(); }
         }
         static Ledger led;
@@ -87,7 +88,7 @@ namespace ElhattabXRay
                 {
                     Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
                     int more = Run();
-                    nextAt = DateTime.Now.AddMinutes(more > 0 ? (Light.On ? 3 : 1) : 5);
+                    nextAt = DateTime.Now.AddMinutes(more > 0 ? (Light.On ? 3 : 1) : 15);
                 }
                 catch (Exception ex)
                 {
@@ -115,6 +116,15 @@ namespace ElhattabXRay
             return list;
         }
 
+        /// <summary>The linked patients' X-rays with their files and looks. (Store.AllImages has no file for KP Dental's X-rays,
+        /// so until 3.2.2 every copy was skipped as "missing".)</summary>
+        internal static List<XImage> FilesOf(IEnumerable<string> patientIds, Func<string, string> statusOf, Func<string, List<XImage>> imagesOf)
+        {
+            var list = new List<XImage>();
+            foreach (var id in patientIds.Where(i => !string.IsNullOrEmpty(i) && statusOf(i) == "s").Distinct()) list.AddRange(imagesOf(id));
+            return list;
+        }
+
         /// <summary>The copy's version: changes when the file or its look changes, so the clinic app asks for it again.</summary>
         internal static string Ver(XImage x, Settings S)
         {
@@ -139,7 +149,7 @@ namespace ElhattabXRay
             string token = ClinicSync.TokenNow();
             if (S == null || token == "") { Say(""); return 0; }
             bool off = Months(S.PhoneCopies) < 0;
-            var wanted = off ? new List<XImage>() : Wanted(S, ClinicSync.StatusOf, Store.AllImages(), DateTime.Now);
+            var wanted = off ? new List<XImage>() : Wanted(S, ClinicSync.StatusOf, FilesOf(Store.Patients.Select(p => p.Id), ClinicSync.StatusOf, id => Store.ImagesOf(id)), DateTime.Now);
             var byId = new Dictionary<string, XImage>();
             var items = new List<Dictionary<string, object>>();
             foreach (var x in wanted.OrderBy(w => w.Id, StringComparer.Ordinal))
@@ -150,20 +160,22 @@ namespace ElhattabXRay
             }
             var lg = Led();
             string dg = Digest(items);
-            bool ask = dg != lg.Digest || (DateTime.Now - lg.AskedAt).TotalHours >= 6;
+            // asked again while copies are left: another X-ray PC with the same X-rays may have sent some meanwhile
+            bool ask = dg != lg.Digest || lg.Need.Count > 0 || (DateTime.Now - lg.AskedAt).TotalHours >= 6;
             if (ask)
             {
                 var r = Call(HttpMethod.Post, "/_xr/meta", token, Js().Serialize(new Dictionary<string, object> { { "items", items }, { "all", true } }), null, null);
                 if (r == null) return 0;
                 var need = new List<string>();
                 object n; if (r.TryGetValue("need", out n) && n is System.Collections.ArrayList) foreach (var o in (System.Collections.ArrayList)n) need.Add(Convert.ToString(o));
-                lock (L) { lg.Digest = dg; lg.AskedAt = DateTime.Now; lg.Need = need; }
+                lock (L) { lg.Digest = dg; lg.AskedAt = DateTime.Now; lg.Need = need; lg.OldFirst = r.ContainsKey("rev") && r["rev"] is bool && (bool)r["rev"]; }
                 SaveLed();
             }
             if (off) { Say("Phone copies are off. The clinic app holds none from this PC."); return 0; }
 
             // newest first: today's X-rays reach the phone before last year's
             var todo = lg.Need.Where(byId.ContainsKey).OrderByDescending(i => byId[i].Taken ?? "", StringComparer.Ordinal).ToList();
+            if (lg.OldFirst) todo.Reverse();
             int done = 0;
             foreach (var id in todo)
             {
