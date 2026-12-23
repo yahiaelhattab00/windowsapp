@@ -22,7 +22,7 @@ All apps are C# on .NET Framework 4.8 (WinForms; Before After is WPF), so they r
 ## 2. Accounts you need
 
 - **GitHub**: `yahiaelhattab00/windowsapp` (public). Releases are made by GitHub Actions; PCs download updates from Releases.
-- **Clinic app** (for X-Ray's patient sync and phone copies): the doctor makes a link code in the clinic app (Elhattab X-Ray screen).
+- **Clinic app** (for X-Ray's patient sync and online copies): the doctor makes a link code in the clinic app (Elhattab X-Ray screen). Online copies (`XRay/PhoneCopy.cs`, Settings, Clinic app) are full-size JPEGs of every patient's X-rays in the clinic app's private storage, for viewing only: they are not a backup, and nothing in X-Ray restores from them. What was sent is kept in `phone-copies.json`, so an upload goes on where it stopped.
 - Optional, set in X-Ray Settings on the clinic server PC: a Google Drive for desktop folder or a **Cloudflare R2** bucket
   for the cloud copy; an **Anthropic API key** for Hataba's online brain (off unless the doctor turns it on).
   These keys are stored on the PC, never in git.
