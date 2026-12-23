@@ -218,11 +218,12 @@ namespace ElhattabXRay
             File.WriteAllText(path + ".part", Js().Serialize(snap));
             File.Move(path + ".part", path);
             // update: the old list goes only now, once the new one is written, reads back and holds everything the old one had
+            // (a file that couldn't be copied is not in the new list, so it only holds the old one back when the old one had it)
             bool keptOld = false;
             if (old != null)
                 try
                 {
-                    if (failed == 0 && Covers(Read(path), Read(old))) File.Delete(old); else keptOld = true;
+                    if (Covers(Read(path), Read(old))) File.Delete(old); else keptOld = true;
                 }
                 catch (Exception ex) { keptOld = true; Log.Write("Backup update: the old one is kept", ex); }
             var olds = Directory.GetFiles(Path.Combine(root, "snapshots"), "backup-*.json").OrderByDescending(f => f).Skip(KeepSnapshots).ToList();
@@ -235,7 +236,7 @@ namespace ElhattabXRay
             SetResult(S, place, Store.Now(), note); S.Save();
             Say("Done: " + note);
             Log.Write("Backup to " + PlaceNames[place] + " " + root + ": " + note);
-            return failed == 0 ? (old != null && !keptOld ? "Old backup updated: " : "Backed up: ") + note + "." : "Backed up with problems: " + note;
+            return failed == 0 ? (old != null && !keptOld ? "Old backup updated: " : "Backed up: ") + note + "." : (old != null && !keptOld ? "Old backup updated, with problems: " : "Backed up with problems: ") + note;
         }
 
         /// <summary>The names and sizes of the files in a folder, read in one go (asking file by file is slow on a USB or network drive).</summary>

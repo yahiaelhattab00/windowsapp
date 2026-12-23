@@ -220,6 +220,10 @@ namespace ElhattabXRay
                 File.WriteAllBytes(copy, new byte[] { 1 });              // a copy cut short
                 run(true);
                 check(new FileInfo(copy).Length == new FileInfo(pic).Length && Directory.GetFiles(drive, "*.part", SearchOption.AllDirectories).Length == 0, "backup: a damaged copy is made again, no half copies left");
+                var x3 = Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                int had = UsbBackup.Snapshots(drive).Count;
+                using (new FileStream(x3.FullPath, FileMode.Open, FileAccess.Read, FileShare.None)) said = run(true);
+                check(UsbBackup.Snapshots(drive).Count == had && said.Contains("Old backup updated, with problems"), "backup: a file that never could be copied is reported, and doesn't stop the update: " + said);
                 File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
                 int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];
                 said = run(true);
