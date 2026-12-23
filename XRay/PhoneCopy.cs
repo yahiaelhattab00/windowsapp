@@ -199,6 +199,9 @@ namespace ElhattabXRay
                 if (done >= PerRun || DateTime.Now < waitUntil) break;
                 var x = byId[id]; string key = id + "|" + Ver(x);
                 if (lg.Skip.Contains(key)) { lock (L) lg.Need.Remove(id); continue; }
+                // somebody is using the PC: wait for a quiet moment, at most two minutes, then send one and stop for now
+                int waited = 0;
+                while (MainForm.Idle.Seconds() < 10 && waited < 120) { Thread.Sleep(1000); waited++; }
                 Copy c = null;
                 try { c = Make(x); } catch (Exception ex) { Log.Write("Phone copy of " + id + " not made", ex); }
                 if (c == null) { lock (L) { lg.Skip.Add(key); lg.Need.Remove(id); } continue; }
@@ -208,6 +211,7 @@ namespace ElhattabXRay
                     { "x-thumb-length", c.Thumb.Length.ToString() }, { "x-width", c.W.ToString() }, { "x-height", c.H.ToString() } });
                 if (r == null) { if (lastCode == 413 || lastCode == 415) lock (L) { lg.Skip.Add(key); lg.Need.Remove(id); } else if (lastCode == 404) lock (L) { lg.Need.Remove(id); lg.Digest = ""; } else break; }
                 else { lock (L) { lg.Need.Remove(id); lg.Sent++; } done++; Activity.Use("phone_copy.sent"); }
+                if (waited >= 120) break;
                 Thread.Sleep(Light.On ? 3000 : 1000);
             }
             if (lg.Skip.Count > 2000) lock (L) lg.Skip.RemoveRange(0, lg.Skip.Count - 2000);
@@ -250,7 +254,9 @@ namespace ElhattabXRay
         internal static Copy Make(XImage x)
         {
             if (!File.Exists(x.FullPath)) return null;
-            using (var b = Exporter.Rendered(x)) return Make(b);
+            ImageOps.Background = true;
+            try { using (var b = Exporter.Rendered(x)) return Make(b); }
+            finally { ImageOps.Background = false; }
         }
         internal static Copy Make(Bitmap b)
         {

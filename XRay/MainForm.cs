@@ -304,6 +304,7 @@ namespace ElhattabXRay
                 try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
+                WatchClicks();
             });
             // 2.99: the doctor's "Suggest" tab on every big window, never on the chairside screen patients see (Suggest.cs)
             Guarded("Suggest tab", () =>
@@ -432,6 +433,28 @@ namespace ElhattabXRay
         {
             try { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id; }
             catch { return true; }
+        }
+
+        static System.Threading.Timer clickWatch; int clickBusy;
+        /// <summary>Once a second: how long would a click wait now? The longest wait and how often it was over a third of a
+        /// second go into the activity log, so a slow PC shows up there.</summary>
+        void WatchClicks()
+        {
+            clickWatch = new System.Threading.Timer(_ =>
+            {
+                if (!IsHandleCreated || IsDisposed || System.Threading.Interlocked.Exchange(ref clickBusy, 1) == 1) return;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        clickBusy = 0; long ms = sw.ElapsedMilliseconds;
+                        if (ms > 120000) return;                    // the PC was asleep
+                        Activity.Max("ms.click_wait", ms); if (ms > 300) Activity.Use("slow.click_wait");
+                    }));
+                }
+                catch { clickBusy = 0; }
+            }, null, 60000, 1000);
         }
 
         void OnUi(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } }
@@ -3471,7 +3494,7 @@ namespace ElhattabXRay
             catch { return true; }
         }
 
-        static class Idle
+        internal static class Idle
         {
             [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
             struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }

@@ -60,6 +60,7 @@ namespace ElhattabXRay
                 }
             }
             catch (Exception ex) { Log.Write("Exposure reading failed for " + a.File, ex); }
+            if (ImageOps.Background) return r;       // old X-rays being copied online don't count in this PC's usual quality
             lock (L)
             {
                 readings[key] = r;
@@ -136,7 +137,7 @@ namespace ElhattabXRay
                     g.Px[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : v);
                     if (src.Mask != null && src.Mask[i]) g.Px[i] = 0;
                 }
-                lock (L)
+                if (!ImageOps.Background) lock (L)
                 {
                     cleaned[key] = g; cleanedOrder.Add(key);
                     while (cleanedOrder.Count > 3) { cleaned.Remove(cleanedOrder[0]); cleanedOrder.RemoveAt(0); }
