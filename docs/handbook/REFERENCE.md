@@ -3,13 +3,13 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `2f73a11` · 2026-12-23
+Commit: `427f90e` · 2026-12-23
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| Elhattab Before After | `BeforeAfter/` | 1.0.1 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
+| Elhattab Before After | `BeforeAfter/` | 1.1.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.1.0 |
 | ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
@@ -26,7 +26,7 @@ Runs on pushes to: main, 'ba-*'
 - Build
 - Check output
 - Make sure Windows' video part is on (server builds leave it off)
-- Self-test (cropping, projects, pictures, video, window)
+- Self-test (cropping, projects, pictures, video, updating, window)
 - Share self-test pictures (test branches only)
 - Package
 - Publish release
@@ -295,10 +295,11 @@ Runs on pushes to: main, 'xray-*'
 | `ProjectFile.cs` | A project file (.ecases): one zip with project.json and a copy of every photo, so it opens the same on any PC. |
 | `QrCode.cs` | Makes a QR code (byte mode, medium error correction, up to about 210 letters) as a grid of dark squares. |
 | `Scene.cs` | Draws the Gold Line design: the preview, the saved picture and every video frame all come from here, so they always match. Places are in a 1920 x 1080 page. Slow parts (shadows, text, photos) are drawn once into layer... |
-| `SelfTest.cs` | Run by the build on GitHub, with made-up photos: cropping, projects, undo, the still picture, the film (no jump when it repeats, name always there) and the window. |
+| `SelfTest.cs` | Run by the build on GitHub, with made-up photos: cropping, projects, undo, the still picture, the film (no jump when it repeats, name always there), updating and going back, and the window. |
 | `Timeline.cs` | What is on screen at one moment of a video. The still picture is . |
 | `Ui.cs` | Small helpers that build the window: the clinic theme, labels, buttons, sliders and lists. |
 | `Uninstall.cmd` |  |
+| `Updater.cs` | Keeps the app up to date from this repository's GitHub Releases tagged "ba-v1.2.3": downloads in the background, checks the file, swaps the new version in and opens it again, and puts the previous version back if a ne... |
 | `VideoWriter.cs` | Writes an H.264 .mp4 with Windows' own Media Foundation, so nothing extra has to be installed. |
 
 ## `install/`
@@ -309,6 +310,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Merge main (crash reports, 1.0.1) into Before After 1.1.0
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.3.2: clicks no longer wait for the online copies
 - 2026-12-23 Test: a click on the open X-ray while an online copy is being made (shows the lag)
 - 2026-12-23 Docs: refresh generated reference
@@ -321,6 +324,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
 - 2026-12-23 Phone copy test: a missing file, not an empty path
 - 2026-12-23 Elhattab X-Ray 3.2.2: small copies of X-rays really reach the clinic app (last 3 months)
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Crash reports say where it happened; Montage, Before After and KP Helper send crash and usage reports
 - 2026-12-23 Docs: refresh generated reference
