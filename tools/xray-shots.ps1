@@ -44,7 +44,7 @@ Keys '^k'
 [Windows.Forms.Clipboard]::SetText([string]::Join('', ('01000000003'.ToCharArray() | %{ [char](0x660 + [int]"$_") }))); Keys '^v'; Start-Sleep 2
 Shot 'm-2-search'
 Click 300 480; Start-Sleep 2; Shot 'm-3-page'
-Keys '{HOME}'; Keys '{ENTER}'; Start-Sleep 4; Shot 'm-4-viewer'
+[W.U]::SetCursorPos(588,336)|Out-Null; Start-Sleep -Milliseconds 300; 1..2|%{[W.U]::mouse_event(2,0,0,0,0);[W.U]::mouse_event(4,0,0,0,0);Start-Sleep -Milliseconds 80}; Start-Sleep 5; Shot 'm-4-viewer'
 Keys '+q'; Drag @(@(1000,300),@(1060,360),@(1120,430),@(1180,480))
 Keys 'y'; $w=@(); for($i=0;$i -lt 30;$i++){ $w+=,@((900+$i*12),[int](720+40*[Math]::Sin($i/3))) }; Drag $w
 [W.U]::SetCursorPos(700,900)|Out-Null; Start-Sleep 1; Shot 'm-5-marks'
