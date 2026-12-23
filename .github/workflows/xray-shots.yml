@@ -1,0 +1,24 @@
+name: X-Ray screenshots (temporary)
+on:
+  push:
+    branches: [xray-shots-marks]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build XRay/XRay.csproj -c Release -o xrdist | Select-Object -Last 3
+      - name: Shots
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools/xray-shots.ps1
+      - name: Push shots
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name shots; git config user.email shots@users.noreply.github.com
+          git add shots; git commit -m "shots [skip ci]"; git push
