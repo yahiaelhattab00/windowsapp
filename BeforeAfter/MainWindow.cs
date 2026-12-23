@@ -272,6 +272,7 @@ namespace ElhattabBeforeAfter
         string ImgExt { get { return _doc.Video.ImagePng ? ".png" : ".jpg"; } }
         async void SavePicture()
         {
+            Activity.Use("picture.save");
             StopPlay(); if (Missing()) return; var s = new SaveFileDialog { Filter = "JPG picture|*.jpg|PNG picture|*.png", FilterIndex = _doc.Video.ImagePng ? 2 : 1, FileName = "Case " + (_at + 1).ToString("00"), InitialDirectory = Folder("pictures", Environment.SpecialFolder.MyPictures) }; if (s.ShowDialog(this) != true) return;
             AppData.Set("pictures", Path.GetDirectoryName(s.FileName)); var d = Pick(false); await Work("Saving the picture…", s.FileName, (p, c) => Exporter.Picture(d, 0, s.FileName, d.Video.Image4K));
         }
@@ -284,6 +285,7 @@ namespace ElhattabBeforeAfter
         }
         async void Film(bool loop)
         {
+            Activity.Use(loop ? "video.loop" : "video.case");
             StopPlay(); Settle(); if (!loop && Missing()) return; var d = Pick(loop); if (d.Cases.Count == 0) { Tell("Tick at least one case that has both photos."); return; }
             int left = loop ? _doc.Cases.Count(c => c.InLoop && !c.Ready && (c.Before.Has || c.After.Has)) : 0; if (left > 0 && MessageBox.Show((left == 1 ? "One ticked case has" : left + " ticked cases have") + " only one photo and will be left out. Go on?", AppName, MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
             var s = new SaveFileDialog { Filter = "MP4 video|*.mp4", FileName = loop ? "Clinic TV loop" : "Case " + (_at + 1).ToString("00"), InitialDirectory = Folder("videos", Environment.SpecialFolder.MyVideos) }; if (s.ShowDialog(this) != true) return; AppData.Set("videos", Path.GetDirectoryName(s.FileName));

@@ -8,7 +8,8 @@
     <AssemblyName>ElhattabMontage</AssemblyName>
     <RootNamespace>ElhattabMontage</RootNamespace>
     <Product>Elhattab Montage</Product>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
+    <DefineConstants>$(DefineConstants);ACT_MONTAGE</DefineConstants>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -25,6 +26,10 @@
     <Reference Include="PresentationCore" />
     <Reference Include="WindowsBase" />
     <Reference Include="System.Xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ClinicBrowser\Activity.cs" Link="Activity.cs" />
   </ItemGroup>
 
   <ItemGroup>

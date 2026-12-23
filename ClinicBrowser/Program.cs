@@ -35,7 +35,7 @@ namespace ElhattabPortals
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-            Application.ThreadException += (s, e) => { Log.Write("Unexpected error", e.Exception); Activity.Use("crash.ui"); };
+            Application.ThreadException += (s, e) => { Log.Write("Unexpected error", e.Exception); Activity.Crash("ui", e.Exception); };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log.Write("Fatal error", e.ExceptionObject as Exception); Activity.Crash("fatal", e.ExceptionObject as Exception); };
 
             if (args.Length > 1 && args[0] == "--selftest") { Environment.Exit(SelfTest.Run(args[1])); return; }

@@ -26,14 +26,15 @@ namespace ElhattabMontage
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) =>
             {
-                Log.Write("Unexpected error", e.Exception);
+                Log.Write("Unexpected error", e.Exception); Activity.Crash("ui", e.Exception);
                 MessageBox.Show("Something went wrong: " + e.Exception.Message, "Elhattab Montage", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             };
-            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("Fatal error", e.ExceptionObject as Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log.Write("Fatal error", e.ExceptionObject as Exception); Activity.Crash("fatal", e.ExceptionObject as Exception); };
 
             // a downloaded update goes in when the app is opened on its own (not with photos from Explorer)
             if (args.Length == 0 && Updater.PendingVersion() != null && Updater.ApplyPending()) return 0;
 
+            Activity.Start();
             Application.Run(new MainForm(args));
             return 0;
         }

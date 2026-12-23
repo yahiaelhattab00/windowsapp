@@ -1,3 +1,4 @@
 Every patient card has a "…" button with all its options: pin, edit, notes, import X-rays, change picture, copy the phone number, open the WhatsApp chat, case timer, merge, and delete. Right-click still opens the same menu.
 Delete asks first and moves the patient to the recycle bin for 30 days, where you can put them back.
 New patient pictures: different faces, hair and colours, with children and older patients drawn by their age. To choose one yourself: "…", then Change picture. The choice is kept on this PC.
+Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient names, phone numbers or X-rays are sent.

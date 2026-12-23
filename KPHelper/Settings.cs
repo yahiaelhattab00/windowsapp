@@ -130,6 +130,7 @@ namespace KPSensorHelper
                 }
             }
             catch { }
+            if (ex != null) Activity.Error(msg, ex);
         }
     }
 }

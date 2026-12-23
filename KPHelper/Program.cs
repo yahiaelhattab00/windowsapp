@@ -14,8 +14,8 @@ namespace KPSensorHelper
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-            Application.ThreadException += (s, e) => Log.Write("Unexpected error", e.Exception);
-            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("Fatal error", e.ExceptionObject as Exception);
+            Application.ThreadException += (s, e) => { Log.Write("Unexpected error", e.Exception); Activity.Crash("ui", e.Exception); };
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log.Write("Fatal error", e.ExceptionObject as Exception); Activity.Crash("fatal", e.ExceptionObject as Exception); };
 
             // KP Dental runs as administrator, so this helper must too (Windows blocks clicks into admin apps otherwise).
             if (!IsAdmin())
@@ -30,6 +30,7 @@ namespace KPSensorHelper
                 if (!created) return;                                               // already running
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                Activity.Start();
                 Application.Run(new TrayApp());
             }
         }
