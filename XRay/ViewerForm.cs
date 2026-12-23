@@ -675,9 +675,9 @@ namespace ElhattabXRay
 
             put(caps("IMAGE"), 22);
             var r1 = row();
-            r1.Controls.Add(new ToolBtn("↺", "Turn left", tips, (a, b) => Turn(-90)));
+            r1.Controls.Add(new ToolBtn("↺", "Turn the X-ray to the left", tips, (a, b) => Turn(-90)));
             r1.Controls.Add(new ToolBtn("↻", "Turn right (R)", tips, (a, b) => Turn(90)));
-            r1.Controls.Add(new ToolBtn("⇋", "Mirror", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
+            r1.Controls.Add(new ToolBtn("⇋", "Mirror: swap left and right, for an X-ray taken the wrong way round", tips, (a, b) => { if (img == null) return; img.FlipH = !img.FlipH; Changed(true); TurnTaught(); }));
             r1.Controls.Add(bInvert = new ToolBtn("◐", "Inverse: black and white swapped (I)", tips, (a, b) => SetLook(Looks.Inverse)));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
             r1.Controls.Add(bLowDose = new ToolBtn("☢", "Low dose: clean the grain of a short exposure, then HD (O)", tips, (a, b) => ToggleLowDose()));
@@ -690,7 +690,7 @@ namespace ElhattabXRay
             r2.Controls.Add(lZoom); lZoom.BackColor = Theme.VPanel;
             r2.Controls.Add(new ToolBtn("+", "Zoom in (+)", tips, (a, b) => canvas.ZoomAt(ZoomFeel.Step, Mid()), 34));
             r2.Controls.Add(new ToolBtn("⛶", "Fit to window (0)", tips, (a, b) => canvas.Fit(), 36));
-            r2.Controls.Add(new ToolBtn("1:1", "Actual size", tips, (a, b) => canvas.Actual(), 38));
+            r2.Controls.Add(new ToolBtn("1:1", "Actual size: one dot of the X-ray is one dot of the screen", tips, (a, b) => canvas.Actual(), 38));
             r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
             r2.Controls.Add(new ToolBtn("⤢", "Full screen (F11)", tips, (a, b) => ToggleFull(), 34));
             lZoom.Margin = new Padding(0); foreach (var zb in r2.Controls.OfType<ToolBtn>()) zb.Margin = new Padding(0, 0, 1, 4);   // the last button was cut off
