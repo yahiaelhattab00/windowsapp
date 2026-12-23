@@ -62,7 +62,7 @@ namespace ElhattabXRay
         bool selectMode; string lastClicked;
         readonly ContextMenuStrip cardMenu = new ContextMenuStrip();
         Avatar.Box headFace;
-        Label lName, dInfo, dNotes, dCount, dFirst, dLast, sensorLine, xTitle, inboxNote;
+        Label lName, dInfo, dNotes, dCount, dFirst, dLast, dYear, sensorLine, xTitle, inboxNote;
         Card details, take, inboxCard, xrays;
         Segmented capSeg, seriesSeg, sizeSeg;
         Toggle severalTgl, autoTgl;
@@ -782,7 +782,9 @@ namespace ElhattabXRay
             var left = new Panel { Dock = DockStyle.Left, Width = 360, BackColor = Theme.Back, Padding = new Padding(0, 6, 14, 0) };
 
             details = new Card { Dock = DockStyle.Top, Height = 270 };
-            var dHead = Row("Details", null, null, 34);
+            dYear = new Label { AutoSize = false, Size = new Size(230, 20), Font = Theme.Small, ForeColor = Theme.Dim, TextAlign = ContentAlignment.MiddleRight };
+            tips.SetToolTip(dYear, "X-rays of this patient taken in the last 12 months (removed ones aren't counted)");
+            var dHead = Row("Details", null, dYear, 34);
             var ministats = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Panel };
             dCount = MiniStat(ministats, 0, "X-rays"); dFirst = MiniStat(ministats, 1, "First X-ray"); dLast = MiniStat(ministats, 2, "Last X-ray");
             ministats.Paint += (s, e) =>
@@ -1552,6 +1554,8 @@ namespace ElhattabXRay
                 dCount.Text = list.Count(x => !x.Hidden).ToString();
                 var dates = list.Where(x => x.TakenAt != DateTime.MinValue).Select(x => x.TakenAt).ToList();
                 dFirst.Text = dates.Count > 0 ? dates.Min().ToString("dd/MM/yyyy") : "–";
+                int year = Store.InLastYear(list, DateTime.Now);
+                dYear.Text = year + (year == 1 ? " X-ray" : " X-rays") + " in the last 12 months";
                 dLast.Text = dates.Count > 0 ? dates.Max().ToString("dd/MM/yyyy") : "–";
             }
             xTitle.Text = "X-rays   " + list.Count;

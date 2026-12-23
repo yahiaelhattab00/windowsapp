@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace ElhattabXRay
 {
-    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density, Teach }
+    public enum Tool { Pan, Line, Poly, Angle, Arrow, Text, Calibrate, Density, Teach, Circle, Pen }
 
     /// <summary>How far one wheel notch, one + / − press or one trackpad swipe zooms an X-ray (Settings → Images → Zoom speed).
     /// A wheel step follows the size of the scroll, so a trackpad or a smooth-scrolling mouse that sends many small
@@ -244,7 +244,7 @@ namespace ElhattabXRay
             {
                 switch (Mode)
                 {
-                    case Tool.Line: case Tool.Arrow: case Tool.Calibrate: case Tool.Density:
+                    case Tool.Line: case Tool.Arrow: case Tool.Calibrate: case Tool.Density: case Tool.Circle:
                         if (seeded && drawing != null && drawing.Count == 2) { seeded = false; drawing[1] = p; return; }   // the line Hataba started: this click ends it
                         seeded = false; drawing = new List<PointF> { p, p }; return;
                     case Tool.Poly:
@@ -255,7 +255,7 @@ namespace ElhattabXRay
                         if (drawing == null) drawing = new List<PointF> { p, p };
                         else if (drawing.Count == 2) drawing.Add(p);
                         Invalidate(); return;
-                    case Tool.Teach:
+                    case Tool.Teach: case Tool.Pen:
                         drawing = new List<PointF> { p }; Invalidate(); return;
                     case Tool.Text:
                         var ask = AskText; string t = ask != null ? ask() : null;
@@ -280,7 +280,7 @@ namespace ElhattabXRay
                 if (Math.Abs(dx) + Math.Abs(dy) >= 3) { adjustMoved = true; adjustFrom = e.Location; var a = Adjust; if (a != null) a(dx, dy); }
                 return;
             }
-            if (drawing != null && Mode == Tool.Teach)
+            if (drawing != null && (Mode == Tool.Teach || Mode == Tool.Pen))
             {
                 var q = ToShown(e.Location);                      // freehand: a point every few screen pixels
                 if (Dist(drawing[drawing.Count - 1], q) * zoom >= 3) { drawing.Add(q); Invalidate(); }
@@ -303,7 +303,7 @@ namespace ElhattabXRay
                 if (!adjustMoved) { var m = MenuAt; if (m != null) m(e.Location); }
                 return;
             }
-            if (drawing != null && (Mode == Tool.Line || Mode == Tool.Arrow || Mode == Tool.Calibrate || Mode == Tool.Density))
+            if (drawing != null && (Mode == Tool.Line || Mode == Tool.Arrow || Mode == Tool.Calibrate || Mode == Tool.Density || Mode == Tool.Circle))
             {
                 var l = drawing; drawing = null;
                 if (Dist(l[0], l[1]) * zoom >= 3)
@@ -319,9 +319,15 @@ namespace ElhattabXRay
                         double x0, y0, x1, y1; SrcFromShown(l[0], out x0, out y0); SrcFromShown(l[1], out x1, out y1);
                         var c = CalibrationLine; if (c != null) c(Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
                     }
-                    else { Marks.Add(ToMark(Mode == Tool.Arrow ? "arrow" : "line", l, "")); Changed(); }
+                    else { Marks.Add(ToMark(Mode == Tool.Arrow ? "arrow" : Mode == Tool.Circle ? "circle" : "line", l, "")); Changed(); }
                 }
                 Invalidate(); return;
+            }
+            if (drawing != null && Mode == Tool.Pen)
+            {
+                var pl = drawing; drawing = null; Invalidate();
+                if (pl.Count >= 2 && PathLen(pl) * zoom >= 3) { Marks.Add(ToMark("pen", pl, "")); Changed(); }
+                return;
             }
             if (drawing != null && Mode == Tool.Teach)
             {
@@ -357,7 +363,7 @@ namespace ElhattabXRay
                 if (ShowMarks) foreach (var m in Marks) DrawMark(g, font, m.Type, Shown(m), m.Text);
                 if (drawing != null)
                 {
-                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : Mode == Tool.Density ? "density" : Mode == Tool.Teach ? "teach" : "line";
+                    string type = Mode == Tool.Arrow ? "arrow" : Mode == Tool.Poly ? "poly" : Mode == Tool.Angle ? "angle" : Mode == Tool.Calibrate ? "cal" : Mode == Tool.Density ? "density" : Mode == Tool.Teach ? "teach" : Mode == Tool.Circle ? "circle" : Mode == Tool.Pen ? "pen" : "line";
                     DrawMark(g, font, type, drawing, "");
                 }
             }
@@ -436,7 +442,7 @@ namespace ElhattabXRay
         {
             if (shown.Count == 0) return;
             var pts = shown.Select(ToScreen).ToArray();
-            Color col = type == "cal" ? Color.DeepSkyBlue : type == "arrow" || type == "text" ? Color.OrangeRed : Color.Gold;
+            Color col = type == "cal" ? Color.DeepSkyBlue : type == "arrow" || type == "text" || type == "circle" || type == "pen" ? Color.OrangeRed : Color.Gold;
             if (type == "teach") col = Lessons.ColorOf(text);
             if (type == "density")
             {
@@ -468,6 +474,14 @@ namespace ElhattabXRay
                         if (pts.Length < 2) return;
                         using (var ap = new Pen(col, 3f) { CustomEndCap = new AdjustableArrowCap(5, 6) }) g.DrawLine(ap, pts[0], pts[1]);
                         break;
+                    case "circle":                                     // two opposite corners of the box around it
+                        if (pts.Length < 2) return;
+                        using (var cp = new Pen(col, 3f)) g.DrawEllipse(cp, Math.Min(pts[0].X, pts[1].X), Math.Min(pts[0].Y, pts[1].Y), Math.Abs(pts[1].X - pts[0].X), Math.Abs(pts[1].Y - pts[0].Y));
+                        break;
+                    case "pen":
+                        if (pts.Length < 2) return;
+                        using (var fp = new Pen(col, 3f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLines(fp, pts);
+                        break;
                     case "text":
                         label = text; at = pts[0];
                         break;
@@ -487,7 +501,7 @@ namespace ElhattabXRay
                         label = string.IsNullOrEmpty(text) ? "density" : text; at = new PointF(rr.X - 8, rr.Y - 14);
                         break;
                 }
-                if (type != "text" && type != "arrow" && type != "density" && type != "teach") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
+                if (type != "text" && type != "arrow" && type != "density" && type != "teach" && type != "circle" && type != "pen") foreach (var p in pts) g.FillEllipse(br, p.X - 3, p.Y - 3, 6, 6);
                 if (!string.IsNullOrEmpty(label))
                 {
                     var sz = g.MeasureString(label, font);
@@ -686,12 +700,14 @@ namespace ElhattabXRay
 
             put(caps("MARK"), 22);
             var r4 = row();
-            r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw (Q)", 40));
-            r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes (X)", 40));
-            r4.Controls.Add(Tb("✎", Tool.Teach, "Teach Hataba: draw around something on the X-ray, then say what it is (G)", 40));
-            r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 40));
+            r4.Controls.Add(Tb("↗", Tool.Arrow, "Arrow: drag to draw (Q)", 34));
+            r4.Controls.Add(Tb("◯", Tool.Circle, "Circle: drag around something to show the patient (Shift+Q)", 34));
+            r4.Controls.Add(Tb("✏", Tool.Pen, "Pen: draw freely on the X-ray (Y)", 34));
+            r4.Controls.Add(Tb("T", Tool.Text, "Text: click where it goes (X)", 34));
+            r4.Controls.Add(Tb("🎓", Tool.Teach, "Teach Hataba: draw around something on the X-ray, then say what it is (G)", 34));
+            r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 34));
             r4.Controls.Add(new ToolBtn("✕", "Remove all measurements and marks", tips, (a, b) =>
-            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 40));
+            { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 34));
             put(r4, 48);
 
             put(caps("ADJUST"), 22);
@@ -1389,7 +1405,7 @@ namespace ElhattabXRay
             m.Items.Add("Teach Hataba: draw around something   (G)", null, (s, e) => SetTool(Tool.Teach));
             add("Reset adjustments   (Backspace)", () => { img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); });
             m.Items.Add(new ToolStripSeparator());
-            add("Show on the Chairside screen   (U)", () => Chairside.ShowXray(img, Store.GetPatient(img.PatientId), true));
+            add("Show on the Chairside screen   (U)", ToChairside);
             add("Chairside: back to the welcome   (W)", () => Chairside.Welcome());
             m.Items.Add(new ToolStripSeparator());
             add("Copy   (Ctrl+C)", CopyPic);
@@ -1905,6 +1921,14 @@ namespace ElhattabXRay
             return b;
         }
 
+        /// <summary>This X-ray on the patient's screen, with the circles, pen lines, arrows and text drawn on it (unless marks are hidden).</summary>
+        void ToChairside()
+        {
+            if (img == null) return;
+            var x = img.Copy(); if (!canvas.ShowMarks) x.Marks.Clear();
+            Chairside.ShowXray(x, Store.GetPatient(x.PatientId), true);
+        }
+
         void CopyPic() { using (var b = Picture()) if (b != null) Clipboard.SetImage(b); }
 
         void SaveAs()
@@ -2016,6 +2040,8 @@ namespace ElhattabXRay
                 case Keys.K: SetTool(canvas.Mode == Tool.Poly ? Tool.Pan : Tool.Poly); return true;
                 case Keys.A: SetTool(canvas.Mode == Tool.Angle ? Tool.Pan : Tool.Angle); return true;
                 case Keys.Q: SetTool(canvas.Mode == Tool.Arrow ? Tool.Pan : Tool.Arrow); return true;
+                case Keys.Shift | Keys.Q: SetTool(canvas.Mode == Tool.Circle ? Tool.Pan : Tool.Circle); return true;
+                case Keys.Y: SetTool(canvas.Mode == Tool.Pen ? Tool.Pan : Tool.Pen); return true;
                 case Keys.G: SetTool(canvas.Mode == Tool.Teach ? Tool.Pan : Tool.Teach); return true;
                 case Keys.X: SetTool(canvas.Mode == Tool.Text ? Tool.Pan : Tool.Text); return true;
                 case Keys.Shift | Keys.C: SetTool(canvas.Mode == Tool.Calibrate ? Tool.Pan : Tool.Calibrate); return true;
@@ -2032,7 +2058,7 @@ namespace ElhattabXRay
                 case Keys.Control | Keys.Up: { int v = img.Gamma == 0 ? 100 : img.Gamma; Nudge(ref v, 10, 10, 300); img.Gamma = v; LoadSliders(); Changed(true); return true; }
                 case Keys.Control | Keys.Down: { int v = img.Gamma == 0 ? 100 : img.Gamma; Nudge(ref v, -10, 10, 300); img.Gamma = v; LoadSliders(); Changed(true); return true; }
                 case Keys.Back: img.Brightness = 0; img.Contrast = 0; img.Gamma = 100; LoadSliders(); Changed(true); return true;
-                case Keys.U: Chairside.ShowXray(img, Store.GetPatient(img.PatientId), true); return true;
+                case Keys.U: ToChairside(); return true;
                 case Keys.W: Chairside.Welcome(); return true;
                 case Keys.F9: Chairside.Welcome(); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;

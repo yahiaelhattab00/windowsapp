@@ -1,5 +1,4 @@
-Safer with several rooms: while KP Dental on this PC has the sensor, an X-ray is moved to the patient open here only if it was taken with this PC's KP login. Any other X-ray stays with the patient chosen in KP Dental.
-The "X-ray being taken…" window is back, with the patient's name, as soon as your sensor starts. The loading card follows when the picture arrives.
-It shows only while a patient's page is open. If the sensor reacts to an X-ray in another room, it closes by itself after 5 seconds, and Hataba and the sensor status don't change.
-Always ready: with a patient open, the viewer says "Ready for" that patient by itself. You don't need to press Take X-ray first.
-Case timer from the number pad: 5 starts it (or carries on), 4 pauses, 6 ends it. Works on a patient's page and in the viewer.
+Mark something for the patient: two new tools in the viewer, under Mark. Circle (Shift+Q): drag around a cavity. Pen (Y): draw freely. Both are saved with the X-ray and show on copies, prints, pictures you save and the Chairside screen (press U). Undo takes the last one off.
+Teach Hataba (G) now has a 🎓 button, so it isn't mistaken for the pen.
+A patient's page says how many X-rays were taken in the last 12 months, next to Details.
+Phone search accepts Arabic digits: ٠١٠ finds 010.
