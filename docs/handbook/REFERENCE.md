@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `2b394ee` · 2026-12-23
+Commit: `c31225a` · 2026-12-23
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `2b394ee` · 2026-12-23
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 3.1.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Every patient card has a "…" button with all its options: pin, edit, notes, import X-rays, change picture, copy the phon |
+| Elhattab X-Ray | `XRay/` | 3.2.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Settings, Backup, Back up now: if there is already a backup, the app asks "Update the old one" or "Make a new save". |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -309,6 +309,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Backup update: a file that never copied doesn't stop the old list being replaced
+- 2026-12-23 Elhattab X-Ray 3.2.0: Back up now asks to update the old backup or make a new save
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.1.0: options button on every patient card, new patient pictures
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab Before After 1.0.0 (#108)
@@ -320,7 +323,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Elhattab X-Ray 2.99.4: clinic changes KP's database refuses are kept and tried again, never overwritten by older details (#106)
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.3: a KP Dental X-ray goes to the open patient only when its KP login is this PC's
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Elhattab X-Ray 2.99.2: always 'Ready for' the open patient; case timer keys on the number pad (5 start, 4 pause, 6 end)
-- 2026-12-22 Elhattab X-Ray 2.99.2: the 'X-ray being taken' window is back, only with a patient's page open
 - 2026-12-22 Docs: refresh generated reference
