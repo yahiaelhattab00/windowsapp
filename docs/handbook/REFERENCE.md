@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `a419259` · 2026-12-22
+Commit: `5f2730c` · 2026-12-23
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `a419259` · 2026-12-22
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.99.3 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Safer with several rooms: while KP Dental on this PC has the sensor, an X-ray is moved to the patient open here only if  |
+| Elhattab X-Ray | `XRay/` | 2.99.4 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Patient changes from the clinic app are no longer lost when KP Dental's database refuses them. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -82,6 +82,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (a home folder saved without its drive's \ is put right)
 - Self-test (activity log - counting, masking, day file)
 - Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
+- Self-test (a clinic change KP's database refuses is kept and tried again)
 - Self-test (names typed with the wrong keyboard layout are found)
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
@@ -104,6 +105,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
 | `--selftest-lowdose` | low-dose clean-up and exposure reading on a made-up X-ray |
 | `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
+| `--selftest-owed` | a clinic change KP's database refuses is kept and tried again |
 | `--selftest-capture` | sensor shots: raw copies, ledger, listing |
 | `--selftest-activity` | activity log: counting, masking, day file |
 | `--selftest-home` | a drive-relative home folder is put right |
@@ -271,6 +273,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Elhattab X-Ray 2.99.4: clinic changes KP's database refuses are kept and tried again, never overwritten by older details (#106)
+- 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.3: a KP Dental X-ray goes to the open patient only when its KP login is this PC's
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.2: always 'Ready for' the open patient; case timer keys on the number pad (5 start, 4 pause, 6 end)
@@ -284,5 +288,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Hataba: break screens never appear by themselves (2.98.1)
 - 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Hataba's clock bar: bigger Hataba, more air, small bar on small screens
-- 2026-12-22 Hataba's work clock, break popups and notes in the retro look (2.98.0)
