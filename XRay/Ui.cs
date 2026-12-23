@@ -389,7 +389,7 @@ namespace ElhattabXRay
         }
         string caption;
         /// <summary>Hints: the button's name under its icon (call it before the window is scaled).</summary>
-        public RailButton Named(string name) { caption = name; Size = new Size(72, 68); return this; }
+        public RailButton Named(string name) { caption = name; Size = new Size(64, 68); return this; }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)

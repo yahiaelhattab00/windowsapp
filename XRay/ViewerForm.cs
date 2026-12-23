@@ -693,6 +693,7 @@ namespace ElhattabXRay
             r2.Controls.Add(new ToolBtn("1:1", "Actual size", tips, (a, b) => canvas.Actual(), 38));
             r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
             r2.Controls.Add(new ToolBtn("⤢", "Full screen (F11)", tips, (a, b) => ToggleFull(), 34));
+            lZoom.Margin = new Padding(0); foreach (var zb in r2.Controls.OfType<ToolBtn>()) zb.Margin = new Padding(0, 0, 1, 4);   // the last button was cut off
             names(r2, new[] { "Out", "In", "Fit", "Actual", "Lens", "Full" });
             put(r2, 48 + nh);
 
