@@ -162,7 +162,7 @@ namespace ElhattabXRay
                     var full = PhoneCopy.FilesOf(new[] { "p1", "p2", "", "p1" }, stOf, id => new List<XImage> { new XImage { Id = "f" + id, PatientId = id, File = pcFile, Taken = "2026-12-01 10:00:00" } });
                     check(string.Join(",", full.Select(x => x.Id)) == "fp1", "phone copies: only linked patients' X-rays are read, once each");
                     check(PhoneCopy.Make(full[0]) != null, "phone copies: a copy is really made from an X-ray file");
-                    check(PhoneCopy.Make(new XImage { Id = "n", PatientId = "p1" }) == null, "phone copies: an X-ray without its file is left out");
+                    check(PhoneCopy.Make(new XImage { Id = "n", PatientId = "p1", File = pcFile + ".gone" }) == null, "phone copies: an X-ray without its file is left out");
                     check(PhoneCopy.Ver(full[0], ps) != PhoneCopy.Ver(new XImage { Id = "n", PatientId = "p1" }, ps), "phone copies: the version knows the file");
                 }
                 finally { try { File.Delete(pcFile); } catch { } }
