@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `5f2730c` · 2026-12-23
+Commit: `c75760c` · 2026-12-23
 
 ## Apps and current versions
 
@@ -12,7 +12,7 @@ Commit: `5f2730c` · 2026-12-23
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
-| Elhattab X-Ray | `XRay/` | 2.99.4 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Patient changes from the clinic app are no longer lost when KP Dental's database refuses them. |
+| Elhattab X-Ray | `XRay/` | 2.99.5 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New: a list of X-rays from other clinics that landed in your patients before version 2.88. Open it in Settings → Sensor  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -177,6 +177,7 @@ Runs on pushes to: main, 'xray-*'
 | `Photos.cs` | Outside images kept with a patient beside the X-rays: a panorama from a centre, intra-oral or face photos, a scan of a referral. Stored in this app's folder: photos\&lt;patient&gt;\ with a small photos.json list. |
 | `Printing.cs` | Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top. Used for printing and for PDF. |
 | `Program.cs` | Something the app can't go on from: write it all down, and if a newer version is already downloaded, install it. |
+| `PutBack.cs` | 2.99.5: before 2.88, an X-ray another clinic took with KP Dental (saved into the shared KP folder) was moved into the patient open on this PC. This finds those X-rays so they can go back to the patient they were taken... |
 | `RecycleBin.cs` | Removed patients and X-rays stay here for 30 days and can be put back. After that they leave the bin and the lists; their files are never erased (a USB backup or the cloud copy still has them). |
 | `SafeStart.cs` | Keeps the app opening even when one of its parts keeps crashing on a PC. Every start leaves a "starting" mark that is wiped once the app has run 8 seconds; every fatal error is written down (with its full details in c... |
 | `SafetyTest.cs` | Build check for the audit fixes (ElhattabXRay.exe --selftest-safety folder): moving the app's folder never deletes the files themselves, data files keep their last good copy and a damaged one never empties the library... |
@@ -273,6 +274,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Elhattab X-Ray 2.99.5: put back other clinics' X-rays moved into this PC's patients (#107)
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 2.99.4: clinic changes KP's database refuses are kept and tried again, never overwritten by older details (#106)
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.3: a KP Dental X-ray goes to the open patient only when its KP login is this PC's
@@ -285,6 +288,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-22 Suggest tab for the doctor: X-Ray 2.99.0, Portals 1.7.0
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Remove Hataba's work clock and breaks; everything he says has the new look (2.98.2)
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Hataba: break screens never appear by themselves (2.98.1)
 - 2026-12-22 Docs: refresh generated reference
