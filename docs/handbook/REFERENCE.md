@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `c9f950c` · 2026-12-23
+Commit: `01d2917` · 2026-12-23
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `c9f950c` · 2026-12-23
 | ElhattabPortals | `ClinicBrowser/` | 1.7.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient nam |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.2.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Settings, Backup, Back up now: if there is already a backup, the app asks "Update the old one" or "Make a new save". |
+| Elhattab X-Ray | `XRay/` | 3.2.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | All patients' X-rays now go to the clinic app at full size and high quality, so you can see them on a phone or on a PC o |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -186,7 +186,7 @@ Runs on pushes to: main, 'xray-*'
 | `Passcode.cs` | Settings are locked with the doctor's passcode. Once opened, they stay open for 10 minutes after you leave them. |
 | `PatientCardForm.cs` | Add or edit a patient on one clean card: name (matches show while typing, so nobody is added twice), male/female, age, phone; more details fold out. Save opens the patient, ready for the X-ray. |
 | `PatientScreen.cs` | The Chairside screen: the monitor on the dental unit. Shows your welcome (logo, name, details, clock), greets the patient by first name, and shows an X-ray big when you send one. It never takes the keyboard or mouse f... |
-| `PhoneCopy.cs` | Phone copies (2.77): small JPEG copies of the X-rays of patients who are in both apps go to the clinic app, so staff can see them read-only on a phone and send the patient a private link. The originals never leave thi... |
+| `PhoneCopy.cs` | Online copies (2.77 as small phone copies; full size since 3.2.2): a high-quality JPEG of each X-ray, as it looks in the app, goes to the clinic app, so staff can see it read-only on a phone or a PC elsewhere and send... |
 | `PhoneShare.cs` | "To phone": shows a QR code; the phone (on the clinic's Wi-Fi) opens the X-ray from this PC and can save it. A tiny web server runs only while the window is open, with a random address that changes every time. |
 | `Photos.cs` | Outside images kept with a patient beside the X-rays: a panorama from a centre, intra-oral or face photos, a scan of a referral. Stored in this app's folder: photos\&lt;patient&gt;\ with a small photos.json list. |
 | `Printing.cs` | Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top. Used for printing and for PDF. |
@@ -309,6 +309,10 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
+- 2026-12-23 Phone copy test: a missing file, not an empty path
+- 2026-12-23 Elhattab X-Ray 3.2.2: small copies of X-rays really reach the clinic app (last 3 months)
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Crash reports say where it happened; Montage, Before After and KP Helper send crash and usage reports
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Backup update: a file that never copied doesn't stop the old list being replaced
@@ -320,7 +324,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 X-Ray 3.0.0: circle and pen marks, X-rays in the last 12 months, phone search with Arabic digits
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 2.99.5: put back other clinics' X-rays moved into this PC's patients (#107)
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 2.99.4: clinic changes KP's database refuses are kept and tried again, never overwritten by older details (#106)
-- 2026-12-22 Docs: refresh generated reference
