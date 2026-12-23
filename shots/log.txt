@@ -1,0 +1,8 @@
+2026-12-23 21:24:29 [v3.3.1] Logo refreshed for 3.3.1
+2026-12-23 21:24:32 [v3.3.1] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-23 21:24:33 [v3.3.1] App started
+2026-12-23 21:24:37 [v3.3.1] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
