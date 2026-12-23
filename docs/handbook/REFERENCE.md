@@ -3,17 +3,17 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `01d2917` · 2026-12-23
+Commit: `120acdf` · 2026-12-23
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
 | Elhattab Before After | `BeforeAfter/` | 1.0.1 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| ElhattabPortals | `ClinicBrowser/` | 1.7.1 | `v…` | `ElhattabPortals.zip` | `build.yml` | Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient nam |
+| ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.2.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | All patients' X-rays now go to the clinic app at full size and high quality, so you can see them on a phone or on a PC o |
+| Elhattab X-Ray | `XRay/` | 3.3.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hints: the buttons at the side and the tools beside an X-ray now show their names under the icons. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -309,6 +309,10 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Hints: fuller words for mirror, turn and actual size
+- 2026-12-23 Hints: names stay inside the side rail, Full screen button no longer cut off
+- 2026-12-23 Hints: names under the icon buttons (X-Ray 3.3.0, Portals 1.8.0)
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
 - 2026-12-23 Phone copy test: a missing file, not an empty path
 - 2026-12-23 Elhattab X-Ray 3.2.2: small copies of X-rays really reach the clinic app (last 3 months)
@@ -319,8 +323,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Elhattab X-Ray 3.2.0: Back up now asks to update the old backup or make a new save
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.1.0: options button on every patient card, new patient pictures
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab Before After 1.0.0 (#108)
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 X-Ray 3.0.0: circle and pen marks, X-rays in the last 12 months, phone search with Arabic digits
 - 2026-12-23 Docs: refresh generated reference
