@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -32,28 +34,56 @@ namespace ElhattabBeforeAfter
             string tmp = file + ".part"; using (var f = File.Create(tmp)) enc.Save(f); Replace(tmp, file);
         }
 
-        /// <summary>Films every case of the document, one after the other.</summary>
+        /// <summary>Films every case of the document, one after the other. A few threads draw the pictures ahead; this one puts them in the film in order.</summary>
         public static void Film(Doc doc, string file, Action<double> progress, CancellationToken stop)
         {
-            int s = doc.Video.Video4K ? 2 : 1; var sc = new Scene(s); var tl = new Timeline(doc.Video, doc.Cases.Count); var rt = sc.NewTarget();
+            int s = doc.Video.Video4K ? 2 : 1, w = 1920 * s, h = 1080 * s; var tl = new Timeline(doc.Video, doc.Cases.Count); int n = tl.Frames;
+            // moments where nothing moves are drawn once
+            var pic = new int[n]; var when = new List<Moment>(); string last = null;
+            for (int i = 0; i < n; i++) { var m = tl.At(i / (double)Timeline.Fps); string k = m.Key(); if (k != last) { when.Add(m); last = k; } pic[i] = when.Count - 1; }
+
+            int hands = Math.Max(1, Math.Min(s == 2 ? 3 : 4, Environment.ProcessorCount - 1));
             string tmp = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + ".part.mp4");
-            try
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(stop))
             {
-                using (var w = new VideoWriter(tmp, sc.PixelW, sc.PixelH, Timeline.Fps, s == 2 ? 40000000 : 14000000))
+                var full = new BlockingCollection<byte[]>[hands]; var empty = new BlockingCollection<byte[]>[hands]; var crew = new Task[hands];
+                for (int k = 0; k < hands; k++)
                 {
-                    var px = new byte[sc.PixelW * sc.PixelH * 4]; string last = null; int n = tl.Frames;
-                    for (int i = 0; i < n; i++)
+                    int me = k; full[k] = new BlockingCollection<byte[]>(); empty[k] = new BlockingCollection<byte[]>(); for (int i = 0; i < 3; i++) empty[k].Add(new byte[w * h * 4]);
+                    crew[k] = Run(() =>
                     {
-                        stop.ThrowIfCancellationRequested();
-                        var m = tl.At(i / (double)Timeline.Fps); string k = m.Key();
-                        if (k != last) { rt.Clear(); sc.Render(rt, doc, m); rt.CopyPixels(px, sc.PixelW * 4, 0); w.Picture(px); last = k; }
-                        w.Frame(); if (progress != null && i % 5 == 0) progress((i + 1) / (double)n);
-                    }
-                    w.Finish();
+                        try
+                        {
+                            var sc = new Scene(s); var rt = sc.NewTarget(); var d = doc.Clone();
+                            for (int j = me; j < when.Count; j += hands) { var px = empty[me].Take(cts.Token); rt.Clear(); sc.Render(rt, d, when[j]); rt.CopyPixels(px, w * 4, 0); full[me].Add(px); }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { cts.Cancel(); throw; }
+                    });
                 }
-                Replace(tmp, file);
+                try
+                {
+                    using (var v = new VideoWriter(tmp, w, h, Timeline.Fps, s == 2 ? 40000000 : 14000000))
+                    {
+                        int now = -1;
+                        for (int i = 0; i < n; i++)
+                        {
+                            stop.ThrowIfCancellationRequested();
+                            if (pic[i] != now) { now = pic[i]; int k = now % hands; var px = full[k].Take(cts.Token); v.Picture(px); empty[k].Add(px); }
+                            v.Frame(); if (progress != null && i % 5 == 0) progress((i + 1) / (double)n);
+                        }
+                        v.Finish();
+                    }
+                    Replace(tmp, file);
+                }
+                catch (OperationCanceledException)
+                {
+                    foreach (var c in crew) try { c.Wait(); } catch { }
+                    foreach (var c in crew) if (c.IsFaulted) throw new InvalidOperationException(c.Exception.InnerException.Message, c.Exception.InnerException);   // a drawing problem, not the Stop button
+                    throw;
+                }
+                finally { cts.Cancel(); foreach (var c in crew) try { c.Wait(); } catch { } try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
             }
-            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
         }
 
         static void Replace(string tmp, string file) { if (File.Exists(file)) File.Delete(file); File.Move(tmp, file); }

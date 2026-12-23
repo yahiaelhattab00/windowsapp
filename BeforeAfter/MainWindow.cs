@@ -29,7 +29,7 @@ namespace ElhattabBeforeAfter
         readonly DispatcherTimer _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         readonly Preview _view = new Preview(); readonly ListBox _list = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
         readonly TextBlock _hint = Ui.Label("", 12.5, "Soft"), _length = Ui.Label("", 12.5, "Soft"), _titleBar = Ui.Label("", 13, "Soft");
-        Button _undoBtn, _redoBtn, _update, _loopBtn, _playBtn; Slider _seek; bool _seeking; Grid _root; Border _busy; TextBlock _busyText; ProgressBar _busyBar; StackPanel _busyBtns;
+        Button _undoBtn, _redoBtn, _update, _loopBtn, _playBtn, _editBtn; Slider _seek; bool _seeking; Grid _root; Border _busy; TextBlock _busyText; ProgressBar _busyBar; StackPanel _busyBtns;
         ComboBox _title, _nameStyle, _back, _reveal, _lineMode, _vq, _iq, _fmt; RadioButton _rb, _ra; Ui.Knob _zoom, _angle, _bright, _contrast, _warm, _nameSize, _secs, _hold; TextBox _name, _lb, _la, _follow, _handle, _qr; CheckBox _showQr, _shine; StackPanel _photoTools;
         CancellationTokenSource _stop;
 
@@ -76,7 +76,7 @@ namespace ElhattabBeforeAfter
             // middle: preview and play bar
             var mid = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
             _seek = new Slider { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Visibility = Visibility.Hidden }; System.Windows.Automation.AutomationProperties.SetName(_seek, "Place in the film"); _seek.ValueChanged += (s, e) => { if (!_seeking) _view.Seek(_seek.Value * _view.Length); };
-            _playBtn = Ui.Btn("Play this case", () => PlayPause(false), "Space"); var pl = Ui.Btn("Play the loop", () => PlayPause(true)); pl.Margin = new Thickness(7, 0, 0, 0); var st = Ui.Btn("Back to editing", StopPlay, "Esc"); st.Margin = new Thickness(7, 0, 0, 0);
+            _playBtn = Ui.Btn("Play this case", () => PlayPause(false), "Space"); var pl = Ui.Btn("Play the loop", () => PlayPause(true)); pl.Margin = new Thickness(7, 0, 0, 0); var st = _editBtn = Ui.Btn("Back to editing", StopPlay, "Esc"); st.IsEnabled = false; st.Margin = new Thickness(7, 0, 0, 0);
             var play = new DockPanel { Margin = new Thickness(0, 12, 0, 0) }; var pb = new StackPanel { Orientation = Orientation.Horizontal }; pb.Children.Add(_playBtn); pb.Children.Add(pl); pb.Children.Add(st); play.Children.Add(pb); play.Children.Add(_seek);
             _hint.Margin = new Thickness(0, 10, 0, 0); DockPanel.SetDock(_hint, Dock.Bottom); DockPanel.SetDock(play, Dock.Bottom); mid.Children.Add(_hint); mid.Children.Add(play); mid.Children.Add(_view); Place(mid, 1);
             _view.SidePicked += a => { _after = a; ShowPhoto(); }; _view.ChooseAsked += a => { _after = a; ShowPhoto(); ChoosePhoto(); }; _view.PhotoMoved += () => { ShowPhoto(); Touch(); }; _view.Dropped += Drop; _view.PlayEnded += StopPlay; _view.Ticked += t => { _seeking = true; _seek.Value = t / Math.Max(.1, _view.Length); _seeking = false; };
@@ -252,9 +252,9 @@ namespace ElhattabBeforeAfter
         {
             if (_view.Playing && !loop) { _view.Paused = !_view.Paused; _playBtn.Content = _view.Paused ? "Continue" : "Pause"; return; }
             var d = Pick(loop); if (loop ? d.Cases.Count == 0 : Missing()) { if (loop) Tell("Tick at least one case that has both photos."); return; }
-            _view.Repeat = loop; _view.Play(d); _seek.Visibility = Visibility.Visible; _playBtn.Content = "Pause"; _hint.Text = "This is how the video will look.";
+            _view.Repeat = loop; _view.Play(d); _seek.Visibility = Visibility.Visible; _playBtn.Content = "Pause"; _editBtn.IsEnabled = true; _hint.Text = "This is how the video will look.";
         }
-        void StopPlay() { if (_playBtn == null) return; _view.Stop(); _playBtn.Content = "Play this case"; _seek.Visibility = Visibility.Hidden; if (_hint.Text.StartsWith("This is how")) _hint.Text = ""; }
+        void StopPlay() { if (_playBtn == null) return; _view.Stop(); _playBtn.Content = "Play this case"; _editBtn.IsEnabled = false; _seek.Visibility = Visibility.Hidden; if (_hint.Text.StartsWith("This is how")) _hint.Text = ""; }
 
         [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
         void FullScreen()

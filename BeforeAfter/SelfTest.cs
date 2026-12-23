@@ -103,7 +103,9 @@ namespace ElhattabBeforeAfter
         static void Films(Doc d)
         {
             var q = d.Clone(); q.Video.Seconds = 6; q.Video.Hold = 2; string f = Path.Combine(_out, "loop.mp4"); var clock = System.Diagnostics.Stopwatch.StartNew(); double last = 0; Exporter.Run(() => Exporter.Film(q, f, p => last = p, CancellationToken.None)).Wait();
-            Must(new FileInfo(f).Length > 200000, "The video is empty"); Must(last > .95, "Progress stopped at " + last); Ok("video made: " + new Timeline(q.Video, 2).Frames + " frames in " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s");
+            Must(new FileInfo(f).Length > 200000, "The video is empty"); Must(last > .95, "Progress stopped at " + last); Ok("video made: " + new Timeline(q.Video, 2).Frames + " frames in " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s on " + Environment.ProcessorCount + " cores");
+            // a photo that can't be read stops the film with a clear error, not a hang
+            var broken = q.Clone(); broken.Cases[1].After.Id = "missing.jpg"; string bf = Path.Combine(_out, "broken.mp4"); bool told = false; try { Exporter.Run(() => Exporter.Film(broken, bf, null, CancellationToken.None)).Wait(60000); } catch (AggregateException x) { told = !(x.InnerException is OperationCanceledException); } Must(told && !File.Exists(bf), "A film with a missing photo did not report it"); Ok("a missing photo is reported");
             // the name is on screen in every part of the film, and the first and last pictures are the same
             Exporter.Run(() =>
             {

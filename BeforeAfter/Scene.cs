@@ -171,8 +171,19 @@ namespace ElhattabBeforeAfter
         {
             Layer l; if (_titles.TryGetValue(title ?? "", out l)) return l;
             double right = 1822 - (_labelAW > 0 ? _labelAW + 36 : 0);
-            var g = Text(title, "Medium", 52, right, 900.4, true, right - 1196);
+            double room = right - 1196; var g = Text(title, "Medium", 52, right, 900.4, true, room);
+            int cut = Halfway(title); // a long name goes on two lines instead of getting too small to read
+            if (cut > 0 && !g.IsEmpty() && Text(title, "Medium", 52, right, 900.4, true, 9999).Bounds.Width > room * 1.5)
+            {
+                var two = new GeometryGroup { FillRule = FillRule.Nonzero }; two.Children.Add(Text(title.Substring(0, cut), "Medium", 38, right, 874, true, room)); two.Children.Add(Text(title.Substring(cut), "Medium", 38, right, 922, true, room)); two.Freeze(); g = two;
+            }
             l = Bake(Grow(g.Bounds, 4), dc => dc.DrawGeometry(Brushes.White, null, g)); _titles[title ?? ""] = l; return l;
+        }
+
+        static int Halfway(string s)
+        {
+            int best = 0; if (s != null) for (int i = 1; i < s.Length - 1; i++) if (s[i] == ' ' && (best == 0 || Math.Abs(i - s.Length / 2) < Math.Abs(best - s.Length / 2))) best = i;
+            return best;
         }
 
         BitmapSource PhotoLayer(Photo p)
@@ -236,7 +247,7 @@ namespace ElhattabBeforeAfter
         public RenderTargetBitmap NewTarget() { return new RenderTargetBitmap(PixelW, PixelH, 96, 96, PixelFormats.Pbgra32); }
         public void Render(RenderTargetBitmap rt, Doc doc, Moment m)
         {
-            var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+            var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.Linear);   // layers are already at this size
             using (var dc = v.RenderOpen()) { dc.PushTransform(new ScaleTransform(_s, _s)); Draw(dc, doc, m); }
             rt.Render(v);
         }

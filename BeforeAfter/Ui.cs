@@ -33,7 +33,7 @@ namespace ElhattabBeforeAfter
         {
             var g = new Grid(); for (int i = 0; i < c.Length; i++)
             {
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); Grid.SetColumn(c[i], i); var f = c[i] as FrameworkElement; if (f != null) f.Margin = new Thickness(i == 0 ? 0 : 4, 0, i == c.Length - 1 ? 0 : 4, 0); g.Children.Add(c[i]);
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); Grid.SetColumn(c[i], i); var f = c[i] as FrameworkElement; if (f != null) f.Margin = new Thickness(i == 0 ? 0 : 4, f.Margin.Top, i == c.Length - 1 ? 0 : 4, f.Margin.Bottom); g.Children.Add(c[i]);
             }
             return g;
         }
