@@ -72,3 +72,18 @@ Puts 1 to 12 photos into one picture (case photos for posts, before and after, p
 Install: Releases → newest **Elhattab Montage** (tag `mt-v…`) → `ElhattabMontage.zip` → extract → Install.cmd. Installs for the current Windows user in `%LOCALAPPDATA%\Programs\Elhattab Montage` (no admin rights).
 
 Updates: checks Releases tagged `mt-v*` a few seconds after start and every 4 hours, downloads in the background, and installs at the next start or when you click **Update ready**. To publish: raise `<Version>` in `Montage/Montage.csproj`, edit `Montage/whatsnew.txt`, push to `main`. Branches named `mt-*` build and test without releasing.
+
+---
+
+# Elhattab Before After
+
+Makes the clinic TV's before and after pictures and films in the Gold Line design.
+
+- Add a before and an after photo (or many at once: by file name they become before, after, before, after…), drag to move them, scroll to zoom, straighten, turn, mirror, show the whole photo, set its light. The original photos are never changed.
+- Save a picture (4K or Full HD), a video of one case, or one loop video of all the ticked cases. The loop ends exactly where it starts. The doctor's name stays on screen all the time.
+- Projects (`.ecases`) keep the photos inside. The work in progress is kept by itself.
+- Play full screen on a second screen or TV.
+
+Install: Releases → newest **Elhattab Before After** (tag `ba-v…`) → `ElhattabBeforeAfter.zip` → extract → Install.cmd (no admin rights). Settings, the draft and copies of the photos are in `%LOCALAPPDATA%\ElhattabBeforeAfter`.
+
+Updates: like Elhattab Montage, from Releases tagged `ba-v*`. To publish: raise `<Version>` in `BeforeAfter/BeforeAfter.csproj`, edit `BeforeAfter/whatsnew.txt`, push to `main`. Branches named `ba-*` build and test without releasing. Never commit patient photos: the self-test draws its own.
