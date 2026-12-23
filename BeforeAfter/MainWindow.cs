@@ -28,8 +28,8 @@ namespace ElhattabBeforeAfter
         readonly Stack<string> _undo = new Stack<string>(), _redo = new Stack<string>();
         readonly DispatcherTimer _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         readonly Preview _view = new Preview(); readonly ListBox _list = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-        readonly TextBlock _hint = Ui.Label("", 12.5, "Soft"), _length = Ui.Label("", 12.5, "Soft"), _titleBar = Ui.Label("", 13, "Soft");
-        Button _undoBtn, _redoBtn, _update, _loopBtn, _playBtn, _editBtn; Slider _seek; bool _seeking; Grid _root; Border _busy; TextBlock _busyText; ProgressBar _busyBar; StackPanel _busyBtns;
+        readonly TextBlock _hint = Ui.Label("", 12.5, "Soft"), _length = Ui.Label("", 12.5, "Soft"), _titleBar = Ui.Label("", 13, "Soft"), _version = Ui.Label("Version " + Updater.CurrentText, 12, "Soft"); Window _full;
+        Button _undoBtn, _redoBtn, _update, _check, _loopBtn, _playBtn, _editBtn; Slider _seek; bool _seeking; Grid _root; Border _busy; TextBlock _busyText; ProgressBar _busyBar; StackPanel _busyBtns;
         ComboBox _title, _nameStyle, _back, _reveal, _lineMode, _vq, _iq, _fmt; RadioButton _rb, _ra; Ui.Knob _zoom, _angle, _bright, _contrast, _warm, _nameSize, _secs, _hold; TextBox _name, _lb, _la, _follow, _handle, _qr; CheckBox _showQr, _shine; StackPanel _photoTools;
         CancellationTokenSource _stop;
 
@@ -43,9 +43,10 @@ namespace ElhattabBeforeAfter
             Build();
             _settle.Tick += (s, e) => { _settle.Stop(); Settle(); };
             Doc d = null; if (open != null) try { d = ProjectFile.Load(open); _file = open; } catch (Exception ex) { Log.Write("Open", ex); Tell("That project could not be opened: " + ex.Message); }
-            if (d == null) d = ProjectFile.LoadDraft();
+            if (d == null) { d = ProjectFile.LoadDraft(); string was = AppData.Get("reopen"); if (d != null && was != "" && File.Exists(was)) _file = was; }   // after an update: the same project, with its latest changes
+            if (AppData.Get("reopen") != "") AppData.Set("reopen", ""); if (AppData.Get("behind") == "1") { AppData.Set("behind", ""); ShowActivated = false; WindowState = WindowState.Minimized; }
             Use(d ?? new Doc { Cases = { new Case() } }); _last = _doc.ToJson(); PhotoStore.Clean(_doc);
-            Closing += (s, e) => { if (_stop != null) { if (MessageBox.Show("A video is still being made. Stop it and close?", AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { e.Cancel = true; return; } _stop.Cancel(); } _view.Stop(); Settle(); };
+            Closing += (s, e) => { if (_stop != null) { if (MessageBox.Show("A video is still being made. Stop it and close?", AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { e.Cancel = true; return; } _stop.Cancel(); } _view.Stop(); Settle(); if (!Program.Testing) Updater.MarkHealthy(); };
             PreviewKeyDown += Keys;
             if (!Program.Testing) Loaded += (s, e) => Updates();
         }
@@ -61,7 +62,7 @@ namespace ElhattabBeforeAfter
             add(Ui.Btn("New", NewProject, "Start an empty project (Ctrl+N)")); add(Ui.Btn("Open…", OpenProject, "Open a saved project (Ctrl+O)")); add(Ui.Btn("Save", () => SaveProject(false), "Save this project with its photos (Ctrl+S)")); add(Ui.Btn("Save as…", () => SaveProject(true)));
             add(_undoBtn = Ui.Btn("Undo", Undo, "Ctrl+Z")); add(_redoBtn = Ui.Btn("Redo", Redo, "Ctrl+Y"));
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            _update = Ui.Btn("Update ready", () => { Settle(); if (Updater.ApplyPending()) Application.Current.Shutdown(); }, "Installs the new version and opens the app again", true); _update.Visibility = Visibility.Collapsed; _update.Margin = new Thickness(0, 0, 8, 0); right.Children.Add(_update);
+            _update = Ui.Btn("Update ready", () => Install(false), "Installs the new version and opens the app again", true); _update.Visibility = Visibility.Collapsed; _update.Margin = new Thickness(0, 0, 8, 0); right.Children.Add(_update);
             right.Children.Add(Ui.Btn("Play full screen", FullScreen, "Plays the loop on this PC's second screen or TV, or on this screen (F11). Esc closes it."));
             DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); bar.Children.Add(left); bar.Children.Add(right); _titleBar.VerticalAlignment = VerticalAlignment.Center; _titleBar.Margin = new Thickness(12, 0, 12, 0); _titleBar.TextTrimming = TextTrimming.CharacterEllipsis; _titleBar.TextWrapping = TextWrapping.NoWrap; bar.Children.Add(_titleBar);
             Grid.SetColumnSpan(bar, 3); _root.Children.Add(bar);
@@ -69,7 +70,7 @@ namespace ElhattabBeforeAfter
             // left: cases
             var cases = new DockPanel { Margin = new Thickness(12) };
             var head = Ui.Col(Ui.Label("Cases", 16, "Ink", true), Ui.Gap(9), Ui.Row(Ui.Btn("Add case", AddCase, "An empty case"), Ui.Btn("Add photos…", AddPhotos, "Pick many photos at once. By file name they become: before, after, before, after…")), Ui.Gap(10)); DockPanel.SetDock(head, Dock.Top); cases.Children.Add(head);
-            var foot = Ui.Col(Ui.Gap(8), Ui.Row(Ui.Btn("Up", () => Shift(-1), "Move this case up"), Ui.Btn("Down", () => Shift(1), "Move this case down"), Ui.Btn("Delete", DeleteCase, "Remove this case (Undo brings it back)")), Ui.Gap(8), Ui.Label("Ticked cases go in the loop video.", 12, "Soft")); DockPanel.SetDock(foot, Dock.Bottom); cases.Children.Add(foot);
+            var foot = Ui.Col(Ui.Gap(8), Ui.Row(Ui.Btn("Up", () => Shift(-1), "Move this case up"), Ui.Btn("Down", () => Shift(1), "Move this case down"), Ui.Btn("Delete", DeleteCase, "Remove this case (Undo brings it back)")), Ui.Gap(8), Ui.Label("Ticked cases go in the loop video.", 12, "Soft"), Ui.Gap(16), _version, Ui.Gap(7), _check = Ui.Btn("Check for updates", CheckNow, "The app also looks by itself every half hour")); DockPanel.SetDock(foot, Dock.Bottom); cases.Children.Add(foot);
             ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled); _list.SelectionChanged += (s, e) => { if (_quiet || _list.SelectedIndex < 0) return; _at = _list.SelectedIndex; ShowCase(); }; System.Windows.Automation.AutomationProperties.SetName(_list, "Cases"); cases.Children.Add(_list);
             Place(new Border { Background = Ui.Res("Side"), Child = cases }, 0);
 
@@ -263,7 +264,7 @@ namespace ElhattabBeforeAfter
             var v = new Preview { Bare = true, Repeat = true }; var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = Brushes.Black, Content = v, Title = AppName, ShowInTaskbar = false, Topmost = true, Cursor = Cursors.None, WindowStartupLocation = WindowStartupLocation.Manual };
             var here = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle); var tv = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName != here.DeviceName) ?? here;
             var m = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice; w.Left = tv.Bounds.Left * m.M11 + 20; w.Top = tv.Bounds.Top * m.M22 + 20; w.Width = 400; w.Height = 300;
-            w.KeyDown += (s, e) => { if (e.Key == Key.Escape || e.Key == Key.F11) w.Close(); }; w.MouseDoubleClick += (s, e) => w.Close(); w.Loaded += (s, e) => { w.WindowState = WindowState.Maximized; v.Play(d); }; w.Closed += (s, e) => { v.Stop(); SetThreadExecutionState(0x80000000); };
+            w.KeyDown += (s, e) => { if (e.Key == Key.Escape || e.Key == Key.F11) w.Close(); }; w.MouseDoubleClick += (s, e) => w.Close(); w.Loaded += (s, e) => { w.WindowState = WindowState.Maximized; v.Play(d); }; _full = w; w.Closed += (s, e) => { _full = null; v.Stop(); SetThreadExecutionState(0x80000000); };
             SetThreadExecutionState(0x80000003); w.Show(); w.Activate();
         }
 
@@ -315,8 +316,31 @@ namespace ElhattabBeforeAfter
         void Tell(string s) { if (Program.Testing) throw new Exception(s); if (IsVisible) MessageBox.Show(this, s, AppName, MessageBoxButton.OK, MessageBoxImage.Information); else MessageBox.Show(s, AppName, MessageBoxButton.OK, MessageBoxImage.Information); }
         async void Updates()
         {
-            FileTypes.Register(); string v = AppData.Get("seen"); if (v != Updater.CurrentText) { AppData.Set("seen", Updater.CurrentText); if (v != "") try { Tell("What's new\n\n" + File.ReadAllText(Path.Combine(Updater.AppDir, "whatsnew.txt"))); } catch { } }
-            await Task.Delay(6000); while (true) { var n = await Task.Run(() => Updater.CheckAndDownload()); if (n != null) { _update.Content = "Update " + n + " ready"; _update.Visibility = Visibility.Visible; return; } await Task.Delay(TimeSpan.FromHours(4)); }
+            FileTypes.Register(); News(); await Task.Delay(8000); Updater.MarkHealthy();   // still running after 8 seconds: this version is good
+            var free = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) }; free.Tick += (s, e) => { if (_update.Visibility == Visibility.Visible && NobodyHere()) Install(true); }; free.Start();
+            while (true) { Found(await Task.Run(() => Updater.CheckAndDownload()), false); await Task.Delay(TimeSpan.FromMinutes(30)); }
+        }
+        async void News()
+        {
+            string back = Updater.WentBackFrom(), seen = AppData.Get("seen"), say = null; AppData.Set("seen", Updater.CurrentText);
+            if (back != null) say = "Version " + back + " did not start on this PC, so the app went back to " + Updater.CurrentText + ". Your cases are safe.";
+            else if (seen != "" && seen != Updater.CurrentText) try { say = "What's new\n\n" + File.ReadAllText(Path.Combine(Updater.AppDir, "whatsnew.txt")); } catch { }
+            if (say == null) return; while (WindowState == WindowState.Minimized) await Task.Delay(1000); Tell(say);
+        }
+        async void CheckNow() { _check.IsEnabled = false; _version.Text = "Looking for a new version…"; Found(await Task.Run(() => Updater.CheckAndDownload()), true); _check.IsEnabled = true; }
+        void Found(Updater.Result r, bool asked)
+        {
+            if (r.Ready) { _update.Content = "Update " + r.Version + " ready"; _update.Visibility = Visibility.Visible; _version.Text = "Version " + r.Version + " is ready. It installs the next time you open the app, or press the gold button now."; }
+            else if (asked) _version.Text = r.Msg;
+        }
+        [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+        /// <summary>Nobody has touched the PC for 20 minutes, no video is being made or played, and no question is open.</summary>
+        bool NobodyHere() { return Updater.IdleMinutes() >= 20 && _stop == null && !_view.Playing && _full == null && IsWindowEnabled(new WindowInteropHelper(this).Handle) && !Updater.OpenTwice(); }
+        void Install(bool byItself)
+        {
+            Settle(); if (Updater.OpenTwice()) { Tell("The app is open twice. Close the other window, then press the button again."); return; }
+            AppData.Set("reopen", _file ?? ""); AppData.Set("behind", byItself && !IsActive ? "1" : "");   // by itself it must not jump in front of what the PC is showing
+            if (Updater.ApplyPending()) Application.Current.Shutdown(); else if (!byItself) Tell("The update could not be installed. It will be tried again later.");
         }
 
         // for the self-test

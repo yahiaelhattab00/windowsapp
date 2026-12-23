@@ -53,10 +53,11 @@ Hataba's trainer: `XRay/trainer/setup-trainer.ps1` installs a private Python + P
    For Elhattab Portals, `Publish-Update.cmd` does steps 1–3 for you.
 4. PCs update by themselves: X-Ray checks a few seconds after start and every 15 minutes and installs at the next start
    or when nobody has used it for a minute (no X-ray in the last 3 minutes); the others check every 4 hours
-   (Portals: again after 10 minutes if a check failed, and it installs by itself when nobody has used the PC for 2 hours).
+   (Portals: again after 10 minutes if a check failed, and it installs by itself when nobody has used the PC for 2 hours;
+   Before After: every half hour, and by itself when nobody has touched the PC for 20 minutes and no video is being made or played).
    The "Update ready" line or the update button installs straight away.
 
-**Roll back.** Each X-Ray PC puts the previous version back by itself if a new version fails to start 3 times, and
+**Roll back.** Each X-Ray PC (and Before After, 1.1+) puts the previous version back by itself if a new version fails to start 3 times, and
 never downloads that version again. To stop a bad version reaching more PCs, delete its Release on GitHub (Releases page).
 PCs never go down a version on their own: fix or `git revert` the change and release a **higher** version.
 
@@ -73,7 +74,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
 | Hataba's shared brain | `<KP folder>\.elhattab\hataba\brain` (all PCs), or this PC only; trainer files in `%LOCALAPPDATA%\ElhattabXRay\trainer` |
-| Elhattab Before After | Program `%LOCALAPPDATA%\Programs\Elhattab Before After`; `draft.json` (work in progress), `photos\` (copies of added photos), `prefs.txt`, `log.txt` in `%LOCALAPPDATA%\ElhattabBeforeAfter`. Films are made with Windows' own Media Foundation |
+| Elhattab Before After | Program `%LOCALAPPDATA%\Programs\Elhattab Before After`; `draft.json` (work in progress), `photos\` (copies of added photos), `prefs.txt`, `log.txt`, `update\`, `rollback\` in `%LOCALAPPDATA%\ElhattabBeforeAfter`. Films are made with Windows' own Media Foundation |
 | Elhattab Portals | Program `%LOCALAPPDATA%\ElhattabPortals\app`; settings (`config.json` + `.bak`), `log.txt`, `rollback\` in `%APPDATA%\ElhattabPortals` |
 | KP Sensor Helper | `C:\ProgramData\KPSensorHelper` (settings and log) |
 
@@ -88,6 +89,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Library looks empty | Settings → Folders: check "KP Dental's data folder" and "This app's folder" still point to the right drive. `settings.json.bak` is the last good settings file. |
 | Patients not syncing with the clinic app | Settings → Clinic app: status line; link the PC again with a new code. After failures it waits 5 → 60 minutes. Also check the clinic app's daily limit (clinic handbook, "Fixing"). |
 | Update never installs | Settings → About → Check for updates; `log.txt` says why. The release must have the zip and tag `xr-v<version>`. |
+| Before After never updates | "Check for updates" under the list of cases says why; details in `%LOCALAPPDATA%\ElhattabBeforeAfter\log.txt`. Version 1.0.0 only sees the 40 newest releases of the whole repo: install the newest zip once by hand. `blocked.txt` there names a version that would not start. |
 | A release workflow failed | GitHub → Actions → the failed run: the self-test step prints its `report.txt`. |
 | Read the doctor's suggestions | "Suggest" tab (X-Ray 2.99+, Portals 1.7+; one file for both, `XRay/Suggest.cs`): posts to the clinic app (`/_say/send`) with the doctor's clinic password; read them in D1 `elhattab-activity`, table `say` (clinic handbook). A change in `XRay/Suggest.cs` needs a new version of both apps. |
 | Find what is slow or failing on the PCs | Activity log (X-Ray 2.95+, Portals 1.5+): each PC counts features used, timings and errors (masked) in `activity.json` and posts its day to the clinic app (`/_act/pc`) about hourly; read it in Cloudflare D1 `elhattab-activity` (tables `act_day`, `act_err`; clinic handbook). Off: Settings → About → Activity log, or for all PCs in the clinic app's Settings. |

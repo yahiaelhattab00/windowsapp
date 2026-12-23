@@ -86,4 +86,4 @@ Makes the clinic TV's before and after pictures and films in the Gold Line desig
 
 Install: Releases → newest **Elhattab Before After** (tag `ba-v…`) → `ElhattabBeforeAfter.zip` → extract → Install.cmd (no admin rights). Settings, the draft and copies of the photos are in `%LOCALAPPDATA%\ElhattabBeforeAfter`.
 
-Updates: like Elhattab Montage, from Releases tagged `ba-v*`. To publish: raise `<Version>` in `BeforeAfter/BeforeAfter.csproj`, edit `BeforeAfter/whatsnew.txt`, push to `main`. Branches named `ba-*` build and test without releasing. Never commit patient photos: the self-test draws its own.
+Updates: asks GitHub for `ba-v*` tags when it opens and every half hour, downloads in the background, checks the checksum, and installs at the next start, on **Update ready**, or when nobody has touched the PC for 20 minutes. If a new version fails to start 3 times, the previous one is put back and that version is skipped. To publish: raise `<Version>` in `BeforeAfter/BeforeAfter.csproj`, edit `BeforeAfter/whatsnew.txt`, push to `main`. Branches named `ba-*` build and test without releasing. Never commit patient photos: the self-test draws its own.

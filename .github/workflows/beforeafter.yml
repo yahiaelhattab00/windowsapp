@@ -49,8 +49,10 @@ jobs:
           if (-not (Test-Path "$env:SystemRoot\System32\mfreadwrite.dll")) { Install-WindowsFeature Server-Media-Foundation | Out-Null }
           Test-Path "$env:SystemRoot\System32\mfreadwrite.dll"
 
-      - name: Self-test (cropping, projects, pictures, video, window)
+      - name: Self-test (cropping, projects, pictures, video, updating, window)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $p = Start-Process -FilePath "badist\ElhattabBeforeAfter.exe" -ArgumentList '--selftest', "$pwd\selftest" -Wait -PassThru
           Get-Content selftest\report.txt -ErrorAction SilentlyContinue

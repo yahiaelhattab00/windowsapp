@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace ElhattabBeforeAfter
 {
-    /// <summary>Run by the build on GitHub, with made-up photos: cropping, projects, undo, the still picture, the film (no jump when it repeats, name always there) and the window.</summary>
+    /// <summary>Run by the build on GitHub, with made-up photos: cropping, projects, undo, the still picture, the film (no jump when it repeats, name always there), updating and going back, and the window.</summary>
     static class SelfTest
     {
         static StringBuilder _r = new StringBuilder(); static string _out;
@@ -33,6 +33,7 @@ namespace ElhattabBeforeAfter
                 Times();
                 Stills(d);
                 Films(d);
+                Updates();
                 Window(d, new[] { a, b, c, e });
                 _r.AppendLine("ALL OK"); code = 0;
             }
@@ -116,6 +117,29 @@ namespace ElhattabBeforeAfter
             q.Video.Line = 1; q.Video.Reveal = 2; var cts = new CancellationTokenSource(); string g = Path.Combine(_out, "stopped.mp4"); bool stopped = false; try { Exporter.Run(() => Exporter.Film(q, g, p => { if (p > .1) cts.Cancel(); }, cts.Token)).Wait(); } catch (AggregateException) { stopped = true; }
             Must(stopped && !File.Exists(g) && Directory.GetFiles(_out, "*.part*").Length == 0, "A stopped video left a file behind"); Ok("stopping a video leaves nothing behind");
             q.Cases.RemoveAt(1); q.Video.Video4K = true; Exporter.Run(() => Exporter.Film(q, Path.Combine(_out, "one_4k.mp4"), null, CancellationToken.None)).Wait(); Ok("4K video");
+        }
+
+        /// <summary>The whole way, in a folder with an Arabic name: find and download the real published app, swap it in, open it, keep the download when a file is locked, and go back when the new version won't start.</summary>
+        static void Updates()
+        {
+            string root = Path.Combine(_out, "عيادة الحطاب"), app = Path.Combine(root, "app"), exe = Path.Combine(app, "ElhattabBeforeAfter.exe"), opened = Path.Combine(app, "opened.txt"); var was = Updater.Current; string home = Updater.Home, dir = Updater.AppDir;
+            if (Directory.Exists(root)) Directory.Delete(root, true); Directory.CreateDirectory(app); File.WriteAllText(exe, "old"); Updater.Home = Path.Combine(root, "home"); Directory.CreateDirectory(Updater.Home); Updater.AppDir = app; Updater.Opens = "open.cmd"; Updater.Current = new Version(0, 9, 0); Updater.Token = Environment.GetEnvironmentVariable("GH_TOKEN");
+            Action<string> until = what => { for (int i = 0; i < 80 && !File.Exists(opened); i++) Thread.Sleep(500); Must(File.Exists(opened), what + ": the app was not opened again"); Thread.Sleep(500); File.Delete(opened); };
+            Action<string> script = where => File.WriteAllText(Path.Combine(where, "open.cmd"), "@echo ok> \"%~dp0opened.txt\"\r\n@exit\r\n");
+            try
+            {
+                var list = Updater.Newer("[{\"ref\":\"refs/tags/ba-v0.8.0\"},{\"ref\":\"refs/tags/ba-v1.2.0\"},{\"ref\":\"refs/tags/ba-v1.10.0\"},{\"ref\":\"refs/tags/ba-v0.9.0\"},{\"ref\":\"refs/tags/ba-vnext\"}]"); Must(string.Join(" ", list) == "1.10.0 1.2.0", "Newer versions found: " + string.Join(" ", list)); Ok("newest version is found, older ones are ignored");
+                var r = Updater.CheckAndDownload().Result; Must(r.Ready && Updater.PendingVersion() == r.Version, "The published app could not be downloaded: " + r.Msg); Ok("downloaded the published version " + r.Version + " and its checksum is right");
+
+                script(app); script(Updater.NewDir);
+                using (File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read)) { Must(Updater.ApplyPending(), "The update did not start"); until("Locked file"); } Must(File.ReadAllText(exe) == "old" && Directory.Exists(Updater.NewDir) && Updater.PendingVersion() == null, "A copy that failed was not put aside"); Ok("a locked file: the app opens again and the download is kept for later");
+                File.SetLastWriteTime(Path.Combine(Updater.Home, "update", "failed.txt"), DateTime.Now.AddHours(-7)); Must(Updater.PendingVersion() == r.Version, "The update was not tried again");
+                Must(Updater.ApplyPending(), "The update did not start again"); until("Update"); var got = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? ""; Must(got.StartsWith(r.Version), "After the update the program is version " + got); Must(!Directory.Exists(Updater.NewDir), "The download was left behind"); Ok("installed " + r.Version + " in a folder with an Arabic name and opened it");
+
+                Updater.Current = Version.Parse(r.Version); for (int i = 0; i < 3; i++) Must(!Updater.Guard(), "Went back too early"); Must(Updater.Guard(), "A version that never starts was kept"); until("Going back"); Must(File.ReadAllText(exe) == "old", "The previous version was not put back");
+                Updater.Current = new Version(0, 9, 0); Must(!Updater.Guard() && Updater.WentBackFrom() == r.Version && Updater.WentBackFrom() == null, "Going back was not reported once"); r = Updater.CheckAndDownload().Result; Must(!r.Ready, "A version that did not start was downloaded again"); Ok("a version that won't start 3 times is taken out and skipped");
+            }
+            finally { Updater.Current = was; Updater.Home = home; Updater.AppDir = dir; Updater.Opens = "ElhattabBeforeAfter.exe"; }
         }
 
         static void Pump(int ms) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (s, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
