@@ -73,6 +73,7 @@ namespace ElhattabXRay
         public double LowDoseTarget { get; set; }        // exposure reading (CNR) that is "enough quality"; 0 = not set, use this PC's usual
         public bool SeveralByDefault { get; set; }
         public bool Sounds { get; set; }
+        public bool ShowHints { get; set; }              // names under the icon buttons (3.3)
         public bool ThumbsAlwaysShown { get; set; }      // false: the viewer's thumbnails slide in when the mouse is near the right edge
         public int SensorLife { get; set; }
         public int SensorShots { get; set; }
@@ -316,7 +317,7 @@ namespace ElhattabXRay
             DefaultStyle = KpStyle; ImageTuning = 0; DarkTheme = false;
             HatabaOutfit = "auto"; ShareKeys = true; OnlineLocate = true; AssistantOn = true; AssistantVoids = true; AssistantOverhang = true; AssistantTune = true; AssistantOrient = true; AssistantEndo = true; AssistantLesion = true; AssistantModel = true; AssistantOverlay = true;
             LastVersion = "";
-            SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; SensorLife = 50000; SensorShots = 0;
+            SuggestCode = true; Sharpen = 0; LowDoseMode = 0; LowDoseStrength = 1; LowDoseTarget = 0; SeveralByDefault = false; Sounds = true; ShowHints = true; SensorLife = 50000; SensorShots = 0;
             NameParts = "name,date,time,teeth"; ClinicName = ""; Dentist = ""; ClinicAddress = ""; Logo = ""; ThemeMode = -1; Clock24 = false; CaseAutoStart = true;
             ScreenOn = false; ScreenMonitor = -1; ScreenWelcome = "Welcome to Elhattab Dental Clinic";
             ScreenLines = "BDS – Mansoura Manchester Dental Programme (MMDP)\r\nRestorative dentistry  ·  Endodontics\r\nFixed prosthodontics  ·  Implants";

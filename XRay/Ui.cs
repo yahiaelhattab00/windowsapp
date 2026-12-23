@@ -387,12 +387,23 @@ namespace ElhattabXRay
             Size = new Size(52, 52); Cursor = Cursors.Hand; Margin = new Padding(12, 6, 12, 6);
             if (tt != null) tt.SetToolTip(this, tip);
         }
+        string caption;
+        /// <summary>Hints: the button's name under its icon (call it before the window is scaled).</summary>
+        public RailButton Named(string name) { caption = name; Size = new Size(72, 68); return this; }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Rail);
+            int Width = this.Width, Height = this.Height;      // the round part; with a name under it, only the top of the control
+            if (caption != null)
+            {
+                int d = this.Height * 52 / 68;
+                TextRenderer.DrawText(g, caption, Theme.Caps, new Rectangle(0, d - 1, this.Width, this.Height - d + 1), Active ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                g.TranslateTransform((this.Width - d) / 2, 0); Width = Height = d;
+            }
+            int ox = (this.Width - Width) / 2;                 // TextRenderer doesn't follow TranslateTransform
             if (Active || hover) using (var b = new SolidBrush(Active ? Theme.Primary : Theme.Hover)) g.FillEllipse(b, 2, 2, Width - 5, Height - 5);
             if (Pic != null)
             {
@@ -402,14 +413,14 @@ namespace ElhattabXRay
                 using (var ia = new System.Drawing.Imaging.ImageAttributes()) { ia.SetColorMatrix(cm); g.DrawImage(Pic, new Rectangle((Width - w) / 2, (Height - h) / 2, w, h), 0, 0, Pic.Width, Pic.Height, GraphicsUnit.Pixel, ia); }
                 return;
             }
-            TextRenderer.DrawText(g, Glyph, Theme.Icons, ClientRectangle, Active ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Glyph, Theme.Icons, new Rectangle(ox, 0, Width, Height), Active ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (badge > 0)
             {
                 string t = badge > 99 ? "99+" : badge.ToString();
                 int h = Theme.Z(18), w = Math.Max(h, TextRenderer.MeasureText(t, Theme.Caps).Width + 2);
                 var r = new Rectangle(Width - w - 1, 1, w, h);
                 using (var p = Theme.Round(r, h / 2f)) using (var b = new SolidBrush(Theme.Orange)) g.FillPath(b, p);
-                TextRenderer.DrawText(g, t, Theme.Caps, r, Color.FromArgb(30, 24, 10), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                r.X += ox; TextRenderer.DrawText(g, t, Theme.Caps, r, Color.FromArgb(30, 24, 10), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
     }
@@ -971,17 +982,27 @@ namespace ElhattabXRay
             if (tt != null) tt.SetToolTip(this, tip);
             if (click != null) Click += click;
         }
+        string caption; static readonly Font CapFont = Theme.F("Segoe UI", 7f);
+        public const int NameHeight = 13;
+        /// <summary>Hints: a short name under the icon.</summary>
+        public void Named(string name) { caption = name; Height = 36 + NameHeight; }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.VPanel);
+            int Height = this.Height;                          // the button itself, without the name under it
+            if (caption != null)
+            {
+                Height = this.Height * 36 / (36 + NameHeight);
+                TextRenderer.DrawText(g, caption, CapFont, new Rectangle(0, Height, Width, this.Height - Height), Theme.VDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
             if (Checked || hover)
                 using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10))
                 using (var b = new SolidBrush(Checked ? Theme.VAccent : Theme.VField)) g.FillPath(b, p);
             var f = Text.Length > 2 ? Theme.Bold : GlyphFont;
-            TextRenderer.DrawText(g, Text, f, ClientRectangle, Checked ? Theme.VBack : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Text, f, new Rectangle(0, 0, Width, Height), Checked ? Theme.VBack : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 }

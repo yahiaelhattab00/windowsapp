@@ -1,4 +1,3 @@
-All patients' X-rays now go to the clinic app at full size and high quality, so you can see them on a phone or on a PC outside the clinic. In the clinic app, open "X-rays" and search for the patient.
-The first time takes a few days: the newest go first, a few at a time, while this app is open. To stop it: Settings, Clinic app, Online copies.
-When two X-ray PCs have the same X-ray, it is sent only once.
-The original X-rays stay on this PC and are not changed.
+Hints: the buttons at the side and the tools beside an X-ray now show their names under the icons.
+Point at any button to read what it does. The explanation comes faster and stays longer.
+To hide the names: Settings, Appearance, Hints.

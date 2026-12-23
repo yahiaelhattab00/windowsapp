@@ -1,1 +1,2 @@
-Problem reports sent to Claude now say which part of the app went wrong, so problems can be fixed faster. No patient names, phone numbers or X-rays are sent.
+The buttons at the side now show their names under the icons.
+The clinic app inside also has hints: a line that explains each screen, and a small "?" beside the features.

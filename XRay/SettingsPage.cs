@@ -411,6 +411,7 @@ namespace ElhattabXRay
             theme.SetQuiet(S.ThemeMode == 1 ? 0 : S.ThemeMode == 2 ? 2 : 1);
             theme.Changed += () => { S.ThemeMode = theme.Index == 0 ? 1 : theme.Index == 2 ? 2 : 0; S.Save(); var t = ThemeChanged; if (t != null) BeginInvoke(t); };
             ap.Row("Theme", null, theme);
+            ap.Row("Hints", "Shows each button's name under its icon. Point at any button for a longer explanation.", Tg(S.ShowHints, v => { S.ShowHints = v; var t = ThemeChanged; if (t != null) BeginInvoke(t); }));
             var sws = new ThemeSwatch[Theme.PaletteNames.Length];
             for (int i = 0; i < sws.Length; i++)
             {
