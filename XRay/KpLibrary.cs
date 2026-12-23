@@ -361,7 +361,7 @@ namespace ElhattabXRay
                     DateTime made, changed;
                     if (!Store.TryDateTime(a[3], out made) || !Store.TryDateTime(a[4], out changed)) continue;
                     double gap = (changed - made).TotalSeconds;
-                    if (gap < 0 || gap > 180) continue;
+                    if (gap < 1 || gap > 180) continue;           // KP's own record has both times the same
                     var guess = all.Where(o => o[0] != a[0] && o[1] != a[1] && !mine.Contains(o[1]) && string.Equals(o[2], a[2], StringComparison.OrdinalIgnoreCase))
                         .Select(o => { DateTime t; return new { o, ok = Store.TryDateTime(o[3], out t), t }; })
                         .Where(o => o.ok && Math.Abs((o.t - made).TotalMinutes) <= 20)

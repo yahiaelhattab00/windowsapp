@@ -254,6 +254,7 @@ namespace ElhattabXRay
                     c.Open();
                     foreach (var sql in new[] {
                         "alter table image add column createtime text",
+                        "create table client_info(id integer primary key, client_id text)", "insert into client_info(client_id) values('Test')",     // the test doctor table has no id, so this names the app's writer
                         // kp3: Clinic 2's X-ray, changed by this app (updateby Test) 5 s after KP saved it, now on patient 2 (one of this PC's)
                         "insert into image(id, patientId, originalImage, deleteflag, createby, createtime, updatetime, updateby) values(3, '2', 'c.png', '0', 'Clinic 2', '2026-12-18 10:00:00', '2026-12-18 10:00:05', 'Test')",
                         // kp4: this PC's own X-ray on patient 2, so patient 2 counts as this PC's patient
