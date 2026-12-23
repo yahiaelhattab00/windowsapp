@@ -1,3 +1,7 @@
+Mark something for the patient: two new tools in the viewer, under Mark. Circle (Shift+Q): drag around a cavity. Pen (Y): draw freely. Both are saved with the X-ray and show on copies, prints, pictures you save and the Chairside screen (press U). Undo takes the last one off.
+Teach Hataba (G) now has a 🎓 button, so it isn't mistaken for the pen.
+A patient's page says how many X-rays were taken in the last 12 months, next to Details.
+Phone search accepts Arabic digits: ٠١٠ finds 010.
 Patient changes from the clinic app are no longer lost when KP Dental's database refuses them.
 Before, if KP's database said no at that moment (for example another PC was writing to it), the change was skipped, and at the next sync this PC's older details could be sent back over the clinic app's newer ones.
 Now the change is tried again at every sync until it goes in (for up to 7 days), and the clinic app keeps its newer details meanwhile. A change you make here in the meantime still wins.
