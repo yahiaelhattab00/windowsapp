@@ -179,11 +179,53 @@ namespace ElhattabXRay
                 yl.Add(new XImage { Taken = "2026-11-01 10:00:00", Hidden = true });
                 check(Store.InLastYear(yl, yNow) == 2, "12-month count: older, undated and removed X-rays aren't counted");
 
+                BackupUpdate(Path.Combine(root, "usb"), check);
+
                 try { Directory.Delete(root, true); } catch { }
             }
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }
             try { File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString()); } catch { }
             return ok ? 0 : 1;
+        }
+
+        /// <summary>Back up now: "Update the old one" replaces the newest backup only when nothing would be lost; "Make a new save" keeps both.</summary>
+        static void BackupUpdate(string root, Action<bool, string> check)
+        {
+            var home = typeof(Settings).GetField("dir", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object oldHome = home.GetValue(null); var oldSettings = Settings.Current;
+            try
+            {
+                string data = Path.Combine(root, "data"), drive = Path.Combine(root, "drive"), pic = Path.Combine(root, "x.png");
+                Directory.CreateDirectory(drive); Directory.CreateDirectory(Path.Combine(root, "home"));
+                home.SetValue(null, Path.Combine(root, "home"));        // never this PC's own settings
+                using (var b = new Bitmap(20, 20)) b.Save(pic, System.Drawing.Imaging.ImageFormat.Png);
+                var s = new Settings { DataDir = data, KpDataDir = "", BackupDir = drive }; Settings.Current = s;
+                Store.Open(data, s);
+                Store.Lib.SavePatient(new Patient { Id = "b1", Name = "Backup One" });
+                var x1 = Store.Lib.AddImage(pic, "b1", DateTime.Now.AddDays(-1), null);
+                var ph = Photos.Add("b1", pic);
+                Func<bool, string> run = u => { System.Threading.Thread.Sleep(1100); return UsbBackup.RunNow(null, u).Result; };   // the lists are named to the second
+
+                check(UsbBackup.Newest(s) == null, "backup: no old backup is found on an empty drive (nothing to ask)");
+                run(true);
+                var one = UsbBackup.Snapshots(drive);
+                check(one.Count == 1 && UsbBackup.Newest(s) != null, "backup: the first one is made and found");
+                Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                string said = run(true);
+                var two = UsbBackup.Snapshots(drive);
+                check(two.Count == 1 && two[0] != one[0] && UsbBackup.Read(two[0]).Images.Count == 2 && said.Contains("Old backup updated") && said.Contains("(1 new files"), "backup: updating replaces the old one and copies only the new X-ray: " + said);
+                run(false);
+                check(UsbBackup.Snapshots(drive).Count == 2, "backup: a new save keeps the old one beside it");
+                string copy = Directory.GetFiles(Path.Combine(UsbBackup.Root(drive), "photos"), ph.File, SearchOption.AllDirectories).Single();
+                File.WriteAllBytes(copy, new byte[] { 1 });              // a copy cut short
+                run(true);
+                check(new FileInfo(copy).Length == new FileInfo(pic).Length && Directory.GetFiles(drive, "*.part", SearchOption.AllDirectories).Length == 0, "backup: a damaged copy is made again, no half copies left");
+                File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
+                int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];
+                said = run(true);
+                check(UsbBackup.Snapshots(drive).Count == before + 1 && File.Exists(newest) && said.Contains("kept too"), "backup: an update that would lose an X-ray keeps the old backup: " + said);
+            }
+            finally { Settings.Current = oldSettings; home.SetValue(null, oldHome); }
         }
 
         static void KpMove(string kp, Action<bool, string> check)

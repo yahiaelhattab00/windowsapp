@@ -94,7 +94,7 @@ namespace ElhattabXRay
                 "Removed patients and X-rays go to the recycle bin for 30 days. Open it from the patients page (Recycle bin, top right) and press Put back.",
                 "After 30 days they leave the bin, but their files are never erased, so a USB backup can still bring them back." },
             new[] { "Backup and restore",
-                "Settings → Backup: choose up to three places (USB drive, a shared folder on the clinic network, Google Drive) and Every day or Every week. When it's time and a place can be reached, the backup runs by itself. If it can't be reached, a reminder shows once a day. Once a week the app checks that the backups open (Weekly check).",
+                "Settings → Backup: choose up to three places (USB drive, a shared folder on the clinic network, Google Drive) and Every day or Every week. When it's time and a place can be reached, the backup runs by itself. If it can't be reached, a reminder shows once a day. Once a week the app checks that the backups open (Weekly check). Back up now asks whether to update the old backup or make a new save beside it; both copy only what is new.",
                 "To bring things back: Settings → Backup → Restore…, choose the backup, then Bring back this patient or Bring back the whole clinic. Only what's missing is added; nothing is overwritten. On a new PC, install Elhattab X-Ray first, then restore the whole clinic.",
                 "Keep the backups private and the USB drive away from the clinic PC: they hold patient records." },
             new[] { "Photos and panoramas",

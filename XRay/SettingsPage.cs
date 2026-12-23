@@ -215,8 +215,20 @@ namespace ElhattabXRay
                 {
                     if (UsbBackup.Places(S).Count == 0) choose(0);
                     if (UsbBackup.Places(S).Count == 0) return;
-                    var t = UsbBackup.RunNow(); refreshBackup();
-                    t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup"); })); } catch { } });
+                    // looked up in the background: a network place that is off can take a while to answer
+                    System.Threading.Tasks.Task.Run(() => UsbBackup.Running ? null : UsbBackup.Newest(S)).ContinueWith(n => { try { BeginInvoke((Action)(() =>
+                    {
+                        bool update = false;
+                        if (n.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && n.Result != null)
+                        {
+                            const string upd = "Update the old one", fresh = "Make a new save";
+                            string pick = Ask.Choice(FindForm(), "Backup", "There is already a backup from " + n.Result.Value.ToString("d MMM yyyy, " + Settings.TimeFormat) + ".", new[] { upd, fresh });
+                            if (pick == null) return;
+                            update = pick == upd;
+                        }
+                        var t = UsbBackup.RunNow(null, update); refreshBackup();
+                        t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup"); })); } catch { } });
+                    })); } catch { } });
                 }, ""),
                 Btn("Restore…", () => RestoreFrom(), ""))).Desc;
             lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
@@ -227,7 +239,7 @@ namespace ElhattabXRay
                     t.ContinueWith(r => { try { BeginInvoke((Action)(() => { refreshBackup(); MessageBox.Show(this, r.Result, "Backup check"); })); } catch { } });
                 }, ""))).Desc;
             lCheck.ForeColor = S.BackupCheckBad ? Theme.Red : Theme.Dim;
-            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Nothing is deleted from the backups. They hold patient records, so keep them private. On a new PC: install Elhattab X-Ray, then Settings → Backup → Restore… → Bring back the whole clinic.";
+            ub.Items.Last().Note = "Only new or changed files are copied, so later backups are quick. Back up now asks whether to update the old backup or make a new save beside it. Nothing is deleted from the backups. They hold patient records, so keep them private. On a new PC: install Elhattab X-Ray, then Settings → Backup → Restore… → Bring back the whole clinic.";
             UsbBackup.Changed += () => { try { if (IsHandleCreated) BeginInvoke(refreshBackup); } catch { } };
 
             // ---------- Clinic app (patients in step with app.elhattab.online)

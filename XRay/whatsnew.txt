@@ -1,3 +1,3 @@
-Every patient card has a "…" button with all its options: pin, edit, notes, import X-rays, change picture, copy the phone number, open the WhatsApp chat, case timer, merge, and delete. Right-click still opens the same menu.
-Delete asks first and moves the patient to the recycle bin for 30 days, where you can put them back.
-New patient pictures: different faces, hair and colours, with children and older patients drawn by their age. To choose one yourself: "…", then Change picture. The choice is kept on this PC.
+Settings, Backup, Back up now: if there is already a backup, the app asks "Update the old one" or "Make a new save".
+Both copy only new or changed X-rays, and the check for what is new is quicker on USB, network and Google Drive places.
+The old backup is removed only after the new one is finished and has everything the old one had. If anything is missing, both are kept.

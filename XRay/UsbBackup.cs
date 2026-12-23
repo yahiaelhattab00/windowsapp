@@ -102,8 +102,24 @@ namespace ElhattabXRay
             }, null, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10));
         }
 
-        /// <summary>Backs up to every chosen place that can be reached now (or only the places given).</summary>
-        public static Task<string> RunNow(List<int> only = null)
+        /// <summary>When the newest backup at any chosen place that can be reached was made, or null when there is none.</summary>
+        public static DateTime? Newest(Settings S)
+        {
+            DateTime? best = null;
+            foreach (var i in Places(S))
+            {
+                if (!DriveThere(DirOf(S, i))) continue;
+                var f = Snapshots(DirOf(S, i)).FirstOrDefault(); if (f == null) continue;
+                DateTime d;
+                if (!DateTime.TryParseExact(Path.GetFileNameWithoutExtension(f).Replace("backup-", ""), "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d)) d = File.GetLastWriteTime(f);
+                if (best == null || d > best) best = d;
+            }
+            return best;
+        }
+
+        /// <summary>Backs up to every chosen place that can be reached now (or only the places given).
+        /// update: the new backup takes the place of the newest one there, instead of being kept beside it.</summary>
+        public static Task<string> RunNow(List<int> only = null, bool update = false)
         {
             if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A backup is already running.");
             Say("Backing up…");
@@ -117,7 +133,7 @@ namespace ElhattabXRay
                     if (places.Count == 0) return "Choose where the backup goes first.";
                     foreach (var i in places)
                     {
-                        try { lines.Add(PlaceNames[i] + ": " + Run(i)); }
+                        try { lines.Add(PlaceNames[i] + ": " + Run(i, update)); }
                         catch (Exception ex)
                         {
                             Log.Write("Backup to " + PlaceNames[i] + " failed", ex);
@@ -132,7 +148,7 @@ namespace ElhattabXRay
             });
         }
 
-        static string Run(int place)
+        static string Run(int place, bool update)
         {
             var S = Settings.Current;
             string dir = DirOf(S, place);
@@ -141,6 +157,8 @@ namespace ElhattabXRay
             Say("Backing up to " + PlaceNames[place] + "…");
             string root = Root(dir);
             Directory.CreateDirectory(Path.Combine(root, "files")); Directory.CreateDirectory(Path.Combine(root, "snapshots"));
+
+            string old = update ? Snapshots(dir).FirstOrDefault() : null;
 
             var snap = new Snapshot { Made = Store.Now(), Version = Updater.Current.ToString(), Pc = Environment.MachineName, Library = Store.Lib != null && Store.Lib.IsKp ? "KP Dental" : "Elhattab X-Ray" };
             var live = Store.Patients; foreach (var p in live) p.Removed = false;
@@ -155,6 +173,7 @@ namespace ElhattabXRay
                 if (done % 50 == 0) Say("Backing up to " + PlaceNames[place] + "… " + done + " of " + ids.Count + " patients");
                 List<XImage> list;
                 try { list = Store.ImagesOf(pid, true); } catch (Exception ex) { failed++; if (firstError == null) firstError = ex.Message; Log.Write("USB backup: X-rays of " + pid + " unreadable", ex); continue; }
+                var there = Sizes(Path.Combine(root, "files", Safe(pid == "" ? "inbox" : pid)));
                 foreach (var x in list)
                 {
                     if (x.PatientId == "filed-to-kp") continue;
@@ -163,13 +182,10 @@ namespace ElhattabXRay
                     {
                         var src = new FileInfo(x.FullPath);
                         if (!src.Exists) continue;
-                        var to = new FileInfo(Path.Combine(root, rel));
-                        if (!to.Exists || to.Length != src.Length)
+                        long size;
+                        if (!there.TryGetValue(Path.GetFileName(rel), out size) || size != src.Length)
                         {
-                            Directory.CreateDirectory(to.DirectoryName);
-                            File.Copy(src.FullName, to.FullName + ".part", true);
-                            if (to.Exists) to.Delete();
-                            File.Move(to.FullName + ".part", to.FullName);
+                            CopySafe(src.FullName, Path.Combine(root, rel));
                             copied++; bytes += src.Length;
                         }
                         snap.Images.Add(new SnapImage { X = x, File = rel });
@@ -181,14 +197,14 @@ namespace ElhattabXRay
                 var photos = Photos.Of(pid);
                 if (photos.Count == 0) continue;
                 snap.Photos[pid] = photos;
+                there = Sizes(Path.Combine(root, "photos", Safe(pid)));
                 foreach (var ph in photos)
                     try
                     {
                         var src = new FileInfo(Photos.FullPath(pid, ph));
-                        var to = new FileInfo(Path.Combine(root, "photos", Safe(pid), ph.File));
-                        if (to.Exists && to.Length == src.Length) continue;
-                        Directory.CreateDirectory(to.DirectoryName);
-                        File.Copy(src.FullName, to.FullName, true); copied++; bytes += src.Length;
+                        long size;
+                        if (there.TryGetValue(ph.File, out size) && size == src.Length) continue;
+                        CopySafe(src.FullName, Path.Combine(root, "photos", Safe(pid), ph.File)); copied++; bytes += src.Length;
                     }
                     catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup photo", ex); } }
             }
@@ -201,16 +217,53 @@ namespace ElhattabXRay
             string path = Path.Combine(root, "snapshots", name);
             File.WriteAllText(path + ".part", Js().Serialize(snap));
             File.Move(path + ".part", path);
+            // update: the old list goes only now, once the new one is written, reads back and holds everything the old one had
+            bool keptOld = false;
+            if (old != null)
+                try
+                {
+                    if (failed == 0 && Covers(Read(path), Read(old))) File.Delete(old); else keptOld = true;
+                }
+                catch (Exception ex) { keptOld = true; Log.Write("Backup update: the old one is kept", ex); }
             var olds = Directory.GetFiles(Path.Combine(root, "snapshots"), "backup-*.json").OrderByDescending(f => f).Skip(KeepSnapshots).ToList();
             foreach (var o in olds) try { File.Delete(o); } catch { }
             try { File.WriteAllText(Path.Combine(root, "READ ME.txt"), "Backup made by Elhattab X-Ray. To bring patients back: Elhattab X-Ray > Settings > Backup > Restore…\r\nfiles = the X-rays, photos = photos and panoramas, snapshots = the list of patients and X-rays at each backup, sensor driver = the KP sensor driver (Settings > Sensor > Restore driver).\r\nKeep this drive private: it holds patient records.\r\n"); } catch { }
 
             string note = snap.Patients.Count + " patients, " + snap.Images.Count + " X-rays (" + copied + " new files, " + (bytes / 1048576.0).ToString("0.#") + " MB)";
             if (failed > 0) note += ". " + failed + " couldn't be copied: " + firstError;
+            if (keptOld) note += ". The old backup is kept too, because it couldn't be fully replaced";
             SetResult(S, place, Store.Now(), note); S.Save();
             Say("Done: " + note);
             Log.Write("Backup to " + PlaceNames[place] + " " + root + ": " + note);
-            return failed == 0 ? "Backed up: " + note + "." : "Backed up with problems: " + note;
+            return failed == 0 ? (old != null && !keptOld ? "Old backup updated: " : "Backed up: ") + note + "." : "Backed up with problems: " + note;
+        }
+
+        /// <summary>The names and sizes of the files in a folder, read in one go (asking file by file is slow on a USB or network drive).</summary>
+        static Dictionary<string, long> Sizes(string dir)
+        {
+            var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var di = new DirectoryInfo(dir);
+            if (di.Exists) foreach (var f in di.GetFiles()) d[f.Name] = f.Length;
+            return d;
+        }
+
+        /// <summary>Copies under another name first, so a copy cut short never spoils the file that is already there.</summary>
+        static void CopySafe(string from, string to)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to));
+            File.Copy(from, to + ".part", true);
+            if (File.Exists(to)) File.Delete(to);
+            File.Move(to + ".part", to);
+        }
+
+        /// <summary>True when every patient, X-ray and photo in the old backup is in the new one too.</summary>
+        public static bool Covers(Snapshot now, Snapshot old)
+        {
+            var p = new HashSet<string>(now.Patients.Select(x => x.Id));
+            var im = new HashSet<string>(now.Images.Where(i => i.X != null).Select(i => i.X.Id));
+            Func<Snapshot, IEnumerable<string>> photos = s => (s.Photos ?? new Dictionary<string, List<Photo>>()).SelectMany(k => k.Value.Select(f => k.Key + "|" + f.File));
+            var ph = new HashSet<string>(photos(now));
+            return old.Patients.All(x => p.Contains(x.Id)) && old.Images.Where(i => i.X != null).All(i => im.Contains(i.X.Id)) && photos(old).All(ph.Contains);
         }
 
         public static bool CheckDue(Settings S)
