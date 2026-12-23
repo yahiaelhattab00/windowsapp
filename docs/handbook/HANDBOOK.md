@@ -1,4 +1,4 @@
-# Elhattab Windows apps: handbook (Elhattab X-Ray with Hataba, KP Sensor Helper, Elhattab Portals, Elhattab Montage)
+# Elhattab Windows apps: handbook (Elhattab X-Ray with Hataba, KP Sensor Helper, Elhattab Portals, Elhattab Montage, Elhattab Before After)
 
 How to build, release, fix, move data and restore backups for the clinic's Windows apps, written so anyone can take over.
 The exact list of apps, versions, release checks, self-tests, files and recent changes is in [REFERENCE.md](REFERENCE.md),
@@ -14,9 +14,10 @@ which is rebuilt from the code after every push. The clinic web app (app.elhatta
 | KP Sensor Helper | `KPHelper/` | Tray app that keeps KP Dental's sensor open and shows new X-rays full screen | `kp-v…` |
 | Elhattab Portals | `ClinicBrowser/` | Browser-style window with the clinic portals as tabs. `server_AppLinks.gs` goes in the clinic's Apps Script project to share the tab list between PCs | `v…` (the "latest" release) |
 | Elhattab Montage | `Montage/` | Puts 1–12 photos into one picture | `mt-v…` |
+| Elhattab Before After | `BeforeAfter/` | Before/after pictures and loop films for the clinic TV (Gold Line design) | `ba-v…` |
 | iPad page | `docs/app-q7k2m9x4/` | Full-screen home-screen page that opens the clinic app | GitHub Pages |
 
-All apps are C# WinForms on .NET Framework 4.8, so they run on any Windows 10/11 PC without installing anything.
+All apps are C# on .NET Framework 4.8 (WinForms; Before After is WPF), so they run on any Windows 10/11 PC without installing anything.
 
 ## 2. Accounts you need
 
@@ -37,8 +38,8 @@ copy xrsensor\ElhattabSensor.exe xrdist\
 xrdist\ElhattabXRay.exe                     # run it
 xrdist\ElhattabXRay.exe --selftest-safety C:\temp\t   # one self-test; exit code 0 = passed (full list in REFERENCE.md)
 ```
-Other apps: `dotnet build KPHelper/KPHelper.csproj`, `ClinicBrowser/ClinicBrowser.csproj`, `Montage/Montage.csproj`.
-Without a Windows PC, push to a branch named `xray-*` (X-Ray), `kp-*`, `mt-*` or `portals-*` (Elhattab Portals; its self-test is `ElhattabPortals.exe --selftest <folder>`, on a made-up page): GitHub Actions builds and runs every
+Other apps: `dotnet build KPHelper/KPHelper.csproj`, `ClinicBrowser/ClinicBrowser.csproj`, `Montage/Montage.csproj`, `BeforeAfter/BeforeAfter.csproj`.
+Without a Windows PC, push to a branch named `xray-*` (X-Ray), `kp-*`, `mt-*`, `ba-*` or `portals-*` (Elhattab Portals; its self-test is `ElhattabPortals.exe --selftest <folder>`, on a made-up page): GitHub Actions builds and runs every
 self-test there without releasing.
 
 Hataba's trainer: `XRay/trainer/setup-trainer.ps1` installs a private Python + PyTorch on a clinic PC; or open
@@ -72,6 +73,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
 | Hataba's shared brain | `<KP folder>\.elhattab\hataba\brain` (all PCs), or this PC only; trainer files in `%LOCALAPPDATA%\ElhattabXRay\trainer` |
+| Elhattab Before After | Program `%LOCALAPPDATA%\Programs\Elhattab Before After`; `draft.json` (work in progress), `photos\` (copies of added photos), `prefs.txt`, `log.txt` in `%LOCALAPPDATA%\ElhattabBeforeAfter`. Films are made with Windows' own Media Foundation |
 | Elhattab Portals | Program `%LOCALAPPDATA%\ElhattabPortals\app`; settings (`config.json` + `.bak`), `log.txt`, `rollback\` in `%APPDATA%\ElhattabPortals` |
 | KP Sensor Helper | `C:\ProgramData\KPSensorHelper` (settings and log) |
 

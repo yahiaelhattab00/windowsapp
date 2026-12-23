@@ -72,7 +72,7 @@ const sw = [...prog.matchAll(/\/\/\s*build check:\s*ElhattabXRay\.exe\s+(--[\w-]
 if (sw.length) { P('## Elhattab X-Ray self-tests (`ElhattabXRay.exe <switch> <folder>`, exit code 0 = passed)', '', '| Switch | Checks |', '|---|---|'); for (const m of sw) P(`| \`${m[1]}\` | ${cell(m[2])} |`); P(''); }
 
 /* files */
-for (const d of ['XRay', 'XRay/trainer', 'XRaySensor', 'KPHelper', 'ClinicBrowser', 'Montage', 'install']) {
+for (const d of ['XRay', 'XRay/trainer', 'XRaySensor', 'KPHelper', 'ClinicBrowser', 'Montage', 'BeforeAfter', 'install']) {
   const files = ls(d).filter((f) => /\.(cs|py|ps1|cmd|gs)$/.test(f));
   if (!files.length) continue;
   P(`## \`${d}/\``, '', '| File | What it is |', '|---|---|');

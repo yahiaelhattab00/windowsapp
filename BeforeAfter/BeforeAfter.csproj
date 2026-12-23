@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ElhattabBeforeAfter</AssemblyName>
+    <RootNamespace>ElhattabBeforeAfter</RootNamespace>
+    <Product>Elhattab Before After</Product>
+    <Version>1.0.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="PresentationFramework" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="assets\app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="assets\theme.xaml" LogicalName="theme.xaml" />
+    <EmbeddedResource Include="assets\mark.txt" LogicalName="mark.txt" />
+    <EmbeddedResource Include="assets\word.txt" LogicalName="word.txt" />
+    <Content Include="assets\*.ttf" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\FONT-LICENCES.txt" Link="fonts\FONT-LICENCES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Install.cmd" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Uninstall.cmd" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="whatsnew.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

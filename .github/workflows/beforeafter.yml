@@ -1,0 +1,113 @@
+name: Elhattab Before After - build and release
+
+on:
+  push:
+    branches: [main, 'ba-*']
+    paths:
+      - 'BeforeAfter/**'
+      - '.github/workflows/beforeafter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pv = ([xml](Get-Content BeforeAfter/BeforeAfter.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($pv -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version in BeforeAfter.csproj: $pv" }
+          $rel = ''
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; exit 0 }
+          gh release view "ba-v$pv" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) { $rel = $pv }
+          "VERSION=$pv" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build BeforeAfter/BeforeAfter.csproj -c Release -o badist -p:Version=$env:VERSION
+
+      - name: Check output
+        shell: pwsh
+        run: |
+          foreach ($f in 'ElhattabBeforeAfter.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','fonts\ehba-signature.ttf') {
+            if (-not (Test-Path "badist\$f")) { throw "Missing $f in build output" }
+          }
+
+      - name: Make sure Windows' video part is on (server builds leave it off)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$env:SystemRoot\System32\mfreadwrite.dll")) { Install-WindowsFeature Server-Media-Foundation | Out-Null }
+          Test-Path "$env:SystemRoot\System32\mfreadwrite.dll"
+
+      - name: Self-test (cropping, projects, pictures, video, window)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "badist\ElhattabBeforeAfter.exe" -ArgumentList '--selftest', "$pwd\selftest" -Wait -PassThru
+          Get-Content selftest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Self-test failed ($($p.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SelfTest
+          path: |
+            selftest/*.png
+            selftest/*.jpg
+            selftest/*.mp4
+            selftest/report.txt
+
+      - name: Share self-test pictures (test branches only)
+        if: always() && github.ref != 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $d = "$env:RUNNER_TEMP\st"
+          New-Item -ItemType Directory $d -Force | Out-Null
+          Copy-Item selftest\*.png, selftest\*.jpg, selftest\*.mp4, selftest\report.txt $d -ErrorAction SilentlyContinue
+          Set-Location $d
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b beforeafter-selftest
+          git add -A
+          git commit -q -m "BeforeAfter self-test pictures"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/${{ github.repository }}.git" beforeafter-selftest
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Remove-Item badist\*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path badist\* -DestinationPath ElhattabBeforeAfter.zip -Force
+          $h = (Get-FileHash ElhattabBeforeAfter.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  ElhattabBeforeAfter.zip" | Out-File -FilePath ElhattabBeforeAfter.zip.sha256 -Encoding ascii -NoNewline
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElhattabBeforeAfter
+          path: |
+            ElhattabBeforeAfter.zip
+            ElhattabBeforeAfter.zip.sha256
+
+      - name: Publish release
+        if: env.RELEASE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ba-v${{ env.RELEASE }}
+          name: Elhattab Before After ${{ env.RELEASE }}
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body_path: BeforeAfter/whatsnew.txt
+          files: |
+            ElhattabBeforeAfter.zip
+            ElhattabBeforeAfter.zip.sha256

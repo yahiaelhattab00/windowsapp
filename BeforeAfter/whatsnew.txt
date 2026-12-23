@@ -1,0 +1,7 @@
+Elhattab Before After 1.0.0
+- Add a before and an after photo, move and zoom them in place, and get the Gold Line design for the clinic TV.
+- Save a picture, a video of one case, or one loop video of all the ticked cases. The loop ends exactly where it starts, so it repeats without a jump.
+- Your name stays on screen in gold for the whole video.
+- Straighten, turn, mirror, show the whole photo, and set the light of each photo. The original photos are never changed.
+- Choose the treatment, name style, background, labels, QR code, timing and how the "after" appears.
+- Play full screen on a second screen or TV.
