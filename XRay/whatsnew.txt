@@ -1,3 +1,7 @@
+Mark something for the patient: two new tools in the viewer, under Mark. Circle (Shift+Q): drag around a cavity. Pen (Y): draw freely. Both are saved with the X-ray and show on copies, prints, pictures you save and the Chairside screen (press U). Undo takes the last one off.
+Teach Hataba (G) now has a 🎓 button, so it isn't mistaken for the pen.
+A patient's page says how many X-rays were taken in the last 12 months, next to Details.
+Phone search accepts Arabic digits: ٠١٠ finds 010.
 New: a list of X-rays from other clinics that landed in your patients before version 2.88. Open it in Settings → Sensor → X-rays from other clinics.
 Each X-ray shows where it is now and the patient it goes back to. Ticked ones are the X-rays this app recorded moving, so their first patient is known. Press "Put back ticked" and they move back, in KP Dental too.
 Other rows are guesses from KP Dental's records (another clinic's login on one of your patients). Check each one, choose the patient, then tick it. Setting Settings → Sensor → Taken by on this PC to your KP login helps it find these.

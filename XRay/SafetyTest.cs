@@ -172,6 +172,13 @@ namespace ElhattabXRay
                 string baby; var ct = PatientCardForm.ClinicTeeth("16 36 47 21 55", out baby);
                 check(string.Join(",", ct) == "UR6,LL6,LR7,UL1" && baby == "55", "new patient tooth: FDI teeth become the clinic app's codes (baby teeth go in the notes)");
 
+                // phone search with Arabic digits, and the 12-month count
+                check(Store.Digits("٠١٠ ١٢٣-٤٥") == "01012345" && Store.Digits("۰۹") == "09" && Store.Digits("010 12") == "01012", "phone digits: ٠١٠ typed on an Arabic keyboard is 010");
+                var yNow = new DateTime(2026, 12, 23, 12, 0, 0);
+                var yl = new[] { "2026-12-01 10:00:00", "2025-12-24 10:00:00", "2025-12-20 10:00:00", "" }.Select(t => new XImage { Taken = t }).ToList();
+                yl.Add(new XImage { Taken = "2026-11-01 10:00:00", Hidden = true });
+                check(Store.InLastYear(yl, yNow) == 2, "12-month count: older, undated and removed X-rays aren't counted");
+
                 try { Directory.Delete(root, true); } catch { }
             }
             catch (Exception ex) { check(false, "the test itself failed: " + ex); }

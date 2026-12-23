@@ -110,15 +110,22 @@ namespace ElhattabXRay
         public void ShowXray(XImage x, Patient p, bool hold)
         {
             if (x == null) return;
+            int sw = 0, sh = 0;
+            // what the doctor drew for the patient; measurements and Hataba's lessons stay off this screen
+            var marks = (x.Marks ?? new List<Mark>()).Where(m => m.Type == "circle" || m.Type == "pen" || m.Type == "arrow" || m.Type == "text").ToList();
             Task.Run(() =>
             {
-                try { return ImageOps.ToRgb(ImageOps.Render(ImageLoader.Load(x.FullPath), x), x.Filter); }
+                try { var src = ImageLoader.Load(x.FullPath); sw = src.W; sh = src.H; return ImageOps.ToRgb(ImageOps.Render(src, x), x.Filter); }
                 catch (Exception ex) { Log.Write("Chairside screen could not show the X-ray", ex); return null; }
             }).ContinueWith(t =>
             {
                 if (IsDisposed || t.Result == null) return;
                 if (xray != null) xray.Dispose();
                 xray = t.Result;
+                if (marks.Count > 0)
+                    using (var g = Graphics.FromImage(xray))
+                    using (var tmp = new ImageCanvas { SrcW = sw, SrcH = sh, Rotation = x.Rotation, Flip = x.FlipH, Marks = marks })
+                        tmp.PaintMarksOnto(g);
                 string first = p != null && S.ScreenShowName ? First(p.Name) : "";
                 xrayTitle = first != "" ? "Your X-ray, " + first : "Your X-ray";
                 xraySub = Teeth.Describe(x.Teeth);

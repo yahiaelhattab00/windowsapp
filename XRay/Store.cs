@@ -312,7 +312,11 @@ namespace ElhattabXRay
         public static Dictionary<string, int> Counts() { return Lib.Counts(); }
         public static Dictionary<string, string> LastActivity() { return Lib.LastActivity(); }
 
-        public static string Digits(string s) { return new string((s ?? "").Where(char.IsDigit).ToArray()); }
+        /// <summary>Only the digits, always as 0-9: an Arabic keyboard's ٠١٠ is the same number as 010.</summary>
+        public static string Digits(string s) { return new string((s ?? "").Where(char.IsDigit).Select(c => (char)('0' + (int)char.GetNumericValue(c))).ToArray()); }
+
+        /// <summary>How many of these X-rays (not removed) were taken in the 12 months before now.</summary>
+        public static int InLastYear(IEnumerable<XImage> list, DateTime now) { return list.Count(x => !x.Hidden && x.TakenAt != DateTime.MinValue && x.TakenAt > now.AddYears(-1)); }
 
         /// <summary>Search by name (any words, any order), code, or phone number (digits only, any part).</summary>
         public static List<Patient> Search(string q, string sort = "recent")
