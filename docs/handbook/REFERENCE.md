@@ -3,13 +3,13 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `427f90e` · 2026-12-23
+Commit: `6542f05` · 2026-12-23
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
-| Elhattab Before After | `BeforeAfter/` | 1.1.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.1.0 |
+| Elhattab Before After | `BeforeAfter/` | 1.2.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.2.0 |
 | ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
@@ -310,6 +310,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Before After 1.2.0: the doctor's name in a clear font, no light passing over it
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Merge main (crash reports, 1.0.1) into Before After 1.1.0
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.3.2: clicks no longer wait for the online copies
@@ -323,5 +325,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
 - 2026-12-23 Phone copy test: a missing file, not an empty path
-- 2026-12-23 Elhattab X-Ray 3.2.2: small copies of X-rays really reach the clinic app (last 3 months)
-- 2026-12-23 Docs: refresh generated reference
