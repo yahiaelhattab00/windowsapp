@@ -147,9 +147,9 @@ namespace ElhattabBeforeAfter
             _logo = Bake(new Rect(736, 838, 450, 212), dc => { dc.DrawGeometry(Br("#D2B460"), null, Mark.Value); dc.DrawGeometry(Brushes.White, null, Word.Value); });
 
             double k = Math.Max(40, Math.Min(130, d.NameSize)) / 100;
-            _nameGeo = d.NameStyle == 0 ? Text(d.Name, "Signature", 74 * k, 1822, 1036, true, 628) : Text(d.Name, "Medium", 54 * k, 1822, 1024, true, 628);
+            _nameGeo = d.NameStyle == 0 ? Text(d.Name, "Signature", 74 * k, 1822, 1036, true, 628) : Text(d.Name, "Medium", 56 * k, 1822, 1030, true, 628);
             var b = Grow(_nameGeo.Bounds, 0);
-            Brush ink = d.NameStyle == 2 ? (Brush)Brushes.White : Lin(new Point(0, b.Top), new Point(0, b.Bottom), "#F6E7B4", .05, "#E3C878", .42, "#B8954A", .64, "#EBD48F", .9);
+            Brush ink = d.NameStyle == 2 ? (Brush)Brushes.White : d.NameStyle == 1 ? Lin(new Point(0, b.Top), new Point(0, b.Bottom), "#F8EDC8", 0, "#E6CB7E", 1) : Lin(new Point(0, b.Top), new Point(0, b.Bottom), "#F6E7B4", .05, "#E3C878", .42, "#B8954A", .64, "#EBD48F", .9);
             _name = Bake(Grow(b, 24), dc => dc.DrawGeometry(ink, null, _nameGeo), Shadow(3, 9, .5));
 
             var lb = Text(d.LabelBefore, "Light", 92, 98, 912.5, false, 380); var la = Text(d.LabelAfter, "Bold", 92, 1822, 912.5, true, 330);

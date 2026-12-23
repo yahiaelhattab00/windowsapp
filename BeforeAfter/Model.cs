@@ -7,7 +7,7 @@ namespace ElhattabBeforeAfter
     /// <summary>What a project holds: the cases (two photos and a treatment name each), the design, and the video choices.</summary>
     public class Doc
     {
-        public int Version = 1;
+        public int Version = 2;
         public List<Case> Cases = new List<Case>();
         public Design Design = new Design();
         public VideoOptions Video = new VideoOptions();
@@ -20,6 +20,7 @@ namespace ElhattabBeforeAfter
             if (d.Cases == null) d.Cases = new List<Case>();
             if (d.Design == null) d.Design = new Design();
             if (d.Video == null) d.Video = new VideoOptions();
+            if (d.Version < 2) { if (d.Design.NameStyle == 0) d.Design.NameStyle = 1; d.Video.Shine = false; d.Version = 2; }   // 1.2: the clear name and no moving light, also in older projects
             foreach (var c in d.Cases)
             {
                 if (c.Before == null) c.Before = new Photo();
@@ -59,7 +60,7 @@ namespace ElhattabBeforeAfter
     public class Design
     {
         public string Name = "د. يحيى محمد الحطاب";
-        public int NameStyle;               // 0 gold signature, 1 modern gold, 2 modern white
+        public int NameStyle = 1;           // 0 gold signature, 1 modern gold, 2 modern white
         public double NameSize = 100;       // percent
         public string LabelBefore = "قبل", LabelAfter = "بعد";
         public string Follow = "تابعنا", Handle = "elhattabclinic";
@@ -75,7 +76,7 @@ namespace ElhattabBeforeAfter
         public double Hold = 3.4;           // "before" alone on screen
         public int Reveal;                  // 0 opens from the line, 1 soft fade, 2 grows in
         public int Line;                    // 0 draws itself at the start and leaves at the end, 1 always there
-        public bool Shine = true;           // light passes over the line and the name
+        public bool Shine;                  // light passes over the line and the name
         public bool Video4K;
         public bool Image4K = true;
         public bool ImagePng;

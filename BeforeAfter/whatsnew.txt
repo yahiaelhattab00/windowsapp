@@ -1,8 +1,3 @@
-Elhattab Before After 1.1.0
-- Updates come by themselves: the app looks for a new version when it opens and every half hour, and downloads it in the background.
-- A new version goes in the next time you open the app, when you press the gold "Update ready" button, or by itself after nobody has touched the PC for 20 minutes. It never interrupts a video being made or played.
-- "Check for updates" and the version number are under the list of cases.
-- After an update the app opens the same project again, with your latest changes.
-- If a new version doesn't start on a PC, the app goes back to the previous one by itself.
-- Fixed: updates could be missed, or fail on a PC whose Windows user name is in Arabic.
-- From 1.0.1: the app sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No patient names or photos are sent.
+Elhattab Before After 1.2.0
+- Your name is now in a clear, easy-to-read gold font, also in projects you already have. The signature is still under Design, "Style of the name".
+- The light that passed over the gold line and your name is off. You can turn it on again under Video.

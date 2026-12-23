@@ -80,7 +80,7 @@ namespace ElhattabBeforeAfter
 
         static void Projects(Doc d, string original)
         {
-            string js = d.ToJson(); Must(Doc.FromJson(js).ToJson() == js, "The project changes when it is read back"); string f = Path.Combine(_out, "test.ecases"); ProjectFile.Save(d, f); ProjectFile.Save(d, f);
+            string js = d.ToJson(); Must(Doc.FromJson(js).ToJson() == js, "The project changes when it is read back"); var old = Doc.FromJson("{\"Version\":1,\"Design\":{\"Name\":\"x\",\"NameStyle\":0},\"Video\":{\"Seconds\":12,\"Shine\":true}}"); Must(old.Design.NameStyle == 1 && !old.Video.Shine && old.Design.Name == "x" && old.Video.Seconds == 12, "An older project did not get the clear name"); old.Design.NameStyle = 0; Must(old.Clone().Design.NameStyle == 0, "The signature can no longer be chosen"); string f = Path.Combine(_out, "test.ecases"); ProjectFile.Save(d, f); ProjectFile.Save(d, f);
             string keep = PhotoStore.Folder; PhotoStore.Folder = Path.Combine(_out, "store2"); var r = ProjectFile.Load(f); Must(r.ToJson() == js, "A saved project opens differently"); Must(File.ReadAllBytes(PhotoStore.PathOf(r.Cases[0].Before.Id)).SequenceEqual(File.ReadAllBytes(original)), "The photo in the project is not the original"); PhotoStore.Folder = keep; Ok("project save and open, photos untouched");
         }
 
