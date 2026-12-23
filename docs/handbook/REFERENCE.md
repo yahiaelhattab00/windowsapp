@@ -3,12 +3,13 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `03f9897` · 2026-12-23
+Commit: `b868e57` · 2026-12-23
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
+| Elhattab Before After | `BeforeAfter/` | 1.0.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.0.0 |
 | ElhattabPortals | `ClinicBrowser/` | 1.7.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | New "Suggest" tab on the right edge of the window, on every screen. Write what you want changed or fixed, type your clin |
 | KP Sensor Helper | `KPHelper/` | 1.4.0 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | KP Dental now always goes back to the tab you were on after the sensor is switched on, and the helper only does it when  |
 | Elhattab Montage | `Montage/` | 2.0.0 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | Elhattab Montage 2.0.0, now like Canva |
@@ -16,6 +17,19 @@ Commit: `03f9897` · 2026-12-23
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
+
+### `beforeafter.yml`: Elhattab Before After - build and release
+
+Runs on pushes to: main, 'ba-*'
+
+- Work out version
+- Build
+- Check output
+- Make sure Windows' video part is on (server builds leave it off)
+- Self-test (cropping, projects, pictures, video, window)
+- Share self-test pictures (test branches only)
+- Package
+- Publish release
 
 ### `build.yml`: Build and release
 
@@ -266,6 +280,27 @@ Runs on pushes to: main, 'xray-*'
 | `Templates.cs` | Ready-made page designs in the clinic's green and gold, and the user's own saved designs. A template is built for the current picture size, so it fits a square post, a portrait post or a story. |
 | `Uninstall.cmd` | removes the program; your projects and drafts are kept; your saved pictures are not touched, settings stay in %LOCALAPPDATA%\ElhattabMontage |
 
+## `BeforeAfter/`
+
+| File | What it is |
+|---|---|
+| `Exporter.cs` | Saves the pictures and films. Works on its own thread and writes to a temporary name first, so a stopped or failed film never leaves half a file. |
+| `Infra.cs` | Settings and log for this Windows user: %LOCALAPPDATA%\ElhattabBeforeAfter. |
+| `Install.cmd` |  |
+| `MainWindow.cs` | The main window: cases on the left, the live design in the middle, photo / design / video choices on the right, and the save buttons. |
+| `Model.cs` | What a project holds: the cases (two photos and a treatment name each), the design, and the video choices. |
+| `Photos.cs` | Keeps an untouched copy of every photo that was added (so moving the original can't break a project), opens them the right way up, and cuts out the square that shows in the design. |
+| `Preview.cs` | The live picture in the middle of the window. While editing: drag a photo to move it, scroll to zoom, double-click to choose, drop files. While playing: shows the film in real time with the same drawing code as the sa... |
+| `Program.cs` | Starts the app, puts in a downloaded update, or runs the build's self-test (--selftest folder). |
+| `ProjectFile.cs` | A project file (.ecases): one zip with project.json and a copy of every photo, so it opens the same on any PC. |
+| `QrCode.cs` | Makes a QR code (byte mode, medium error correction, up to about 210 letters) as a grid of dark squares. |
+| `Scene.cs` | Draws the Gold Line design: the preview, the saved picture and every video frame all come from here, so they always match. Places are in a 1920 x 1080 page. Slow parts (shadows, text, photos) are drawn once into layer... |
+| `SelfTest.cs` | Run by the build on GitHub, with made-up photos: cropping, projects, undo, the still picture, the film (no jump when it repeats, name always there) and the window. |
+| `Timeline.cs` | What is on screen at one moment of a video. The still picture is . |
+| `Ui.cs` | Small helpers that build the window: the clinic theme, labels, buttons, sliders and lists. |
+| `Uninstall.cmd` |  |
+| `VideoWriter.cs` | Writes an H.264 .mp4 with Windows' own Media Foundation, so nothing extra has to be installed. |
+
 ## `install/`
 
 | File | What it is |
@@ -274,6 +309,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-23 Elhattab Before After 1.0.0 (#108)
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 X-Ray 3.0.0: circle and pen marks, X-rays in the last 12 months, phone search with Arabic digits
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 2.99.5: put back other clinics' X-rays moved into this PC's patients (#107)
@@ -286,6 +323,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-22 Elhattab X-Ray 2.99.2: the 'X-ray being taken' window is back, only with a patient's page open
 - 2026-12-22 Docs: refresh generated reference
 - 2026-12-22 Elhattab X-Ray 2.99.1: no false 'sensor isn't connected' while an X-ray is taken; other rooms' X-rays show nothing
-- 2026-12-22 Docs: refresh generated reference
-- 2026-12-22 Suggest tab for the doctor: X-Ray 2.99.0, Portals 1.7.0
 - 2026-12-22 Docs: refresh generated reference
