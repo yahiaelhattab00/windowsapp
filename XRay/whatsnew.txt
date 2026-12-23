@@ -1,3 +1,3 @@
-Patient changes from the clinic app are no longer lost when KP Dental's database refuses them.
-Before, if KP's database said no at that moment (for example another PC was writing to it), the change was skipped, and at the next sync this PC's older details could be sent back over the clinic app's newer ones.
-Now the change is tried again at every sync until it goes in (for up to 7 days), and the clinic app keeps its newer details meanwhile. A change you make here in the meantime still wins.
+New: a list of X-rays from other clinics that landed in your patients before version 2.88. Open it in Settings → Sensor → X-rays from other clinics.
+Each X-ray shows where it is now and the patient it goes back to. Ticked ones are the X-rays this app recorded moving, so their first patient is known. Press "Put back ticked" and they move back, in KP Dental too.
+Other rows are guesses from KP Dental's records (another clinic's login on one of your patients). Check each one, choose the patient, then tick it. Setting Settings → Sensor → Taken by on this PC to your KP login helps it find these.

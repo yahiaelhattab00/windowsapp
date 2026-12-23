@@ -25,7 +25,7 @@ namespace ElhattabXRay
         Label lOwner;
         /// <summary>Who has the sensor now, under Settings → Sensor → Who uses the sensor.</summary>
         public void SetOwner(string t) { if (lOwner != null && lOwner.Text != t) lOwner.Text = t; }
-        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, OpenShots, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
+        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, OpenShots, OpenPutBack, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
         Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
@@ -288,6 +288,7 @@ namespace ElhattabXRay
             sen.Row("Show capture progress", "With a patient open, a small window says when an X-ray is being taken, then a loading screen shows it until it is in the patient's file, or tells you if it failed.", Tg(S.CaptureProgress, v => S.CaptureProgress = v));
             sen.Row("Big loading screen", "On: a large card in the middle of the screen once the picture arrives. Off: a small strip at the bottom.", Tg(!S.CaptureSmall, v => S.CaptureSmall = !v));
             sen.Row("Sensor shots", "Every picture the sensor sent in the last 60 days, kept even if it never reached a patient. Put any of them into the open patient or the Inbox.", null, Buttons(Btn("Open…", () => { var o = OpenShots; if (o != null) o(); }, "")));
+            sen.Row("X-rays from other clinics", "Before version 2.88, an X-ray another clinic took with KP Dental could land in the patient open on this PC. This lists them so they can go back to the patient they were taken for.", null, Buttons(Btn("Open the list…", () => { var o = OpenPutBack; if (o != null) o(); }, "")));
             sen.Row("Your sensor", "KP K-Sensor (iRay), through KP's driver files", null, Buttons(Btn("Reconnect", () => { var r = Reconnect; if (r != null) r(); }, "")));
             lOwner = sen.Row("Who uses the sensor", "Checking…", null, Buttons(
                 Btn("Use it here", () => { var a = TakeSensor; if (a != null) a(); }, ""),

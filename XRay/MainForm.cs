@@ -3222,6 +3222,12 @@ namespace ElhattabXRay
             setPage.AutoChanged = () => { if (autoTgl != null && autoTgl.Checked != S.AutoFile) autoTgl.Checked = S.AutoFile; };
             setPage.ThemeChanged = () => { S.DarkTheme = S.IsDark(); Theme.Palette = S.Palette; Theme.Use(S.IsDark()); Theme.SetZoom(S.UiZoom == 0 ? 100 : S.UiZoom); RebuildUi(); };
             setPage.OpenShots = OpenSensorShots;
+            setPage.OpenPutBack = () =>
+            {
+                string here = !string.IsNullOrWhiteSpace(S.TakenBy) ? S.TakenBy.Trim() : (S.KpUserHere ?? "").Trim();
+                using (var f = new PutBackForm(here)) f.ShowDialog(this);
+                QueueRefresh();
+            };
             setPage.TakeSensor = () => TakeSensor();
             setPage.GiveSensor = () => GiveSensorBack(null);
             setPage.Reconnect = () =>

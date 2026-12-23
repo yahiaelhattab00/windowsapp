@@ -246,6 +246,30 @@ namespace ElhattabXRay
                 check(i1 != null && i1.TakenBy == "Clinic 2", "a KP X-ray shows the KP login that took it (got \"" + (i1 != null ? i1.TakenBy : "none") + "\")");
                 check(i2 != null && i2.TakenBy == "Dr. Syagy", "a KP X-ray recorded with a user number shows that user's name (got \"" + (i2 != null ? i2.TakenBy : "none") + "\")");
                 check(lib2.KnownLogins().Contains("Clinic 2") && lib2.KnownLogins().Contains("Dr. Syagy"), "KP's logins are listed for Settings → Sensor → Taken by on this PC");
+
+                // 2.99.5: the put-back list. The log names the first patient; KP's records only allow a guess.
+                string lf; check(PutBack.LogTest(out lf), "put back: automatic moves are read from the log with the first patient" + (lf != "" ? " (" + lf + ")" : ""));
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    foreach (var sql in new[] {
+                        "alter table image add column createtime text",
+                        // kp3: Clinic 2's X-ray, changed by this app (updateby Test) 5 s after KP saved it, now on patient 2 (one of this PC's)
+                        "insert into image(id, patientId, originalImage, deleteflag, createby, createtime, updatetime, updateby) values(3, '2', 'c.png', '0', 'Clinic 2', '2026-12-18 10:00:00', '2026-12-18 10:00:05', 'Test')",
+                        // kp4: this PC's own X-ray on patient 2, so patient 2 counts as this PC's patient
+                        "insert into image(id, patientId, originalImage, deleteflag, createby, createtime, updatetime, updateby) values(4, '2', 'd.png', '0', 'Dr. Yahia', '2026-12-18 09:00:00', '2026-12-18 09:00:00', 'Dr. Yahia')",
+                        // kp5: Clinic 2 took patient 9 four minutes later (the retake): the best guess for kp3
+                        "insert into image(id, patientId, originalImage, deleteflag, createby, createtime, updatetime, updateby) values(5, '9', 'e.png', '0', 'Clinic 2', '2026-12-18 10:04:00', '2026-12-18 10:04:00', 'Clinic 2')",
+                        // kp6: Clinic 2's X-ray on patient 2 that this app never changed: not offered
+                        "insert into image(id, patientId, originalImage, deleteflag, createby, createtime, updatetime, updateby) values(6, '2', 'f.png', '0', 'Clinic 2', '2026-12-18 08:00:00', '2026-12-18 08:30:00', 'Clinic 2')" })
+                        using (var cmd = c.CreateCommand()) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+                }
+                var lib3 = new KpLibrary(kp, new LocalLibrary(data), new Settings());
+                var tf = lib3.TouchedFromOtherLogins("Dr. Yahia");
+                var g3 = tf.FirstOrDefault(r => r.ImageId == "kp3");
+                check(g3 != null && g3.NowPid == "2" && g3.BackPid == "9" && !g3.Sure, "put back: another clinic's X-ray this app filed into this PC's patient is found, with the retake's patient as the guess");
+                check(!tf.Any(r => r.ImageId == "kp4" || r.ImageId == "kp5" || r.ImageId == "kp6"), "put back: this PC's own X-rays, other clinics' own patients and untouched X-rays are not offered");
+                check(lib3.TouchedFromOtherLogins("").Count == 0, "put back: without this PC's KP login nothing is guessed from KP's records");
             }
             finally { dd.GetSetMethod(true).Invoke(null, new object[] { before }); }
         }
