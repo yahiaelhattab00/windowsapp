@@ -3,14 +3,14 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `6542f05` · 2026-12-23
+Commit: `9623b31` · 2026-12-24
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
 | Elhattab Before After | `BeforeAfter/` | 1.2.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.2.0 |
-| ElhattabPortals | `ClinicBrowser/` | 1.8.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | The buttons at the side now show their names under the icons. |
+| ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab X-Ray | `XRay/` | 3.3.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Clicks no longer wait while X-rays are being sent online. The sending now goes on when nobody is using the PC. |
@@ -256,6 +256,7 @@ Runs on pushes to: main, 'xray-*'
 | `SelfTest.cs` | Self-test (ElhattabPortals.exe --selftest folder): opens the real window on a made-up page served by this PC and checks updates in an Arabic folder, settings recovery, pop-ups, Messages while minimised, links opened l... |
 | `ToastForm.cs` | 1 at 100 % display size, 1.5 at 150 %... (the text already grows by itself). |
 | `Updater.cs` | Checks GitHub Releases, downloads + verifies the zip, and swaps the files when the app restarts. |
+| `WhatsApp.cs` | WhatsApp inside the app (1.9.0): every WhatsApp button of the clinic page opens the chat here, message already written, instead of the PC's browser. It is WhatsApp's own website (web.whatsapp.com), linked to the phone... |
 
 ## `Montage/`
 
@@ -310,6 +311,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-24 Portals 1.9.0: WhatsApp inside the app
+- 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Before After 1.2.0: the doctor's name in a clear font, no light passing over it
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Merge main (crash reports, 1.0.1) into Before After 1.1.0
@@ -323,5 +326,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Hints: names stay inside the side rail, Full screen button no longer cut off
 - 2026-12-23 Hints: names under the icon buttons (X-Ray 3.3.0, Portals 1.8.0)
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 3.2.2: every patient's X-rays go online at full size, high quality
-- 2026-12-23 Phone copy test: a missing file, not an empty path
