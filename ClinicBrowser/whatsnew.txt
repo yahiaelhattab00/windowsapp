@@ -1,2 +1,3 @@
-The buttons at the side now show their names under the icons.
-The clinic app inside also has hints: a line that explains each screen, and a small "?" beside the features.
+WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser.
+The first time, scan the code with the clinic's phone: WhatsApp > Linked devices > Link a device.
+Press Send in the chat, then Back to return to the patient.

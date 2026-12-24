@@ -45,6 +45,7 @@ namespace ElhattabPortals
         public string BoardName { get; set; }
         public string BoardToken { get; set; }
         public string LaunchId { get; set; }          // changes on every normal start: the website sign-in is cleared when it changes
+        public bool WaUsed { get; set; }              // WhatsApp was opened in the app on this PC: start it early
         public int BoardSeen { get; set; }
         public int IdleMinutes { get; set; } = 0;        // sign out after this many idle minutes (0 = never: stays signed in until the app is closed)
         public bool IdleOff1 { get; set; }               // idle sign-out was switched off once for every existing PC (v1.2.2)

@@ -32,7 +32,7 @@ function post(o) { try { wv.postMessage(o); } catch (e) {} }
 /* ------------------------------------------------------------------ helpers */
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-var P = { msg: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+var P = { wa: '<path d="M3.5 20.5l1.3-4.4A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.8-2.2-1.1-.9.9c-1-.4-2-1.4-2.4-2.4l.9-.9L10.8 7.5z"/>', msg: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', back: 'M15 18l-6-6 6-6', fwd: 'M9 18l6-6-6-6', reload: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', dl: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', min: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' };
@@ -67,11 +67,11 @@ function renderToolbar() {
   a.title = t && t.host ? t.host : '';
   // header line and rail, like Elhattab X-Ray
   $('pgTitle').textContent = S.adminOpen ? 'Admin' : (nm || 'Elhattab Dental Clinic');
-  $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : (S.who ? 'Signed in as ' + S.who : 'Elhattab Dental Clinic'));
+  $('pgSub').textContent = S.adminOpen ? 'Settings for this PC' : (t && t.offline ? 'Waiting for the internet to come back' : t && t.title === 'WhatsApp' && !t.offline ? 'Press Send in the chat, then Back to return to the patient' : (S.who ? 'Signed in as ' + S.who : 'Elhattab Dental Clinic'));
   $('bMin').hidden = $('bClose').hidden = !S.full;
   $('bFull').title = S.full ? 'Leave full screen (F11)' : 'Full screen (F11)';
-  $('spText').textContent = b && t && b.id === t.id ? 'Opening Messages…' : 'Opening the clinic app…';
-  $('bHome').className = 'rb' + (!S.adminOpen && t && !(b && b.id === t.id) ? ' on' : '');
+  $('spText').textContent = b && t && b.id === t.id ? 'Opening Messages…' : t && t.title === 'WhatsApp' ? 'Opening WhatsApp…' : 'Opening the clinic app…';
+  $('bHome').className = 'rb' + (!S.adminOpen && t && !(b && b.id === t.id) && t.title !== 'WhatsApp' ? ' on' : '');
   $('bGear').className = 'rb' + (S.adminOpen ? ' on' : '');
   $('ver').textContent = S.version ? 'v' + S.version : '';
   var u = $('bUpd'), s = S.upd.state;
@@ -81,8 +81,11 @@ function renderToolbar() {
   u.textContent = s === 'ready' ? 'Update ready – restart' : 'Updating...';
 }
 function boardTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title === 'Messages') return S.tabs[i]; return null; }
-function mainTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title !== 'Messages') return S.tabs[i]; return null; }
+function waTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title === 'WhatsApp') return S.tabs[i]; return null; }
+function mainTab() { for (var i = 0; i < S.tabs.length; i++) if (S.tabs[i].title !== 'Messages' && S.tabs[i].title !== 'WhatsApp') return S.tabs[i]; return null; }
 function renderMsg() {
+  var w = waTab(), wc = $('waCnt'); $('bWa').hidden = !w;
+  if (w) { $('bWa').className = 'rb' + (S.active === w.id && !S.adminOpen ? ' on' : ''); wc.hidden = !(w.badge > 0); wc.textContent = w.badge > 99 ? '99+' : String(w.badge || ''); }
   var b = boardTab(), btn = $('bMsg'), c = $('msgCnt'); btn.hidden = !b; if (!b) return;
   btn.className = 'rb' + (S.active === b.id && !S.adminOpen ? ' on' : '');
   c.hidden = !(b.badge > 0); c.textContent = b.badge > 99 ? '99+' : String(b.badge || '');
@@ -100,6 +103,8 @@ function setupToolbar() {
   $('brand').onclick = function () { var m = mainTab(); if (m && S.active !== m.id) goTab(m); post({ a: 'home' }); };
   $('bMsg').querySelector('.mi').innerHTML = svg('msg');
   $('bMsg').onclick = function () { var b = boardTab(); if (!b) return; goTab(S.active === b.id ? mainTab() : b); };
+  $('bWa').querySelector('.mi').innerHTML = svg('wa');
+  $('bWa').onclick = function () { var w = waTab(); if (!w) return; goTab(S.active === w.id ? mainTab() : w); };
   $('bFull').onclick = function () { post({ a: 'full' }); };
   $('bGear').onclick = function () { post({ a: 'gear' }); };
   $('bUpd').onclick = function () { post({ a: 'applyUpdate' }); };

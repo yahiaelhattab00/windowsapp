@@ -18,7 +18,7 @@ namespace ElhattabPortals
         // the side rail and its gap on the left, the header line on top, and 6 px inside the rounded page card (#frame).
         // Keep in step with --padl, --headh, --padr and --padb in ui/style.css.
         const int LeftCss = 110 + 6, TopCss = 72 + 6, RightCss = 18 + 6, BottomCss = 14 + 6;
-        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline, Ready; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
+        class Tab { public string Id; public LinkItem Link; public WebView2 View; public bool Loading, Offline, Ready; public int Fails; public System.Windows.Forms.Timer Auto; public int Recoveries; public bool IsBoard, IsWa; public int Unread; public DateTime RecoverStart = DateTime.MinValue; }
 
         readonly AppConfig cfg = AppConfig.Load();
         readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -63,6 +63,7 @@ namespace ElhattabPortals
                 if (adminOpen) return "Admin";
                 if (active == null) return "Start";
                 if (active.IsBoard) return "Messages";
+                if (active.IsWa) return "WhatsApp";
                 try { return "page " + (ser.Deserialize<string>(await active.View.CoreWebView2.ExecuteScriptAsync("window.BOOT&&String(BOOT.app||'')||''")) ?? ""); } catch { return "page"; }
             };
             ElhattabSuggest.Suggest.Start("portals", Updater.CurrentText);
@@ -118,7 +119,7 @@ namespace ElhattabPortals
                 var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                 cfg.WinX = b.X; cfg.WinY = b.Y; cfg.WinW = b.Width; cfg.WinH = b.Height;
                 cfg.WinMax = WindowState == FormWindowState.Maximized;
-                if (active != null) cfg.LastTab = active.Link.Url;
+                if (active != null) cfg.LastTab = active.IsWa ? "" : active.Link.Url;
                 cfg.Save();
             }
             catch { }
@@ -233,6 +234,7 @@ namespace ElhattabPortals
             var _ = PullShared();
             StartUpdates();
             StartBoardTimer();
+            WarmWa();
             var ok = new System.Windows.Forms.Timer { Interval = 8000 };
             ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); };      // still running after 8 seconds = the update is good
             ok.Start();
@@ -283,11 +285,19 @@ namespace ElhattabPortals
                 Controls.Add(bt.View);
                 tabs.Add(bt);
             }
+            if (cfg.Links.Count > 0)
+            {
+                var wt = new Tab { Id = "t" + (++n), Link = new LinkItem("WhatsApp", "about:whatsapp"), IsWa = true };      // WhatsApp.cs
+                wt.View = new WebView2 { Visible = false };
+                Controls.Add(wt.View);
+                tabs.Add(wt);
+            }
             LayoutViews();
             active = tabs.Find(x => x.Link.Url == keepUrl) ?? (tabs.Count > 0 ? tabs[0] : null);
             if (listed != null) listed();                                  // the rail shows the tabs straight away, before the website answers
             foreach (var t in tabs.ToArray())
             {
+                if (t.IsWa && t != active) continue;                       // starts when it is first used
                 var tt = t; var slow = new System.Windows.Forms.Timer { Interval = 15000 };     // a slow website: show whatever is there
                 slow.Tick += (s, e) => { slow.Stop(); slow.Dispose(); MarkReady(tt); }; slow.Start();
                 await StartView(tt);
@@ -314,6 +324,7 @@ namespace ElhattabPortals
         async Task StartView(Tab t)
         {
             if (t.IsBoard) { await StartBoardView(t); return; }
+            if (t.IsWa) { await StartWaView(t); return; }
             try
             {
                 await t.View.EnsureCoreWebView2Async(env);
@@ -333,7 +344,7 @@ namespace ElhattabPortals
                 {
                     Uri u;
                     if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out u)) return;
-                    if (u.Scheme == "tel" || u.Scheme == "mailto" || u.Scheme == "sms" || u.Scheme == "whatsapp") { e.Cancel = true; OpenExternal(e.Uri); return; }
+                    if (u.Scheme == "tel" || u.Scheme == "mailto" || u.Scheme == "sms" || u.Scheme == "whatsapp") { e.Cancel = true; OpenLink(e.Uri); return; }
                     if (u.Scheme != "data") t.Offline = false;
                     t.Loading = true; PushTab(t);
                 };
@@ -369,7 +380,7 @@ namespace ElhattabPortals
                 {
                     e.Handled = true;
                     if (string.IsNullOrEmpty(e.Uri) || e.Uri == "about:blank") { var _ = BlankWindow(e); return; }
-                    OpenExternal(e.Uri);
+                    OpenLink(e.Uri);
                 };
                 cw.WebMessageReceived += (s, e) =>
                 {
@@ -397,7 +408,7 @@ namespace ElhattabPortals
                 w.CoreWebView2.NavigationStarting += (s, a) =>
                 {
                     if (a.Uri == "about:blank" || a.Uri == "") return;
-                    a.Cancel = true; OpenExternal(a.Uri); close();
+                    a.Cancel = true; OpenLink(a.Uri); close();
                 };
                 w.CoreWebView2.WindowCloseRequested += (s, a) => close();
                 e.NewWindow = w.CoreWebView2;
@@ -416,7 +427,7 @@ namespace ElhattabPortals
             try { Uri u; if (!t.IsBoard && !t.Offline && Uri.TryCreate(t.View.CoreWebView2.Source, UriKind.Absolute, out u) && u.Scheme.StartsWith("http")) host = u.Host; } catch { }
             Send(new Dictionary<string, object> {
                 { "t", "tab" }, { "id", t.Id }, { "loading", t.Loading }, { "offline", t.Offline }, { "host", host }, { "badge", BadgeOf(t) },
-                { "canBack", t.View.CoreWebView2.CanGoBack && !t.Offline }, { "canForward", t.View.CoreWebView2.CanGoForward } });
+                { "canBack", t.IsWa || t.View.CoreWebView2.CanGoBack && !t.Offline }, { "canForward", t.View.CoreWebView2.CanGoForward } });
         }
 
         // "(3) Assistant" or "[3] Assistant" in the page title -> 3
@@ -464,15 +475,16 @@ namespace ElhattabPortals
                     {
                         active = t; ShowActive();
                         if (t.IsBoard) { cfg.BoardSeen = Math.Max(cfg.BoardSeen, boardMax); cfg.Save(); t.Unread = 0; var pb = BoardPoll(); }
+                        if (t.IsWa) { var sw = StartWaView(t); }
                         PushTab(t);
                     }
                     break;
-                case "back": if (cw != null && cw.CanGoBack) cw.GoBack(); break;
+                case "back": if (active != null && active.IsWa) LeaveWa(); else if (cw != null && cw.CanGoBack) cw.GoBack(); break;
                 case "forward": if (cw != null && cw.CanGoForward) cw.GoForward(); break;
                 case "reload":
-                    if (cw != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.Link.Url); } else cw.Reload(); }
+                    if (cw != null) { if (active.Offline) { active.Offline = false; cw.Navigate(active.IsWa ? waWanted ?? WaBase : active.Link.Url); } else cw.Reload(); }
                     break;
-                case "home": if (cw != null) { active.Offline = false; cw.Navigate(active.IsBoard ? "https://app.local/board.html" : active.Link.Url); } break;
+                case "home": if (cw != null) { active.Offline = false; cw.Navigate(active.IsBoard ? "https://app.local/board.html" : active.IsWa ? WaBase : active.Link.Url); } break;
                 case "full": ToggleFull(); break;
                 case "min": WindowState = FormWindowState.Minimized; break;
                 case "close": Close(); break;
@@ -966,7 +978,7 @@ namespace ElhattabPortals
         {
             try
             {
-                var t = tabs.Find(x => !x.IsBoard); if (t == null || t.View.CoreWebView2 == null) return;
+                var t = tabs.Find(x => !x.IsBoard && !x.IsWa); if (t == null || t.View.CoreWebView2 == null) return;
                 adminOpen = false; active = t; ShowActive(); t.Offline = false;
                 t.View.CoreWebView2.Navigate(AppConfig.OneAppUrl + "?app=file&pid=" + pid);
                 PushTab(t);
@@ -1044,17 +1056,18 @@ namespace ElhattabPortals
             try
             {
                 try { if (toast != null && !toast.IsDisposed) toast.Clear(); } catch { }
+                if (active != null && active.IsWa) LeaveWa();                 // nobody is here: do not leave the chats on the screen
                 if (!string.IsNullOrEmpty(cfg.BoardToken))
                 {
                     try { await BoardCall("board_logout", new Dictionary<string, object> { { "pc", Environment.MachineName } }); } catch { }
                     cfg.BoardToken = ""; cfg.Save(); SendWho();
                 }
                 foreach (var t in tabs.ToArray())
-                    if (!t.IsBoard && !t.Offline && t.View.CoreWebView2 != null)
+                    if (!t.IsBoard && !t.IsWa && !t.Offline && t.View.CoreWebView2 != null)
                         try { await t.View.CoreWebView2.ExecuteScriptAsync("window.postMessage({clinicOut:1},'*')"); } catch { }
                 await Task.Delay(700);
                 foreach (var t in tabs.ToArray())
-                    if (!t.IsBoard && t.View.CoreWebView2 != null) try { t.View.CoreWebView2.Reload(); } catch { }
+                    if (!t.IsBoard && !t.IsWa && t.View.CoreWebView2 != null) try { t.View.CoreWebView2.Reload(); } catch { }
                 var bt = BoardTab(); if (bt != null) { bt.Unread = 0; PushTab(bt); }
                 await BoardShowState(null);
             }

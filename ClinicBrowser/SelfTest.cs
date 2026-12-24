@@ -123,6 +123,9 @@ namespace ElhattabPortals
                     for (int i = 1; i <= NewestId; i++) msgs.Append(i > 1 ? "," : "").Append("{\"id\":" + i + ",\"t\":\"21 Dec 10:0" + i + "\",\"from\":\"Assistant\",\"to\":\"Everyone\",\"text\":\"Made-up note " + i + "\",\"done\":" + (i == 1 ? "true,\"doneBy\":\"Doctor\"" : "false") + ",\"urgent\":" + (i == 2 ? "true" : "false") + ",\"remind\":0,\"seen\":[]}");
                     body = "{\"ok\":true,\"me\":\"Doctor\",\"msgs\":[" + msgs + "],\"names\":[\"Assistant\",\"Doctor\"],\"sessions\":[]}";
                 }
+                else if (c.Request.Url.AbsolutePath.StartsWith("/wa"))      // a made-up WhatsApp: opens a chat by address, or by a clicked whatsapp:// link like the real one
+                    body = "<!doctype html><title>(2) WhatsApp</title><body style='font:20px Segoe UI;padding:40px'><div id='pane-side'>Chats</div><div id='main'><h1 id='ph'></h1><div contenteditable='true' id='box'></div></div><script>window.loads=1;function chat(u){var p=new URL(u).searchParams;ph.textContent=p.get('phone')||'';box.textContent=p.get('text')||''}"
+                         + "chat(location.href);document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a');if(a&&a.href.indexOf('whatsapp://send')===0&&!window.dead){e.preventDefault();setTimeout(function(){chat(a.href.replace('whatsapp://send','http://x/'))},300)}else if(a&&a.href.indexOf('whatsapp://send')===0)e.preventDefault()})</script>";
                 else
                 {
                     Thread.Sleep(4000);                                    // a slow website, so the "Opening..." card can be seen
@@ -140,7 +143,7 @@ namespace ElhattabPortals
 
         internal async Task TestSteps()
         {
-            SelfTest.Check("tabs listed before the website answers", await Until(() => tabs.Count == 2, 30) && !tabs[0].Ready);
+            SelfTest.Check("tabs listed before the website answers", await Until(() => tabs.Count == 3, 30) && !tabs[0].Ready);
             var main = tabs[0];
             await Until(() => main.View.CoreWebView2 != null, 20); await Task.Delay(1500); SelfTest.Shot("1-opening");
             SelfTest.Check("page shown once it is there", await Until(() => main.Ready && main.View.Visible && !main.Loading, 40));
@@ -158,9 +161,30 @@ namespace ElhattabPortals
             using (var sf = new ElhattabSuggest.SuggestForm("page")) { sf.TopMost = true; sf.Show(this); await Task.Delay(800); SelfTest.Shot("2b-suggest"); sf.Close(); }
 
             // "Save + WhatsApp": an empty window that gets its address a second later
-            await main.View.CoreWebView2.ExecuteScriptAsync("window.mark=1;var w=window.open('about:blank','_blank');window.gotWin=!!w;setTimeout(function(){w.location.href='https://wa.me/201?text=hi'},1000)");
-            bool wa = await Until(() => { lock (SelfTest.Opened) return SelfTest.Opened.Count > 0; }, 15);
-            SelfTest.Check("a link given late to an empty window opens outside", wa && SelfTest.Opened[0].StartsWith("https://wa.me/201"), wa ? SelfTest.Opened[0] : await main.View.CoreWebView2.ExecuteScriptAsync("String(window.gotWin)"));
+            await main.View.CoreWebView2.ExecuteScriptAsync("window.mark=1;var w=window.open('about:blank','_blank');window.gotWin=!!w;setTimeout(function(){w.location.href='https://example.com/late'},1000)");
+            bool late = await Until(() => { lock (SelfTest.Opened) return SelfTest.Opened.Count > 0; }, 15);
+            SelfTest.Check("a link given late to an empty window opens outside", late && SelfTest.Opened[0] == "https://example.com/late", late ? SelfTest.Opened[0] : await main.View.CoreWebView2.ExecuteScriptAsync("String(window.gotWin)"));
+
+            // WhatsApp inside the app: right number and words, no browser, quick the second time, never the wrong chat
+            SelfTest.Check("WhatsApp links are understood", WaQuery("https://wa.me/201?text=a%20b") == "phone=201&text=a%20b" && WaQuery("https://wa.me/?text=a") == "text=a" && WaQuery("whatsapp://send?phone=+201&text=a") == "phone=201&text=a" && WaQuery("https://wa.me/message/X1") == null && WaQuery("https://example.com/send?phone=1") == null);
+            var wt = WaTab();
+            Func<Task<string>> chat = async () => { try { return ser.Deserialize<string>(await wt.View.CoreWebView2.ExecuteScriptAsync("ph.textContent+'|'+box.textContent+'|'+(window.stay||0)")) ?? ""; } catch { return ""; } };
+            Func<string, Task<string>> chatIs = async want => { string g = ""; for (int i = 0; i < 60; i++) { g = await chat(); if (g == want) break; await Task.Delay(200); } return g; };
+            await main.View.CoreWebView2.ExecuteScriptAsync("window.open('https://wa.me/201?text='+encodeURIComponent('😊 أهلًا Test one & two'),'_blank')");
+            string g1 = await chatIs("201|😊 أهلًا Test one & two|0");
+            SelfTest.Check("WhatsApp opens inside the app with the message", g1 == "201|😊 أهلًا Test one & two|0" && active == wt && wt.View.Visible && SelfTest.Opened.Count == 1, g1);
+            await Task.Delay(1200); SelfTest.Shot("2c-whatsapp");
+            SelfTest.Check("unread chats counted on the button", await shell.CoreWebView2.ExecuteScriptAsync("document.getElementById('waCnt').textContent+document.getElementById('bWa').className") == "\"2rb on\"");
+            await wt.View.CoreWebView2.ExecuteScriptAsync("window.stay=1");
+            await OpenWa("phone=202&text=Second%20message"); string g2 = await chatIs("202|Second message|1");
+            SelfTest.Check("the next chat opens without loading WhatsApp again", g2 == "202|Second message|1", g2);
+            await OpenWa("phone=203&text=Second%20message"); string g3 = await chatIs("203|Second message|0");
+            SelfTest.Check("same words left in another chat: opened by its address", g3 == "203|Second message|0", g3);
+            await wt.View.CoreWebView2.ExecuteScriptAsync("window.stay=1;window.dead=1");
+            await OpenWa("phone=204&text=Fourth%20message"); string g4 = await chatIs("204|Fourth message|0");
+            SelfTest.Check("quick way does nothing: opened by its address", g4 == "204|Fourth message|0", g4);
+            OnShellMessage("{\"a\":\"back\"}"); await Task.Delay(500);
+            SelfTest.Check("Back returns to the same patient page", active == main && main.View.Visible && await main.View.CoreWebView2.ExecuteScriptAsync("window.mark") == "1");
 
             OnShellMessage("{\"a\":\"full\"}"); await Task.Delay(1500); SelfTest.Shot("3-full-screen");
             SelfTest.Check("full screen buttons shown", await shell.CoreWebView2.ExecuteScriptAsync("!document.getElementById('bMin').hidden&&!document.getElementById('bClose').hidden") == "true");

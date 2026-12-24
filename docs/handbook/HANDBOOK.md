@@ -12,7 +12,7 @@ which is rebuilt from the code after every push. The clinic web app (app.elhatta
 | **Elhattab X-Ray** | `XRay/` + `XRaySensor/` | X-ray viewer, patient list and sensor capture for the X-ray PCs, working on KP Dental's own database. Includes **Hataba**, the AI assistant (a little tooth with loupes), and the sensor service `ElhattabSensor.exe`. | `xr-v…` |
 | Hataba's trainer | `XRay/trainer/` | Python (PyTorch) that trains Hataba's X-ray brain on the doctor's labelled X-rays (Colab notebooks or a clinic PC) | not released; tested by `hataba-trainer.yml` |
 | KP Sensor Helper | `KPHelper/` | Tray app that keeps KP Dental's sensor open and shows new X-rays full screen | `kp-v…` |
-| Elhattab Portals | `ClinicBrowser/` | Browser-style window with the clinic portals as tabs. `server_AppLinks.gs` goes in the clinic's Apps Script project to share the tab list between PCs | `v…` (the "latest" release) |
+| Elhattab Portals | `ClinicBrowser/` | Browser-style window with the clinic portals as tabs. `server_AppLinks.gs` goes in the clinic's Apps Script project to share the tab list between PCs. Opens WhatsApp Web inside the app (1.9+, `WhatsApp.cs`; each PC is linked once from the clinic phone, Linked devices; the link is kept in `%APPDATA%\ElhattabPortals\WebView2`) | `v…` (the "latest" release) |
 | Elhattab Montage | `Montage/` | Puts 1–12 photos into one picture | `mt-v…` |
 | Elhattab Before After | `BeforeAfter/` | Before/after pictures and loop films for the clinic TV (Gold Line design) | `ba-v…` |
 | iPad page | `docs/app-q7k2m9x4/` | Full-screen home-screen page that opens the clinic app | GitHub Pages |
