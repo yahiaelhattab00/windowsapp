@@ -183,6 +183,8 @@ namespace ElhattabPortals
             await wt.View.CoreWebView2.ExecuteScriptAsync("window.stay=1;window.dead=1");
             await OpenWa("phone=204&text=Fourth%20message"); string g4 = await chatIs("204|Fourth message|0");
             SelfTest.Check("quick way does nothing: opened by its address", g4 == "204|Fourth message|0", g4);
+            wt.View.CoreWebView2.Navigate("https://web.whatsapp.com/send?phone=201000000000&text=hi"); await Task.Delay(25000); SelfTest.Shot("probe");
+            SelfTest.Check("PROBE", true, wt.View.CoreWebView2.Source + " | " + await wt.View.CoreWebView2.ExecuteScriptAsync("document.title+' | '+document.querySelectorAll('canvas').length+' canvas | '+document.body.innerText.slice(0,500)"));
             OnShellMessage("{\"a\":\"back\"}"); await Task.Delay(500);
             SelfTest.Check("Back returns to the same patient page", active == main && main.View.Visible && await main.View.CoreWebView2.ExecuteScriptAsync("window.mark") == "1");
 
