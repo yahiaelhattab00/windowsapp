@@ -44,10 +44,10 @@ namespace ElhattabXRay
         public static Font F(string family, float size, FontStyle style) { return new Font(family, size * Zoom, style); }
 
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
-        /// <summary>Dark scroll bars on a scrolling panel in the dark theme (they stayed white).</summary>
-        public static void DarkBars(Control c)
+        /// <summary>Dark scroll bars on a scrolling panel in the dark theme (they stayed white), or always (the viewer is dark in the light theme too).</summary>
+        public static void DarkBars(Control c, bool always = false)
         {
-            if (Dark) c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+            if (Dark || always) c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
         }
 
         public static void SetZoom(int percent)
@@ -420,7 +420,7 @@ namespace ElhattabXRay
         }
         string caption;
         /// <summary>Hints: the button's name right under its icon (call it before the window is scaled).</summary>
-        public RailButton Named(string name) { caption = name; Size = new Size(76, 54); return this; }
+        public RailButton Named(string name) { caption = name; Size = new Size(70, 54); return this; }     // narrower than the bar, or it covers the bar's edge
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
@@ -431,7 +431,7 @@ namespace ElhattabXRay
             var box = new RectangleF(2, 2, Width - 5, Height - 5);
             if (caption != null)
             {
-                float h = Height * 34 / 54f, w = Width * 58 / 76f;
+                float h = Height * 34 / 54f, w = Width * 58 / 70f;
                 box = new RectangleF((Width - w) / 2, 0.5f, w, h - 1);
                 TextRenderer.DrawText(g, caption, Theme.Caps, new Rectangle(0, (int)h, Width, Height - (int)h), Active && Pic == null ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
@@ -534,19 +534,42 @@ namespace ElhattabXRay
         }
     }
 
+    /// <summary>A text box with a grey hint in it while it is empty ("Phone number"), with the cursor in it too.
+    /// Drawn here: a hint painted behind the box is never seen, and Windows' own one is nearly invisible in the dark theme.</summary>
+    public class HintBox : TextBox
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool HideCaret(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowCaret(IntPtr h);
+        string hint = ""; bool empty = true;
+        public string Hint { get { return hint; } set { hint = value ?? ""; Invalidate(); } }
+        protected override void OnTextChanged(EventArgs e)
+        {
+            if (empty != (TextLength == 0)) { empty = !empty; Invalidate(); }
+            base.OnTextChanged(e);
+        }
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x000F || hint == "" || TextLength > 0) return;      // WM_PAINT
+            var f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | (Multiline ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine)
+                | (RightToLeft == RightToLeft.Yes ? TextFormatFlags.Right | TextFormatFlags.RightToLeft : TextFormatFlags.Left);
+            HideCaret(Handle);
+            using (var g = CreateGraphics()) TextRenderer.DrawText(g, hint, Font, new Rectangle(1, 0, Width - 2, Height), Theme.Mix(BackColor, ForeColor, 0.6), f);
+            ShowCaret(Handle);
+        }
+    }
+
     /// <summary>Rounded search field with a magnifier and a shortcut hint.</summary>
     public class SearchBox : Card
     {
-        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
+        public readonly HintBox Box = new HintBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
         readonly Label hint = new Label { Text = "Ctrl K", AutoSize = true, Font = Theme.Small };
-        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
         public SearchBox(string placeholder)
         {
             Radius = 26; Height = 54; Padding = new Padding(0);
             Controls.Add(Box); Controls.Add(hint);
             Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam;
-            // Windows' own hint inside the box, shown with the cursor in it too (a label behind the box was never seen)
-            Box.HandleCreated += (s, e) => SendMessage(Box.Handle, 0x1501, (IntPtr)1, placeholder);
+            Box.Hint = placeholder;
             Resize += (s, e) => Layout_();
         }
         void Layout_()

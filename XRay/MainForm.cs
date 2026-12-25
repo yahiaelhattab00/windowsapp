@@ -996,7 +996,7 @@ namespace ElhattabXRay
 
         static Label MiniStat(Panel host, int col, string caption)
         {
-            var v = new Label { Font = Theme.F("Segoe UI Semibold", 12.5f), ForeColor = Theme.Text, BackColor = Theme.Field, TextAlign = ContentAlignment.BottomCenter, AutoSize = false };
+            var v = new Label { Font = Theme.F("Segoe UI Semibold", 11.5f), ForeColor = Theme.Text, BackColor = Theme.Field, TextAlign = ContentAlignment.BottomCenter, AutoSize = false };
             var c = new Label { Text = caption, Font = Theme.Small, ForeColor = Theme.Dim, BackColor = Theme.Field, TextAlign = ContentAlignment.TopCenter, AutoSize = false };
             host.Controls.Add(v); host.Controls.Add(c);
             host.Resize += (s, e) =>

@@ -130,8 +130,6 @@ namespace ElhattabXRay
             nothing.Text = "No setting matches \u201c" + find.Box.Text.Trim() + "\u201d.";
             try { body.AutoScrollPosition = Point.Empty; } catch { }
             Arrange();
-            // the scroll bar may have come or gone
-            Arrange();
         }
 
         /// <summary>The cards on show: every card, a topic's cards, or those with something the search found.</summary>
@@ -737,24 +735,25 @@ namespace ElhattabXRay
             try
             {
                 const int gap = 18;
-                int avail = body.ClientSize.Width - 4;
                 var shown = Shown(); bool everything = shown.Count == cards.Count;
-                int n = avail >= 1150 ? 3 : avail >= 760 ? 2 : 1;
-                if (n == 3 && threeCols == null) n = 2;
-                if (!everything) n = Math.Max(1, Math.Min(n, shown.Count));
-                int w = (avail - gap * (n - 1)) / n;
-                if (n == 1) w = Math.Min(w, Theme.Z(860));                 // one card across a wide screen: its switches would be too far from their names
-                foreach (var c in cards) { bool on = shown.Contains(cards.IndexOf(c)); if (c.Showing != on) { c.Showing = on; c.Visible = on; } }
-                nothing.Visible = shown.Count == 0;
-                var heights = new int[n];
-                var cols = new List<int>[n];
-                for (int i = 0; i < n; i++) cols[i] = new List<int>();
-                if (n == 3 && everything) for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]);
-                else
+                int n = 1, w = 0; List<int>[] cols = null;
+                // first without a scroll bar, then with room for one when the cards don't fit (all of them never do).
+                // Worked out here and not read from the bar on the page, which still belongs to the cards shown before.
+                for (int bar = everything ? 1 : 0; bar < 2; bar++)
                 {
+                    int avail = body.Width - 4 - bar * SystemInformation.VerticalScrollBarWidth;
+                    n = avail >= 1150 ? 3 : avail >= 760 ? 2 : 1;
+                    if (n == 3 && threeCols == null) n = 2;
+                    if (!everything) n = Math.Max(1, Math.Min(n, shown.Count));
+                    w = (avail - gap * (n - 1)) / n;
+                    if (n == 1) w = Math.Min(w, Theme.Z(860));             // one card across a wide screen: its switches would be too far from their names
+                    var heights = new int[n];
+                    cols = new List<int>[n];
+                    for (int i = 0; i < n; i++) cols[i] = new List<int>();
+                    if (n == 3 && everything) { for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]); break; }
                     // one or two columns: Hataba's card first, so it's never at the far bottom
                     int hi = hatabaCard != null ? cards.IndexOf(hatabaCard) : -1;
-                    var order = shown;
+                    var order = shown.ToList();
                     if (everything && hi > 0) { order.Remove(hi); order.Insert(0, hi); }
                     foreach (var i in order)
                     {
@@ -762,9 +761,12 @@ namespace ElhattabXRay
                         int k = Array.IndexOf(heights, heights.Min());
                         cols[k].Add(i); heights[k] += h + gap;
                     }
+                    if (heights.Max() - gap <= body.Height) break;
                 }
                 int sx = body.AutoScrollPosition.X, sy = body.AutoScrollPosition.Y;
                 body.SuspendLayout();
+                foreach (var c in cards) { bool on = shown.Contains(cards.IndexOf(c)); if (c.Showing != on) { c.Showing = on; c.Visible = on; } }
+                nothing.Visible = shown.Count == 0;
                 for (int k = 0; k < n; k++)
                 {
                     int y = 0;
@@ -778,8 +780,70 @@ namespace ElhattabXRay
                     }
                 }
                 body.ResumeLayout();
+                SyncBars();
             }
             finally { arranging = false; }
+        }
+
+        bool syncing;
+        /// <summary>The cards are often placed while the page itself is being laid out (a scroll bar came or went), and Windows Forms
+        /// forgets a layout asked for then: the scroll bar stayed as it was for the cards shown before. So it is asked again right after.</summary>
+        void SyncBars()
+        {
+            if (syncing || !body.IsHandleCreated) return;
+            syncing = true;
+            body.BeginInvoke((Action)(() => { syncing = false; if (!body.IsDisposed) body.PerformLayout(); }));
+        }
+
+        // ------------------------------------------------------------------ build check
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int what);
+        /// <summary>Build check: ElhattabXRay.exe --selftest-settings &lt;folder&gt;. Every card is in a topic; every topic and the search, on a big and a small
+        /// screen, scroll when their cards don't fit and only then, and never sideways. Writes report.txt, exit code 0 = passed.</summary>
+        public static int SelfTest(string folder)
+        {
+            var log = new List<string>(); int fails = 0;
+            Action<bool, string> ok = (c, what) => { log.Add((c ? "ok   " : "FAIL ") + what); if (!c) fails++; };
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Theme.Use(false); Theme.SetZoom(100);
+                using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), ClientSize = new Size(900, 600), ShowInTaskbar = false })
+                {
+                    var p = new SettingsPage(new Settings()) { Dock = DockStyle.None };
+                    p.SetBounds(0, 0, 1790, 980);
+                    f.Controls.Add(p); f.Show();
+                    Action wait = () => { for (int i = 0; i < 6; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(5); } };
+                    wait(); p.Visible = true; p.BringToFront(); p.Refresh_(); wait();
+                    Action<string> check = what =>
+                    {
+                        wait();
+                        var on = p.cards.Where(c => c.Visible).ToList();
+                        int style = GetWindowLong(p.body.Handle, -16), top = p.body.AutoScrollPosition.Y;
+                        int bottom = on.Count == 0 ? 0 : on.Max(c => c.Bottom) - top, right = on.Count == 0 ? 0 : on.Max(c => c.Right);
+                        bool bar = (style & 0x200000) != 0, side = (style & 0x100000) != 0, need = bottom > p.body.Height;
+                        ok(bar == need && !side && right <= p.body.ClientSize.Width, what + ": " + on.Count + " cards, " + bottom + " of " + p.body.Height + " high, " + right + " of " + p.body.ClientSize.Width + " wide, scroll bar " + (bar ? "yes" : "no") + (side ? ", SIDEWAYS too" : ""));
+                    };
+                    check("opened");
+                    var seen = new HashSet<SetCard>();
+                    foreach (var size in new[] { new Size(1790, 980), new Size(1240, 660), new Size(1790, 980) })
+                    {
+                        p.Size = size;
+                        foreach (var t in Topics)
+                        {
+                            p.ShowTopic(t.Name); check(size.Width + " " + t.Name);
+                            var on = p.cards.Where(c => c.Visible).ToList();
+                            if (t.Cards.Length > 0) { ok(on.Count == t.Cards.Length, t.Name + ": all its cards show"); foreach (var c in on) seen.Add(c); }
+                        }
+                        p.find.Box.Text = "backup"; p.Filter(); check(size.Width + " search backup"); ok(p.cards.Any(c => c.Visible), "the search finds something");
+                        p.find.Box.Text = "zzzz"; p.Filter(); check(size.Width + " search nothing"); ok(p.nothing.Visible, "nothing found: says so");
+                        p.ShowTopic("All settings"); check(size.Width + " all again"); ok(p.cards.All(c => c.Visible), "every card is back");
+                    }
+                    ok(p.cards.All(c => seen.Contains(c)), "every card is in a topic: " + string.Join(", ", p.cards.Where(c => !seen.Contains(c)).Select(c => c.Title)));
+                }
+            }
+            catch (Exception ex) { ok(false, ex.ToString()); }
+            try { File.WriteAllLines(Path.Combine(folder, "report.txt"), log.Concat(new[] { fails == 0 ? "PASSED" : fails + " FAILED" })); } catch { return 2; }
+            return fails == 0 ? 0 : 1;
         }
 
         // ------------------------------------------------------------------ helpers
@@ -1232,13 +1296,12 @@ namespace ElhattabXRay
     /// <summary>Rounded text field (single line or several).</summary>
     public class Field : Panel
     {
-        public readonly TextBox Box;
-        string placeholder;
-        public string Placeholder { get { return placeholder; } set { placeholder = value; Invalidate(); Box.Invalidate(); } }
+        public readonly HintBox Box;
+        public string Placeholder { get { return Box.Hint; } set { Box.Hint = value; } }
         public Field(string text, bool multi)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Box = new TextBox { Text = text ?? "", BorderStyle = BorderStyle.None, Multiline = multi, BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.UiFont };
+            Box = new HintBox { Text = text ?? "", BorderStyle = BorderStyle.None, Multiline = multi, BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.UiFont };
             Height = multi ? 78 : 40; Width = 200;
             if (multi) Box.ScrollBars = ScrollBars.None;
             Controls.Add(Box);
@@ -1264,8 +1327,6 @@ namespace ElhattabXRay
                 using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
                 if (Box.Focused) using (var pen = new Pen(Theme.Accent, 1.5f)) g.DrawPath(pen, p);
             }
-            if (Box.Text == "" && !Box.Focused && !string.IsNullOrEmpty(placeholder))
-                TextRenderer.DrawText(g, placeholder, Theme.UiFont, new Point(Box.Left, Box.Top), Theme.Dim);
         }
     }
 

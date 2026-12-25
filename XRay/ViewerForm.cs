@@ -877,7 +877,7 @@ namespace ElhattabXRay
 
             // ---------------------------------------------------------- right strip and centre
             var right = new Panel { Dock = DockStyle.Right, Width = 150, BackColor = Theme.VBack, Padding = new Padding(10, 0, 0, 0) };
-            strip.BackColor = Theme.VBack;
+            strip.BackColor = Theme.VBack; Theme.DarkBars(strip, true);
             right.Controls.Add(strip);
             var centre = new Panel { Dock = DockStyle.Fill, BackColor = Theme.VBack, Padding = new Padding(12, 0, 0, 0) };
             centre.Controls.Add(canvas); centre.Controls.Add(info); BuildAskBar(); centre.Controls.Add(askBar);
