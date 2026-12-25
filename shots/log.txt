@@ -1,63 +1,63 @@
-2026-12-25 03:02:36 [v3.5.0] Logo refreshed for 3.5.0
-2026-12-25 03:02:39 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-25 03:02:39 [v3.5.0] Opening: window built after 3569 ms (data 586), shown after 3634 ms
-2026-12-25 03:02:40 [v3.5.0] App started
-2026-12-25 03:02:44 [v3.5.0] Driver check:
+2026-12-25 03:11:11 [v3.5.0] Logo refreshed for 3.5.0
+2026-12-25 03:11:13 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-25 03:11:14 [v3.5.0] Opening: window built after 5076 ms (data 2939), shown after 5211 ms
+2026-12-25 03:11:16 [v3.5.0] App started
+2026-12-25 03:11:19 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:03:05 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3472 B1835 L0 R0) for teeth 16: turned 0°
-2026-12-25 03:03:05 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3472 B1835 L0 R0), turn 0 — crowns turned to face the bite
-2026-12-25 03:03:25 [v3.5.0] App closed
-2026-12-25 03:03:33 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-25 03:03:33 [v3.5.0] Opening: window built after 323 ms (data 67), shown after 370 ms
-2026-12-25 03:03:33 [v3.5.0] Driver check:
+2026-12-25 03:11:37 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3472 B1835 L0 R0) for teeth 16: turned 0°
+2026-12-25 03:11:37 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3472 B1835 L0 R0), turn 0 — crowns turned to face the bite
+2026-12-25 03:11:58 [v3.5.0] App closed
+2026-12-25 03:12:05 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-25 03:12:06 [v3.5.0] Opening: window built after 393 ms (data 84), shown after 455 ms
+2026-12-25 03:12:06 [v3.5.0] App started
+2026-12-25 03:12:06 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:03:33 [v3.5.0] App started
-2026-12-25 03:04:26 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-25 03:04:26 [v3.5.0] Opening: window built after 314 ms (data 63), shown after 357 ms
-2026-12-25 03:04:26 [v3.5.0] App started
-2026-12-25 03:04:26 [v3.5.0] Driver check:
+2026-12-25 03:12:59 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-25 03:12:59 [v3.5.0] Opening: window built after 388 ms (data 85), shown after 446 ms
+2026-12-25 03:12:59 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:04:53 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-25 03:04:53 [v3.5.0] Opening: window built after 328 ms (data 62), shown after 373 ms
-2026-12-25 03:04:53 [v3.5.0] Driver check:
+2026-12-25 03:12:59 [v3.5.0] App started
+2026-12-25 03:13:26 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-25 03:13:26 [v3.5.0] Opening: window built after 381 ms (data 81), shown after 442 ms
+2026-12-25 03:13:26 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:04:53 [v3.5.0] App started
-2026-12-25 03:05:13 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3471 B1835 L0 R0) for teeth 16: turned 0°
-2026-12-25 03:05:13 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3471 B1835 L0 R0), turn 0 — crowns turned to face the bite
-2026-12-25 03:05:20 [v3.5.0] App closed
-2026-12-25 03:05:27 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-25 03:05:27 [v3.5.0] Opening: window built after 275 ms (data 74), shown after 312 ms
-2026-12-25 03:05:27 [v3.5.0] App started
-2026-12-25 03:05:27 [v3.5.0] Driver check:
+2026-12-25 03:13:26 [v3.5.0] App started
+2026-12-25 03:13:46 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3471 B1835 L0 R0) for teeth 16: turned 0°
+2026-12-25 03:13:46 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3471 B1835 L0 R0), turn 0 — crowns turned to face the bite
+2026-12-25 03:13:53 [v3.5.0] App closed
+2026-12-25 03:14:00 [v3.5.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-25 03:14:00 [v3.5.0] Opening: window built after 319 ms (data 95), shown after 364 ms
+2026-12-25 03:14:00 [v3.5.0] App started
+2026-12-25 03:14:00 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:05:51 [v3.5.0] Opening: window built after 318 ms (data 78), shown after 356 ms
-2026-12-25 03:05:51 [v3.5.0] App started
-2026-12-25 03:05:51 [v3.5.0] Driver check:
+2026-12-25 03:14:24 [v3.5.0] Opening: window built after 362 ms (data 90), shown after 410 ms
+2026-12-25 03:14:24 [v3.5.0] App started
+2026-12-25 03:14:24 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: off (KP Dental drives the sensor)
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:06:16 [v3.5.0] Opening: window built after 258 ms (data 73), shown after 301 ms
-2026-12-25 03:06:16 [v3.5.0] App started
-2026-12-25 03:06:16 [v3.5.0] Driver check:
+2026-12-25 03:14:49 [v3.5.0] Opening: window built after 322 ms (data 93), shown after 370 ms
+2026-12-25 03:14:49 [v3.5.0] App started
+2026-12-25 03:14:49 [v3.5.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: off (KP Dental drives the sensor)
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-25 03:06:35 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3474 B1835 L0 R9689) for teeth 26: turned 0°
-2026-12-25 03:06:35 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3474 B1835 L0 R9689), turn 0 — crowns turned to face the bite
+2026-12-25 03:15:08 [v3.5.0] Crowns at the bottom (edges 0.09, air T11922 B16803 L12599 R12591, bright T3474 B1835 L0 R9689) for teeth 26: turned 0°
+2026-12-25 03:15:08 [v3.5.0] Hataba's check: crowns B (edges 0.09, air T11922 B16803 L12599 R12591, bright T3474 B1835 L0 R9689), turn 0 — crowns turned to face the bite
