@@ -44,7 +44,7 @@ namespace ElhattabXRay
             header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status); header.Controls.Add(toHataba);
             header.Resize += (a, b) => status.Location = new Point(header.Width - status.Width, 8);
 
-            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back };
+            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back }; Theme.DarkBars(body);
             body.Resize += (a, b) => Arrange();
             Controls.Add(body); Controls.Add(header);
 
@@ -1085,9 +1085,9 @@ namespace ElhattabXRay
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            TextRenderer.DrawText(g, title, TitleFont, new Point(Pad - 2, 18), Theme.Text);
+            TextRenderer.DrawText(g, title, TitleFont, new Point(Pad - 2, 18), Theme.Text, TextFormatFlags.NoPrefix);
             if (!string.IsNullOrEmpty(Intro))
-                TextRenderer.DrawText(g, Intro, Theme.Small, new Rectangle(Pad, 52, Width - Pad * 2, 40), Theme.Dim, TextFormatFlags.WordBreak);
+                TextRenderer.DrawText(g, Intro, Theme.Small, new Rectangle(Pad, 52, Width - Pad * 2, TextH(Intro, Theme.Small, Width - Pad * 2) + 4), Theme.Dim, TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
             using (var p = new Pen(Theme.Border)) foreach (var y in lines) g.DrawLine(p, Pad, y, Width - Pad, y);
         }
     }

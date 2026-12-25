@@ -31,7 +31,7 @@ namespace ElhattabXRay
             header.Controls.Add(refresh);
             header.Resize += (a, b) => refresh.Location = new Point(header.Width - refresh.Width, 24);
             note = new Label { AutoSize = true, Font = Theme.UiFont, ForeColor = Theme.Dim, Location = new Point(4, 4), Text = "Counting…", BackColor = Theme.Back };
-            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back };
+            body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back }; Theme.DarkBars(body);
             body.Controls.Add(note);
             body.Resize += (a, b) => Arrange();
             Controls.Add(body); Controls.Add(header);

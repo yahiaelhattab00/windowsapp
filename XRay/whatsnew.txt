@@ -2,3 +2,4 @@ Send an X-ray on WhatsApp from the viewer (Shift+P): it is copied and the patien
 WhatsApp chats open in the WhatsApp program when it is on this PC, not in the browser.
 Backups check the free space first, never fill the drive, and say so when they fail.
 Online copies are made again after you clean the grain of an X-ray.
+Settings: long descriptions are no longer cut off, and dark mode has dark scroll bars.

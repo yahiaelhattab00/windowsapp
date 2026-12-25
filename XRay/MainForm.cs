@@ -1171,7 +1171,16 @@ namespace ElhattabXRay
             warnBar = new Panel { Dock = DockStyle.Top, Height = 50, Visible = false, BackColor = Theme.Back, Padding = new Padding(0, 0, 0, 8) };
             var card = new Card { Dock = DockStyle.Fill, Radius = 14, Padding = new Padding(16, 4, 6, 4), Fill = Theme.Mix(Theme.Panel, Theme.Orange, 0.22) };
             warnLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
-            var again = Theme.Btn("Try again", (s, e) => { kpAwayAt = DateTime.MinValue; CheckHealth(true); }); again.Dock = DockStyle.Right;
+            var again = Theme.Btn("Try again", (s, e) =>
+            {
+                if (Store.SaveError == null && kpAway == null && diskLow == null && UsbBackup.Late(S, DateTime.Now) != null)
+                {
+                    warnLabel.Text = "Backing up…";
+                    UsbBackup.RunNow().ContinueWith(t => OnUi(() => { ShowWarnings(); Balloon(t.IsFaulted ? "The backup failed." : t.Result); }));
+                    return;
+                }
+                kpAwayAt = DateTime.MinValue; CheckHealth(true);
+            }); again.Dock = DockStyle.Right;
             card.Controls.Add(warnLabel); card.Controls.Add(again);
             warnBar.Controls.Add(card);
             ShowWarnings();
