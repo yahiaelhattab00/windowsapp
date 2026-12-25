@@ -50,7 +50,7 @@ namespace ElhattabXRay
             try { Build(); }
             catch (Exception ex)
             {
-                Log.Write("Settings page could not be built", ex);
+                Log.Write("Settings page could not be built", ex); failed = ex;
                 cards.Clear(); body.Controls.Clear(); threeCols = null;
                 body.Controls.Add(new Label { Text = "Settings couldn't open. Details are in the log: " + Log.FilePath, AutoSize = true, ForeColor = Theme.Dim, Location = new Point(4, 4) });
             }
@@ -59,7 +59,7 @@ namespace ElhattabXRay
 
         public void SetStatus(Color c, string t) { status.Set(c, t); }
 
-        SetCard hatabaCard;
+        SetCard hatabaCard; Exception failed;
         /// <summary>Opens Hataba's settings (from his right-click menu).</summary>
         public void ShowHataba() { ShowTopic("Hataba"); if (hatabaCard != null) hatabaCard.Focus(); }
 
@@ -806,10 +806,14 @@ namespace ElhattabXRay
             try
             {
                 Directory.CreateDirectory(folder);
+                string data = Path.Combine(folder, "data"); Directory.CreateDirectory(data);
+                var s = new Settings { DataDir = data, KpDataDir = "" };
+                Settings.Current = s; Chairside.S = s; Store.Open(data, s);
                 Theme.Use(false); Theme.SetZoom(100);
                 using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), ClientSize = new Size(900, 600), ShowInTaskbar = false })
                 {
-                    var p = new SettingsPage(new Settings()) { Dock = DockStyle.None };
+                    var p = new SettingsPage(s) { Dock = DockStyle.None };
+                    ok(p.cards.Count > 10, "the page is built" + (p.failed != null ? ": " + p.failed : ""));
                     p.SetBounds(0, 0, 1790, 980);
                     f.Controls.Add(p); f.Show();
                     Action wait = () => { for (int i = 0; i < 6; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(5); } };
