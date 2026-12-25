@@ -278,6 +278,18 @@ namespace ElhattabXRay
                 File.WriteAllBytes(copy, new byte[] { 1 });              // a copy cut short
                 run(true);
                 check(new FileInfo(copy).Length == new FileInfo(pic).Length && Directory.GetFiles(drive, "*.part", SearchOption.AllDirectories).Length == 0, "backup: a damaged copy is made again, no half copies left");
+                // a drive that is too small: nothing is copied, the old backup stays, and the result says how much is missing
+                Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                int files = Directory.GetFiles(drive, "*", SearchOption.AllDirectories).Length;
+                UsbBackup.TestFree = d => 1000;
+                try { said = run(true); } finally { UsbBackup.TestFree = null; }
+                check(said.Contains("not enough space") && Directory.GetFiles(drive, "*", SearchOption.AllDirectories).Length == files, "backup: a drive that is too small is refused before anything is copied: " + said);
+                var late = new Settings { BackupDir = drive, BackupEvery = 1, BackupLast = DateTime.Now.AddDays(-9).ToString("yyyy-MM-dd HH:mm:ss") };
+                check(UsbBackup.Late(late, DateTime.Now) != null && UsbBackup.Late(late, DateTime.Now.AddDays(-5)) == null && UsbBackup.Late(new Settings { BackupDir = drive, BackupEvery = 1 }, DateTime.Now) == null, "backup: a week without a finished backup is said, a new one isn't");
+                check(UsbBackup.SameDrive(@"C:\a", @"c:\b\c") && !UsbBackup.SameDrive(@"C:\a", @"D:\a") && !UsbBackup.SameDrive(@"\\pc\x", @"\\pc\x"), "backup: the same drive as the X-rays is noticed");
+                var ver = new XImage { Id = "v", File = pic }; string plainVer = PhoneCopy.Ver(ver); ver.LowDose = LowDose.On;
+                check(PhoneCopy.Ver(ver) != plainVer, "online copy: made again after the grain is cleaned");
+                check(MainForm.WhatsAppNumber(new Patient { Phone1 = "02 2345678", Phone2 = "٠١٠ ٠٠٠٠ ٠٠٠١" }) == "201000000001", "WhatsApp: the first number that is a mobile is used");
                 var x3 = Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
                 int had = UsbBackup.Snapshots(drive).Count;
                 using (new FileStream(x3.FullPath, FileMode.Open, FileAccess.Read, FileShare.None)) said = run(true);

@@ -847,6 +847,7 @@ namespace ElhattabXRay
             r5.Controls.Add(ex("Compare (B)", "\uE8A9", (a, b) => CompareIt()));
             var more = new Pill { Text = "More", OnDark = true, Width = 0, Visible = false };
             var moreMenu = new ContextMenuStrip();
+            moreMenu.Items.Add("Send on WhatsApp…   (Shift+P)", null, (a, b) => ToWhatsApp());
             moreMenu.Items.Add("Use this turn for all X-rays of this arch", null, (a, b) => UseForArch());
             moreMenu.Items.Add("Make the current style the default for all X-rays", null, (a, b) => { if (img == null) return; S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); MessageBox.Show(this, Enhance.StyleNames[S.DefaultStyle] + " is now the style every X-ray opens with.", "Style"); });
             moreMenu.Items.Add("Save Hataba's lessons (your drawings) for training…", null, (a, b) => SaveLessons());
@@ -1433,6 +1434,7 @@ namespace ElhattabXRay
             add("Export…   (Ctrl+S)", SaveAs);
             add("Print…   (Ctrl+P)", PrintIt);
             add("To phone…   (P)", ToPhone);
+            add("Send on WhatsApp…   (Shift+P)", ToWhatsApp);
             m.Items.Add(new ToolStripSeparator());
             add("Use this turn for all X-rays of this arch", UseForArch);
             add("Make this style the default", () => { S.DefaultStyle = ImageOps.StyleOf(img); Settings.DefaultStyleNow = S.DefaultStyle; S.Save(); });
@@ -1623,6 +1625,19 @@ namespace ElhattabXRay
                     if (b != null) PhoneShare.Show(this, b, Settings.FileName(S, "", p != null ? p.Name : "", img.TakenAt, img.Teeth));
             }
             catch (Exception ex) { Log.Write("To phone failed", ex); MessageBox.Show(this, "Couldn't send to the phone: " + ex.Message, "To phone"); }
+        }
+
+        /// <summary>Sending an X-ray on WhatsApp: the picture (with its marks) is copied and the patient's chat opens; the doctor
+        /// pastes it and presses Send, so nothing leaves this PC by itself.</summary>
+        void ToWhatsApp()
+        {
+            if (img == null || src == null) return;
+            var p = Store.GetPatient(img.PatientId);
+            string wa = MainForm.WhatsAppNumber(p);
+            if (wa == "") { MessageBox.Show(this, p == null ? "This X-ray isn't in a patient's file yet." : p.Name + " has no mobile number. Add it with Edit on the patient's page.", "WhatsApp"); return; }
+            try { CopyPic(); } catch (Exception ex) { Log.Write("WhatsApp: X-ray not copied", ex); MessageBox.Show(this, "The X-ray couldn't be copied. Please try again.", "WhatsApp"); return; }
+            if (MainForm.OpenWhatsApp(wa)) info.Text = "The X-ray is copied. In the WhatsApp chat of " + p.Name + " press Ctrl+V, then Send.";
+            else MessageBox.Show(this, "WhatsApp couldn't be opened.", "WhatsApp");
         }
 
         void UpdateInfo()
@@ -2084,6 +2099,7 @@ namespace ElhattabXRay
                 case Keys.F9: Chairside.Welcome(); return true;
                 case Keys.Shift | Keys.F9: Chairside.Close(); return true;
                 case Keys.P: ToPhone(); return true;
+                case Keys.Shift | Keys.P: ToWhatsApp(); return true;
                 case Keys.F1: case Keys.Control | Keys.OemQuestion: Shortcuts.Show(this); return true;
                 case Keys.Shift | Keys.OemQuestion: if (Shortcuts.Typing(this)) break; Shortcuts.Show(this); return true;
                 case Keys.Apps: case Keys.Shift | Keys.F10: ViewerMenu(canvas, new Point(canvas.Width / 2, canvas.Height / 2)); return true;

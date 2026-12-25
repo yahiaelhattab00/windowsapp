@@ -20,7 +20,8 @@ namespace ElhattabXRay
         const int KeepSnapshots = 60;
         static int running;
         static System.Threading.Timer timer;
-        static DateTime remindedOn = DateTime.MinValue;
+        static DateTime remindedOn = DateTime.MinValue, failedOn = DateTime.MinValue;
+        static readonly DateTime[] retryAt = new DateTime[3];       // a place that failed is tried again by itself 3 hours later, not every 10 minutes
         public static string Status = "";
         public static event Action Changed;
         /// <summary>Raised on a background thread with a short message for a tray balloon.</summary>
@@ -84,9 +85,18 @@ namespace ElhattabXRay
                 {
                     var S = Settings.Current;
                     if (S == null || Running) return;
-                    var due = Places(S).Where(i => Due(S, i)).ToList();
+                    var due = Places(S).Where(i => Due(S, i) && DateTime.Now >= retryAt[i]).ToList();
                     var there = due.Where(i => DriveThere(DirOf(S, i))).ToList();
-                    if (there.Count > 0) { RunNow(there).Wait(); }
+                    if (there.Count > 0)
+                    {
+                        RunNow(there).Wait();
+                        var bad = there.Where(i => NoteOf(S, i).StartsWith("Failed")).ToList();
+                        if (bad.Count > 0 && failedOn.Date != DateTime.Today)
+                        {
+                            failedOn = DateTime.Today;
+                            var n = Notice; if (n != null) n("The backup to " + string.Join(", ", bad.Select(i => PlaceNames[i])) + " failed. See Settings → Backup.");
+                        }
+                    }
                     var missing = due.Except(there).ToList();
                     if (missing.Count > 0 && remindedOn.Date != DateTime.Today)
                     {
@@ -137,6 +147,7 @@ namespace ElhattabXRay
                         catch (Exception ex)
                         {
                             Log.Write("Backup to " + PlaceNames[i] + " failed", ex);
+                            retryAt[i] = DateTime.Now.AddHours(3);
                             if (S != null) { SetResult(S, i, null, "Failed " + Store.Now() + ": " + ex.Message); S.Save(); }
                             lines.Add(PlaceNames[i] + ": the backup failed: " + ex.Message);
                         }
@@ -165,12 +176,14 @@ namespace ElhattabXRay
             var gone = new List<Patient>(); try { gone = Store.RemovedPatients(); foreach (var p in gone) p.Removed = true; } catch { }
             snap.Patients = live.Concat(gone).ToList();
             int copied = 0, failed = 0; long bytes = 0; string firstError = null;
+            // everything to copy is listed first, so a drive that is too small is refused before it is filled
+            var todo = new List<Copying>();
             var ids = snap.Patients.Select(p => p.Id).Concat(new[] { "" }).Distinct().ToList();
             int done = 0;
             foreach (var pid in ids)
             {
                 done++;
-                if (done % 50 == 0) Say("Backing up to " + PlaceNames[place] + "… " + done + " of " + ids.Count + " patients");
+                if (done % 50 == 0) Say("Looking for new X-rays… " + done + " of " + ids.Count + " patients");
                 List<XImage> list;
                 try { list = Store.ImagesOf(pid, true); } catch (Exception ex) { failed++; if (firstError == null) firstError = ex.Message; Log.Write("USB backup: X-rays of " + pid + " unreadable", ex); continue; }
                 var there = Sizes(Path.Combine(root, "files", Safe(pid == "" ? "inbox" : pid)));
@@ -183,12 +196,9 @@ namespace ElhattabXRay
                         var src = new FileInfo(x.FullPath);
                         if (!src.Exists) continue;
                         long size;
-                        if (!there.TryGetValue(Path.GetFileName(rel), out size) || size != src.Length)
-                        {
-                            CopySafe(src.FullName, Path.Combine(root, rel));
-                            copied++; bytes += src.Length;
-                        }
-                        snap.Images.Add(new SnapImage { X = x, File = rel });
+                        var si = new SnapImage { X = x, File = rel };
+                        if (there.TryGetValue(Path.GetFileName(rel), out size) && size == src.Length) snap.Images.Add(si);
+                        else todo.Add(new Copying { From = src.FullName, To = Path.Combine(root, rel), Size = src.Length, Old = size, Image = si });
                     }
                     catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup: " + rel, ex); } }
                 }
@@ -204,9 +214,24 @@ namespace ElhattabXRay
                         var src = new FileInfo(Photos.FullPath(pid, ph));
                         long size;
                         if (there.TryGetValue(ph.File, out size) && size == src.Length) continue;
-                        CopySafe(src.FullName, Path.Combine(root, "photos", Safe(pid), ph.File)); copied++; bytes += src.Length;
+                        todo.Add(new Copying { From = src.FullName, To = Path.Combine(root, "photos", Safe(pid), ph.File), Size = src.Length, Old = size });
                     }
                     catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup photo", ex); } }
+            }
+
+            long need = todo.Sum(t => t.Size - t.Old), free = FreeOn(dir), spare = Spare(dir);
+            if (free >= 0 && need > 0 && need + spare > free)
+                throw new IOException("not enough space on the drive: " + todo.Count + " files need " + DataMove.Gb(need) + ", and only " + DataMove.Gb(free) + " is free. Free at least " + DataMove.Gb(need + spare - free) + " or choose another place. Nothing was copied, and the older backups there are kept");
+            done = 0;
+            foreach (var t in todo)
+            {
+                if (++done % 50 == 0) Say("Backing up to " + PlaceNames[place] + "… " + done + " of " + todo.Count + " files");
+                try
+                {
+                    CopySafe(t.From, t.To); copied++; bytes += t.Size;
+                    if (t.Image != null) snap.Images.Add(t.Image);
+                }
+                catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup: " + t.To.Substring(root.Length + 1), ex); } }
             }
 
             // the sensor driver goes along, so a new or repaired PC can get the sensor working again from this backup
@@ -248,11 +273,43 @@ namespace ElhattabXRay
             return d;
         }
 
+        class Copying { public string From, To; public long Size, Old; public SnapImage Image; }
+
+        /// <summary>Build check only: stands in for the free space of the drive.</summary>
+        internal static Func<string, long> TestFree;
+        /// <summary>Free bytes where a backup goes, or -1 when Windows can't say (a network folder).</summary>
+        static long FreeOn(string dir)
+        {
+            if (TestFree != null) return TestFree(dir);
+            try { string r = Path.GetPathRoot(Path.GetFullPath(dir)); return r.StartsWith(@"\\") ? -1 : new DriveInfo(r).AvailableFreeSpace; } catch { return -1; }
+        }
+        /// <summary>What a backup leaves free: 3 GB on the Windows drive (a full one slows or stops the PC), 100 MB elsewhere.</summary>
+        static long Spare(string dir) { return SameDrive(dir, Environment.SystemDirectory) ? 3L << 30 : 100L << 20; }
+
+        /// <summary>Both folders are on the same drive letter: a backup there is lost together with the drive.</summary>
+        public static bool SameDrive(string a, string b)
+        {
+            try { string ra = Path.GetPathRoot(Path.GetFullPath(a)), rb = Path.GetPathRoot(Path.GetFullPath(b)); return ra != "" && !ra.StartsWith(@"\\") && string.Equals(ra, rb, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+        }
+
+        /// <summary>For the warning line: scheduled backups are on, but none was finished for over a week (or the first one keeps failing). Null when fine.</summary>
+        public static string Late(Settings S, DateTime now)
+        {
+            if (S == null || S.BackupEvery <= 0) return null;
+            var places = Places(S); if (places.Count == 0) return null;
+            DateTime best = DateTime.MinValue, d;
+            foreach (var i in places) if (Store.TryDateTime(LastOf(S, i), out d) && d > best) best = d;
+            if (best == DateTime.MinValue && !places.Any(i => NoteOf(S, i).StartsWith("Failed"))) return null;      // just switched on
+            if ((now - best).TotalDays < Math.Max(7, S.BackupEvery + 3)) return null;
+            return "No backup " + (best == DateTime.MinValue ? "was finished yet" : "since " + best.ToString("d MMM")) + ". See Settings → Backup.";
+        }
+
         /// <summary>Copies under another name first, so a copy cut short never spoils the file that is already there.</summary>
         static void CopySafe(string from, string to)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(to));
-            File.Copy(from, to + ".part", true);
+            try { File.Copy(from, to + ".part", true); }
+            catch { try { File.Delete(to + ".part"); } catch { } throw; }          // half a file only takes up space
             if (File.Exists(to)) File.Delete(to);
             File.Move(to + ".part", to);
         }

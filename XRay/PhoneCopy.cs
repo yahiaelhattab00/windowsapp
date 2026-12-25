@@ -131,7 +131,7 @@ namespace ElhattabXRay
             long len = 0, t = 0;
             try { var fi = new FileInfo(x.FullPath); if (fi.Exists) { len = fi.Length; t = fi.LastWriteTimeUtc.Ticks; } } catch { }
             string s = string.Join("|", len, t, x.Rotation, x.FlipH, x.Brightness, x.Contrast, x.Gamma, x.Invert, x.Sharpen,
-                x.Style < 0 ? "d" : x.Style.ToString(), x.Filter);
+                x.Style < 0 ? "d" : x.Style.ToString(), x.Filter) + (x.LowDose != 0 ? "|ld" + x.LowDose : "");     // only when chosen on the X-ray, so the others aren't sent again
             using (var h = SHA1.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(s)), 0, 10).Replace("-", "").ToLowerInvariant();
         }
 

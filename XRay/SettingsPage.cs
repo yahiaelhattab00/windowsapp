@@ -158,7 +158,8 @@ namespace ElhattabXRay
             {
                 string dir = UsbBackup.DirOf(S, i), last = UsbBackup.LastOf(S, i), note = UsbBackup.NoteOf(S, i);
                 if (dir == "") return i == 0 ? "Not chosen. Plug in a USB drive and choose it." : i == 1 ? "Not chosen. Choose a shared folder on another PC (\\\\PC\\folder)." : (Brain.MyDrive() != null ? "Not chosen. \"Use My Drive\" puts it in " + Brain.MyDrive() + "." : "Not chosen. Install Google Drive for desktop, then choose My Drive.");
-                return dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : ""));
+                bool same = UsbBackup.SameDrive(dir, string.IsNullOrWhiteSpace(S.KpDataDir) ? S.DataDir : S.KpDataDir);
+                return (same ? "On the same drive as the X-rays, so it is lost too if that drive breaks. Choose another drive.  ·  " : "") + dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : ""));
             };
             Func<string> usbText = () =>
             {

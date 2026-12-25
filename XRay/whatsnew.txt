@@ -1,3 +1,4 @@
-Clicks no longer wait while X-rays are being sent online. The sending now goes on when nobody is using the PC.
-New pictures for women and girls: nicer faces, three ways of wearing the hijab, and different hair for girls.
-A picture you chose yourself keeps its place; it is only drawn better.
+Send an X-ray on WhatsApp from the viewer (Shift+P): it is copied and the patient's chat opens, then Ctrl+V and Send.
+WhatsApp chats open in the WhatsApp program when it is on this PC, not in the browser.
+Backups check the free space first, never fill the drive, and say so when they fail.
+Online copies are made again after you clean the grain of an X-ray.

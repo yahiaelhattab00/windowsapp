@@ -89,6 +89,7 @@ namespace ElhattabXRay
         DateTime lastXray = DateTime.MinValue;
         bool refreshQueued, reallyExit, updateReady, hintShown;
         string updateText = "";
+        long dataMs, builtMs;          // how long opening took until the data was read / the window was built
         readonly Timer kpTimer = new Timer { Interval = 3000 };
         readonly Timer showTimer = new Timer { Interval = 700 }, updTimer = new Timer { Interval = 2 * 60 * 1000 }, applyTimer = new Timer { Interval = 10 * 1000 };
         readonly Timer searchTimer = new Timer { Interval = 250 };
@@ -110,6 +111,7 @@ namespace ElhattabXRay
             DoubleBuffered = true;
 
             Store.Open(S.DataDir, S);
+            dataMs = Program.OpenedMs;
             UpdateTitle();
             BuildUi();
 
@@ -174,6 +176,7 @@ namespace ElhattabXRay
             thumbMenu.Opening += (s, e) => BuildThumbMenu(e);
             searchTimer.Tick += (s, e) => { searchTimer.Stop(); FillPatients(); };
 
+            builtMs = Program.OpenedMs;
             Load += (s, e) => Started();
             FormClosing += Closing_;
         }
@@ -301,6 +304,8 @@ namespace ElhattabXRay
             Guarded("Activity log", () =>
             {
                 Activity.Start();
+                Activity.Max("ms.start.window", builtMs); Activity.Max("ms.start.app", Program.OpenedMs);      // which part of a slow start is ours
+                Log.Write("Opening: window built after " + builtMs + " ms (data " + dataMs + "), shown after " + Program.OpenedMs + " ms");
                 try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
@@ -1178,7 +1183,7 @@ namespace ElhattabXRay
             if (warnBar == null) return;
             string save = Store.SaveError;
             string msg = save != null ? "Not on the disk yet: " + save.Trim().TrimEnd('.') + ". Everything is kept in memory and tried again every 30 seconds. Please don't close the app or turn off the PC."
-                       : kpAway ?? diskLow;
+                       : kpAway ?? diskLow ?? UsbBackup.Late(S, DateTime.Now);
             if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); }
             warnBar.Visible = msg != null;
         }
@@ -1448,6 +1453,26 @@ namespace ElhattabXRay
             return d.Length >= 11 && d.Length <= 15 && !d.StartsWith("0") ? d : "";
         }
 
+        /// <summary>The patient's first number that is a mobile, "" when there is none.</summary>
+        public static string WhatsAppNumber(Patient p)
+        {
+            if (p == null) return "";
+            string n = WhatsAppNumber(p.Phone1); return n != "" ? n : WhatsAppNumber(p.Phone2);
+        }
+
+        /// <summary>Opens the chat in the WhatsApp program when it is on this PC, so no browser opens; else in the browser.</summary>
+        public static bool OpenWhatsApp(string number)
+        {
+            try
+            {
+                bool app; using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey("whatsapp")) app = k != null;
+                System.Diagnostics.Process.Start(app ? "whatsapp://send?phone=" + number : "https://wa.me/" + number);
+                Activity.Use(app ? "whatsapp.app" : "whatsapp.browser");
+                return true;
+            }
+            catch (Exception ex) { Log.Write("WhatsApp", ex); return false; }
+        }
+
         void ShowCardMenu(PatientCard card, Point at)
         {
             cardMenu.Items.Clear();
@@ -1460,12 +1485,9 @@ namespace ElhattabXRay
             cardMenu.Items.Add("Import X-ray files…", null, (s, e) => { OpenPatient(p); ImportFiles(); });
             cardMenu.Items.Add(PictureMenu(p));
             string phone = !string.IsNullOrWhiteSpace(p.Phone1) ? p.Phone1.Trim() : (p.Phone2 ?? "").Trim();
-            if (phone != "")
-            {
-                cardMenu.Items.Add("Copy phone number   " + phone, null, (s, e) => { try { Clipboard.SetText(phone); } catch { } });
-                string wa = WhatsAppNumber(phone);
-                if (wa != "") cardMenu.Items.Add("Open WhatsApp chat", null, (s, e) => { try { System.Diagnostics.Process.Start("https://wa.me/" + wa); } catch (Exception ex) { Log.Write("WhatsApp", ex); } });
-            }
+            if (phone != "") cardMenu.Items.Add("Copy phone number   " + phone, null, (s, e) => { try { Clipboard.SetText(phone); } catch { } });
+            string wa = WhatsAppNumber(p);
+            if (wa != "") cardMenu.Items.Add("Open WhatsApp chat", null, (s, e) => OpenWhatsApp(wa));
             cardMenu.Items.Add(new ToolStripSeparator());
             cardMenu.Items.Add("Start the case timer", null, (s, e) => { Cases.Start(p, false); OpenPatient(p); });
             if (Chairside.IsOpen) cardMenu.Items.Add("Greet on the Chairside screen", null, (s, e) => Chairside.Greet(p));

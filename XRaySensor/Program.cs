@@ -403,6 +403,12 @@ namespace ElhattabSensor
             ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(4000); if (connected && busySince == DateTime.MinValue) State("ready", "Sensor ready"); });
         }
 
+        /// <summary>The state file, read again when the service is writing it at that moment (the build check failed by chance).</summary>
+        static string StateText()
+        {
+            for (int t = 0; ; t++) try { return File.ReadAllText(stateFile); } catch (IOException) { if (t >= 20) throw; Thread.Sleep(50); }
+        }
+
         /// <summary>Saves a made-up image the way a real exposure is saved and checks the files and states.</summary>
         static int SelfTest(string dir)
         {
@@ -415,14 +421,14 @@ namespace ElhattabSensor
                 for (int i = 0; i < px.Length; i++) px[i] = unchecked((short)(50000 + (i % w) * 40));
                 connected = true;
                 // an exposure starts: "busy" at once, and "no picture" when none came in time (another clinic's X-ray)
-                Busy("test"); bool taking = File.ReadAllText(stateFile).StartsWith("busy|");
-                CheckBusy(); taking &= File.ReadAllText(stateFile).StartsWith("busy|");
+                Busy("test"); bool taking = StateText().StartsWith("busy|");
+                CheckBusy(); taking &= StateText().StartsWith("busy|");
                 busySince = DateTime.Now.AddSeconds(-BusySeconds - 1); CheckBusy();
-                taking &= File.ReadAllText(stateFile).StartsWith("noimage|") && busySince == DateTime.MinValue;
+                taking &= StateText().StartsWith("noimage|") && busySince == DateTime.MinValue;
                 Received(px, w, h); Received(px, w, h);           // two at once: both must be kept
                 for (int i = 0; i < 100 && (Directory.GetFiles(dir, "*.png").Length < 2 || Directory.GetFiles(dir, "*.raw16").Length > 0); i++) Thread.Sleep(100);
                 var pngs = Directory.GetFiles(dir, "*.png"); var raws = Directory.GetFiles(dir, "*.raw16");
-                var st = File.ReadAllText(stateFile);
+                var st = StateText();
                 var report = new StringBuilder();
                 report.AppendLine("pngs " + pngs.Length + ", raws left " + raws.Length + ", state " + st);
                 bool ok = pngs.Length == 2 && raws.Length == 0 && st.StartsWith("captured|") && taking;
