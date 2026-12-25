@@ -19,7 +19,7 @@ namespace ElhattabXRay
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int what, ref int value, int size);
         static readonly Regex Key = new Regex(@"^(.*\S)\s{2,}\(([^()]+)\)$");
         static readonly Regex Risky = new Regex(@"^(Delete|Remove)\b");
-        static bool rounded;       // Windows 11 rounds the corners and draws the edge itself
+        static bool rounded;       // Windows 11 rounds the corners
 
         /// <summary>True over the viewer and Compare, which are dark in the light theme too.</summary>
         static bool OnDark(ToolStrip t)
@@ -54,7 +54,7 @@ namespace ElhattabXRay
                 }
                 int n = menu.Items.OfType<ToolStripMenuItem>().Count() + (menu.Items.Contains(item) ? 0 : 1);
                 int room = Screen.FromPoint(Cursor.Position).WorkingArea.Height * 9 / 10 / Math.Max(1, n) - Theme.UiFont.Height - 3;
-                int pad = Math.Max(1, Math.Min(Theme.Z(6), room / 2));
+                int pad = Math.Max(1, Math.Min(Theme.Z(5), room / 2));
                 foreach (var it in menu.Items.OfType<ToolStripMenuItem>().Concat(new[] { item as ToolStripMenuItem }))
                     if (it != null && it.Padding.Top != pad) it.Padding = new Padding(0, pad, 0, pad);
             }
@@ -68,9 +68,9 @@ namespace ElhattabXRay
                 var t = (ToolStrip)sender;
                 int v = 2;                                                    // DWMWA_WINDOW_CORNER_PREFERENCE = round
                 rounded = DwmSetWindowAttribute(t.Handle, 33, ref v, 4) == 0;
-                if (rounded) { int c = ColorTranslator.ToWin32(Line(t)); DwmSetWindowAttribute(t.Handle, 34, ref c, 4); }   // DWMWA_BORDER_COLOR
+                if (rounded) { int c = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(t.Handle, 34, ref c, 4); }   // DWMWA_BORDER_COLOR = none: the edge is drawn below
             }
-            catch { rounded = false; }                                        // Windows 10: square corners and our own thin edge
+            catch { rounded = false; }                                        // Windows 10: square corners
         }
 
         // ---- drawing
@@ -78,8 +78,14 @@ namespace ElhattabXRay
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            if (rounded) return;
-            using (var p = new Pen(Theme.Mix(Back(e.ToolStrip), Fore(e.ToolStrip), 0.22))) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            var g = e.Graphics; int w = e.ToolStrip.Width, h = e.ToolStrip.Height;
+            using (var pen = new Pen(Theme.Mix(Back(e.ToolStrip), Fore(e.ToolStrip), 0.22)))
+            {
+                if (!rounded) { g.DrawRectangle(pen, 0, 0, w - 1, h - 1); return; }
+                var old = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, w - 1, h - 1), 7.5f * g.DpiY / 96f)) g.DrawPath(pen, p);
+                g.SmoothingMode = old;
+            }
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -102,11 +108,14 @@ namespace ElhattabXRay
             Color ink = !it.Enabled || it is ToolStripLabel ? Quiet(own) : Risky.IsMatch(e.Text ?? "") ? Red(own) : Fore(own);
             var m = Key.Match(e.Text ?? "");
             string name = m.Success ? m.Groups[1].Value : e.Text;
-            TextRenderer.DrawText(e.Graphics, name, e.TextFont, e.TextRectangle, ink, e.TextFormat);
+            // in the middle of the whole row, in line with its arrow and tick
+            var row = new Rectangle(e.TextRectangle.X, 0, e.TextRectangle.Width, it.Height);
+            var how = (e.TextFormat & (TextFormatFlags.HidePrefix | TextFormatFlags.NoPrefix | TextFormatFlags.RightToLeft)) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+            TextRenderer.DrawText(e.Graphics, name, e.TextFont, row, ink, how);
             if (!m.Success) return;
             var mi = it as ToolStripMenuItem;
             int right = it.Width - Theme.Z(mi != null && mi.HasDropDownItems ? 26 : 14);
-            TextRenderer.DrawText(e.Graphics, m.Groups[2].Value, Theme.Small, new Rectangle(e.TextRectangle.X, e.TextRectangle.Y, Math.Max(10, right - e.TextRectangle.X), e.TextRectangle.Height), Quiet(own), e.TextFormat | TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Groups[2].Value, Theme.Small, new Rectangle(row.X, 0, Math.Max(10, right - row.X), row.Height), Quiet(own), how | TextFormatFlags.Right);
         }
 
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)

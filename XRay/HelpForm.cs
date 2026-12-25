@@ -151,7 +151,7 @@ namespace ElhattabXRay
                     return;
                 }
                 bool sel = (e.State & DrawItemState.Selected) != 0;
-                using (var b = new SolidBrush(sel ? Theme.Accent : Theme.Field)) g.FillRectangle(b, e.Bounds);
+                using (var b = new SolidBrush(sel ? Theme.Primary : Theme.Field)) g.FillRectangle(b, e.Bounds);
                 int x = e.Bounds.X + 10;
                 if (r < 1000)
                 {
@@ -159,11 +159,11 @@ namespace ElhattabXRay
                     var c = new Rectangle(x, e.Bounds.Y + 8, 18, 18);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     if (done) using (var b = new SolidBrush(Theme.Green)) g.FillEllipse(b, c);
-                    else using (var p = new Pen(sel ? Color.White : Theme.Dim, 1.5f)) g.DrawEllipse(p, c);
-                    TextRenderer.DrawText(g, done ? "✓" : (r + 1).ToString(), Theme.Small, c, done ? Color.White : sel ? Color.White : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    else using (var p = new Pen(sel ? Theme.PrimaryText : Theme.Dim, 1.5f)) g.DrawEllipse(p, c);
+                    TextRenderer.DrawText(g, done ? "✓" : (r + 1).ToString(), Theme.Small, c, done ? Color.White : sel ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     x += 26;
                 }
-                TextRenderer.DrawText(g, list.Items[e.Index].ToString(), sel ? Theme.Bold : Theme.UiFont, new Rectangle(x, e.Bounds.Y, e.Bounds.Right - x - 2, e.Bounds.Height), sel ? Color.White : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, list.Items[e.Index].ToString(), sel ? Theme.Bold : Theme.UiFont, new Rectangle(x, e.Bounds.Y, e.Bounds.Right - x - 2, e.Bounds.Height), sel ? Theme.PrimaryText : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             };
             int lastSel = 0;
             list.SelectedIndexChanged += (o, e) =>

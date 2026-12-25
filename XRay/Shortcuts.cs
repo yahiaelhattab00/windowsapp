@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace ElhattabXRay
@@ -39,12 +40,26 @@ namespace ElhattabXRay
             return c is TextBoxBase || c is ComboBox;
         }
 
+        /// <summary>Three columns: Compare goes under the patient's page.</summary>
+        static int Column(int group) { return group <= 1 ? 0 : group == 4 ? 1 : group - 1; }
+
         public static void Show(IWin32Window owner)
         {
             using (var f = new Form { Text = "Keyboard shortcuts", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, KeyPreview = true, AutoScaleMode = AutoScaleMode.Dpi, BackColor = Theme.Back, ClientSize = new Size(1340, 810) })
             {
                 f.KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F1 || e.KeyCode == Keys.Enter) f.Close(); };
-                var pb = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back };
+                // as tall as the longest column (the last viewer keys were cut off), or scrolled on a small screen
+                int[] tall = { 92, 92, 92 };
+                for (int gi = 0; gi < Groups.Length; gi++) tall[Column(gi)] += 44 + (Groups[gi].Length - 1) * 24 + 12 + 14;
+                var scroll = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, AutoScroll = true }; Theme.DarkBars(scroll);
+                var pb = new Panel { Dock = DockStyle.Top, Height = tall.Max() + 14, BackColor = Theme.Back };
+                f.Load += (a, e) =>
+                {
+                    int room = Screen.FromControl(f).WorkingArea.Height - (f.Height - f.ClientSize.Height) - 10;
+                    f.ClientSize = new Size(f.ClientSize.Width, Math.Min(pb.Height, room));
+                    f.Location = new Point(f.Left, Math.Max(Screen.FromControl(f).WorkingArea.Top + 4, Screen.FromControl(f).WorkingArea.Top + (Screen.FromControl(f).WorkingArea.Height - f.Height) / 2));
+                    scroll.Select();
+                };
                 pb.Paint += (a, e) =>
                 {
                     var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -54,7 +69,7 @@ namespace ElhattabXRay
                     int[] ys = { 92, 92, 92 };
                     for (int gi = 0; gi < Groups.Length; gi++)
                     {
-                        int col = gi <= 1 ? 0 : gi == 4 ? 1 : gi - 1;      // Compare goes under the patient's page (there are three columns)
+                        int col = Column(gi);
                         var grp = Groups[gi];
                         int x = 28 + col * (colW + 20), y = ys[col];
                         int h = 44 + (grp.Length - 1) * 24 + 12;
@@ -73,7 +88,7 @@ namespace ElhattabXRay
                         ys[col] = y + h + 14;
                     }
                 };
-                f.Controls.Add(pb);
+                scroll.Controls.Add(pb); f.Controls.Add(scroll);
                 f.ShowDialog(owner);
             }
         }

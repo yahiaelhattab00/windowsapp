@@ -162,17 +162,21 @@ namespace ElhattabXRay
                 if (Img.Hidden) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) { g.FillRectangle(b, box); TextRenderer.DrawText(g, "Removed", Theme.Bold, Rectangle.Round(box), Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }
                 g.Restore(state);
                 string time = Img.TakenAt == DateTime.MinValue ? "" : Img.TakenAt.ToString(ShowDate ? "d MMM yy" : Settings.TimeFormat);
-                TextRenderer.DrawText(g, time, Theme.Bold, new Rectangle(12, Height - 30, Width / 2, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                // the time gets what the teeth leave; a date that is still too long is written smaller (the narrow pictures of Compare cut it)
+                int teethW = Img.Teeth == "" ? 0 : Math.Min(Width / 2 - 8, TextRenderer.MeasureText(g, Img.Teeth, Theme.Bold, Size.Empty, TextFormatFlags.NoPadding).Width + 8), room = Width - 26 - teethW;
+                var timeFont = TextRenderer.MeasureText(g, time, Theme.Bold, Size.Empty, TextFormatFlags.NoPadding).Width > room ? Theme.Caps : Theme.Bold;
+                TextRenderer.DrawText(g, time, timeFont, new Rectangle(14, Height - 30, room, 22), Color.White, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 if (showBy)   // who took it (KP Dental's login, like KP shows it)
                     TextRenderer.DrawText(g, "by " + Img.TakenBy.Trim(), Theme.Small, new Rectangle(12, Height - 48, Width - 24, 18), Color.FromArgb(215, 215, 215), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (Img.Teeth != "")
                     TextRenderer.DrawText(g, Img.Teeth, Theme.Bold, new Rectangle(Width / 2 - 6, Height - 30, Width / 2 - 8, 22), Color.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 if (Img.Note != "" || (Img.Marks != null && Img.Marks.Count > 0))
                 {
-                    string tag = (Img.Note != "" ? "✎" : "") + (Img.Marks != null && Img.Marks.Count > 0 ? " ⟷" : "");
-                    var r = new RectangleF(Width - 46, DayRoom + 10, 36, 22);
-                    using (var p = Theme.Round(r, 11)) using (var b = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillPath(b, p);
-                    TextRenderer.DrawText(g, tag.Trim(), Theme.Small, Rectangle.Round(r), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    bool note = Img.Note != "", marks = Img.Marks != null && Img.Marks.Count > 0;       // a pencil, a ruler, or both
+                    var r = new RectangleF(Width - (note && marks ? 54 : 34), DayRoom + 10, note && marks ? 44 : 24, 24);
+                    using (var p = Theme.Round(r, 12)) using (var b = new SolidBrush(Color.FromArgb(190, 0, 0, 0))) g.FillPath(b, p);
+                    if (note) Icons.Draw(g, "pencil", new RectangleF(r.X, r.Y, 24, 24), 13, Color.White, 2.2f);
+                    if (marks) Icons.Draw(g, "ruler", new RectangleF(r.Right - 24, r.Y, 24, 24), 13, Color.White, 2.2f);
                 }
                 Color edge = Selected ? Theme.Gold : Kb ? Theme.Accent : Newest ? (Dark ? Theme.VAccent : Theme.Accent) : hover ? (Dark ? Theme.VDim : Theme.Primary) : Color.Empty;
                 if (edge != Color.Empty) using (var pen = new Pen(edge, Selected || Kb ? 4f : Newest ? 3f : 2f)) g.DrawPath(pen, path);

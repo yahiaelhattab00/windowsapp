@@ -238,7 +238,7 @@ namespace ElhattabXRay
             // this patient's other X-rays: drag one onto the pictures to add it (double-click works too)
             side = new Panel { Dock = DockStyle.Left, Width = 132, BackColor = Theme.VPanel };
             var sideTitle = new Label { Dock = DockStyle.Top, Height = 44, Text = "DRAG IN TO\nCOMPARE", ForeColor = Theme.VDim, Font = Theme.Caps, TextAlign = ContentAlignment.MiddleCenter };
-            strip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Theme.VPanel, Padding = new Padding(10, 4, 0, 10) };
+            strip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Theme.VPanel, Padding = new Padding(10, 4, 0, 10) }; Theme.DarkBars(strip, true);
             side.Controls.Add(strip); side.Controls.Add(sideTitle);
 
             bar = new Label { Dock = DockStyle.Bottom, Height = 28, ForeColor = Theme.VDim, BackColor = Theme.VBack, TextAlign = ContentAlignment.MiddleCenter, Font = Theme.Small };
@@ -384,7 +384,7 @@ namespace ElhattabXRay
             bool done = false;
             Action close = () => { if (done) return; done = true; if (!f.IsDisposed) f.Close(); };
             var head = new Label { Dock = DockStyle.Top, Height = 38, Text = "  " + title + "  ·  " + list.Count + (list.Count == 1 ? " X-ray" : " X-rays"), ForeColor = Theme.VText, Font = Theme.Bold, TextAlign = ContentAlignment.MiddleLeft, BackColor = Theme.VPanel };
-            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.VPanel, Padding = new Padding(12, 2, 2, 8) };
+            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.VPanel, Padding = new Padding(12, 2, 2, 8) }; Theme.DarkBars(flow, true);
             foreach (var x in list)
             {
                 var t = new ThumbCtl(x) { Size = new Size(116, 140), Margin = new Padding(0, 0, 10, 10), Dark = true, ShowDate = true };
