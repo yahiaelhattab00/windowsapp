@@ -2779,6 +2779,7 @@ namespace ElhattabXRay
             thumbMenu.Items.Clear();
             var x = MenuImage();
             if (x == null) { e.Cancel = true; return; }
+            e.Cancel = false;       // Windows Forms had said "don't open" for a menu that was still empty: the first right-click on an X-ray did nothing
             if (selected.Count > 1 && selected.Contains(x.Id))
             {
                 thumbMenu.Items.Add(selected.Count + " X-rays selected").Enabled = false;
