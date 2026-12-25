@@ -227,6 +227,8 @@ namespace ElhattabXRay
             int sx = body.AutoScrollPosition.X, sy = body.AutoScrollPosition.Y;
             // tiles: as many per row as fit
             int tw = 220, per = Math.Max(1, (avail + gap) / (tw + gap));
+            // even rows (8 tiles on one line, or 4 and 4), never one alone on a line of its own
+            if (tiles.Count > 0) per = tiles.Count * (190 + gap) <= avail + gap ? tiles.Count : Enumerable.Range(1, Math.Min(per, tiles.Count)).Last(k => tiles.Count % k == 0);
             tw = (avail - gap * (per - 1)) / per;
             int y = 0;
             for (int i = 0; i < tiles.Count; i++)

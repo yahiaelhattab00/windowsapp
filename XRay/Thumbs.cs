@@ -101,6 +101,9 @@ namespace ElhattabXRay
         public bool ShowDate;        // the date instead of the time (in the compare view)
         public bool Draggable;       // can be dragged onto the viewer or the compare view to compare
         public const string DragFormat = "ElhattabXRay.ImageId";
+        /// <summary>Day title above the picture (first X-ray of a day), and the room kept for it (every X-ray of the page, so the pictures line up).</summary>
+        public string Day; public int DayRoom;
+        public static int DayHeight { get { return Theme.Bold.Height + Theme.Z(10); } }
         bool hover;
         Point downAt; bool down;
 
@@ -134,7 +137,8 @@ namespace ElhattabXRay
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
-            var box = new RectangleF(2, 2, Width - 4, Height - 4);
+            if (Day != null) TextRenderer.DrawText(g, Day, Dark ? Theme.Small : Theme.Bold, new Rectangle(0, 0, Width, DayRoom - Theme.Z(4)), Dark ? Theme.VDim : Theme.Dim, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            var box = new RectangleF(2, DayRoom + 2, Width - 4, Height - DayRoom - 4);
             using (var path = Theme.Round(box, 14))
             {
                 g.FillPath(Brushes.Black, path);
@@ -166,7 +170,7 @@ namespace ElhattabXRay
                 if (Img.Note != "" || (Img.Marks != null && Img.Marks.Count > 0))
                 {
                     string tag = (Img.Note != "" ? "✎" : "") + (Img.Marks != null && Img.Marks.Count > 0 ? " ⟷" : "");
-                    var r = new RectangleF(Width - 46, 10, 36, 22);
+                    var r = new RectangleF(Width - 46, DayRoom + 10, 36, 22);
                     using (var p = Theme.Round(r, 11)) using (var b = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillPath(b, p);
                     TextRenderer.DrawText(g, tag.Trim(), Theme.Small, Rectangle.Round(r), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
@@ -175,8 +179,8 @@ namespace ElhattabXRay
                 if (Kb && Selected) using (var pen = new Pen(Theme.Cream, 1.5f)) g.DrawPath(pen, path);
                 if (Selected)
                 {
-                    using (var b = new SolidBrush(Theme.Gold)) g.FillEllipse(b, 10, 10, 26, 26);
-                    TextRenderer.DrawText(g, "\uE73E", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(10, 10, 26, 26), Theme.Brand, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    using (var b = new SolidBrush(Theme.Gold)) g.FillEllipse(b, 10, DayRoom + 10, 26, 26);
+                    Icons.Letter(g, "\uE73E", 11f, new Rectangle(10, DayRoom + 10, 26, 26), Theme.Brand);
                 }
             }
         }

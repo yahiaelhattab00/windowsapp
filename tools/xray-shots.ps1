@@ -16,6 +16,7 @@ $pats=@(); $imgs=@()
 for ($i=1;$i -le 320;$i++) {
   $id="p$i"; $pats += @{Id=$id;Code="$i";Name="$($fn[$i%10]) $($ln[$i%7]) Demo";Phone1="0100000$('{0:d4}' -f $i)";Phone2='';BirthDate='';AgeYears=20+$i%50;AgeOn='2026-01-01';Gender=$(if($i%2){'Male'}else{'Female'});Address='';Email='';Notes='';MedicalHistory='';Created='2026-01-01 10:00:00'}
   $n=$i%4; for ($j=0;$j -lt $n;$j++) { $d=(Get-Date).AddDays(-$i*2-$j*30).ToString('yyyy-MM-dd HH:mm:ss'); $imgs += @{Id="x$i-$j";PatientId=$id;File="Images\demo$(($i+$j)%6).png";Source='';Taken=$d;Teeth='16';SeriesId='';Slot=-1;Gamma=100;Note='';Marks=@();Style=3;TakenBy='Demo'} }
+  if ($i -eq 3) { for ($j=1;$j -le 4;$j++) { $d=(Get-Date).AddDays(-6).AddMinutes(-$j).ToString('yyyy-MM-dd HH:mm:ss'); $imgs += @{Id="xx$j";PatientId=$id;File="Images\demo$j.png";Source='';Taken=$d;Teeth="$(16+$j*10)";SeriesId='';Slot=-1;Gamma=100;Note=$(if($j -eq 2){'Check again'}else{''});Marks=@();Style=3;TakenBy='Demo'} } }
 }
 $imgs += @{Id="in1";PatientId='';File="Images\demo1.png";Source='';Taken=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss');Teeth='';SeriesId='';Slot=-1;Gamma=100;Note='';Marks=@();Style=3;TakenBy=''}
 @{Patients=$pats;Images=$imgs;Series=@();NextCode=321} | ConvertTo-Json -Depth 6 -Compress | Set-Content "$data\xray-data.json" -Encoding UTF8
@@ -26,10 +27,12 @@ function Shot($n) { $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Obje
 function Clock($w,$t) { @{Day=(Get-Date).AddHours(-4).ToString('yyyy-MM-dd');Worked=$w;Round=0;Taken=$t;Streak=4;LastDay='';Done=$false} | ConvertTo-Json -Compress | Set-Content "$prog\hataba-clock.json" -Encoding ASCII }
 function Click($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 200; [W.U]::mouse_event(2,0,0,0,0); [W.U]::mouse_event(4,0,0,0,0); Start-Sleep -Milliseconds 1800 }
 function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 1500 }
-function Go($name,$theme,$worked,$taken) {
+function Go($name,$theme,$worked,$taken,$extra=@{}) {
   Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 2
   Remove-Item "$prog\starting.txt","$prog\crashes.txt" -EA SilentlyContinue
-  @{DataDir=$data;ThemeMode=$theme;DarkTheme=($theme -eq 1);LastVersion="$v";AssistantOn=$true;DirectSensor=$true;KpClientDir="C:\fakekp";AutoFile=$true;SettingsUnlocked=$true;BackupDir="C:\xrbackup";BackupEvery=1;BackupLast=(Get-Date).AddDays(-9).ToString("yyyy-MM-dd HH:mm:ss")} | ConvertTo-Json | Set-Content "$prog\settings.json" -Encoding UTF8
+  $set=@{DataDir=$data;ThemeMode=$theme;DarkTheme=($theme -eq 1);LastVersion="$v";AssistantOn=$true;DirectSensor=$true;KpClientDir="C:\fakekp";AutoFile=$true;SettingsUnlocked=$true;BackupDir="C:\xrbackup";BackupEvery=1;BackupLast=(Get-Date).AddDays(-9).ToString("yyyy-MM-dd HH:mm:ss")}
+  foreach ($k in $extra.Keys) { $set[$k]=$extra[$k] }
+  $set | ConvertTo-Json | Set-Content "$prog\settings.json" -Encoding UTF8
   Clock $worked $taken
   $p=Start-Process xrdist\ElhattabXRay.exe -PassThru; Start-Sleep 14
   $p.Refresh(); [W.U]::ShowWindow($p.MainWindowHandle,3)|Out-Null; [W.U]::SetForegroundWindow($p.MainWindowHandle)|Out-Null; Start-Sleep 1
@@ -57,6 +60,9 @@ Go 'b' 0 4898 $t
 Keys '^2'; Start-Sleep 2; Shot 'b-2-inbox'
 Keys '^3'; Start-Sleep 2; Shot 'b-3-stats'
 Keys '^4'; Start-Sleep 2; Shot 'b-4-settings'
+Click 230 401; Shot 'b-4b-appearance'
+Click 230 477; Shot 'b-4c-hataba'
+Click 230 200; Keys 'backup'; Start-Sleep 1; Shot 'b-4d-search'
 Keys '^n'; Start-Sleep 3; Shot 'b-5-newpatient'; Keys '{ESC}'
 Keys '{F1}'; Start-Sleep 2; Shot 'b-6-shortcuts'; Keys '{ESC}'
 Keys '^{F1}'; Start-Sleep 2; Shot 'b-7-help'; Keys '{ESC}'
@@ -68,11 +74,21 @@ RClick 640 420; Shot 'c-6-thumbmenu'; Keys '{ESC}'
 try { Set-DisplayResolution -Width 1366 -Height 768 -Force } catch { "$_" }
 Start-Sleep 3
 Go 'd' 0 4898 $t
-Click 500 480; Start-Sleep 2; Shot 'd-2-patient'
+Click 480 400; Start-Sleep 2; Shot 'd-2-patient'
 Keys '{RIGHT}'; Keys '{ENTER}'; Start-Sleep 5; Shot 'd-3-viewer'
 Get-Process ElhattabXRay | % { $_.CloseMainWindow() }; Start-Sleep 5
 Go 'e' 1 4898 $t
 Keys '^4'; Start-Sleep 2; Shot 'e-2-settings'
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+Start-Sleep 3
+$quiet=@{DirectSensor=$false;BackupLast=(Get-Date).AddHours(-1).ToString("yyyy-MM-dd HH:mm:ss")}
+Go 'f' 0 4898 $t ($quiet+@{Palette=2;UiZoom=120})
+Click 720 420; Start-Sleep 2; Shot 'f-2-patient'
+Keys '^4'; Start-Sleep 2; Shot 'f-3-settings'
+Go 'g' 0 4898 $t ($quiet+@{Palette=1})
+Click 720 350; Start-Sleep 2; Shot 'g-2-patient'
+Click 720 420; Start-Sleep 5; Shot 'g-3-viewer'
+Keys '^4'; Start-Sleep 2
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }

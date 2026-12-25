@@ -39,14 +39,13 @@ namespace ElhattabXRay
             var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Theme.Back };
             var ver = new Label { Text = "Elhattab X-Ray v" + Updater.CurrentText, AutoSize = true, Font = Theme.Small, ForeColor = Theme.Dim, Location = new Point(2, 4), BackColor = Theme.Back };
             var title = new Label { Text = "Settings", AutoSize = true, Font = Theme.Big, ForeColor = Theme.Text, Location = new Point(0, 22), BackColor = Theme.Back };
-            var toHataba = new LinkLabel { Text = "Hataba's settings ↓", AutoSize = true, Font = Theme.Bold, Location = new Point(150, 34), BackColor = Theme.Back, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, LinkBehavior = LinkBehavior.HoverUnderline };
-            toHataba.LinkClicked += (a, b) => ShowHataba();
-            header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status); header.Controls.Add(toHataba);
+            header.Controls.Add(ver); header.Controls.Add(title); header.Controls.Add(status);
             header.Resize += (a, b) => status.Location = new Point(header.Width - status.Width, 8);
 
             body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Back }; Theme.DarkBars(body);
             body.Resize += (a, b) => Arrange();
-            Controls.Add(body); Controls.Add(header);
+            BuildNav();
+            Controls.Add(body); Controls.Add(nav); Controls.Add(header);
 
             try { Build(); }
             catch (Exception ex)
@@ -61,13 +60,88 @@ namespace ElhattabXRay
         public void SetStatus(Color c, string t) { status.Set(c, t); }
 
         SetCard hatabaCard;
-        /// <summary>Scrolls to Hataba's card (from his right-click menu or the link at the top).</summary>
-        public void ShowHataba()
+        /// <summary>Opens Hataba's settings (from his right-click menu).</summary>
+        public void ShowHataba() { ShowTopic("Hataba"); if (hatabaCard != null) hatabaCard.Focus(); }
+
+        // ------------------------------------------------------------------ topics on the left, and a search through every setting
+        class Topic { public string Name, Glyph; public string[] Cards; }
+        // each topic shows the cards whose titles start with these words; the first one shows everything, as the page always did
+        static readonly Topic[] Topics =
         {
-            if (hatabaCard == null) return;
+            new Topic { Name = "All settings", Glyph = "\uE80A", Cards = new string[0] },
+            new Topic { Name = "Patients & X-rays", Glyph = "\uE716", Cards = new[] { "Patients", "Turning", "Case timer" } },
+            new Topic { Name = "Sensor", Glyph = "\uE722", Cards = new[] { "Sensor" } },
+            new Topic { Name = "Images", Glyph = "\u25D0", Cards = new[] { "Images", "Exported file names" } },
+            new Topic { Name = "Appearance", Glyph = "\uE706", Cards = new[] { "Appearance" } },
+            new Topic { Name = "Chairside screen", Glyph = "\uE7F4", Cards = new[] { "Chairside" } },
+            new Topic { Name = "Hataba", Glyph = "\u2622", Cards = new[] { "Hataba" } },
+            new Topic { Name = "Clinic app", Glyph = "\uE71B", Cards = new[] { "Clinic app" } },
+            new Topic { Name = "Backup & cloud", Glyph = "\uE753", Cards = new[] { "Backup", "Clinic server" } },
+            new Topic { Name = "Reports", Glyph = "\uEA90", Cards = new[] { "Reports" } },
+            new Topic { Name = "KP Dental", Glyph = "\uE8AB", Cards = new[] { "Old software" } },
+            new Topic { Name = "About", Glyph = "\uE736", Cards = new[] { "About" } },
+        };
+        Panel nav; Field find; Label nothing; readonly List<NavItem> navItems = new List<NavItem>();
+        readonly Timer findTimer = new Timer { Interval = 150 };
+        static string topic = "All settings";                   // the topic stays while the app runs (the page is built again when the look changes)
+
+        void BuildNav()
+        {
+            nav = new Panel { Dock = DockStyle.Left, Width = 236, BackColor = Theme.Back, Padding = new Padding(0, 0, 18, 14) };
+            var card = new Card { Dock = DockStyle.Fill, Radius = 22, Padding = new Padding(0) };
+            find = new Field("", false) { Placeholder = "Find a setting…" };
+            find.Box.AccessibleName = "Find a setting";
+            findTimer.Tick += (a, b) => { findTimer.Stop(); Filter(); };
+            find.Box.TextChanged += (a, b) => { findTimer.Stop(); findTimer.Start(); };
+            find.Box.KeyDown += (a, b) => { if (b.KeyCode == Keys.Escape && find.Box.Text != "") { find.Box.Text = ""; b.SuppressKeyPress = b.Handled = true; } };
+            card.Controls.Add(find);
+            foreach (var t in Topics)
+            {
+                var name = t.Name;
+                var it = new NavItem(t.Name, t.Glyph) { Chosen = name == topic };
+                it.Click += (a, b) => ShowTopic(name);
+                navItems.Add(it); card.Controls.Add(it);
+            }
+            card.Resize += (a, b) =>
+            {
+                find.SetBounds(12, 14, card.Width - 24, find.Height);
+                int y = find.Bottom + 10, h = Math.Max(26, Math.Min(Theme.Z(38), (card.Height - y - 10) / navItems.Count));
+                foreach (var it in navItems) { it.SetBounds(8, y, card.Width - 16, h); y += h; }
+            };
+            nav.Controls.Add(card);
+            nothing = new Label { AutoSize = true, Font = Theme.UiFont, ForeColor = Theme.Dim, BackColor = Theme.Back, Location = new Point(6, 10), Visible = false };
+            body.Controls.Add(nothing);
+            Disposed += (a, b) => findTimer.Dispose();
+        }
+
+        /// <summary>Shows one topic of the settings ("Backup & cloud"), or all of them.</summary>
+        public void ShowTopic(string name)
+        {
+            topic = name;
+            findTimer.Stop(); if (find.Box.Text != "") { find.Box.Text = ""; findTimer.Stop(); }
+            Filter();
+        }
+
+        void Filter()
+        {
+            var words = find.Box.Text.Trim().ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var it in navItems) { it.Chosen = words.Length == 0 && it.Text == topic; it.Invalidate(); }
+            foreach (var c in cards) c.Find(words);
+            nothing.Text = "No setting matches \u201c" + find.Box.Text.Trim() + "\u201d.";
+            try { body.AutoScrollPosition = Point.Empty; } catch { }
             Arrange();
-            try { body.ScrollControlIntoView(hatabaCard); } catch { }
-            hatabaCard.Focus();
+            // the scroll bar may have come or gone
+            Arrange();
+        }
+
+        /// <summary>The cards on show: every card, a topic's cards, or those with something the search found.</summary>
+        List<int> Shown()
+        {
+            var all = Enumerable.Range(0, cards.Count);
+            if (find != null && find.Box.Text.Trim() != "") return all.Where(i => cards[i].Found).ToList();
+            var t = Topics.FirstOrDefault(x => x.Name == topic);
+            if (t == null || t.Cards.Length == 0) return all.ToList();
+            return t.Cards.Select(n => cards.FindIndex(c => c.Title.StartsWith(n))).Where(i => i >= 0).ToList();
         }
 
         /// <summary>Called when the page is shown: refreshes things that change elsewhere.</summary>
@@ -664,19 +738,24 @@ namespace ElhattabXRay
             {
                 const int gap = 18;
                 int avail = body.ClientSize.Width - 4;
+                var shown = Shown(); bool everything = shown.Count == cards.Count;
                 int n = avail >= 1150 ? 3 : avail >= 760 ? 2 : 1;
                 if (n == 3 && threeCols == null) n = 2;
+                if (!everything) n = Math.Max(1, Math.Min(n, shown.Count));
                 int w = (avail - gap * (n - 1)) / n;
+                if (n == 1) w = Math.Min(w, Theme.Z(860));                 // one card across a wide screen: its switches would be too far from their names
+                foreach (var c in cards) { bool on = shown.Contains(cards.IndexOf(c)); if (c.Showing != on) { c.Showing = on; c.Visible = on; } }
+                nothing.Visible = shown.Count == 0;
                 var heights = new int[n];
                 var cols = new List<int>[n];
                 for (int i = 0; i < n; i++) cols[i] = new List<int>();
-                if (n == 3) for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]);
+                if (n == 3 && everything) for (int i = 0; i < 3; i++) cols[i].AddRange(threeCols[i]);
                 else
                 {
                     // one or two columns: Hataba's card first, so it's never at the far bottom
                     int hi = hatabaCard != null ? cards.IndexOf(hatabaCard) : -1;
-                    var order = Enumerable.Range(0, cards.Count).ToList();
-                    if (hi > 0) { order.Remove(hi); order.Insert(0, hi); }
+                    var order = shown;
+                    if (everything && hi > 0) { order.Remove(hi); order.Insert(0, hi); }
                     foreach (var i in order)
                     {
                         int h = cards[i].Measure(w);
@@ -993,7 +1072,7 @@ namespace ElhattabXRay
     /// <summary>A card with a title and rows: title, grey description, a control on the right and/or one underneath.</summary>
     public class SetCard : Card
     {
-        public class Item { public string Title; public Label T, Desc, NoteL; public Control Right, Below; public string Note { set { NoteL.Text = value; NoteL.Visible = true; } } }
+        public class Item { public string Title; public Label T, Desc, NoteL; public Control Right, Below; public bool Hide, HasNote; public string Note { set { NoteL.Text = value; NoteL.Visible = HasNote = true; } } }
         readonly string title;
         public string Title { get { return title ?? ""; } }
         public string Intro;
@@ -1005,6 +1084,25 @@ namespace ElhattabXRay
         static Font TitleFont { get { if (titleFont == null || titleZoom != Theme.Zoom) { titleFont = Theme.F("Segoe UI Semibold", 13f); titleZoom = Theme.Zoom; } return titleFont; } }
 
         public SetCard(string t) { title = t; Radius = 22; Padding = new Padding(0); }
+
+        /// <summary>On the page now (the topic chosen or the search shows it).</summary>
+        public bool Showing = true;
+        /// <summary>Something here matches the search.</summary>
+        public bool Found { get; private set; }
+        /// <summary>Search: keeps only the rows with every word (all rows when the card's own title has them). No words: everything.</summary>
+        public void Find(string[] words)
+        {
+            Func<string, bool> has = s => { s = s.ToLowerInvariant(); return words.All(w => s.Contains(w)); };
+            bool whole = words.Length == 0 || has(Title);
+            foreach (var it in Items) it.Hide = !whole && !has(Title + " " + it.Title + " " + it.Desc.Text + " " + it.NoteL.Text + " " + WordsOf(it.Right) + " " + WordsOf(it.Below));
+            Found = Items.Any(it => !it.Hide);
+        }
+        static string WordsOf(Control c)
+        {
+            if (c == null || c is Field || c is TextBoxBase) return "";
+            var g = c as Segmented;
+            return c.Text + " " + (g != null ? g.Words : "") + " " + string.Join(" ", c.Controls.Cast<Control>().Select(WordsOf));
+        }
 
         public Item Row(string t, string desc, Control right = null, Control below = null)
         {
@@ -1040,13 +1138,20 @@ namespace ElhattabXRay
             int inner = w - Pad * 2, y = 58;
             if (place) lines.Clear();
             if (!string.IsNullOrEmpty(Intro)) y += TextH(Intro, Theme.Small, inner) + 8;
+            bool first = true;
             for (int i = 0; i < Items.Count; i++)
             {
                 var it = Items[i];
-                if (i > 0) { if (place) lines.Add(y + 9); y += 18; }
+                if (it.Hide)          // not in the search: out of sight (what is on or off in the row stays as it is)
+                {
+                    if (place) foreach (var c in new[] { it.T, it.Desc, it.NoteL, it.Right, it.Below }) if (c != null) c.Location = new Point(-9000, 0);
+                    continue;
+                }
+                if (!first) { if (place) lines.Add(y + 9); y += 18; }
+                first = false;
                 if (it.Right is Segmented) it.Right.Width = Math.Min(inner * 2 / 3, ((Segmented)it.Right).NeededWidth());
                 int tw = inner - (it.Right != null ? it.Right.Width + 16 : 0);
-                int th = it.T.Visible ? TextH(it.Title, Theme.Bold, tw) : 0;
+                int th = it.Title != "" ? TextH(it.Title, Theme.Bold, tw) : 0;
                 int dh = TextH(it.Desc.Text, it.Desc.Font, tw);
                 int textH = th + (dh > 0 ? (th > 0 ? 2 : 0) + dh : 0);
                 if (place)
@@ -1071,7 +1176,7 @@ namespace ElhattabXRay
                     }
                     y += bh;
                 }
-                if (it.NoteL.Visible)
+                if (it.HasNote)
                 {
                     int nh = TextH(it.NoteL.Text, it.NoteL.Font, inner);
                     if (place) it.NoteL.SetBounds(Pad, y + 4, inner, nh);
@@ -1089,6 +1194,38 @@ namespace ElhattabXRay
             if (!string.IsNullOrEmpty(Intro))
                 TextRenderer.DrawText(g, Intro, Theme.Small, new Rectangle(Pad, 52, Width - Pad * 2, TextH(Intro, Theme.Small, Width - Pad * 2) + 4), Theme.Dim, TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
             using (var p = new Pen(Theme.Border)) foreach (var y in lines) g.DrawLine(p, Pad, y, Width - Pad, y);
+        }
+    }
+
+    /// <summary>One topic in the list at the left of the settings.</summary>
+    public class NavItem : Control
+    {
+        public bool Chosen; bool hover; readonly string glyph;
+        public NavItem(string name, string glyph_)
+        {
+            glyph = glyph_; Text = name; AccessibleName = name; AccessibleRole = AccessibleRole.PageTab;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            TabStop = true; Cursor = Cursors.Hand; Font = Theme.Bold;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { OnClick(EventArgs.Empty); e.Handled = true; } base.OnKeyDown(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
+            var r = new RectangleF(0.5f, 1.5f, Width - 1.5f, Height - 3.5f);
+            using (var p = Theme.Round(r, Math.Min(Theme.Z(12), r.Height / 2)))
+            {
+                if (Chosen || hover) using (var b = new SolidBrush(Chosen ? Theme.Primary : Theme.Hover)) g.FillPath(b, p);
+                if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Accent, 1.6f)) g.DrawPath(pen, p);
+            }
+            Color ink = Chosen ? Theme.PrimaryText : Theme.Text;
+            Icons.Letter(g, glyph, 11.5f * Theme.Zoom, new Rectangle(Theme.Z(10), 0, Theme.Z(22), Height), Chosen ? Theme.PrimaryText : Theme.Dim);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Z(42), 0, Width - Theme.Z(48), Height), ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 

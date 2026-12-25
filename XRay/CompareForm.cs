@@ -22,7 +22,6 @@ namespace ElhattabXRay
         /// <summary>Set by the viewer: open this X-ray there (the ↗ button under each X-ray).</summary>
         public Action<string> OpenInViewer;
 
-        internal readonly Font glyphFont = Theme.F("Segoe MDL2 Assets", 10.5f), barGlyphFont = Theme.F("Segoe MDL2 Assets", 11f);
 
         // ================================================================ one X-ray card
         internal class Pane : Control
@@ -102,7 +101,7 @@ namespace ElhattabXRay
                     if (!Shows(i)) continue;
                     var r = Btn(i);
                     if (hoverBtn == i) using (var b = new SolidBrush(Theme.Mix(card, Theme.VText, 0.16))) g.FillEllipse(b, r);
-                    TextRenderer.DrawText(g, Glyphs[i], Owner_.glyphFont, r, hoverBtn == i ? Theme.Gold : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    Icons.Letter(g, Glyphs[i], 10.5f * Theme.Zoom, r, hoverBtn == i ? Theme.Gold : Theme.VText);
                 }
                 if (dropHere || flash) using (var p = Theme.Round(new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), 16)) using (var pen = new Pen(Theme.Gold, 3)) g.DrawPath(pen, p);
             }
@@ -149,10 +148,9 @@ namespace ElhattabXRay
         internal class BarBtn : Control
         {
             public string Glyph = "", Caption = ""; public bool On; bool hover;
-            readonly Font glyph;
-            public BarBtn(string glyph_, string caption, string tip, ToolTip tips, Font glyphFont)
+            public BarBtn(string glyph_, string caption, string tip, ToolTip tips)
             {
-                Glyph = glyph_; Caption = caption; glyph = glyphFont;
+                Glyph = glyph_; Caption = caption;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
                 BackColor = Theme.VBack; Cursor = Cursors.Hand;
                 Size = new Size(caption == "" ? 44 : 44 + TextRenderer.MeasureText(caption, Theme.Bold).Width + 12, 44);
@@ -167,7 +165,7 @@ namespace ElhattabXRay
                 using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f)) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
                 var fore = On ? Theme.VBack : hover ? Theme.Gold : Theme.VText;
                 var gr = Caption == "" ? new Rectangle(0, 0, Width, Height) : new Rectangle(10, 0, 26, Height);
-                TextRenderer.DrawText(g, Glyph, glyph, gr, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                Icons.Letter(g, Glyph, 11f * Theme.Zoom, gr, fore);
                 if (Caption != "") TextRenderer.DrawText(g, Caption, Theme.Bold, new Rectangle(38, 0, Width - 44, Height), fore, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             }
         }
@@ -215,17 +213,17 @@ namespace ElhattabXRay
 
             // top bar: back, patient · Link, fit, + Add X-ray, full screen
             var top = new Panel { Dock = DockStyle.Top, Height = 68, BackColor = Theme.VBack };
-            var back = new BarBtn("", "", "Close compare (Esc)", tips, barGlyphFont); back.Click += (s, e) => Close();
+            var back = new BarBtn("", "", "Close compare (Esc)", tips); back.Click += (s, e) => Close();
             var chip = new Chip();
             var pat = string.IsNullOrEmpty(current.PatientId) ? null : Store.GetPatient(current.PatientId);
             chip.Name_ = pat != null && !string.IsNullOrWhiteSpace(pat.Name) ? pat.Name.Trim() : "Compare";
             chip.Initials = Initials(chip.Name_);
             chip.Width = Math.Min(360, 44 + 16 + TextRenderer.MeasureText(chip.Name_, Theme.Bold).Width);
-            linkBtn = new BarBtn("", "", Linked ? "Link on: zoom and move all X-rays together (L)" : "Link off: each X-ray zooms and moves on its own (L)", tips, barGlyphFont) { On = Linked };
+            linkBtn = new BarBtn("", "", Linked ? "Link on: zoom and move all X-rays together (L)" : "Link off: each X-ray zooms and moves on its own (L)", tips) { On = Linked };
             linkBtn.Click += (s, e) => SetLinked(!Linked);
-            var fitBtn = new BarBtn("", "", "Fit all X-rays (0). Double-click one to fit it", tips, barGlyphFont); fitBtn.Click += (s, e) => FitAll();
-            addBtn = new BarBtn("", "Add X-ray", "Add another X-ray of this patient (A)", tips, barGlyphFont); addBtn.Click += (s, e) => AddFromPicker();
-            fullBtn = new BarBtn("", "", "Full screen (F)", tips, barGlyphFont); fullBtn.Click += (s, e) => FullScreen(!full);
+            var fitBtn = new BarBtn("", "", "Fit all X-rays (0). Double-click one to fit it", tips); fitBtn.Click += (s, e) => FitAll();
+            addBtn = new BarBtn("", "Add X-ray", "Add another X-ray of this patient (A)", tips); addBtn.Click += (s, e) => AddFromPicker();
+            fullBtn = new BarBtn("", "", "Full screen (F)", tips); fullBtn.Click += (s, e) => FullScreen(!full);
             top.Controls.AddRange(new Control[] { back, chip, linkBtn, fitBtn, addBtn, fullBtn });
             top.Resize += (s, e) =>
             {
@@ -520,7 +518,7 @@ namespace ElhattabXRay
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             foreach (var p in panes) if (p.Pic != null) p.Pic.Dispose();
-            tips.Dispose(); glyphFont.Dispose(); barGlyphFont.Dispose();
+            tips.Dispose();
             base.OnFormClosed(e);
         }
 

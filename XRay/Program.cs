@@ -81,6 +81,7 @@ namespace ElhattabXRay
                 try { var ti = new Thread(Install.RefreshIcon) { IsBackground = true }; ti.SetApartmentState(ApartmentState.STA); ti.Start(); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                ToolStripManager.Renderer = new MenuLook();                      // every menu in the app's own colours
                 try
                 {
                     Application.Run(new MainForm());
