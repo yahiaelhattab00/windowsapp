@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `9623b31` · 2026-12-24
+Commit: `160feb8` · 2026-12-25
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `9623b31` · 2026-12-24
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.3.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Clicks no longer wait while X-rays are being sent online. The sending now goes on when nobody is using the PC. |
+| Elhattab X-Ray | `XRay/` | 3.4.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Send an X-ray on WhatsApp from the viewer (Shift+P): it is copied and the patient's chat opens, then Ctrl+V and Send. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -190,7 +190,7 @@ Runs on pushes to: main, 'xray-*'
 | `PhoneShare.cs` | "To phone": shows a QR code; the phone (on the clinic's Wi-Fi) opens the X-ray from this PC and can save it. A tiny web server runs only while the window is open, with a random address that changes every time. |
 | `Photos.cs` | Outside images kept with a patient beside the X-rays: a panorama from a centre, intra-oral or face photos, a scan of a referral. Stored in this app's folder: photos\&lt;patient&gt;\ with a small photos.json list. |
 | `Printing.cs` | Pages of X-rays: 1 to 6 on a page, portrait or landscape, with the clinic's name, address and logo at the top. Used for printing and for PDF. |
-| `Program.cs` | Something the app can't go on from: write it all down, and if a newer version is already downloaded, install it. |
+| `Program.cs` | How long opening has taken so far, since the app itself began (the time before that is Windows loading it). |
 | `PutBack.cs` | 2.99.5: before 2.88, an X-ray another clinic took with KP Dental (saved into the shared KP folder) was moved into the patient open on this PC. This finds those X-rays so they can go back to the patient they were taken... |
 | `RecycleBin.cs` | Removed patients and X-rays stay here for 30 days and can be put back. After that they leave the bin and the lists; their files are never erased (a USB backup or the cloud copy still has them). |
 | `SafeStart.cs` | Keeps the app opening even when one of its parts keeps crashing on a PC. Every start leaves a "starting" mark that is wiped once the app has run 8 seconds; every fatal error is written down (with its full details in c... |
@@ -311,6 +311,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-25 Settings: descriptions no longer cut, & in titles, dark scroll bars; backup warning's button backs up now
+- 2026-12-25 X-Ray 3.4.0: backups check free space and report failures, WhatsApp from the viewer, opening time measured
+- 2026-12-24 Docs: refresh generated reference
 - 2026-12-24 Portals 1.9.0: WhatsApp inside the app
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Before After 1.2.0: the doctor's name in a clear font, no light passing over it
@@ -323,6 +326,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Elhattab X-Ray 3.3.1: women's and girls' pictures redrawn (suggestion 3)
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Hints: fuller words for mirror, turn and actual size
-- 2026-12-23 Hints: names stay inside the side rail, Full screen button no longer cut off
-- 2026-12-23 Hints: names under the icon buttons (X-Ray 3.3.0, Portals 1.8.0)
-- 2026-12-23 Docs: refresh generated reference
