@@ -77,7 +77,7 @@ namespace ElhattabXRay
                 Brand = C(0x5B57E8); Gold = C(0xFF8A65); Cream = C(0xF1F0FF);
                 if (!dark)
                 {
-                    Back = C(0xF3F4FA); Panel = C(0xFFFFFF); Field = C(0xF1F2F9); Text = C(0x1E1F36); Dim = C(0x8A8CA8); Accent = Gold;
+                    Back = C(0xF3F4FA); Panel = C(0xFFFFFF); Field = C(0xF1F2F9); Text = C(0x1E1F36); Dim = C(0x62647F); Accent = Gold;
                     Primary = Brand; PrimaryText = Color.White; Border = C(0xE6E7F2); Rail = C(0xFFFFFF); Hover = C(0xECEBFD);
                 }
                 else
@@ -93,7 +93,7 @@ namespace ElhattabXRay
                 Brand = C(0x2F80ED); Gold = C(0x27C6A8); Cream = C(0xEAF3FF);
                 if (!dark)
                 {
-                    Back = C(0xEEF3FB); Panel = C(0xFFFFFF); Field = C(0xF2F6FC); Text = C(0x1B2A41); Dim = C(0x7D8BA3); Accent = Gold;
+                    Back = C(0xEEF3FB); Panel = C(0xFFFFFF); Field = C(0xF2F6FC); Text = C(0x1B2A41); Dim = C(0x586780); Accent = Gold;
                     Primary = Brand; PrimaryText = Color.White; Border = C(0xE1E8F3); Rail = C(0xFFFFFF); Hover = C(0xE5EEFB);
                 }
                 else
@@ -110,7 +110,7 @@ namespace ElhattabXRay
                 if (!dark)
                 {
                     Back = Color.FromArgb(228, 234, 226); Panel = Color.FromArgb(252, 252, 249); Field = Color.FromArgb(241, 244, 239);
-                    Text = Color.FromArgb(31, 45, 37); Dim = Color.FromArgb(105, 120, 110); Accent = Color.FromArgb(194, 164, 77);
+                    Text = Color.FromArgb(31, 45, 37); Dim = Color.FromArgb(82, 97, 87); Accent = Color.FromArgb(194, 164, 77);
                     Primary = Color.FromArgb(51, 78, 61); PrimaryText = Color.FromArgb(248, 243, 228); Border = Color.FromArgb(215, 222, 213);
                     Rail = Color.FromArgb(248, 243, 228); Hover = Color.FromArgb(225, 233, 222);
                 }
@@ -158,6 +158,9 @@ namespace ElhattabXRay
             return p;
         }
 
+        /// <summary>The thin line around a light button on the page.</summary>
+        public static Color Edge { get { return Mix(Border, Text, 0.10); } }
+
         public static Color Mix(Color a, Color b, double t)
         {
             return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
@@ -168,6 +171,9 @@ namespace ElhattabXRay
     public class Pill : Button
     {
         public bool Primary, Danger, Selected;
+        bool quiet;
+        /// <summary>Drawn faint because it has nothing to do now (Pause with no case running); it still shows its hint.</summary>
+        public bool Quiet { get { return quiet; } set { if (quiet == value) return; quiet = value; Invalidate(); } }
         public bool OnDark;            // used in the dark viewer panel
         public string Glyph;           // Segoe MDL2 Assets character shown before the text
         bool hover, down;
@@ -197,7 +203,7 @@ namespace ElhattabXRay
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var bg = Parent != null ? Parent.BackColor : Theme.Back;
             g.Clear(bg);
-            Color fill, fore;
+            Color fill, fore; bool edged = false;
             if (OnDark)
             {
                 fill = Primary ? Theme.Mix(Theme.VAccent, Theme.VField, 0.45) : Selected ? Theme.VAccent : Theme.VField;
@@ -207,18 +213,27 @@ namespace ElhattabXRay
             else if (Primary) { fill = Theme.Primary; fore = Theme.PrimaryText; if (hover) fill = Theme.Mix(fill, Color.White, 0.12); }
             else if (Danger) { fill = Theme.Mix(Theme.Red, Theme.Panel, 0.85); fore = Theme.Red; if (hover) fill = Theme.Mix(Theme.Red, Theme.Panel, 0.7); }
             else if (Selected) { fill = Theme.Primary; fore = Theme.PrimaryText; }
+            // on the page itself (not on a card) a light button had almost the page's colour: white with an edge there
+            else if (!Theme.Dark && bg == Theme.Back) { fill = hover ? Theme.Hover : Theme.Panel; fore = Theme.Text; edged = true; }
             else { fill = Theme.Mix(Theme.Field, Theme.Text, 0.04); fore = Theme.Text; if (hover) fill = Theme.Hover; }
             if (down) fill = Theme.Mix(fill, Color.Black, 0.08);
+            if (Quiet && !hover) fore = Theme.Mix(fore, fill, 0.6);
             if (!Enabled) { fill = Theme.Mix(fill, bg, 0.5); fore = Theme.Mix(fore, bg, 0.5); }
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (var p = Theme.Round(r, Height / 2f)) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+            using (var p = Theme.Round(r, Height / 2f))
+            {
+                using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                if (edged) using (var pen = new Pen(Theme.Edge)) g.DrawPath(pen, p);
+                // reached with the Tab key: a ring shows which button Enter presses
+                if (Focused && ShowFocusCues) using (var ring = Theme.Round(new RectangleF(2.5f, 2.5f, Width - 5.5f, Height - 5.5f), Height / 2f - 2)) using (var pen = new Pen(Primary || Selected ? fore : OnDark ? Theme.VAccent : Theme.Accent, 1.6f)) g.DrawPath(pen, ring);
+            }
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis;
             if (Glyph != null)
             {
                 Size ts = TextRenderer.MeasureText(Text ?? "", Font);
                 int total = 18 + (string.IsNullOrEmpty(Text) ? 0 : 6 + ts.Width);
                 int x = (Width - total) / 2;
-                TextRenderer.DrawText(g, Glyph, Theme.F("Segoe MDL2 Assets", 10.5f), new Rectangle(x, 0, 18, Height), fore, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                Icons.Letter(g, Glyph, 10.5f * Theme.Zoom, new Rectangle(x, 0, 18, Height), fore);
                 if (!string.IsNullOrEmpty(Text)) TextRenderer.DrawText(g, Text, Font, new Rectangle(x + 24, 0, ts.Width + 4, Height), fore, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             }
             else TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), fore, flags);
@@ -247,7 +262,8 @@ namespace ElhattabXRay
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Radius))
             {
                 using (var b = new SolidBrush(fill ?? Theme.Panel)) g.FillPath(b, p);
-                using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
+                bool darkCard = fill.HasValue && fill.Value.GetBrightness() < 0.3f;
+                using (var pen = new Pen(darkCard ? Theme.Mix(fill.Value, Color.White, 0.07) : Theme.Border)) g.DrawPath(pen, p);
             }
         }
         protected override void OnControlAdded(ControlEventArgs e)
@@ -271,6 +287,8 @@ namespace ElhattabXRay
             using (var g = CreateGraphics()) Width = Theme.Measured(opts.Sum(o => (int)g.MeasureString(o, Font).Width + 26) + 8);
         }
         public int Index { get { return index; } set { if (value == index) return; index = value; Invalidate(); var c = Changed; if (c != null) c(); } }
+        /// <summary>Every option's name (the search in Settings looks here too).</summary>
+        public string Words { get { return string.Join(" ", opts); } }
         public void SetQuiet(int i) { index = i; Invalidate(); }
         /// <summary>Width that fits every option at the current font and screen scale.</summary>
         public int NeededWidth()
@@ -288,6 +306,9 @@ namespace ElhattabXRay
                 return r;
             }
         }
+        int hot = -1;
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); int h = Array.FindIndex(Cells(), r => r.Contains(e.Location)); if (h != hot) { hot = h; Invalidate(); } }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = -1; Invalidate(); }
         protected override void OnMouseDown(MouseEventArgs e)
         {
             var c = Cells();
@@ -298,8 +319,13 @@ namespace ElhattabXRay
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             var bg = Parent != null ? Parent.BackColor : Theme.Back;
             g.Clear(bg);
-            Color track = OnDark ? Theme.VField : Theme.Mix(Theme.Field, Theme.Text, 0.04);
-            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f)) using (var b = new SolidBrush(track)) g.FillPath(b, p);
+            bool edged = !OnDark && !Theme.Dark && bg == Theme.Back;
+            Color track = OnDark ? Theme.VField : edged ? Theme.Panel : Theme.Mix(Theme.Field, Theme.Text, 0.04);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+            {
+                using (var b = new SolidBrush(track)) g.FillPath(b, p);
+                if (edged) using (var pen = new Pen(Theme.Edge)) g.DrawPath(pen, p);
+            }
             var cells = Cells();
             for (int i = 0; i < opts.Length; i++)
             {
@@ -307,6 +333,9 @@ namespace ElhattabXRay
                 if (on)
                     using (var p = Theme.Round(cells[i], cells[i].Height / 2f))
                     using (var b = new SolidBrush(OnDark ? Theme.VAccent : Theme.Primary)) g.FillPath(b, p);
+                else if (i == hot)
+                    using (var p = Theme.Round(cells[i], cells[i].Height / 2f))
+                    using (var b = new SolidBrush(OnDark ? Theme.Mix(Theme.VField, Color.White, 0.08) : Theme.Hover)) g.FillPath(b, p);
                 Color fore = on ? (OnDark ? Theme.VBack : Theme.PrimaryText) : (OnDark ? Theme.VText : Theme.Dim);
                 TextRenderer.DrawText(g, opts[i], Font, cells[i], fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
@@ -365,10 +394,12 @@ namespace ElhattabXRay
             using (var b = new SolidBrush(Theme.VField)) g.FillRectangle(b, t);
             float f = (float)(val - Minimum) / Math.Max(1, Maximum - Minimum);
             float x = t.X + f * t.Width;
-            using (var b = new SolidBrush(Color.FromArgb(150, 128, 62))) g.FillRectangle(b, t.X, t.Y, x - t.X, t.Height);
-            using (var b = new SolidBrush(Theme.VAccent)) g.FillEllipse(b, x - 7, Height / 2f - 7, 14, 14);
+            float x0 = t.X + (float)(Default - Minimum) / Math.Max(1, Maximum - Minimum) * t.Width;      // the normal value
+            using (var b = new SolidBrush(Theme.Mix(Theme.VField, Theme.VText, 0.35))) g.FillRectangle(b, x0 - 1, Height / 2f - 5, 2, 10);
+            using (var b = new SolidBrush(Theme.Mix(Theme.VAccent, Theme.VField, 0.25))) g.FillRectangle(b, Math.Min(x, x0), t.Y, Math.Abs(x - x0), t.Height);
+            using (var b = new SolidBrush(val == Default ? Theme.Mix(Theme.VDim, Theme.VText, 0.4) : Theme.VAccent)) g.FillEllipse(b, x - 7, Height / 2f - 7, 14, 14);
             using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 3)) g.DrawEllipse(pen, x - 8, Height / 2f - 8, 16, 16);
-            TextRenderer.DrawText(g, Format(val), Font, new Rectangle(Width - 48, 0, 48, Height), Theme.VText, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Format(val), Font, new Rectangle(Width - 48, 0, 48, Height), val == Default ? Theme.VDim : Theme.VText, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         }
     }
 
@@ -388,39 +419,47 @@ namespace ElhattabXRay
             if (tt != null) tt.SetToolTip(this, tip);
         }
         string caption;
-        /// <summary>Hints: the button's name under its icon (call it before the window is scaled).</summary>
-        public RailButton Named(string name) { caption = name; Size = new Size(64, 68); return this; }
+        /// <summary>Hints: the button's name right under its icon (call it before the window is scaled).</summary>
+        public RailButton Named(string name) { caption = name; Size = new Size(76, 54); return this; }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Rail);
-            int Width = this.Width, Height = this.Height;      // the round part; with a name under it, only the top of the control
+            // the icon's part: a circle, or with a name under it a flat pill as wide as the button
+            var box = new RectangleF(2, 2, Width - 5, Height - 5);
             if (caption != null)
             {
-                int d = this.Height * 52 / 68;
-                TextRenderer.DrawText(g, caption, Theme.Caps, new Rectangle(0, d - 1, this.Width, this.Height - d + 1), Active ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                g.TranslateTransform((this.Width - d) / 2, 0); Width = Height = d;
+                float h = Height * 34 / 54f, w = Width * 58 / 76f;
+                box = new RectangleF((Width - w) / 2, 0.5f, w, h - 1);
+                TextRenderer.DrawText(g, caption, Theme.Caps, new Rectangle(0, (int)h, Width, Height - (int)h), Active && Pic == null ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
-            int ox = (this.Width - Width) / 2;                 // TextRenderer doesn't follow TranslateTransform
-            if (Active || hover) using (var b = new SolidBrush(Active ? Theme.Primary : Theme.Hover)) g.FillEllipse(b, 2, 2, Width - 5, Height - 5);
+            // a picture button (Hataba) is a switch, not a page: it never gets the filled mark of the page that is open
+            bool page = Active && Pic == null;
+            if (page || hover) using (var p = Theme.Round(box, box.Height / 2f)) using (var b = new SolidBrush(page ? Theme.Primary : Theme.Hover)) g.FillPath(b, p);
             if (Pic != null)
             {
                 g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
-                int s = Math.Max(1, (Height - 14) / Pic.Height), w = Pic.Width * s, h = Pic.Height * s;
-                var cm = new System.Drawing.Imaging.ColorMatrix(); cm.Matrix33 = Active ? 1f : 0.45f;
-                using (var ia = new System.Drawing.Imaging.ImageAttributes()) { ia.SetColorMatrix(cm); g.DrawImage(Pic, new Rectangle((Width - w) / 2, (Height - h) / 2, w, h), 0, 0, Pic.Width, Pic.Height, GraphicsUnit.Pixel, ia); }
+                int s = Math.Max(1, ((int)box.Height - (caption != null ? 0 : 9)) / Pic.Height), w = Pic.Width * s, h = Pic.Height * s;
+                var cm = new System.Drawing.Imaging.ColorMatrix(); cm.Matrix33 = Active ? 1f : 0.4f;
+                using (var ia = new System.Drawing.Imaging.ImageAttributes()) { ia.SetColorMatrix(cm); g.DrawImage(Pic, new Rectangle((int)(box.X + (box.Width - w) / 2), (int)(box.Y + (box.Height - h) / 2), w, h), 0, 0, Pic.Width, Pic.Height, GraphicsUnit.Pixel, ia); }
+                if (Active)      // on: a green dot, like the sensor's
+                {
+                    g.PixelOffsetMode = PixelOffsetMode.Default; float d = Theme.Z(8);
+                    using (var b = new SolidBrush(Theme.Rail)) g.FillEllipse(b, box.Right - d * 1.9f - 2, box.Bottom - d - 3, d + 4, d + 4);
+                    using (var b = new SolidBrush(Theme.Green)) g.FillEllipse(b, box.Right - d * 1.9f, box.Bottom - d - 1, d, d);
+                }
                 return;
             }
-            TextRenderer.DrawText(g, Glyph, Theme.Icons, new Rectangle(ox, 0, Width, Height), Active ? Theme.PrimaryText : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            Icons.Letter(g, Glyph, 14f * Theme.Zoom, Rectangle.Round(box), page ? Theme.PrimaryText : hover ? Theme.Text : Theme.Dim);
             if (badge > 0)
             {
                 string t = badge > 99 ? "99+" : badge.ToString();
                 int h = Theme.Z(18), w = Math.Max(h, TextRenderer.MeasureText(t, Theme.Caps).Width + 2);
-                var r = new Rectangle(Width - w - 1, 1, w, h);
+                var r = new Rectangle((int)box.Right - w + (caption != null ? 0 : 1), caption != null ? 0 : 1, w, h);
                 using (var p = Theme.Round(r, h / 2f)) using (var b = new SolidBrush(Theme.Orange)) g.FillPath(b, p);
-                r.X += ox; TextRenderer.DrawText(g, t, Theme.Caps, r, Color.FromArgb(30, 24, 10), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, t, Theme.Caps, r, Color.FromArgb(30, 24, 10), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
     }
@@ -465,22 +504,33 @@ namespace ElhattabXRay
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Height = 36; Width = 220; Font = Theme.Bold;
         }
-        public void Set(Color dot, string text) { Dot = dot; Text = text; Invalidate(); }
+        public void Set(Color dot, string text) { Dot = dot; Text = text; Fit(); Invalidate(); }
+        /// <summary>Called after the pill changed its width, to put its neighbours beside it again.</summary>
+        public Action Fitted;
+        /// <summary>As wide as the text, between 164 and 300 (the usual states are all 164, so nothing moves while X-rays come in); the right side stays where it is.</summary>
+        void Fit()
+        {
+            if (Full) return;
+            int need = Theme.Measured(TextRenderer.MeasureText(Text ?? "", Font).Width + 46), lo = Theme.Building ? 164 : Theme.Z(164), hi = Theme.Building ? 300 : Theme.Z(300);
+            int w = Math.Max(lo, Math.Min(hi, need));
+            if (w == Width) return;
+            SetBounds(Right - w, Top, w, Height);
+            var f = Fitted; if (f != null) f();
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
-            int w = Full ? Width : TextRenderer.MeasureText(Text ?? "", Font).Width + 44;
-            var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             using (var p = Theme.Round(r, Height / 2f))
             {
                 using (var b = new SolidBrush(OnDark ? Theme.VField : Theme.Panel)) g.FillPath(b, p);
                 if (!OnDark) using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
             }
             int tw = TextRenderer.MeasureText(Text ?? "", Font).Width;
-            float x0 = Full ? r.X + (r.Width - tw - 18) / 2 : r.X + 14;
+            float x0 = Math.Max(r.X + 14, r.X + (r.Width - tw - 14) / 2);
             using (var b = new SolidBrush(Dot)) g.FillEllipse(b, x0, Height / 2f - 5, 10, 10);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)x0 + 16, 0, (int)r.Right - (int)x0 - 16, Height), OnDark ? Theme.VText : Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)x0 + 16, 0, (int)r.Right - (int)x0 - 26, Height), OnDark ? Theme.VText : Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -489,27 +539,35 @@ namespace ElhattabXRay
     {
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
         readonly Label hint = new Label { Text = "Ctrl K", AutoSize = true, Font = Theme.Small };
-        readonly Label icon = new Label { Text = "", Font = Theme.F("Segoe MDL2 Assets", 12f), AutoSize = true };
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
         public SearchBox(string placeholder)
         {
             Radius = 26; Height = 54; Padding = new Padding(0);
-            Controls.Add(icon); Controls.Add(Box); Controls.Add(hint);
+            Controls.Add(Box); Controls.Add(hint);
+            Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam;
             // Windows' own hint inside the box, shown with the cursor in it too (a label behind the box was never seen)
             Box.HandleCreated += (s, e) => SendMessage(Box.Handle, 0x1501, (IntPtr)1, placeholder);
             Resize += (s, e) => Layout_();
         }
         void Layout_()
         {
-            icon.Location = new Point(20, (Height - icon.Height) / 2);
             Box.Location = new Point(52, (Height - Box.Height) / 2); Box.Width = Math.Max(50, Width - 140);
             hint.Location = new Point(Width - hint.Width - 22, (Height - hint.Height) / 2);
         }
         public void Recolor()
         {
-            Box.BackColor = icon.BackColor = hint.BackColor = Theme.Panel;
-            Box.ForeColor = Theme.Text; icon.ForeColor = hint.ForeColor = Theme.Dim;
+            Box.BackColor = hint.BackColor = Theme.Panel;
+            Box.ForeColor = Theme.Text; hint.ForeColor = Theme.Dim;
             Invalidate();
+        }
+        /// <summary>The magnifier, and a ring in the accent colour while you type here.</summary>
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Icons.Letter(e.Graphics, "\uE721", 12f * Theme.Zoom, new Rectangle(18, 0, 28, Height), Box.Focused ? Theme.Text : Theme.Dim);
+            if (!Box.Focused) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Theme.Round(new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f), Radius)) using (var pen = new Pen(Theme.Accent, 1.8f)) e.Graphics.DrawPath(pen, p);
         }
     }
 
@@ -528,7 +586,7 @@ namespace ElhattabXRay
         {
             var r = MoreBounds;
             if (overMore) using (var b = new SolidBrush(Theme.Mix(Theme.Panel, Theme.Primary, 0.22))) g.FillEllipse(b, r);
-            TextRenderer.DrawText(g, "\uE712", Theme.F("Segoe MDL2 Assets", 11f), r, hover || Kb ? Theme.Text : Theme.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            Icons.Letter(g, "\uE712", 12f * Theme.Zoom, r, hover || Kb ? Theme.Text : Theme.Dim);
         }
         public PatientCard(Patient p, int count, string last, bool row = false)
         {
@@ -567,7 +625,7 @@ namespace ElhattabXRay
                 int tw = Math.Min(nameRight - c[0] - marks, TextRenderer.MeasureText(P.Name ?? "", f).Width + 4);
                 TextRenderer.DrawText(g, P.Name, f, new Rectangle(c[0], 0, Math.Max(20, tw), Height), Theme.Text, mid);
                 int mx = c[0] + Math.Max(20, tw) + 4;
-                if (Pinned) { TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(mx, 0, 22, Height), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); mx += 24; }
+                if (Pinned) { Icons.Letter(g, "\uE718", 10f * Theme.Zoom, new Rectangle(mx, 0, 22, Height), Theme.Accent); mx += 24; }
                 if (cs == "s" || cs == "m") TextRenderer.DrawText(g, cs == "s" ? "\u2713" : "?", Theme.F("Segoe UI Semibold", 11f), new Rectangle(mx, 0, 22, Height), cs == "s" ? Theme.Green : Theme.Orange, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
             TextRenderer.DrawText(g, string.IsNullOrEmpty(P.Code) ? "–" : "#" + P.Code, Theme.UiFont, new Rectangle(c[1], 0, c[2] - c[1] - 8, Height), Theme.Dim, mid);
@@ -578,7 +636,7 @@ namespace ElhattabXRay
             TextRenderer.DrawText(g, date == "" ? ago : date + "  ·  " + ago, Theme.Small, new Rectangle(c[4], 0, c[5] - c[4] - 38, Height), Theme.Dim, mid);
             PaintMore(g);
             using (var b = new SolidBrush(hover || Kb ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.18))) g.FillEllipse(b, Width - 42, (Height - 28) / 2, 28, 28);
-            TextRenderer.DrawText(g, "\uE76C", Theme.F("Segoe MDL2 Assets", 8.5f), new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            Icons.Letter(g, "\uE76C", 9.5f * Theme.Zoom, new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary);
         }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = overMore = false; Invalidate(); }
@@ -611,7 +669,7 @@ namespace ElhattabXRay
             PaintMore(g);
             // pinned mark (the patient code isn't shown)
             if (Pinned)
-                TextRenderer.DrawText(g, "\uE718", Theme.F("Segoe MDL2 Assets", 11f), new Rectangle(Width - Theme.Z(70), Theme.Z(20), Theme.Z(26), Theme.Z(24)), Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                Icons.Letter(g, "\uE718", 11f * Theme.Zoom, new Rectangle(Width - Theme.Z(70), Theme.Z(20), Theme.Z(26), Theme.Z(24)), Theme.Accent);
             // clinic app mark: ✓ synced, ? maybe the same patient
             string cs = ClinicSync.StatusOf(P.Id);
             if (cs == "s" || cs == "m")
@@ -624,8 +682,10 @@ namespace ElhattabXRay
             TextRenderer.DrawText(g, Count == 1 ? "X-ray" : "X-rays", Theme.Small, new Point(Theme.Z(12) + nw, Theme.Z(98)), Theme.Dim);
             TextRenderer.DrawText(g, Ago(Last), Theme.Small, new Point(Theme.Z(16), Theme.Z(122)), Theme.Dim);
             // arrow
-            using (var b = new SolidBrush(Theme.Primary)) g.FillEllipse(b, Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34));
-            TextRenderer.DrawText(g, "", Theme.F("Segoe MDL2 Assets", 10f), new Rectangle(Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34)), Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // (quiet until the mouse or the keyboard is on this card: a page full of strong buttons hid the names)
+            bool on = hover || Kb;
+            using (var b = new SolidBrush(on ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.10))) g.FillEllipse(b, Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34));
+            Icons.Letter(g, "\uE72A", 10.5f * Theme.Zoom, new Rectangle(Width - Theme.Z(50), Height - Theme.Z(50), Theme.Z(34), Theme.Z(34)), on ? Theme.PrimaryText : Theme.Primary);
         }
     }
 
@@ -802,7 +862,18 @@ namespace ElhattabXRay
             t.Tick += (s, e) => { if (Cases.Active != null || shownActive) Invalidate(); };
             t.Start();
         }
-        bool shownActive;
+        bool shownActive; string shape = "";
+        /// <summary>Called when a case starts or ends, or the drawn pill gets wider or narrower.</summary>
+        public Action Fitted;
+        /// <summary>Width of the drawn pill (it sits at the right of the control), in steps so the ticking time doesn't move anything.</summary>
+        public int PillWidth() { int step = Theme.Z(24); return Math.Min(Width, (TextRenderer.MeasureText(TextNow(), Font).Width + 30 + step - 1) / step * step); }
+        protected override void OnInvalidated(InvalidateEventArgs e)
+        {
+            base.OnInvalidated(e);
+            var f = Fitted; if (f == null) return;
+            string now = (Cases.Active != null ? "on" : "off") + (OnDark ? 0 : PillWidth());
+            if (now != shape) { shape = now; f(); }
+        }
         protected override void Dispose(bool disposing) { if (disposing) t.Dispose(); base.Dispose(disposing); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); }
@@ -854,7 +925,7 @@ namespace ElhattabXRay
                 TextRenderer.DrawText(g, s2, Font, Rectangle.Round(rr), mine ? Color.White : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 return;
             }
-            int w = Math.Min(Width, TextRenderer.MeasureText(s, Font).Width + 30);
+            int w = PillWidth();
             var r = new RectangleF(Width - w + 0.5f, 0.5f, w - 1.5f, Height - 1.5f);
             Color fill = mine ? Theme.Brand : a != null ? Theme.Mix(Theme.Panel, Theme.Orange, 0.15) : hover ? Theme.Hover : Theme.Panel;
             using (var p = Theme.Round(r, Height / 2f))
@@ -903,7 +974,7 @@ namespace ElhattabXRay
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10))
             using (var b = new SolidBrush(hover ? Theme.Mix(Theme.VField, Color.White, 0.06) : Theme.VField)) g.FillPath(b, p);
             bool has = !string.IsNullOrWhiteSpace(Note);
-            TextRenderer.DrawText(g, "✎", Theme.Bold, new Rectangle(10, 0, 20, Height), Theme.Gold, TextFormatFlags.VerticalCenter);
+            Icons.Letter(g, "\uE70F", 10f * Theme.Zoom, new Rectangle(8, 0, 22, Height), Theme.Gold);
             TextRenderer.DrawText(g, has ? Note.Replace("\r", " ").Replace("\n", " ") : "Add a note…", Theme.UiFont, new Rectangle(32, 0, Width - 40, Height), has ? Theme.VText : Theme.VDim, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         }
     }
@@ -972,7 +1043,9 @@ namespace ElhattabXRay
     /// <summary>Small square tool button for the viewer's dark panel.</summary>
     public class ToolBtn : Control
     {
-        public bool Checked; bool hover;
+        public bool Checked; bool hover, quiet;
+        /// <summary>Drawn faint because it has nothing to do now; it still shows its hint.</summary>
+        public bool Quiet { get { return quiet; } set { if (quiet == value) return; quiet = value; Invalidate(); } }
         public Font GlyphFont = Theme.F("Segoe UI Symbol", 13f);
         public ToolBtn(string glyph, string tip, ToolTip tt, EventHandler click, int width = 40)
         {
@@ -982,7 +1055,7 @@ namespace ElhattabXRay
             if (tt != null) tt.SetToolTip(this, tip);
             if (click != null) Click += click;
         }
-        string caption; static readonly Font CapFont = Theme.F("Segoe UI", 7f);
+        string caption; static readonly Font CapFont = Theme.F("Segoe UI", 7.5f);
         public const int NameHeight = 13;
         /// <summary>Hints: a short name under the icon.</summary>
         public void Named(string name) { caption = name; Height = 36 + NameHeight; }
@@ -996,14 +1069,17 @@ namespace ElhattabXRay
             if (caption != null)
             {
                 Height = this.Height * 36 / (36 + NameHeight);
-                TextRenderer.DrawText(g, caption, CapFont, new Rectangle(0, Height, Width, this.Height - Height), Theme.VDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, caption, CapFont, new Rectangle(0, Height, Width, this.Height - Height), Checked ? Theme.VAccent : Enabled ? Theme.VDim : Theme.Mix(Theme.VDim, Theme.VPanel, 0.5), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
             if (Checked || hover)
                 using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 10))
                 using (var b = new SolidBrush(Checked ? Theme.VAccent : Theme.VField)) g.FillPath(b, p);
+            var ink = !Enabled || (Quiet && !hover) ? Theme.Mix(Theme.VText, Theme.VPanel, 0.65) : Checked ? Theme.VBack : Theme.VText;
+            if (Icons.Draw(g, Text, new RectangleF(0, 0, Width, Height), Icons.Px(g, 13.5f * Theme.Zoom), ink)) return;
             var f = Text.Length > 2 ? Theme.Bold : GlyphFont;
-            TextRenderer.DrawText(g, Text, f, new Rectangle(0, 0, Width, Height), Checked ? Theme.VBack : Theme.VText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Text, f, new Rectangle(0, 0, Width, Height), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
     }
 }
 

@@ -217,14 +217,18 @@ namespace ElhattabXRay
         {
             if (updateLink != null && chairPill != null)
             {
-                updateLink.Location = new Point(Math.Max(0, chairPill.Left - updateLink.PreferredWidth - 14), chairPill.Top + (chairPill.Height - updateLink.PreferredHeight) / 2);
+                bool line2 = chairPill.Top == homeStatus.Top;      // Chairside is on the first line: the second line is free
+                int right = line2 ? updateLink.Parent.Width - 6 : (clock.Visible && clock.Top == chairPill.Top ? homeRef.Left : chairPill.Left) - 14;
+                updateLink.Location = new Point(Math.Max(0, right - updateLink.PreferredWidth), line2 ? homeStatus.Bottom + 12 : chairPill.Top + (chairPill.Height - updateLink.PreferredHeight) / 2);
                 updateLink.BringToFront();
             }
             if (updateLink2 != null && chairPill2 != null)
             {
-                int right = chairPill2.Left - 14;
-                // keep clear of the name and buttons on the left
-                updateLink2.Location = new Point(Math.Max(pinBtn != null ? pinBtn.Right + 12 : 0, right - updateLink2.PreferredWidth), chairPill2.Top + (chairPill2.Height - updateLink2.PreferredHeight) / 2);
+                // short here ("Update 3.5.0 ready"), and only where it's clear of the name and the buttons (the patients page always shows it)
+                if (updateLink2.Text != updateText.Split('–')[0].Trim()) { updateLink2.Text = updateText.Split('–')[0].Trim(); tips.SetToolTip(updateLink2, updateText); }
+                int left = pinOn ? pinBtn.Right + 12 : lName.Right + 12, right = headRight - 14;
+                updateLink2.Location = new Point(right - updateLink2.PreferredWidth, pageRef.Top + (pageRef.Height - updateLink2.PreferredHeight) / 2);
+                updateLink2.Visible = updateReady && right - updateLink2.PreferredWidth >= left;
                 updateLink2.BringToFront();
             }
         }
@@ -538,9 +542,9 @@ namespace ElhattabXRay
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 4 : 12); }
+                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 10 : 12); }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
-                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 4 : 12)));
+                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 10 : 12)));
             };
             rail.Controls.Add(railCard);
 
@@ -588,23 +592,27 @@ namespace ElhattabXRay
             homeUpd = SmallBtn("\uE896", "Check for updates now", () => CheckUpdate(true));
             homeRef = SmallBtn("\uE72C", "Refresh: read patients and X-rays again (F5)", RefreshNow);
             hello.Controls.Add(homeStatus); hello.Controls.Add(clock); hello.Controls.Add(chairPill); hello.Controls.Add(updateLink); hello.Controls.Add(homeUpd); hello.Controls.Add(homeRef);
-            hello.Resize += (s, e) =>
+            layoutHome = () =>
             {
                 homeStatus.Location = new Point(hello.Width - homeStatus.Width, 6);
-                chairPill.Location = new Point(hello.Width - chairPill.Width, 50);
-                // the clock sits beside the sensor when the greeting leaves room, else on the second line
-                bool wide = hello.Width - homeStatus.Width - clock.Width - 14 > greet.Right + 24;
+                // one line when the greeting leaves room: Chairside, refresh, updates, clock, sensor; then Chairside goes to the second line, then the clock too
+                int free = homeStatus.Left - 6 - clock.PillWidth() - 6 - homeUpd.Width - 4 - homeRef.Width - greet.Right - 24;
+                bool wide = free > 0, one = free > chairPill.Width + 8;
+                if (!one) chairPill.Location = new Point(hello.Width - chairPill.Width, 50);
                 clock.Location = wide ? new Point(homeStatus.Left - clock.Width - 6, 6) : new Point(chairPill.Left - clock.Width - 10, 50);
-                bool clockOn = wide || clock.Left > greetSub.Right + 16;
+                bool clockOn = wide || clock.Right - clock.PillWidth() > greetSub.Right + 16;
                 clock.Visible = clockOn;
                 // check for updates and refresh, just left of the clock (or of the sensor when the clock is hidden)
                 // (2.82.0 put them under the clock's wide box, where they couldn't be seen: measured from the drawn pill now)
                 // (clock.Visible reads false until the window is shown, which put them over the clock in 2.82.1: use clockOn)
-                int bx = clockOn ? clock.Right - clock.PillWidth() : homeStatus.Right - homeStatus.Width, by = clockOn ? clock.Top : homeStatus.Top;
+                int bx = clockOn ? clock.Right - clock.PillWidth() : homeStatus.Left, by = clockOn ? clock.Top : homeStatus.Top;
                 homeUpd.Location = new Point(bx - homeUpd.Width - 6, by); homeRef.Location = new Point(homeUpd.Left - homeRef.Width - 4, by);
-                homeUpd.BringToFront(); homeRef.BringToFront();
+                if (one) chairPill.Location = new Point(homeRef.Left - chairPill.Width - 8, 6);
+                homeUpd.BringToFront(); homeRef.BringToFront(); chairPill.BringToFront();
                 PlaceUpdateLinks();
             };
+            hello.Resize += (s, e) => layoutHome();
+            homeStatus.Fitted = layoutHome;
 
             var searchRow = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Theme.Back };
             searchBox = new SearchBox("Search by name, code or phone") { Location = new Point(0, 2), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -654,9 +662,10 @@ namespace ElhattabXRay
             layoutTools = () =>
             {
                 viewSeg.Location = new Point(tools.Width - viewSeg.Width, 4);
-                filterBtn.Location = new Point(sortSeg.Right + 10, 6);
-                hideEmptyTgl.Location = new Point(filterBtn.Right + 18, 11);
-                hideLbl.Location = new Point(hideEmptyTgl.Right + 8, 14);
+                Func<Control, int> mid = c => sortSeg.Top + (sortSeg.Height - c.Height) / 2;      // all on one line
+                filterBtn.Location = new Point(sortSeg.Right + 10, mid(filterBtn));
+                hideEmptyTgl.Location = new Point(filterBtn.Right + 18, mid(hideEmptyTgl));
+                hideLbl.Location = new Point(hideEmptyTgl.Right + 8, mid(hideLbl));
                 const string full = "Hide patients with no X-rays";
                 hideLbl.Text = hideLbl.Left + TextRenderer.MeasureText(full, hideLbl.Font).Width < viewSeg.Left - 12 ? full : "Hide no X-rays";
             };
@@ -733,16 +742,24 @@ namespace ElhattabXRay
 
         int FiltersOn { get { return (S.PatientSeenDays > 0 ? 1 : 0) + (S.PatientPinnedOnly ? 1 : 0); } }
 
-        /// <summary>List rows fill the width of the patients page.</summary>
+        /// <summary>Width of the patients page's list without its scroll bar (the same whether the bar shows or not).</summary>
+        int GridRoom() { return grid.ClientSize.Width - grid.Padding.Horizontal - (grid.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth) - 4; }
+        /// <summary>How many cards sit beside each other: as many as fit at their normal width.</summary>
+        int CardsAcross() { return Math.Max(1, (GridRoom() + Theme.Z(14)) / Theme.Z(246)); }
+
+        /// <summary>List rows, and the cards of a row together, fill the width of the patients page.</summary>
         void SizeRows()
         {
             if (grid == null) return;
-            int w = grid.ClientSize.Width - grid.Padding.Horizontal - (grid.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth) - 4;
-            w = Math.Max(500, w);
-            foreach (var c in grid.Controls.OfType<PatientCard>()) if (c.Row && c.Width != w) c.Width = w;
+            int room = GridRoom(), w = Math.Max(500, room), cw = Math.Max(Theme.Z(200), room / CardsAcross() - Theme.Z(14));
+            grid.SuspendLayout();
+            foreach (var c in grid.Controls.OfType<PatientCard>()) { int want = c.Row ? w : cw; if (c.Width != want) c.Width = want; }
+            grid.ResumeLayout();
             if (listHeader != null && listHeader.RowWidth != w) { listHeader.RowWidth = w; listHeader.Invalidate(); }
         }
 
+        Action layoutHome, layoutHead;                 // put the pills of the two headers in their places again
+        int headRight; bool pinOn;                     // where the right side of the patient's header starts; Edit / Notes / Pin are shown
         Pill homeUpd, homeRef, pageUpd, pageRef, pageGo, pagePause, pageEnd;
         /// <summary>A small round button with only an icon (beside the clock).</summary>
         Pill SmallBtn(string glyph, string tip, Action click)
@@ -803,20 +820,40 @@ namespace ElhattabXRay
             pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8, or 6 on the number pad)", () => CaseKey(Keys.F8));
             header.Controls.Add(pageUpd); header.Controls.Add(pageRef); header.Controls.Add(pageGo); header.Controls.Add(pagePause); header.Controls.Add(pageEnd);
             header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
-            header.Resize += (s, e) =>
+            layoutHead = () =>
             {
-                pageStatus.Location = new Point(header.Width - pageStatus.Width, 12);
-                clockSmall.Location = new Point(pageStatus.Left - clockSmall.Width - 4, 12);
-                pageUpd.Location = new Point(clockSmall.Right - clockSmall.PillWidth() - pageUpd.Width - 6, 12);
-                pageRef.Location = new Point(pageUpd.Left - pageRef.Width - 4, 12);
-                pageEnd.Location = new Point(pageRef.Left - pageEnd.Width - 14, 12);
-                pagePause.Location = new Point(pageEnd.Left - pagePause.Width - 4, 12);
-                pageGo.Location = new Point(pagePause.Left - pageGo.Width - 4, 12);
-                casePill.Location = new Point(pageGo.Left - casePill.Width - 4, 12);
-                foreach (var c in new Control[] { pageUpd, pageRef, pageEnd, pagePause, pageGo }) c.BringToFront();
-                chairPill2.Location = new Point(casePill.Left - chairPill2.Width - 8, 12);
+                Func<Control, int> mid = c => back.Top + (back.Height - c.Height) / 2;
+                pinOn = current != null && !inboxSelected;
+                lName.Left = !pinOn ? codeChip.Right + 16 : headFace.Right + 12; lName.MaximumSize = Size.Empty;
+                var mine = new[] { editBtn, notesBtn, pinBtn }; var words = new[] { "Edit", "Notes", current != null && S.IsPinned(current.Id) ? "Pinned" : "Pin" };
+                // what gives way on a small screen, in this order: Chairside (it's in the side bar too), the words on Edit / Notes / Pin, the clock, the end of a long name
+                for (int less = 0; ; less++)
+                {
+                    for (int i = 0; i < 3; i++) { mine[i].Text = less >= 2 ? "" : words[i]; if (less >= 2) mine[i].Width = mine[i].Height; else mine[i].AutoWidth(); }
+                    int x = header.Width - pageStatus.Width;
+                    pageStatus.Location = new Point(x, mid(pageStatus));
+                    clockSmall.Visible = less < 3;
+                    if (less < 3) { clockSmall.Location = new Point(x - clockSmall.Width - 6, mid(clockSmall)); x = clockSmall.Right - clockSmall.PillWidth(); }
+                    x -= pageUpd.Width + 6; pageUpd.Location = new Point(x, mid(pageUpd));
+                    x -= pageRef.Width + 4; pageRef.Location = new Point(x, mid(pageRef));
+                    x -= 10;
+                    foreach (var c in new[] { pageEnd, pagePause, pageGo }) { x -= c.Width + 4; c.Location = new Point(x, mid(c)); }
+                    casePill.Location = new Point(x - 4 - casePill.Width, mid(casePill)); x = casePill.Right - casePill.PillWidth();
+                    chairPill2.Visible = less < 1;
+                    if (less < 1) { x -= chairPill2.Width + 8; chairPill2.Location = new Point(x, mid(chairPill2)); }
+                    int buttons = pinOn ? 16 + mine.Sum(c => c.Width + 8) : 0;
+                    if (less >= 3) { lName.AutoEllipsis = true; lName.MaximumSize = new Size(Math.Max(60, x - 16 - buttons - lName.Left), lName.Font.Height + 6); }
+                    int at = lName.Right + 16;
+                    foreach (var c in mine) { c.Location = new Point(at, mid(c)); at += c.Width + 8; }
+                    headRight = x;
+                    if (less >= 3 || lName.Right + buttons + 16 <= x) break;
+                }
+                pagePause.Quiet = pageEnd.Quiet = Cases.Active == null;
+                foreach (var c in new Control[] { pageUpd, pageRef, pageEnd, pagePause, pageGo, chairPill2 }) c.BringToFront();
                 PlaceUpdateLinks();
             };
+            header.Resize += (s, e) => layoutHead();
+            pageStatus.Fitted = casePill.Fitted = layoutHead;
 
             // left column: Details + Take an X-ray (or the Inbox card)
             var left = new Panel { Dock = DockStyle.Left, Width = 360, BackColor = Theme.Back, Padding = new Padding(0, 6, 14, 0) };
@@ -834,7 +871,8 @@ namespace ElhattabXRay
             };
             ministats.Resize += (s, e) => ministats.Invalidate();
             dInfo = new Label { Dock = DockStyle.Top, Height = 46, Font = Theme.UiFont, ForeColor = Theme.Text, Padding = new Padding(0, 10, 0, 0), AutoEllipsis = true };
-            dNotes = new Label { Dock = DockStyle.Fill, Font = Theme.UiFont, ForeColor = Theme.Orange, AutoEllipsis = true };
+            dNotes = new Label { Dock = DockStyle.Fill, Font = Theme.UiFont, ForeColor = Theme.Orange, AutoEllipsis = true, Cursor = Cursors.Hand };
+            dNotes.Click += (s, e) => { if (current != null) EditNotes(); };
             details.Controls.Add(dNotes); details.Controls.Add(dInfo); details.Controls.Add(ministats); details.Controls.Add(dHead);
 
             take = new Card { Dock = DockStyle.Top, Height = 438 };
@@ -862,9 +900,9 @@ namespace ElhattabXRay
             tips.SetToolTip(autoTgl, "When on, every new X-ray from the sensor goes straight into the patient open here.\nWhen off it goes to the Inbox.");
             sensorLine = new Label { Dock = DockStyle.Top, Height = 40, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
             HookSensorPill(sensorLine);
-            var hint = new Label { Dock = DockStyle.Top, Height = 44, Font = Theme.Small, ForeColor = Theme.Dim, Text = "Take the X-ray with the sensor as usual; it appears here by itself." };
+            var hint = takeHint = new Label { Dock = DockStyle.Top, Height = 44, Font = Theme.Small, ForeColor = Theme.Dim, Text = "Take the X-ray with the sensor as usual; it appears here by itself." };
             var kpBtn = Theme.Btn("Open KP acquisition", (s, e) => OpenKpAcquisition()); kpBtn.AutoWidth();
-            var kpRow = Row("KP Dental", "Take it in KP Dental instead", kpBtn);
+            var kpRow = Row("KP Dental", "Or take it there", kpBtn);
             tips.SetToolTip(kpBtn, "Gives KP Dental the sensor, opens KP Dental and goes to its Acquisition screen.\nWhen KP Dental closes, Elhattab X-Ray takes the sensor back by itself.");
             take.Controls.Add(hint); take.Controls.Add(kpRow); take.Controls.Add(sensorLine); take.Controls.Add(autoRow); take.Controls.Add(severalRow); take.Controls.Add(toothRow); take.Controls.Add(seriesRow); take.Controls.Add(takeHead);
 
@@ -876,6 +914,7 @@ namespace ElhattabXRay
             fileRow.Controls.Add(fileAllBtn); fileAllBtn.Location = new Point(0, 6);
             inboxCard.Controls.Add(fileRow); inboxCard.Controls.Add(inboxNote); inboxCard.Controls.Add(Row("Inbox", null, null, 36));
 
+            left.Resize += (s, e) => SizeLeft();
             left.Controls.Add(inboxCard); left.Controls.Add(take); left.Controls.Add(Gap(14)); left.Controls.Add(details);
 
             // right: X-rays card
@@ -949,7 +988,6 @@ namespace ElhattabXRay
 
             thumbs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Panel, Padding = new Padding(0, 0, 0, 8) };
             Theme.DarkBars(thumbs);
-            thumbs.Resize += (s, e) => { int w = DayWidth(); foreach (var h in thumbs.Controls.OfType<Label>()) if (!h.AutoSize && h.Width != w) h.Width = w; };
             photoStrip = new PhotoStrip { Dock = DockStyle.Bottom, Visible = false };
             xrays.Controls.Add(thumbs); xrays.Controls.Add(photoStrip); xrays.Controls.Add(seriesPanel); xrays.Controls.Add(BuildUndoBar()); xrays.Controls.Add(selBar); xrays.Controls.Add(xHead);
 
@@ -1083,7 +1121,7 @@ namespace ElhattabXRay
             bool sameKey = key == gridKey; gridKey = key;
             // cards are added a page at a time; Windows can't place controls lower than about 32,000 pixels, so there is an end to it
             int step = rows ? 400 : 240;
-            int across = rows ? 1 : Math.Max(1, grid.ClientSize.Width / Theme.Z(246));
+            int across = rows ? 1 : CardsAcross();
             int cap = Math.Max(step / 2, 30000 / (rows ? PatientCard.RowHeight + Theme.Z(4) : Theme.Z(164)) * across);
             if (!sameKey || gridMax < step) gridMax = step;
             int max = Math.Min(gridMax, cap);
@@ -1122,6 +1160,7 @@ namespace ElhattabXRay
                 more.Glyph = "\uE70D"; more.Height = Theme.Z(44); more.AutoWidth(); more.TabStop = false; more.Margin = new Padding(0, Theme.Z(8), 0, Theme.Z(16));
                 grid.Controls.Add(more);
             }
+            if (!rows) SizeRows();
             grid.ResumeLayout();
             if (rows) { SizeRows(); grid.PerformLayout(); SizeRows(); }
             if (kept == 0 || !sameKey) try { grid.AutoScrollPosition = new Point(0, scroll); } catch { }
@@ -1181,6 +1220,8 @@ namespace ElhattabXRay
                 }
                 kpAwayAt = DateTime.MinValue; CheckHealth(true);
             }); again.Dock = DockStyle.Right;
+            // "See Settings → Backup": a click goes there
+            warnLabel.Click += (s, e) => { if (warnLabel.Text.Contains("Settings → Backup")) { OpenSettings(); setPage.ShowTopic("Backup & cloud"); } };
             card.Controls.Add(warnLabel); card.Controls.Add(again);
             warnBar.Controls.Add(card);
             ShowWarnings();
@@ -1193,7 +1234,7 @@ namespace ElhattabXRay
             string save = Store.SaveError;
             string msg = save != null ? "Not on the disk yet: " + save.Trim().TrimEnd('.') + ". Everything is kept in memory and tried again every 30 seconds. Please don't close the app or turn off the PC."
                        : kpAway ?? diskLow ?? UsbBackup.Late(S, DateTime.Now);
-            if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); }
+            if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); warnLabel.Cursor = msg.Contains("Settings → Backup") ? Cursors.Hand : Cursors.Default; }
             warnBar.Visible = msg != null;
         }
 
@@ -1561,7 +1602,8 @@ namespace ElhattabXRay
         {
             if (pinBtn == null) return;
             bool on = current != null && S.IsPinned(current.Id);
-            pinBtn.Text = on ? "Pinned" : "Pin"; pinBtn.Glyph = on ? "\uE840" : "\uE718"; pinBtn.Selected = on; pinBtn.AutoWidth(); pinBtn.Invalidate();
+            pinBtn.Glyph = on ? "\uE840" : "\uE718"; pinBtn.Selected = on; pinBtn.Invalidate();
+            if (layoutHead != null) layoutHead();
         }
 
         void NewPatient()
@@ -1625,14 +1667,12 @@ namespace ElhattabXRay
                 dInfo.ForeColor = bits.Count > 0 ? Theme.Text : Theme.Dim;
                 string n = (p.Notes ?? "").Replace("\r", " ").Replace("\n", "  ");
                 string h = (p.MedicalHistory ?? "").Replace("\r", " ").Replace("\n", "  ");
-                dNotes.Text = (h != "" ? "⚕ " + h + "\n" : "") + (n != "" ? "✎ " + n : "");
+                bool none = h == "" && n == "";
+                dNotes.Text = none ? "No notes yet. Click to add one." : (h != "" ? "⚕ " + h + "\n" : "") + (n != "" ? "✎ " + n : "");
+                dNotes.ForeColor = none ? Theme.Dim : Theme.Orange;
                 capSeg.SetQuiet(modeIndex >= 2 ? 1 : 0);
             }
-            lName.Left = codeChip.Visible ? codeChip.Right + 16 : headFace.Visible ? headFace.Right + 12 : codeChip.Left;
-            editBtn.Location = new Point(lName.Right + 16, 10);
-            notesBtn.Location = new Point(editBtn.Right + 8, 10);
             UpdatePinBtn();
-            pinBtn.Location = new Point(notesBtn.Right + 8, 10);
             SetModeUi();
             ShowSeries();
             ShowThumbs();
@@ -1648,10 +1688,6 @@ namespace ElhattabXRay
         }
 
         static readonly Size[] ThumbSizes = { new Size(150, 196), new Size(196, 252), new Size(270, 344) };
-
-        /// <summary>A day's title is as wide as the page, so its X-rays start right under it. (A forced line break left an empty
-        /// space as tall as an X-ray under each day.)</summary>
-        int DayWidth() { return Math.Max(200, thumbs.Width - SystemInformation.VerticalScrollBarWidth - 14); }
 
         void ShowThumbs()
         {
@@ -1679,20 +1715,23 @@ namespace ElhattabXRay
                     Text = current != null ? "No X-rays yet. Take one with the sensor: it appears here by itself." : inboxSelected ? "The Inbox is empty." : ""
                 });
             }
-            string lastDay = null;
+            // the days follow each other on the same row, each with its date above its first X-ray: a patient with one X-ray a visit
+            // used to show one X-ray per row and an empty page beside it
+            string lastDay = null; ThumbCtl before = null;
             var size = ThumbSizes[Math.Max(0, Math.Min(2, thumbSize))];
             foreach (var x in list)
             {
-                string day = x.TakenAt.ToString("dddd, d MMMM yyyy");
+                string day = x.TakenAt == DateTime.MinValue ? "No date" : x.TakenAt.ToString("ddd d MMM yyyy");
+                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, DayRoom = ThumbCtl.DayHeight, Size = new Size(size.Width, size.Height + ThumbCtl.DayHeight), Selected = selected.Contains(x.Id) };
                 if (day != lastDay)
                 {
                     int count = list.Count(y => y.TakenAt.Date == x.TakenAt.Date);
-                    var h = new Label { Text = day + "    " + count, AutoSize = false, Size = new Size(DayWidth(), Theme.Bold.Height + 4), ForeColor = Theme.Dim, Font = Theme.Bold, Margin = new Padding(2, lastDay == null ? 2 : 18, 6, 6), BackColor = Theme.Panel };
-                    thumbs.Controls.Add(h);
+                    t.Day = day + (count > 1 ? "  ·  " + count : "");
+                    if (before != null) before.Margin = new Padding(0, 0, before.Margin.Right + Theme.Z(14), before.Margin.Bottom);
                     lastDay = day;
                 }
-                var t = new ThumbCtl(x) { ContextMenuStrip = thumbMenu, Newest = (DateTime.Now - x.TakenAt).TotalMinutes < 2, Size = size, Selected = selected.Contains(x.Id) };
-                t.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) ThumbClicked((ThumbCtl)s); };
+                before = t;
+                t.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left && e.Y >= ((ThumbCtl)s).DayRoom) ThumbClicked((ThumbCtl)s); };
                 thumbs.Controls.Add(t);
             }
             thumbs.ResumeLayout();
@@ -1750,7 +1789,21 @@ namespace ElhattabXRay
             seriesRow.Visible = series;
             toothRow.Visible = !series;
             severalRow.Visible = !series;
-            take.Height = Theme.Z(series ? 388 : 446);
+            SizeLeft();
+        }
+
+        Label takeHint;
+        /// <summary>Details and Take an X-ray share the height of the window, so on a small screen no button of the second card falls off the bottom.</summary>
+        void SizeLeft()
+        {
+            if (take == null || take.Parent == null) return;
+            int card = Theme.Z(IsSeriesMode ? 330 : 398), hint = Theme.Z(44), line = Theme.Z(40), least = Theme.Z(190);
+            int rest = take.Parent.Height - Theme.Z(20) - card;
+            // the last line only explains, and the sensor's state is at the top of the page too
+            takeHint.Visible = rest >= least; if (rest < least) { card -= hint; rest += hint; }
+            sensorLine.Visible = rest >= least; if (rest < least) { card -= line; rest += line; }
+            take.Height = card;
+            details.Height = Math.Max(least, Math.Min(Theme.Z(270), rest));
         }
 
         void SetSeriesTemplate(int templateIndex)
@@ -1840,8 +1893,7 @@ namespace ElhattabXRay
             if (sensor == null && driverProblem != null) { t = driverProblem; c = Theme.Orange; }
             if (sensor != null && !string.IsNullOrEmpty(lastStateMsg)) t = lastStateMsg;
             if (sensor != null && st == SensorState.KpClosed) c = Theme.Orange;
-            if (homeStatus != null) homeStatus.Set(c, t);
-            if (pageStatus != null) pageStatus.Set(c, t);
+            foreach (var pill in new[] { homeStatus, pageStatus }) if (pill != null) { pill.Set(c, t); tips.SetToolTip(pill, t + "\n" + SensorHint); }      // a long message is cut in the pill, whole here
             if (setPage != null) setPage.SetStatus(c, t);
             SensorStatus.Set(c, t);
             ShowReadyFor();
@@ -1916,10 +1968,11 @@ namespace ElhattabXRay
             return "Elhattab X-Ray: it drives the sensor itself, KP Dental isn't needed.";
         }
 
+        const string SensorHint = "Click to choose who uses the sensor: Elhattab X-Ray or KP Dental";
         void HookSensorPill(Control c)
         {
             c.Cursor = Cursors.Hand;
-            tips.SetToolTip(c, "Click to choose who uses the sensor: Elhattab X-Ray or KP Dental");
+            tips.SetToolTip(c, SensorHint);
             c.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right) SensorMenu(c, e.Location); };
         }
 
@@ -3405,7 +3458,7 @@ namespace ElhattabXRay
             if (current != null && !inboxSelected) m.Items.Add("Greet " + current.Name.Split(' ')[0], null, (s, e) => { OpenScreen(); Chairside.Greet(current); });
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Close it   (Shift+F9)", null, (s, e) => Chairside.Close()).Enabled = Chairside.IsOpen;
-            m.Items.Add("Chairside settings…", null, (s, e) => OpenSettings());
+            m.Items.Add("Chairside settings…", null, (s, e) => { OpenSettings(); setPage.ShowTopic("Chairside screen"); });
             m.Show(at, where);
         }
 
@@ -3422,6 +3475,8 @@ namespace ElhattabXRay
         {
             if (rbScreen != null) { rbScreen.Active = Chairside.IsOpen; rbScreen.Invalidate(); }
             foreach (var p in new[] { chairPill, chairPill2 }) if (p != null) { p.Text = Chairside.IsOpen ? "Chairside: on" : "Chairside"; p.Selected = Chairside.IsOpen; p.AutoWidth(); p.Invalidate(); }
+            if (layoutHome != null) layoutHome();
+            if (layoutHead != null) layoutHead();
         }
 
         void OpenStats()

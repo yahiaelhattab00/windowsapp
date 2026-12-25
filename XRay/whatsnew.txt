@@ -1,5 +1,5 @@
-Send an X-ray on WhatsApp from the viewer (Shift+P): it is copied and the patient's chat opens, then Ctrl+V and Send.
-WhatsApp chats open in the WhatsApp program when it is on this PC, not in the browser.
-Backups check the free space first, never fill the drive, and say so when they fail.
-Online copies are made again after you clean the grain of an X-ray.
-Settings: long descriptions are no longer cut off, and dark mode has dark scroll bars.
+Settings: topics on the left and a search box ("Find a setting") instead of one long page.
+Patient page: each day's X-rays sit side by side with the date above them, so you see more without scrolling.
+Clearer look: new icons, buttons you can see on the light background, darker small text, and patient cards that fill the row.
+Menus have bigger rows, show the shortcut key on the right, and are dark over the X-ray.
+Small screens: the buttons at the top of a patient's page no longer cover each other.

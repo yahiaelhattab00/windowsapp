@@ -633,6 +633,8 @@ namespace ElhattabXRay
 
             // hints: a short name under every icon of a row (Settings → Appearance → Hints)
             int nh = S.ShowHints ? ToolBtn.NameHeight : 0;
+            // every row of tools stands on the same seven columns, so the icons line up from row to row
+            Action<FlowLayoutPanel> columns = r => { foreach (Control c in r.Controls) { c.Width = 38; c.Margin = new Padding(0, 0, 0, 4); } };
             Action<FlowLayoutPanel, string[]> names = (r, n) => { if (nh == 0) return; r.Height += nh; int i = 0; foreach (var b in r.Controls.OfType<ToolBtn>()) if (i < n.Length) b.Named(n[i++]); };
 
             // header: ← name / date
@@ -652,11 +654,14 @@ namespace ElhattabXRay
             headBox.Controls.Add(caseTimer);
             // timer buttons: start / lap / carry on (F6), pause (F7), end (F8)
             int tbx = 158;
-            foreach (var tb in new[] {
+            var timerBtns = new[] {
                 new ToolBtn("\u25B6", "Case timer: start, or mark a lap while it runs, or carry on after a pause (F6, or 5 on the number pad)", tips, (a, b) => CaseKey(Keys.F6), 36),
                 new ToolBtn("\u23F8", "Case timer: pause / carry on (F7, or 4 on the number pad)", tips, (a, b) => CaseKey(Keys.F7), 36),
-                new ToolBtn("\u25A0", "Case timer: end the case (F8, or 6 on the number pad)", tips, (a, b) => CaseKey(Keys.F8), 36) })
+                new ToolBtn("\u25A0", "Case timer: end the case (F8, or 6 on the number pad)", tips, (a, b) => CaseKey(Keys.F8), 36) };
+            foreach (var tb in timerBtns)
             { tb.Height = 34; tb.Location = new Point(tbx, 54); tb.BackColor = Theme.VPanel; headBox.Controls.Add(tb); tbx += 38; }
+            caseTimer.Fitted = () => timerBtns[1].Quiet = timerBtns[2].Quiet = Cases.Active == null;      // nothing to pause or end
+            caseTimer.Fitted();
             y = 0;
             // sensor state and Take X-ray (like Victor Ray)
             sensorPill.SetBounds(0, y, 268, 36); sensorPill.BackColor = Theme.VPanel; stack.Controls.Add(sensorPill); y += 42;
@@ -681,6 +686,7 @@ namespace ElhattabXRay
             r1.Controls.Add(bInvert = new ToolBtn("◐", "Inverse: black and white swapped (I)", tips, (a, b) => SetLook(Looks.Inverse)));
             r1.Controls.Add(new ToolBtn("⟲", "Reset the X-ray to how it was taken", tips, (a, b) => ResetAll()));
             r1.Controls.Add(bLowDose = new ToolBtn("☢", "Low dose: clean the grain of a short exposure, then HD (O)", tips, (a, b) => ToggleLowDose()));
+            columns(r1);
             names(r1, new[] { "Left", "Right", "Mirror", "Inverse", "Reset", "Clean" });
             put(r1, 48 + nh);
 
@@ -693,7 +699,7 @@ namespace ElhattabXRay
             r2.Controls.Add(new ToolBtn("1:1", "Actual size: one dot of the X-ray is one dot of the screen", tips, (a, b) => canvas.Actual(), 38));
             r2.Controls.Add(bLoupe = new ToolBtn("🔍", "Magnifier under the mouse (L)", tips, (a, b) => ToggleLoupe(), 36));
             r2.Controls.Add(new ToolBtn("⤢", "Full screen (F11)", tips, (a, b) => ToggleFull(), 34));
-            lZoom.Margin = new Padding(0); foreach (var zb in r2.Controls.OfType<ToolBtn>()) zb.Margin = new Padding(0, 0, 1, 4);   // the last button was cut off
+            columns(r2);
             names(r2, new[] { "Out", "In", "Fit", "Actual", "Lens", "Full" });
             put(r2, 48 + nh);
 
@@ -705,8 +711,9 @@ namespace ElhattabXRay
             r3.Controls.Add(Tb("⟷", Tool.Calibrate, "Calibrate: draw over something of known length (e.g. a file), then type its length (Shift+C)", 40));
             r3.Controls.Add(Tb("▣", Tool.Density, "Bone density: drag a box on the bone, D1–D5 estimate (D)", 40));
             r3.Controls.Add(bShowMarks = new ToolBtn("👁", "Show or hide measurements and marks", tips, (a, b) => { canvas.ShowMarks = !canvas.ShowMarks; bShowMarks.Checked = !canvas.ShowMarks; bShowMarks.Invalidate(); canvas.Invalidate(); }, 40));
+            columns(r3);
             names(r3, new[] { "Length", "Canal", "Angle", "Scale", "Bone", "Hide" });
-            put(r3, 44 + nh);
+            put(r3, 48 + nh);
 
             put(caps("MARK"), 22);
             var r4 = row();
@@ -718,6 +725,7 @@ namespace ElhattabXRay
             r4.Controls.Add(new ToolBtn("↶", "Remove the last measurement or mark (Ctrl+Z)", tips, (a, b) => canvas.UndoMark(), 34));
             r4.Controls.Add(new ToolBtn("✕", "Remove all measurements and marks", tips, (a, b) =>
             { if (MessageBox.Show(this, "Remove all measurements and marks from this X-ray?", "Clear marks", MessageBoxButtons.OKCancel) == DialogResult.OK) canvas.ClearMarks(); }, 34));
+            columns(r4);
             names(r4, new[] { "Arrow", "Circle", "Pen", "Text", "Teach", "Undo", "Clear" });
             put(r4, 48 + nh);
 
@@ -861,7 +869,7 @@ namespace ElhattabXRay
                 r5.Height = 54;
                 var exNames = new Panel { Dock = DockStyle.Bottom, Height = 15, BackColor = Theme.VPanel };
                 var en = new[] { "Copy", "Print", "Export", "Phone", "Compare" };
-                for (int i = 0; i < en.Length; i++) exNames.Controls.Add(new Label { Text = en[i], AutoSize = false, Size = new Size(54, 15), Location = new Point(i * 55 - 3, 0), Font = Theme.F("Segoe UI", 7f), ForeColor = Theme.VDim, BackColor = Theme.VPanel, TextAlign = ContentAlignment.MiddleCenter });
+                for (int i = 0; i < en.Length; i++) exNames.Controls.Add(new Label { Text = en[i], AutoSize = false, Size = new Size(54, 15), Location = new Point(i * 55 - 3, 0), Font = Theme.F("Segoe UI", 7.5f), ForeColor = Theme.VDim, BackColor = Theme.VPanel, TextAlign = ContentAlignment.MiddleCenter });
                 panel.Controls.Add(exNames);  // added last, so it sits under the row of buttons
             }
             y += 8;
@@ -985,6 +993,12 @@ namespace ElhattabXRay
                 for (int i = 0; i < list.Count; i++)
                 {
                     var t = new ThumbCtl(list[i]) { Size = new Size(112, 140), Margin = new Padding(0, 0, 0, 10), Newest = i == index, Dark = true, Draggable = true };
+                    // the date above the first X-ray of each day (the pictures only say the time)
+                    if (i == 0 || list[i].TakenAt.Date != list[i - 1].TakenAt.Date)
+                    {
+                        t.Day = list[i].TakenAt == DateTime.MinValue ? "No date" : list[i].TakenAt.ToString("d MMM yyyy");
+                        t.DayRoom = Theme.Small.Height + 8; t.Height += t.DayRoom;
+                    }
                     t.Click += (a, b) =>
                     {
                         var id = ((ThumbCtl)a).Img.Id;
@@ -1654,7 +1668,7 @@ namespace ElhattabXRay
             string who = p != null ? p.Name : "Inbox (not filed)";
             lWho.Text = who;
             string by = string.IsNullOrWhiteSpace(img.TakenBy) ? "" : "by " + img.TakenBy.Trim();
-            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt")) + (by == "" ? "" : (img.TakenAt == DateTime.MinValue ? "Taken " : " · ") + by);
+            lWhen.Text = (img.TakenAt == DateTime.MinValue ? "" : img.TakenAt.ToString("d MMM yyyy · h:mm tt")) + (by == "" ? "" : (img.TakenAt == DateTime.MinValue ? "Taken " : " · ") + by);
             string stamp = img.TakenAt == DateTime.MinValue ? (by == "" ? "" : "Taken " + by) : "Taken " + img.TakenAt.ToString("ddd d MMM yyyy · h:mm tt") + (by == "" ? "" : " · " + by);
             if (S.HideTakenStamp) stamp = "";
             if (canvas.Stamp != stamp) { canvas.Stamp = stamp; canvas.Invalidate(); }
