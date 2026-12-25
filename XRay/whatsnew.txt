@@ -3,3 +3,4 @@ Patient page: each day's X-rays sit side by side with the date above them, so yo
 Clearer look: new icons, buttons you can see on the light background, darker small text, and patient cards that fill the row.
 Menus have bigger rows, show the shortcut key on the right, and are dark over the X-ray.
 Small screens: the buttons at the top of a patient's page no longer cover each other.
+Fixed: the first right-click on an X-ray did nothing, and the hints inside empty boxes were not visible.

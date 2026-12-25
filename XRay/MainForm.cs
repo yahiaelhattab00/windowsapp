@@ -543,7 +543,7 @@ namespace ElhattabXRay
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
                 foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 10 : 12); }
-                rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - 16);
+                rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - (named ? 22 : 16));        // clear of the bar's round end
                 rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 10 : 12)));
             };
             rail.Controls.Add(railCard);
@@ -2779,6 +2779,7 @@ namespace ElhattabXRay
             thumbMenu.Items.Clear();
             var x = MenuImage();
             if (x == null) { e.Cancel = true; return; }
+            e.Cancel = false;       // Windows Forms had said "don't open" for a menu that was still empty: the first right-click on an X-ray did nothing
             if (selected.Count > 1 && selected.Contains(x.Id))
             {
                 thumbMenu.Items.Add(selected.Count + " X-rays selected").Enabled = false;
