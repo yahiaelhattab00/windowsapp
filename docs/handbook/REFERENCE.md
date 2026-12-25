@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `160feb8` · 2026-12-25
+Commit: `f33e4fc` · 2026-12-25
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `160feb8` · 2026-12-25
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.4.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Send an X-ray on WhatsApp from the viewer (Shift+P): it is copied and the patient's chat opens, then Ctrl+V and Send. |
+| Elhattab X-Ray | `XRay/` | 3.5.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Settings: topics on the left and a search box ("Find a setting") instead of one long page. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -101,6 +101,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
 - Self-test (Hataba quiet rules)
+- Self-test (Settings - every card in a topic, the scroll bar comes and goes)
 - Self-test (compare view - Link, fit, dates)
 - Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
 - Update test (an old copy downloads the newest release and installs it at its next start)
@@ -114,6 +115,7 @@ Runs on pushes to: main, 'xray-*'
 |---|---|
 | `--selftest-levels` | writes report.txt there, exit code 0 = passed |
 | `--selftest-compare` | Compare: Link, fit, dates, take off |
+| `--selftest-settings` | Settings: every card in a topic, the scroll bar comes and goes |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
 | `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
@@ -164,6 +166,7 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaXO.cs` (Hataba) | X O (tic-tac-toe): against Hataba (easy or hard) or two players on one PC. Click a square or press 1 to 9 (1 = top left, 9 = bottom right). Nothing here runs until the game is opened. |
 | `HelpForm.cs` | Short how-to guides, plus "Report a problem", which saves a report file (the log with patient names taken out) on the Desktop for the doctor to send to whoever he chooses. Nothing is sent from here. |
 | `HomeFix.cs` | "Move the program" to a drive's root (for example D:) used to save the new home as "D:Elhattab X-Ray\Home", with no "\" after the drive. Windows reads such a path from whatever folder is current on D:, which depends o... |
+| `Icons.cs` | One set of line icons for the whole app, drawn as shapes so they look the same on every PC and at every size (before 3.5 they were letters from three Windows fonts, each with its own weight). A button keeps its old le... |
 | `ImageLoader.cs` | A grey X-ray image, 8 bits per pixel, row by row. |
 | `ImageOps.cs` | The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filt... |
 | `Install.cmd` |  |
@@ -180,6 +183,7 @@ Runs on pushes to: main, 'xray-*'
 | `LowDose.cs` | Low-dose HD (2.91): the clean-up that lets a shorter exposure look as clean as a full one, and the exposure reading that tells you how short the timer can go. The maths is in LowDoseCore. The app can't change the dose... |
 | `LowDoseCore.cs` | The maths of the low-dose clean-up and the exposure reading (2.91). Pure: pixels in, pixels out. A shorter exposure gives the sensor fewer X-ray photons, and the picture gets grainier (quantum mottle): the grain grows... |
 | `MainForm.cs` | While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second). |
+| `MenuLook.cs` | How every right-click and drop-down menu looks: the app's own colours (dark over the X-ray viewer and Compare), roomy rows, the keyboard shortcut in its own column at the right, and Delete / Remove in red. The menus t... |
 | `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Each merge is written down so it can be undone. |
 | `OnlineBrain.cs` | Hataba's online brain: sends one X-ray picture (no name, no patient details) and the question to Claude through the doctor's own Anthropic API key, and returns the written reading. Off unless the doctor turns it on an... |
 | `OrientFix.cs` | Hataba fixing X-rays that come in turned, upside down or mirrored — like a dental X-ray technician would. One switch stops him (Settings → Hataba, his right-click menu, or telling him "stop fixing"), and every fix he ... |
@@ -311,6 +315,11 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-25 X-Ray 3.5.0: the first right-click on an X-ray opens its menu
+- 2026-12-25 X-Ray 3.5.0: Settings self-test starts like the app does; side bar's round end stays clear
+- 2026-12-25 X-Ray 3.5.0: fixes after looking at every screen (menus, side bar edge, Settings scroll bar, hints in empty boxes, cut dates, shortcuts sheet)
+- 2026-12-25 X-Ray 3.5.0: design pass (icons, buttons, menus, cards, settings topics and search, small screens)
+- 2026-12-25 Docs: refresh generated reference
 - 2026-12-25 Settings: descriptions no longer cut, & in titles, dark scroll bars; backup warning's button backs up now
 - 2026-12-25 X-Ray 3.4.0: backups check free space and report failures, WhatsApp from the viewer, opening time measured
 - 2026-12-24 Docs: refresh generated reference
@@ -321,8 +330,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Merge main (crash reports, 1.0.1) into Before After 1.1.0
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Elhattab X-Ray 3.3.2: clicks no longer wait for the online copies
-- 2026-12-23 Test: a click on the open X-ray while an online copy is being made (shows the lag)
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 3.3.1: women's and girls' pictures redrawn (suggestion 3)
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Hints: fuller words for mirror, turn and actual size
