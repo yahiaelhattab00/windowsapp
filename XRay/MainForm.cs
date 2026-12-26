@@ -1274,6 +1274,7 @@ namespace ElhattabXRay
                 bool back = kpAway != null && (DateTime.Now - kpAwayAt).TotalSeconds >= 15;
                 if (back) { kpAway = null; Log.Write("KP Dental's data is back"); ShowWarnings(); }
                 if (kpAway == null && (back || t.Result[1])) QueueRefresh();
+                if (t.Result[1]) ClinicSync.PatientChanged();       // edited in KP Dental itself: sent only if a patient's details really changed
             }));
         }
 

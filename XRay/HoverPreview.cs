@@ -49,7 +49,7 @@ namespace ElhattabXRay
         public void Stop()
         {
             timer.Stop(); turn++; over = null; who = null; asked = false;
-            if (Visible) Hide();
+            if (Visible) { Hide(); if (tips != null) tips.Active = true; }
         }
 
         /// <summary>The mouse is still on the patient, and this program is the one in front.</summary>
@@ -92,7 +92,7 @@ namespace ElhattabXRay
         {
             Fill(patient, list);
             Location = Place(c.RectangleToScreen(c.ClientRectangle), Size, Screen.FromControl(c).WorkingArea, Cursor.Position.X);
-            if (tips != null) tips.Hide(c);
+            if (tips != null) tips.Active = false;     // the small hint of the same patient would cover the preview (Hide() doesn't close such a hint)
             Activity.Use("patient.preview");
             Show(c.FindForm());
             Invalidate();
