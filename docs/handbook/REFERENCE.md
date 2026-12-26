@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `c7f98e5` · 2026-12-26
+Commit: `d701ed9` · 2026-12-26
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `c7f98e5` · 2026-12-26
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.6.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Faster sync: a patient's details changed here, in the clinic app or on the other X-ray PC now show everywhere within sec |
+| Elhattab X-Ray | `XRay/` | 3.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hataba has a new look, Smooth: a soft 3D tooth. Pick it in Settings (search "style") or right-click him. The pixel Hatab |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -163,6 +163,7 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaParty.cs` (Hataba) | Party games for 2 to 4 players on one PC, in English, with Hataba as the host: Hataba's quiz, Reaction race, Draw and guess, Connect four, Hataba says. Each player has one key: player 1 = A, player 2 = L, player 3 = Z... |
 | `HatabaRetro.cs` (Hataba) | The retro look of what Hataba says: pixel letters, thick boxes, square buttons. |
 | `HatabaRun.cs` (Hataba) | Super Hataba (سوبر حطبة): a side-scrolling jump-and-run game starring Hataba, in the games window. Three short levels (Smile Street, Plaque Caves, Sugar Mountain): run and jump, stomp cavity bugs and flying sugar cube... |
+| `HatabaSmooth.cs` (Hataba) | The "Smooth" style of Hataba: a soft 3D tooth instead of pixels. His body, clothes and props are pictures (assets\hataba, drawn by tools\hataba-smooth); his face is drawn here, so his eyes follow the mouse and his mou... |
 | `HatabaSound.cs` (Hataba) | Hataba's little retro sounds: 8-bit chirps made in code (no sound files), so they match his pixel look. Settings → Hataba → "His sounds": Normal, Soft or Off (kept per PC, because each PC has its own speakers). |
 | `HatabaWardrobe.cs` (Hataba) | What Hataba wears. Automatic: holidays first (Ramadan lantern, Eid party hat, New Year Santa hat), then the weather in Damietta (umbrella when it rains, beanie and scarf when it's cold, sunglasses on a hot sunny day),... |
 | `HatabaWipe.cs` (Hataba) | Hataba cleans the screen: pixel smudges and dust appear on the window, a cloth sweeps across in rows wiping them off, and sparkles twinkle where it's clean. About 4 seconds, only over the window he stands in (never th... |
@@ -318,7 +319,10 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-26 Merge main (3.6.0); Smooth Hataba becomes 3.7.0
+- 2026-12-26 Docs: refresh generated reference
 - 2026-12-26 X-Ray 3.6.0: patient changes sync within seconds
+- 2026-12-26 X-Ray 3.8.0: Hataba's Smooth style (soft 3D look), beside the pixel ones
 - 2026-12-26 X-Ray: patient changes go to the clinic app in 2 seconds and arrive at once over one live connection
 - 2026-12-25 Docs: refresh generated reference
 - 2026-12-25 X-Ray 3.5.0: the first right-click on an X-ray opens its menu
@@ -330,6 +334,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-25 X-Ray 3.4.0: backups check free space and report failures, WhatsApp from the viewer, opening time measured
 - 2026-12-24 Docs: refresh generated reference
 - 2026-12-24 Portals 1.9.0: WhatsApp inside the app
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Before After 1.2.0: the doctor's name in a clear font, no light passing over it
-- 2026-12-23 Docs: refresh generated reference

@@ -1,4 +1,5 @@
 Patients page: rest the mouse on a patient for 2 seconds to see their details and newest X-rays without opening the file. It works on the cards, the list, Recently opened and today's schedule.
+Hataba has a new look, Smooth: a soft 3D tooth. Pick it in Settings (search "style") or right-click him. The pixel Hataba stays as he is until you change him.
 Faster sync: a patient's details changed here, in the clinic app or on the other X-ray PC now show everywhere within seconds.
 Settings: topics on the left and a search box ("Find a setting") instead of one long page.
 Patient page: each day's X-rays sit side by side with the date above them, so you see more without scrolling.

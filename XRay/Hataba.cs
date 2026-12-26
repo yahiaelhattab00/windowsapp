@@ -178,6 +178,27 @@ namespace ElhattabXRay
                     }
                 }
                 ok(true, "his notes and talk drew");
+                var set = Settings.Current ?? (Settings.Current = new Settings()); int was = set.HatabaSkin;
+                try
+                {
+                    set.HatabaSkin = HatabaSmooth.Index;
+                    ok(HatabaArt.SkinNames[HatabaSmooth.Index] == "Smooth" && HatabaSmooth.On, "Smooth style: can be chosen");
+                    var gone = HatabaSmooth.Sheet(System.IO.Path.Combine(folder, "smooth.png"), HatabaArt.FaceNames, HatabaArt.ThingNames);
+                    ok(gone.Count == 0, "Smooth style: a picture for every outfit, prop and pose" + (gone.Count > 0 ? ", missing " + string.Join(", ", gone) : ""));
+                    using (var still = HatabaArt.Still(128, 144)) ok(still.GetPixel(64, 60).A > 200 && still.GetPixel(2, 2).A == 0, "Smooth style: he draws, see-through around him");
+                    using (var f = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 900, 600) })
+                    {
+                        f.Show();
+                        using (var b = new HatabaBuddy(f, "main", () => f.ClientRectangle))
+                        {
+                            b.NoteShot("findings", "I see a darker area at the tip of the root. Please check it, doctor.", HatabaMood.Alert, System.IO.Path.Combine(folder, "smooth-note-look.png"));
+                            b.NoteShot("autofix", "I turned it upside down so it reads the right way. Ctrl+Z puts it back.", HatabaMood.Think, System.IO.Path.Combine(folder, "smooth-note-turn.png"));
+                            b.NoteShot(null, "تمام يا دكتور!", HatabaMood.Happy, System.IO.Path.Combine(folder, "smooth-talk-ar.png"));
+                        }
+                    }
+                    set.HatabaSkin = 0; ok(!HatabaSmooth.On, "back to the pixel Hataba");
+                }
+                finally { set.HatabaSkin = was; }
                 ok(r == 2, "retakes: same tooth within 3 min + a removed one = 2 (got " + r + ")");
             }
             catch (Exception ex) { log.Add("FAIL " + ex); fails++; }
@@ -267,7 +288,7 @@ namespace ElhattabXRay
     public static class HatabaArt
     {
         public const int SW = 24, SH = 28;
-        public static readonly string[] SkinNames = { "Classic", "Golden", "Game Boy", "Neon night", "Rosy", "Ice" };
+        public static readonly string[] SkinNames = { "Classic", "Golden", "Game Boy", "Neon night", "Rosy", "Ice", "Smooth" };
         /// <summary>Colour swaps per style (letters not listed keep the classic colour).</summary>
         static readonly Dictionary<char, Color>[] skins =
         {
@@ -279,6 +300,7 @@ namespace ElhattabXRay
                                           { 'N', Color.FromArgb(120, 40, 220) }, { 'G', Color.FromArgb(0, 255, 230) }, { 'L', Color.FromArgb(255, 240, 80) }, { 'P', Color.FromArgb(255, 60, 200) }, { 'M', Color.FromArgb(0, 255, 230) } },
             new Dictionary<char, Color> { { 'W', Color.FromArgb(255, 228, 236) }, { 'C', Color.FromArgb(240, 180, 200) }, { 'N', Color.FromArgb(200, 70, 130) }, { 'G', Color.FromArgb(255, 200, 90) }, { 'P', Color.FromArgb(240, 100, 140) } },
             new Dictionary<char, Color> { { 'W', Color.FromArgb(230, 246, 255) }, { 'C', Color.FromArgb(160, 205, 235) }, { 'N', Color.FromArgb(40, 90, 160) }, { 'G', Color.FromArgb(200, 230, 255) }, { 'K', Color.FromArgb(20, 40, 80) }, { 'E', Color.FromArgb(20, 40, 80) } },
+            new Dictionary<char, Color>(),      // Smooth: drawn by HatabaSmooth
         };
         public static int Skin { get { var s = Settings.Current; return s == null ? 0 : Math.Max(0, Math.Min(skins.Length - 1, s.HatabaSkin)); } }
         static readonly Dictionary<char, Color> pal = new Dictionary<char, Color>
@@ -894,6 +916,8 @@ namespace ElhattabXRay
         };
         static readonly string[] clothesOnly = clothes.Keys.ToArray();
         public static IEnumerable<string> ClothesNames { get { return clothesOnly; } }
+        internal static IEnumerable<string> FaceNames { get { return frames.Keys; } }
+        internal static IEnumerable<string> ThingNames { get { return clothesOnly.Concat(propsArt.Keys); } }
 
         static string FrameFor(HatabaMood mood, bool blink, bool asleep)
         {
@@ -951,7 +975,9 @@ namespace ElhattabXRay
                 if (flip) ex = -ex;
                 if (ex != 0 || ey != 0) fr += "~eye" + ex + "," + ey;
             }
-            var spr = Scene(fr, wear, Math.Max(0, Math.Min(5, (int)Math.Round(bob))), flip);
+            int hop = Math.Max(0, Math.Min(5, (int)Math.Round(bob)));
+            if (HatabaSmooth.On && HatabaSmooth.Draw(g, r, fr, mood == HatabaMood.Wave && face == null && !asleep, wear, hop, flip)) return;
+            var spr = Scene(fr, wear, hop, flip);
             int px = Math.Max(1, (int)Math.Floor(Math.Min(r.Width / CW, r.Height / CH)));
             int w = CW * px, h = CH * px;
             float x0 = (float)Math.Round(r.X + (r.Width - w) / 2), y0 = (float)Math.Round(r.Y + r.Height - h);
@@ -1791,8 +1817,17 @@ namespace ElhattabXRay
                     {
                         // he has a note for you: a small square gold dot by his head (click him to read it)
                         int d = 3 * pz, x0 = Width - d - pz, y0 = pz;
-                        using (var k = new SolidBrush(Color.FromArgb(38, 30, 28))) g.FillRectangle(k, x0 - pz, y0 - pz, d + 2 * pz, d + 2 * pz);
-                        using (var gb = new SolidBrush(Color.FromArgb(214, 176, 72))) g.FillRectangle(gb, x0, y0, d, d);
+                        if (HatabaSmooth.On)
+                        {
+                            g.SmoothingMode = SmoothingMode.AntiAlias;
+                            using (var wb = new SolidBrush(Color.White)) g.FillEllipse(wb, x0 - pz / 2f, y0 - pz / 2f, d + pz, d + pz);
+                            using (var gb = new SolidBrush(Color.FromArgb(214, 160, 48))) g.FillEllipse(gb, x0, y0, d, d);
+                        }
+                        else
+                        {
+                            using (var k = new SolidBrush(Color.FromArgb(38, 30, 28))) g.FillRectangle(k, x0 - pz, y0 - pz, d + 2 * pz, d + 2 * pz);
+                            using (var gb = new SolidBrush(Color.FromArgb(214, 176, 72))) g.FillRectangle(gb, x0, y0, d, d);
+                        }
                     }
                 }
                 SetBits(bmp);
@@ -1907,6 +1942,7 @@ namespace ElhattabXRay
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.None;
+            if (HatabaSmooth.On) { PaintSmooth(g); return; }
             int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail, bd = P(4);
             bool alert = kind == "sensor" || NoteTitle() == "LOOK HERE"; Color top = alert ? Color.FromArgb(214, 52, 60) : Retro.Green;
             g.Clear(Retro.Ink); Retro.Fill(g, Retro.Paper, new Rectangle(bd, bd, bw - 2 * bd, bh - 2 * bd));
@@ -1923,6 +1959,37 @@ namespace ElhattabXRay
             int y = P(HeadH) + noteH + P(4), h = P(28);
             okBox = new Rectangle(x, y, P(76), h); upBox = new Rectangle(okBox.Right + P(8), y, P(34), h); downBox = new Rectangle(upBox.Right + P(6), y, P(34), h);
             Retro.Button(g, okBox, "GOT IT", head, Retro.Go, Color.White, P(3)); Retro.Button(g, upBox, "👍", head, Retro.Grey, Retro.Ink, P(3)); Retro.Button(g, downBox, "👎", head, Retro.Grey, Retro.Ink, P(3));
+        }
+        // ---- the Smooth style: a soft white box with round corners, same places as the pixel one
+        static Font Words { get { return HatabaSmooth.On ? Theme.UiFont : mono; } }
+        GraphicsPath SoftShape(float inset)
+        {
+            int tail = P(12), bw = Width - P(5), bh = Height - P(5) - tail; float tx = bw - P(46), y = bh - inset;
+            var p = Theme.Round(new RectangleF(inset, inset, bw - 2 * inset, bh - 2 * inset), P(16) - inset);
+            p.FillMode = FillMode.Winding;
+            p.AddPolygon(new[] { new PointF(tx + inset, y - 1), new PointF(tx + P(18) - inset, y - 1), new PointF(tx + P(14) - inset / 2, y + tail - inset) });
+            return p;
+        }
+        static void Pill(Graphics g, Rectangle r, string text, Color back, Color fore)
+        {
+            using (var p = Theme.Round(r, r.Height / 2f)) using (var b = new SolidBrush(back)) g.FillPath(b, p);
+            TextRenderer.DrawText(g, text, Theme.Bold, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        }
+        void PaintSmooth(Graphics g)
+        {
+            bool alert = kind == "sensor" || NoteTitle() == "LOOK HERE"; Color red = Color.FromArgb(190, 44, 52), paper = Color.FromArgb(255, 253, 248), soft = Color.FromArgb(234, 238, 231);
+            int bw = Width - P(5); string t = NoteTitle(); t = t == "HATABA" ? "Hataba" : t.Substring(0, 1) + t.Substring(1).ToLowerInvariant().Replace("x-ray", "X-ray").Replace("i read", "I read");
+            g.Clear(Theme.Mix(Retro.Green, Color.White, 0.55)); g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = SoftShape(P(1))) using (var b = new SolidBrush(paper)) { p.FillMode = FillMode.Winding; g.FillPath(b, p); }
+            int x = P(14) + (face ? P(FaceW) : 0);
+            TextRenderer.DrawText(g, t, Theme.Bold, new Rectangle(x, P(10), bw - x - P(12), P(HeadH - 10)), alert ? red : Retro.Green, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            if (face) HatabaArt.Draw(g, new RectangleF(P(10), P(18), P(FaceW - 6), P(88)), alert ? HatabaMood.Alert : NoteMood == HatabaMood.Think ? HatabaMood.Think : HatabaMood.Happy, false, PointF.Empty, 0, 0, false, kind == "newxray" || kind == "autofix" || kind == "turnask" ? new[] { "film" } : null);
+            TextRenderer.DrawText(g, text.Substring(0, Math.Min(shown, text.Length)), Words, new Rectangle(x, P(HeadH), bw - x - P(12), noteH), Color.FromArgb(38, 48, 42), TextFormatFlags.WordBreak | TextFormatFlags.Left);
+            upBox = downBox = okBox = Rectangle.Empty;
+            if (kind == null) return;
+            int y = P(HeadH) + noteH + P(4), h = P(30);
+            okBox = new Rectangle(x, y, P(76), h); upBox = new Rectangle(okBox.Right + P(8), y, P(38), h); downBox = new Rectangle(upBox.Right + P(6), y, P(38), h);
+            Pill(g, okBox, "Got it", Retro.Green, Color.White); Pill(g, upBox, "👍", soft, Retro.Ink); Pill(g, downBox, "👎", soft, Retro.Ink);
         }
         void Thumb(bool up)
         {
@@ -1944,7 +2011,7 @@ namespace ElhattabXRay
             {
                 // title and his face; a note of his own (kind) has buttons too
                 face = w >= P(260);
-                var sz = TextRenderer.MeasureText(g, s, mono, new Size(w - P(32) - (face ? P(FaceW) : 0), 1000), TextFormatFlags.WordBreak);
+                var sz = TextRenderer.MeasureText(g, s, Words, new Size(w - P(32) - (face ? P(FaceW) : 0), 1000), TextFormatFlags.WordBreak);
                 noteH = Math.Max(sz.Height + P(8), face ? P(82) : 0);
                 Size = new Size(w, P(HeadH) + noteH + P(kind != null ? 46 : 12) + P(20));
             }
@@ -1959,6 +2026,7 @@ namespace ElhattabXRay
         // square box with a stepped (pixel) tail, plus room for the hard shadow
         Region Shape()
         {
+            if (HatabaSmooth.On) using (var p = SoftShape(0)) return new Region(p);
             int sh = P(5), tail = P(12), bw = Width - sh, bh = Height - sh - tail;
             var r = new Region(new Rectangle(0, 0, bw, bh));
             r.Union(new Rectangle(sh, sh, bw, bh));                                   // shadow

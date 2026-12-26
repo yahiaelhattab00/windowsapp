@@ -45,6 +45,9 @@ self-test there without releasing.
 Hataba's trainer: `XRay/trainer/setup-trainer.ps1` installs a private Python + PyTorch on a clinic PC; or open
 `Hataba_Colab.ipynb` in Google Colab. `python XRay/trainer/selftest.py /tmp/ds && python XRay/trainer/train.py --data /tmp/ds --out /tmp/brain --epochs 3` checks it end to end.
 
+Hataba's "Smooth" pictures (`XRay/assets/hataba`) come from Blender: `pip install bpy scikit-image pillow`, `python tools/hataba-smooth/smooth.py <renders> all`,
+then `python tools/hataba-smooth/bake.py <renders> XRay/assets/hataba`. A new outfit or prop in `Hataba.cs` needs a `lay_<name>` there too; `--selftest-quiet` fails when one is missing.
+
 ## 4. Releasing (deploying) and rolling back
 
 1. Change the code. Raise `<Version>` in the app's `.csproj` (X-Ray: `XRay/XRay.csproj`; the sensor service follows it).
