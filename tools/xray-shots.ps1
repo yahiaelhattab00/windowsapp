@@ -49,7 +49,7 @@ $t=@(1,1,0)
 $t=@(1,1,0)
 Go 's' 0 4898 $t @{HatabaSkin=0;HatabaTalks=$true}
 Keys '^4'; Start-Sleep 2; Click 210 200; Keys 'his style'; Start-Sleep 2; Shot 's-2-before'
-Click 210 200; RClick 1845 960; Shot 's-3-menu'; Keys '{ESC}'
+Click 1138 302; Start-Sleep 5; Shot 's-3-smooth'; Click 1845 960; Start-Sleep 2; Shot 's-4-card'; Keys '{ESC}'; Click 680 302; Start-Sleep 4; Shot 's-5-back'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }
