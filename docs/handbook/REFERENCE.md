@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `f33e4fc` · 2026-12-25
+Commit: `c7f98e5` · 2026-12-26
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `f33e4fc` · 2026-12-25
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.5.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Settings: topics on the left and a search box ("Find a setting") instead of one long page. |
+| Elhattab X-Ray | `XRay/` | 3.6.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Faster sync: a patient's details changed here, in the clinic app or on the other X-ray PC now show everywhere within sec |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -97,6 +97,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (activity log - counting, masking, day file)
 - Self-test (audit fixes - folder move, data file copies, sync never wipes, KP move all-or-nothing)
 - Self-test (a clinic change KP's database refuses is kept and tried again)
+- Self-test (a change in the clinic app starts a sync at once)
 - Self-test (names typed with the wrong keyboard layout are found)
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
@@ -124,6 +125,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-owed` | a clinic change KP's database refuses is kept and tried again |
 | `--selftest-capture` | sensor shots: raw copies, ledger, listing |
 | `--selftest-activity` | activity log: counting, masking, day file |
+| `--selftest-live` | a change in the clinic app starts a sync at once |
 | `--selftest-home` | a drive-relative home folder is put right |
 
 ## `XRay/`
@@ -137,6 +139,7 @@ Runs on pushes to: main, 'xray-*'
 | `Brain.cs` | Hataba's trained brain: a small image network trained on the doctor's own labelled X-rays (on Google Colab or overnight on a clinic PC). It runs offline here, shared by every PC through the KP folder. Answers: how to ... |
 | `Capture.cs` | Every picture the sensor service saves into the capture folder is written down here once it is in a patient's file (or the Inbox). Anything in the capture folder that isn't written down has not arrived yet: SensorHost... |
 | `Cases.cs` | One case: how long you worked on a patient. Started by hand or by the first X-ray. |
+| `ClinicLive.cs` | One quiet connection to the clinic app, so a patient changed on a phone, the website or the other X-ray PC shows here within seconds. The clinic app only says "something changed" (no names, nothing about the patient);... |
 | `ClinicSync.cs` | Keeps the patients in step with the clinic app (app.elhattab.online). The PC is linked once with a code the doctor makes in the clinic app, so no password is kept here; the clinic app's answer token is stored encrypte... |
 | `CloudCopy.cs` | A copy of every X-ray outside the clinic, so a fire, theft or a dead disk never takes them. Runs on the one PC where it's turned on (the clinic server). Copies only what's new or changed, never deletes anything in the... |
 | `CompareForm.cs` | Compare: up to six X-rays side by side (oldest on the left), each with its date and time under it. Link on (top right): zoom or move one and they all follow. Link off: each one zooms and moves on its own. + Add X-ray ... |
@@ -315,6 +318,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-26 X-Ray 3.6.0: patient changes sync within seconds
+- 2026-12-26 X-Ray: patient changes go to the clinic app in 2 seconds and arrive at once over one live connection
+- 2026-12-25 Docs: refresh generated reference
 - 2026-12-25 X-Ray 3.5.0: the first right-click on an X-ray opens its menu
 - 2026-12-25 X-Ray 3.5.0: Settings self-test starts like the app does; side bar's round end stays clear
 - 2026-12-25 X-Ray 3.5.0: fixes after looking at every screen (menus, side bar edge, Settings scroll bar, hints in empty boxes, cut dates, shortcuts sheet)
@@ -327,6 +333,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-23 Docs: refresh generated reference
 - 2026-12-23 Before After 1.2.0: the doctor's name in a clear font, no light passing over it
 - 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Merge main (crash reports, 1.0.1) into Before After 1.1.0
-- 2026-12-23 Docs: refresh generated reference
-- 2026-12-23 Elhattab X-Ray 3.3.2: clicks no longer wait for the online copies
