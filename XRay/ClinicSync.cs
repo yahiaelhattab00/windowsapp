@@ -13,7 +13,8 @@ namespace ElhattabXRay
 {
     /// <summary>Keeps the patients in step with the clinic app (app.elhattab.online). The PC is linked once with a code
     /// the doctor makes in the clinic app, so no password is kept here; the clinic app's answer token is stored encrypted
-    /// for this PC. Every few minutes (and a minute after a patient changes here) this PC sends its patients and does
+    /// for this PC. Every few minutes, two seconds after a patient's details change here, and as soon as the clinic app says
+    /// something changed there (ClinicLive) this PC sends its patients and does
     /// what the clinic app sends back: add a patient, update details, remove or put back. The clinic app decides who is
     /// the same patient; this PC only keeps which of its patients are linked, for the tick on the cards.</summary>
     public static class ClinicSync
@@ -22,7 +23,8 @@ namespace ElhattabXRay
         static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         static Timer timer;
         static int running, applying;
-        static DateTime nextAt = DateTime.MinValue, soonAt = DateTime.MaxValue;
+        static DateTime nextAt = DateTime.MinValue, soonAt = DateTime.MaxValue, pullAt = DateTime.MaxValue;
+        static ClinicLive live;
         // after a failed sync the PC waits 5, 10, 20, 40, then 60 minutes (an edit here no longer cuts the wait short),
         // so a clinic app that is down or over its free daily limit isn't asked again every minute
         static DateTime failUntil = DateTime.MinValue;
@@ -101,14 +103,28 @@ namespace ElhattabXRay
                 {
                     if (!Linked) return;
                     var now = DateTime.Now;
-                    if (now >= nextAt) { soonAt = DateTime.MaxValue; RunNow(); }
+                    // one is running: what changed meanwhile is looked at right after it
+                    if (Running) { if (now >= pullAt || now >= soonAt) Kick(2000); return; }
+                    if (now >= nextAt) { soonAt = pullAt = DateTime.MaxValue; RunNow(); }
+                    else if (now >= pullAt && now >= failUntil) { pullAt = DateTime.MaxValue; RunNow(); }      // the clinic app said something changed there
                     // a minute after a change here: only when a patient's details really changed (not an X-ray's brightness or turn)
                     else if (now >= soonAt && now >= failUntil) { soonAt = DateTime.MaxValue; if (Dirty()) RunNow(); }
                 }
                 catch (Exception ex) { Log.Write("Clinic sync clock", ex); }
             }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
             Store.Changed += () => { if (applying == 0 && soonAt == DateTime.MaxValue) soonAt = DateTime.Now.AddMinutes(1); };
+            live = new ClinicLive(Url.Replace("https://", "wss://").Replace("/exec", "/_live"), () => Linked ? Token(Settings.Current) : "", PullSoon);
+            live.Start();
         }
+        static void Kick(int ms) { var t = timer; if (t != null) try { t.Change(ms, 10000); } catch { } }
+
+        /// <summary>A patient's details were saved or removed here (or KP Dental changed its patients): the clinic app gets it in two seconds.</summary>
+        public static void PatientChanged()
+        {
+            var t = DateTime.Now.AddSeconds(2); if (soonAt > t) { soonAt = t; Kick(2100); }
+        }
+        /// <summary>Something changed in the clinic app: sync now (a few changes in a row make one sync).</summary>
+        static void PullSoon() { var t = DateTime.Now.AddSeconds(1); if (pullAt > t) { pullAt = t; Kick(1100); } }
 
         public static bool Running { get { return running == 1; } }
 

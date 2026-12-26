@@ -254,7 +254,7 @@ namespace ElhattabXRay
         public static List<Patient> Patients { get { return Lib.Patients(); } }
         public static Patient GetPatient(string id) { return string.IsNullOrEmpty(id) ? null : Lib.GetPatient(id); }
         public static string NewCode() { return Lib.NewCode(); }
-        public static void SavePatient(Patient p) { Lib.SavePatient(p); RaiseChanged(); }
+        public static void SavePatient(Patient p) { Lib.SavePatient(p); RaiseChanged(); ClinicSync.PatientChanged(); }
         public static List<XImage> ImagesOf(string patientId, bool includeHidden = false) { return Lib.ImagesOf(patientId ?? "", includeHidden); }
         public static XImage GetImage(string id) { return Lib.GetImage(id); }
         public static bool HasSource(string source) { return Lib.HasSource(source); }
@@ -308,7 +308,7 @@ namespace ElhattabXRay
             return list;
         }
         public static List<Patient> RemovedPatients() { return Lib.RemovedPatients(); }
-        public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); if (removed) RecycleBin.Note(id); else RecycleBin.Forget(id); RaiseChanged(); }
+        public static void SetPatientRemoved(string id, bool removed) { Lib.SetPatientRemoved(id, removed); if (removed) RecycleBin.Note(id); else RecycleBin.Forget(id); RaiseChanged(); ClinicSync.PatientChanged(); }
         public static Dictionary<string, int> Counts() { return Lib.Counts(); }
         public static Dictionary<string, string> LastActivity() { return Lib.LastActivity(); }
 
