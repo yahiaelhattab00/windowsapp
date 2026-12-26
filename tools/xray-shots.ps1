@@ -51,7 +51,7 @@ HoverAt 700 410; Shot 'h-2-before'; Start-Sleep 5; Shot 'h-3-card'
 HoverAt 1880 600; Start-Sleep 1; Shot 'h-4-left'
 Click 1870 264; Start-Sleep 1; HoverAt 700 500; Start-Sleep 5; Shot 'h-5-list'; Click 1812 264
 Click 720 395; Start-Sleep 2; Keys '{ESC}'; Start-Sleep 1; Shot 'h-6-home'
-HoverAt 180 350; Start-Sleep 5; Shot 'h-7-recent'
+HoverAt 180 290; Start-Sleep 5; Shot 'h-7-recent'
 Go 'i' 1 4898 $t
 HoverAt 1740 410; Start-Sleep 5; Shot 'i-2-dark'
 HoverAt 740 410; Start-Sleep 5; [W.U]::mouse_event(0x800,0,0,[uint32]4294966936,0); Start-Sleep 1; Shot 'i-3-scrolled'
