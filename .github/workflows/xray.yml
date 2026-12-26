@@ -89,6 +89,13 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-owed', "$pwd\owedtest" -Wait -PassThru
           Get-Content owedtest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "owed-change self-test failed ($($p.ExitCode))" }
+      - name: Self-test (a change in the clinic app starts a sync at once)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force livetest | Out-Null
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-live', "$pwd\livetest" -Wait -PassThru
+          Get-Content livetest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "live connection self-test failed ($($p.ExitCode))" }
       - name: Self-test (names typed with the wrong keyboard layout are found)
         shell: pwsh
         run: |
