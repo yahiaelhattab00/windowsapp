@@ -23,6 +23,8 @@ namespace ElhattabXRay
         SensorHost sensor;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ToolTip tips = new ToolTip { InitialDelay = 300, ReshowDelay = 80, AutoPopDelay = 20000 };
+        HoverPreview preview;       // rest the mouse on a patient for 2 seconds: who it is and the newest X-rays
+        HoverPreview Preview { get { return preview ?? (preview = new HoverPreview(tips)); } }
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
@@ -1151,6 +1153,7 @@ namespace ElhattabXRay
                     if (e.Button == MouseButtons.Right || (e.Button == MouseButtons.Left && pc.MoreBounds.Contains(e.Location))) ShowCardMenu(pc, e.Location);
                     else if (e.Button == MouseButtons.Left) OpenPatient(pc.P);
                 };
+                Preview.Watch(card, () => card.P);
                 grid.Controls.Add(card);
             }
             if (list.Count == 0) grid.Controls.Add(EmptyCard(searching, total, hiddenEmpty + hiddenOther));
@@ -1324,6 +1327,7 @@ namespace ElhattabXRay
                         if (e.Button == MouseButtons.Left) OpenPatient(rc.P);
                         else if (e.Button == MouseButtons.Right) RecentMenu(rc.P).Show(rc, e.Location);
                     };
+                    Preview.Watch(chip, () => chip.P);
                     recentRow.Controls.Add(chip);
                     if (++n >= 10) break;
                 }
@@ -1381,6 +1385,7 @@ namespace ElhattabXRay
                     if (e.Button == MouseButtons.Left) OpenBooking(sc.B, sc.P);
                     else if (e.Button == MouseButtons.Right) ScheduleMenu(sc.B, sc.P).Show(sc, e.Location);
                 };
+                Preview.Watch(chip, () => chip.P);
                 scheduleRow.Controls.Add(chip);
             }
             if (list.Count > 0)

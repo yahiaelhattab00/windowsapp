@@ -661,8 +661,8 @@ namespace ElhattabXRay
             using (var b = new SolidBrush(hover || Kb ? Theme.Primary : Theme.Mix(Theme.Panel, Theme.Primary, 0.18))) g.FillEllipse(b, Width - 42, (Height - 28) / 2, 28, 28);
             Icons.Letter(g, "\uE76C", 9.5f * Theme.Zoom, new Rectangle(Width - 42, (Height - 28) / 2, 28, 28), hover || Kb ? Theme.PrimaryText : Theme.Primary);
         }
-        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { hover = overMore = false; Invalidate(); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = overMore = false; Invalidate(); base.OnMouseLeave(e); }
 
         public static string Ago(string when)
         {

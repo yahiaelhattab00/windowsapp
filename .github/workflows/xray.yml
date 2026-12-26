@@ -123,6 +123,12 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-settings', "$pwd\settingstest" -Wait -PassThru
           Get-Content settingstest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "settings self-test failed ($($p.ExitCode))" }
+      - name: Self-test (patients page - the preview under the mouse)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-preview', "$pwd\previewtest" -Wait -PassThru
+          Get-Content previewtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "preview self-test failed ($($p.ExitCode))" }
       - name: Self-test (compare view - Link, fit, dates)
         shell: pwsh
         run: |
