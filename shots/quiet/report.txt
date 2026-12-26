@@ -1,0 +1,35 @@
+ok   asked: always answers, even napping
+ok   quiet: no greeting
+ok   quiet: no chit-chat
+ok   quiet: findings wait as a gold dot
+ok   quiet: Inbox X-ray still shown
+ok   X-ray being taken: his turn still shown
+ok   X-ray being taken: comments wait, even when chatty
+ok   Do Not Disturb: even Inbox waits
+ok   talks by himself: greeting shown
+ok   thumbs up: findings shown while quiet
+ok   thumbs down: never again, even chatty
+ok   unknown kind waits
+ok   KP X-ray with this PC's login: may go to the open patient
+ok   KP X-ray with another or no login: never moved to the open patient
+ok   number pad 5 4 6: start, pause, end
+ok   number pad 5 while the timer runs: no lap
+ok   number pad with Num Lock off
+ok   arrow keys and the top row keep their own jobs
+ok   PC without a sensor: he never says it isn't connected
+ok   sensor ready: not lost
+ok   sensor busy: not lost
+ok   sensor saving: not lost
+ok   sensor captured: not lost
+ok   sensor noimage: not lost
+ok   sensor ready: not lost
+ok   a short drop says nothing
+ok   unplugged for 30 s: lost
+ok   connected again: not lost
+ok   KP Dental has the sensor: not lost
+ok   his notes and talk drew
+ok   Smooth style: can be chosen
+ok   Smooth style: a picture for every outfit, prop and pose
+ok   Smooth style: he draws, see-through around him
+ok   back to the pixel Hataba
+ok   retakes: same tooth within 3 min + a removed one = 2 (got 2)
