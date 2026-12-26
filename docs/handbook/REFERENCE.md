@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `d701ed9` · 2026-12-26
+Commit: `1e27642` · 2026-12-26
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `d701ed9` · 2026-12-26
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Hataba has a new look, Smooth: a soft 3D tooth. Pick it in Settings (search "style") or right-click him. The pixel Hatab |
+| Elhattab X-Ray | `XRay/` | 3.8.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Patients page: rest the mouse on a patient for 2 seconds to see their details and newest X-rays without opening the file |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -103,6 +103,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (X O - Hataba on Hard never loses)
 - Self-test (Hataba quiet rules)
 - Self-test (Settings - every card in a topic, the scroll bar comes and goes)
+- Self-test (patients page - the preview under the mouse)
 - Self-test (compare view - Link, fit, dates)
 - Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
 - Update test (an old copy downloads the newest release and installs it at its next start)
@@ -116,6 +117,7 @@ Runs on pushes to: main, 'xray-*'
 |---|---|
 | `--selftest-levels` | writes report.txt there, exit code 0 = passed |
 | `--selftest-compare` | Compare: Link, fit, dates, take off |
+| `--selftest-preview` | patients page: the preview under the mouse |
 | `--selftest-settings` | Settings: every card in a topic, the scroll bar comes and goes |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
@@ -170,6 +172,7 @@ Runs on pushes to: main, 'xray-*'
 | `HatabaXO.cs` (Hataba) | X O (tic-tac-toe): against Hataba (easy or hard) or two players on one PC. Click a square or press 1 to 9 (1 = top left, 9 = bottom right). Nothing here runs until the game is opened. |
 | `HelpForm.cs` | Short how-to guides, plus "Report a problem", which saves a report file (the log with patient names taken out) on the Desktop for the doctor to send to whoever he chooses. Nothing is sent from here. |
 | `HomeFix.cs` | "Move the program" to a drive's root (for example D:) used to save the new home as "D:Elhattab X-Ray\Home", with no "\" after the drive. Windows reads such a path from whatever folder is current on D:, which depends o... |
+| `HoverPreview.cs` | Patients page: resting the mouse on a patient for 2 seconds shows who it is and the newest X-rays, without opening the file. It only shows: it never takes the keyboard or a click, and it goes away when the mouse leave... |
 | `Icons.cs` | One set of line icons for the whole app, drawn as shapes so they look the same on every PC and at every size (before 3.5 they were letters from three Windows fonts, each with its own weight). A button keeps its old le... |
 | `ImageLoader.cs` | A grey X-ray image, 8 bits per pixel, row by row. |
 | `ImageOps.cs` | The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filt... |
@@ -319,18 +322,18 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-26 Merge main (3.7.0); hover preview is X-Ray 3.8.0
+- 2026-12-26 Docs: refresh generated reference
+- 2026-12-26 Merge main (3.6.0); hover preview is X-Ray 3.8.0
 - 2026-12-26 Merge main (3.6.0); Smooth Hataba becomes 3.7.0
 - 2026-12-26 Docs: refresh generated reference
 - 2026-12-26 X-Ray 3.6.0: patient changes sync within seconds
+- 2026-12-26 Merge fast sync (3.6.0); hover preview is X-Ray 3.7.0
 - 2026-12-26 X-Ray 3.8.0: Hataba's Smooth style (soft 3D look), beside the pixel ones
+- 2026-12-26 Hover preview: the small hint no longer covers it
 - 2026-12-26 X-Ray: patient changes go to the clinic app in 2 seconds and arrive at once over one live connection
+- 2026-12-26 X-Ray 3.6.0: preview of a patient and the newest X-rays after 2 seconds under the mouse
 - 2026-12-25 Docs: refresh generated reference
 - 2026-12-25 X-Ray 3.5.0: the first right-click on an X-ray opens its menu
 - 2026-12-25 X-Ray 3.5.0: Settings self-test starts like the app does; side bar's round end stays clear
 - 2026-12-25 X-Ray 3.5.0: fixes after looking at every screen (menus, side bar edge, Settings scroll bar, hints in empty boxes, cut dates, shortcuts sheet)
-- 2026-12-25 X-Ray 3.5.0: design pass (icons, buttons, menus, cards, settings topics and search, small screens)
-- 2026-12-25 Docs: refresh generated reference
-- 2026-12-25 Settings: descriptions no longer cut, & in titles, dark scroll bars; backup warning's button backs up now
-- 2026-12-25 X-Ray 3.4.0: backups check free space and report failures, WhatsApp from the viewer, opening time measured
-- 2026-12-24 Docs: refresh generated reference
-- 2026-12-24 Portals 1.9.0: WhatsApp inside the app
