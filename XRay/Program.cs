@@ -40,6 +40,8 @@ namespace ElhattabXRay
             // build check: ElhattabXRay.exe --selftest-capture <folder>  (sensor shots: raw copies, ledger, listing)
             // build check: ElhattabXRay.exe --selftest-activity <folder>  (activity log: counting, masking, day file)
             if (args.Length >= 2 && args[0] == "--selftest-activity") { Environment.Exit(Activity.SelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-live <folder>  (a change in the clinic app starts a sync at once)
+            if (args.Length >= 2 && args[0] == "--selftest-live") { Environment.Exit(ClinicLive.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-home <folder>  (a drive-relative home folder is put right)
             if (args.Length >= 2 && args[0] == "--selftest-home") { Environment.Exit(HomeFix.SelfTest(args[1])); return; }
             if (args.Length >= 2 && args[0] == "--selftest-capture") { Environment.Exit(CaptureLog.SelfTest(args[1])); return; }

@@ -1,3 +1,4 @@
+Faster sync: a patient's details changed here, in the clinic app or on the other X-ray PC now show everywhere within seconds.
 Settings: topics on the left and a search box ("Find a setting") instead of one long page.
 Patient page: each day's X-rays sit side by side with the date above them, so you see more without scrolling.
 Clearer look: new icons, buttons you can see on the light background, darker small text, and patient cards that fill the row.
