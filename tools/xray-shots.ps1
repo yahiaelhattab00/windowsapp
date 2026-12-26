@@ -45,50 +45,14 @@ function Go($name,$theme,$worked,$taken,$extra=@{}) {
 function Move($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 700 }
 function RClick($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 200; [W.U]::mouse_event(8,0,0,0,0); [W.U]::mouse_event(16,0,0,0,0); Start-Sleep -Milliseconds 1200 }
 $t=@(1,1,0)
-# ---- light, 1920 x 1080
-Go 'a' 0 4898 $t
-Move 700 410; Shot 'a-2-hover'
-RClick 700 410; Shot 'a-3-cardmenu'; Keys '{ESC}'
-Click 1870 264; Start-Sleep 1; Shot 'a-4-list'; Click 1812 264
-Click 720 395; Start-Sleep 2; Shot 'a-5-patient'
-Keys '{RIGHT}'; Keys '{ENTER}'; Start-Sleep 5; Shot 'a-6-viewer'
-Keys '+{F10}'; Shot 'a-7-viewermenu'; Keys '{ESC}'
-Keys 'm'; Start-Sleep 1; Shot 'a-8-viewertool'; Keys 'm'
-Keys 'b'; Start-Sleep 4; Shot 'a-9-compare'; Keys '{ESC}'
-Get-Process ElhattabXRay | % { $_.CloseMainWindow() }; Start-Sleep 5
-Go 'b' 0 4898 $t
-Keys '^2'; Start-Sleep 2; Shot 'b-2-inbox'
-Keys '^3'; Start-Sleep 2; Shot 'b-3-stats'
-Keys '^4'; Start-Sleep 2; Shot 'b-4-settings'
-Click 230 401; Shot 'b-4b-appearance'
-Click 230 477; Shot 'b-4c-hataba'
-Click 230 200; Keys 'backup'; Start-Sleep 1; Shot 'b-4d-search'
-Keys '^n'; Start-Sleep 3; Shot 'b-5-newpatient'; Keys '{ESC}'
-Keys '{F1}'; Start-Sleep 2; Shot 'b-6-shortcuts'; Keys '{ESC}'
-Keys '^{F1}'; Start-Sleep 2; Shot 'b-7-help'; Keys '{ESC}'
-# ---- dark
-Go 'c' 1 4898 $t
-Click 720 395; Start-Sleep 2; Shot 'c-5-patient'
-RClick 640 420; Shot 'c-6-thumbmenu'; Keys '{ESC}'
-# ---- a small clinic screen, 1366 x 768
-try { Set-DisplayResolution -Width 1366 -Height 768 -Force } catch { "$_" }
-Start-Sleep 3
-Go 'd' 0 4898 $t
-Click 480 400; Start-Sleep 2; Shot 'd-2-patient'
-Keys '{RIGHT}'; Keys '{ENTER}'; Start-Sleep 5; Shot 'd-3-viewer'
-Get-Process ElhattabXRay | % { $_.CloseMainWindow() }; Start-Sleep 5
-Go 'e' 1 4898 $t
-Keys '^4'; Start-Sleep 2; Shot 'e-2-settings'
-try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
-Start-Sleep 3
-$quiet=@{DirectSensor=$false;BackupLast=(Get-Date).AddHours(-1).ToString("yyyy-MM-dd HH:mm:ss")}
-Go 'f' 0 4898 $t ($quiet+@{Palette=2;UiZoom=120})
-Click 720 420; Start-Sleep 2; Shot 'f-2-patient'
-Keys '^4'; Start-Sleep 2; Shot 'f-3-settings'
-Go 'g' 0 4898 $t ($quiet+@{Palette=1})
-Click 720 350; Start-Sleep 2; Shot 'g-2-patient'
-Click 720 420; Start-Sleep 5; Shot 'g-3-viewer'
-Keys '^4'; Start-Sleep 2
+# ---- hover preview (3.6.0)
+Go 'h' 0 4898 $t
+Move 700 410; Shot 'h-2-before'; Start-Sleep 5; Shot 'h-3-card'
+Move 1880 600; Start-Sleep 1; Shot 'h-4-left'
+Click 1870 264; Start-Sleep 1; Move 700 500; Start-Sleep 5; Shot 'h-5-list'; Click 1812 264
+Click 720 395; Start-Sleep 2; Keys '{ESC}'; Start-Sleep 1; Shot 'h-6-home'
+Go 'i' 1 4898 $t
+Move 1100 410; Start-Sleep 5; Shot 'i-2-dark'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }
