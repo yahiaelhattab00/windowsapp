@@ -1,16 +1,16 @@
-2026-12-26 03:21:30 [v3.6.0] Logo refreshed for 3.6.0
-2026-12-26 03:21:32 [v3.6.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-26 03:21:32 [v3.6.0] Opening: window built after 2517 ms (data 545), shown after 2804 ms
-2026-12-26 03:21:33 [v3.6.0] App started
-2026-12-26 03:21:37 [v3.6.0] Driver check:
+2026-12-26 03:25:26 [v3.6.0] Logo refreshed for 3.6.0
+2026-12-26 03:25:28 [v3.6.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-26 03:25:28 [v3.6.0] Opening: window built after 2290 ms (data 534), shown after 2428 ms
+2026-12-26 03:25:29 [v3.6.0] App started
+2026-12-26 03:25:34 [v3.6.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-26 03:22:10 [v3.6.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-26 03:22:10 [v3.6.0] Opening: window built after 353 ms (data 75), shown after 410 ms
-2026-12-26 03:22:10 [v3.6.0] App started
-2026-12-26 03:22:10 [v3.6.0] Driver check:
+2026-12-26 03:26:14 [v3.6.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-26 03:26:14 [v3.6.0] Opening: window built after 489 ms (data 108), shown after 572 ms
+2026-12-26 03:26:15 [v3.6.0] App started
+2026-12-26 03:26:15 [v3.6.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
