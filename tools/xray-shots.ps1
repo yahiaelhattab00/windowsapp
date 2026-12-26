@@ -42,17 +42,19 @@ function Go($name,$theme,$worked,$taken,$extra=@{}) {
 
 
 
-function Move($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 700 }
+function HoverAt($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 700 }
 function RClick($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 200; [W.U]::mouse_event(8,0,0,0,0); [W.U]::mouse_event(16,0,0,0,0); Start-Sleep -Milliseconds 1200 }
 $t=@(1,1,0)
 # ---- hover preview (3.6.0)
 Go 'h' 0 4898 $t
-Move 700 410; Shot 'h-2-before'; Start-Sleep 5; Shot 'h-3-card'
-Move 1880 600; Start-Sleep 1; Shot 'h-4-left'
-Click 1870 264; Start-Sleep 1; Move 700 500; Start-Sleep 5; Shot 'h-5-list'; Click 1812 264
+HoverAt 700 410; Shot 'h-2-before'; Start-Sleep 5; Shot 'h-3-card'
+HoverAt 1880 600; Start-Sleep 1; Shot 'h-4-left'
+Click 1870 264; Start-Sleep 1; HoverAt 700 500; Start-Sleep 5; Shot 'h-5-list'; Click 1812 264
 Click 720 395; Start-Sleep 2; Keys '{ESC}'; Start-Sleep 1; Shot 'h-6-home'
+HoverAt 180 350; Start-Sleep 5; Shot 'h-7-recent'
 Go 'i' 1 4898 $t
-Move 1100 410; Start-Sleep 5; Shot 'i-2-dark'
+HoverAt 1740 410; Start-Sleep 5; Shot 'i-2-dark'
+HoverAt 740 410; Start-Sleep 5; [W.U]::mouse_event(0x800,0,0,[uint32]4294966936,0); Start-Sleep 1; Shot 'i-3-scrolled'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }
