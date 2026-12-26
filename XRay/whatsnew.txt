@@ -1,6 +1,1 @@
-Settings: topics on the left and a search box ("Find a setting") instead of one long page.
-Patient page: each day's X-rays sit side by side with the date above them, so you see more without scrolling.
-Clearer look: new icons, buttons you can see on the light background, darker small text, and patient cards that fill the row.
-Menus have bigger rows, show the shortcut key on the right, and are dark over the X-ray.
-Small screens: the buttons at the top of a patient's page no longer cover each other.
-Fixed: the first right-click on an X-ray did nothing, and the hints inside empty boxes were not visible.
+Hataba has a new look, Smooth: a soft 3D tooth. Pick it in Settings (search "style") or right-click him. The pixel Hataba stays as he is until you change him.

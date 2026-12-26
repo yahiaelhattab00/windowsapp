@@ -589,7 +589,7 @@ namespace ElhattabXRay
             var skin = new Segmented(HatabaArt.SkinNames) { };
             skin.SetQuiet(HatabaArt.Skin); skin.Width = skin.NeededWidth();
             skin.Changed += () => { S.HatabaSkin = skin.Index; S.Save(); Hataba.Restyle(); };
-            ai.Row("His style", "Retro looks for Hataba.", skin);
+            ai.Row("His style", "Classic to Ice are the pixel Hataba in different colours. Smooth is the soft 3D one.", skin);
             var snd = new Segmented(HatabaSound.Levels);
             snd.SetQuiet(Math.Max(0, Math.Min(2, S.HatabaSoundLevel))); snd.Width = snd.NeededWidth();
             snd.Changed += () => { S.HatabaSoundLevel = snd.Index; S.Save(); HatabaSound.Mood(HatabaMood.Happy); };
