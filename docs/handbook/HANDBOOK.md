@@ -105,7 +105,7 @@ anything that could lose data.
 
 - **Move X-Ray's folder** to another drive: Settings → Folders → This app's folder → Move… (copies every file, checks each copy, then frees the old folder).
 - **Move the program**: Settings → Folders → The program → Move….
-- **New PC**: install Elhattab X-Ray, then Settings → Backup → Restore… → "Bring back the whole clinic" from a USB/folder backup (an iCloud Drive folder too). A backup is never used as KP Dental's data folder: chosen there, it opens in Restore.
+- **New PC**: install Elhattab X-Ray, then Settings → Backup → Restore… → "Bring back the whole clinic" from a USB/folder backup (an iCloud Drive folder too). A backup is never used as KP Dental's data folder: chosen there, it opens to look only. A backup place inside iCloud Drive (`iCloudDrive` in its path) also gets each new X-ray about a minute after it is added, with one patient list a day (`UsbBackup.NewOnes`). A PC outside the clinic sees them with Settings → Backup → See the clinic's X-rays from iCloud (`XRay/BackupView.cs`, read only).
 - **Several PCs**: on the main PC "Make this PC the clinic server" (shares the X-ray folder on the network); other PCs choose it.
 - **KP Dental data**: X-Ray reads and writes KP's own database. "Recover old KP patients" copies back patients and X-ray records
   from KP's own hourly backups (`db\...\DB_*.zip`) that KP's current database lacks; it only adds, after making a backup.

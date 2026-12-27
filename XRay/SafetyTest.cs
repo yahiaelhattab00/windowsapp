@@ -310,6 +310,26 @@ namespace ElhattabXRay
                 int had = UsbBackup.Snapshots(drive).Count;
                 using (new FileStream(x3.FullPath, FileMode.Open, FileAccess.Read, FileShare.None)) said = run(true);
                 check(UsbBackup.Snapshots(drive).Count == had && said.Contains("Old backup updated, with problems"), "backup: a file that never could be copied is reported, and doesn't stop the update: " + said);
+                // iCloud: a new X-ray goes there by itself, with one list a day, and nothing is written when there is nothing new
+                string cloud = Path.Combine(root, "iCloudDrive", "X-Ray"); Directory.CreateDirectory(cloud);
+                check(UsbBackup.InICloud(cloud) && !UsbBackup.InICloud(drive) && UsbBackup.NewOnes() == null, "iCloud: other places keep to their schedule");
+                s.BackupDir3 = cloud; s.BackupEvery = 1;
+                said = UsbBackup.NewOnes(); int lists = UsbBackup.Snapshots(cloud).Count; string list1 = UsbBackup.Snapshots(cloud).FirstOrDefault();
+                System.Threading.Thread.Sleep(1100);
+                var x4 = Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                string said2 = UsbBackup.NewOnes(); var after = UsbBackup.Snapshots(cloud);
+                var snap4 = after.Count > 0 ? UsbBackup.Read(after[0]) : new UsbBackup.Snapshot(); var in4 = snap4.Images.FirstOrDefault(i => i.X.Id == x4.Id);
+                check(lists == 1 && after.Count == 1 && after[0] != list1 && in4 != null && File.Exists(Path.Combine(UsbBackup.Root(cloud), in4.File)), "iCloud: a new X-ray is copied at once and listed: " + said + " / " + said2);
+                check(UsbBackup.NewOnes() == null && UsbBackup.Snapshots(cloud).SequenceEqual(after), "iCloud: nothing new, nothing written");
+                if (in4 != null)
+                {
+                    var stamp = Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).ToDictionary(f => f, f => File.GetLastWriteTimeUtc(f));
+                    using (var seen = BackupView.Picture(in4, UsbBackup.Root(cloud)))
+                    using (var bv = new BackupView(snap4, UsbBackup.Root(cloud), snap4.Patients[0]))
+                        check(seen != null && seen.Width == 20 && bv.Count == snap4.Images.Count(i => i.X.PatientId == "b1" && !i.X.Hidden), "iCloud: the X-rays open from the backup");
+                    check(Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).All(f => stamp.ContainsKey(f) && stamp[f] == File.GetLastWriteTimeUtc(f)), "iCloud: looking changes nothing there");
+                }
+                s.BackupDir3 = ""; s.BackupEvery = 0;
                 File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
                 int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];
                 said = run(true);

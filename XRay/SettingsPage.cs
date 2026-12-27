@@ -231,7 +231,7 @@ namespace ElhattabXRay
                 string dir = UsbBackup.DirOf(S, i), last = UsbBackup.LastOf(S, i), note = UsbBackup.NoteOf(S, i);
                 if (dir == "") return i == 0 ? "Not chosen. Plug in a USB drive and choose it." : i == 1 ? "Not chosen. Choose a shared folder on another PC (\\\\PC\\folder)." : (Brain.MyDrive() != null ? "Not chosen. \"Use My Drive\" puts it in " + Brain.MyDrive() + "." : "Not chosen. Install Google Drive for desktop, then choose My Drive.");
                 bool same = UsbBackup.SameDrive(dir, string.IsNullOrWhiteSpace(S.KpDataDir) ? S.DataDir : S.KpDataDir);
-                return (same ? "On the same drive as the X-rays, so it is lost too if that drive breaks. Choose another drive.  ·  " : "") + dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : ""));
+                return (same ? "On the same drive as the X-rays, so it is lost too if that drive breaks. Choose another drive.  ·  " : "") + dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : "")) + (UsbBackup.InICloud(dir) && S.BackupEvery > 0 ? "  ·  each new X-ray is copied about a minute after it is added" : "");
             };
             Func<string> usbText = () =>
             {
@@ -304,6 +304,13 @@ namespace ElhattabXRay
                     })); } catch { } });
                 }, ""),
                 Btn("Restore…", () => RestoreFrom(), ""))).Desc;
+            ub.Row("See the clinic's X-rays from iCloud", "For a PC outside the clinic that is signed in to the same iCloud. Read only: nothing in iCloud or on this PC changes.", null, Buttons(
+                Btn("Open…", () =>
+                {
+                    string at = UsbBackup.ICloudBackup();
+                    if (at == null || UsbBackup.Snapshots(at).Count == 0) { MessageBox.Show(this, "No finished backup was found in iCloud Drive on this PC. Check that iCloud for Windows is signed in with iCloud Drive on, and that the clinic PC backs up to iCloud.", "iCloud"); return; }
+                    using (var rf = new RestoreForm(at, true)) rf.ShowDialog(FindForm());
+                }, "")));
             lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
                 Btn("Check now", () =>
                 {
@@ -991,10 +998,10 @@ namespace ElhattabXRay
             {
                 // the app's own backup (iCloud, a USB drive…) is opened as a backup: it never becomes the live folder, or new X-rays would go into it
                 if (MessageBox.Show(this, "This folder is a backup made by Elhattab X-Ray, not KP Dental's data folder.\n\n" + (UsbBackup.Snapshots(backup).Count > 0
-                        ? "Open the backup now? You can see its patients and bring back one patient or the whole clinic. Your KP folder stays as it is."
+                        ? "Open it now, to look only? Your KP folder stays as it is. (To bring patients back: Settings → Backup → Restore…)"
                         : "It isn't finished yet: it has no list of patients. Let the backup finish on the PC that makes it (Settings → Backup), then try again."),
                     "Settings", UsbBackup.Snapshots(backup).Count > 0 ? MessageBoxButtons.OKCancel : MessageBoxButtons.OK) == DialogResult.OK && UsbBackup.Snapshots(backup).Count > 0)
-                    using (var rf = new RestoreForm(backup)) rf.ShowDialog(FindForm());
+                    using (var rf = new RestoreForm(backup, true)) rf.ShowDialog(FindForm());
                 return;
             }
             if (!File.Exists(Path.Combine(p, "sqlite", "ypb.db"))) { MessageBox.Show(this, "That folder isn't KP Dental's data folder: it has no sqlite\\ypb.db inside.", "Settings"); return; }

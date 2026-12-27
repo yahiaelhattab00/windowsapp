@@ -1,3 +1,5 @@
+iCloud backup: each new X-ray is copied to iCloud about a minute after it is added.
+Outside the clinic: Settings > Backup > See the clinic's X-rays from iCloud. You look at any patient's X-rays, and nothing can be changed there.
 A backup folder (in iCloud or on a USB drive) chosen as KP Dental's data folder now opens as a backup, instead of an error.
 Date taken: right-click an X-ray to correct the day and time it was taken. The first date is kept too.
 Case timer: click a case in Statistics > Recent cases to correct its start or minutes, or to delete it.
