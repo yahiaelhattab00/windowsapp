@@ -1,0 +1,20 @@
+2026-12-27 12:53:04 [v3.9.0] Logo refreshed for 3.9.0
+2026-12-27 12:53:06 [v3.9.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 12:53:06 [v3.9.0] Opening: window built after 3391 ms (data 1349), shown after 3456 ms; home 1, update 3, startup 36, settings 274, look 334, data.own 701, data 0, ui.rail 203, ui.home 144, ui.patient 289, ui.settings 1252, screens 132, kplink 1, sensor 7, rest 14, shown 64
+2026-12-27 12:53:06 [v3.9.0] App started
+2026-12-27 12:53:08 [v3.9.0] Clinic live: not connected (No connection could be made because the target machine actively refused it 127.0.0.1:9), trying again
+2026-12-27 12:53:12 [v3.9.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 12:53:38 [v3.9.0] Clinic sync failed :: HttpRequestException: An error occurred while sending the request. (inner SocketException: No connection could be made because the target machine actively refused it 127.0.0.1:9) @ System.Net.Sockets.Socket.InternalEndConnect(IAsyncResult asyncResult) | System.Net.Sockets.Socket.EndConnect(IAsyncResult asyncResult) | System.Net.ServicePoint.ConnectSocketInternal(Boolean connectFailure, Socket s4, Socket s6, Socket& socket, IPAddress& address, ConnectSocketState state, IAsyncResult asyncResult, Exception& exception)
+2026-12-27 12:54:00 [v3.9.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 12:54:00 [v3.9.0] Opening: window built after 394 ms (data 85), shown after 455 ms; home 1, update 3, startup 10, settings 44, look 6, data.own 21, data 0, ui.rail 36, ui.home 22, ui.patient 41, ui.settings 162, screens 26, kplink 1, sensor 8, rest 13, shown 60
+2026-12-27 12:54:00 [v3.9.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 12:54:00 [v3.9.0] App started
+2026-12-27 12:54:02 [v3.9.0] Clinic live: not connected (No connection could be made because the target machine actively refused it 127.0.0.1:9), trying again
