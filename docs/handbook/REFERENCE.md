@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `ed18edd` · 2026-12-27
+Commit: `ce4860a` · 2026-12-27
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `ed18edd` · 2026-12-27
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.10.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Date taken: right-click an X-ray to correct the day and time it was taken. The first date is kept too. |
+| Elhattab X-Ray | `XRay/` | 3.10.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | iCloud backup: each new X-ray is copied to iCloud about a minute after it is added. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -138,6 +138,7 @@ Runs on pushes to: main, 'xray-*'
 | `Anatomy.cs` | How Hataba places an X-ray in the mouth, the way Dr. Yahia does: 1. Turned the right way (as the X-ray is shown): crowns pointing down = upper jaw, crowns up = lower jaw. 2. The main tooth is in the middle. Its distal... |
 | `Assistant.cs` | One thing the assistant found, in the X-ray file's own pixels (so it stays put when the X-ray is turned). |
 | `Avatar.cs` | Male / female for each patient. KP Dental saves "male" for everyone unless changed, so a confirmed choice (made here) wins, then KP's "female", then a guess from the first name. |
+| `BackupView.cs` | One patient's X-rays straight from a backup (iCloud, USB…), to look only: nothing in the backup or in this PC's own library is changed. A file that iCloud keeps online is fetched when its X-ray is chosen. Wheel = zoom... |
 | `Brain.cs` | Hataba's trained brain: a small image network trained on the doctor's own labelled X-rays (on Google Colab or overnight on a clinic PC). It runs offline here, shared by every PC through the KP folder. Answers: how to ... |
 | `Capture.cs` | Every picture the sensor service saves into the capture folder is written down here once it is in a patient's file (or the Inbox). Anything in the capture folder that isn't written down has not arrived yet: SensorHost... |
 | `Cases.cs` | One case: how long you worked on a patient. Started by hand or by the first X-ray. |
@@ -322,6 +323,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-27 X-Ray 3.10.1: each new X-ray goes to iCloud at once; see them read only from iCloud on a PC outside the clinic
+- 2026-12-27 X-Ray 3.10.1: a backup folder chosen as KP's data folder opens as a backup
+- 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 Portals: an edit that fails says so
 - 2026-12-27 X-Ray 3.10.0: correct the date an X-ray was taken, timed cases and text on an X-ray; Portals 1.10.0: edit a message
 - 2026-12-27 Docs: refresh generated reference
@@ -334,6 +338,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-26 Merge main (3.6.0); hover preview is X-Ray 3.8.0
 - 2026-12-26 Merge main (3.6.0); Smooth Hataba becomes 3.7.0
 - 2026-12-26 Docs: refresh generated reference
-- 2026-12-26 X-Ray 3.6.0: patient changes sync within seconds
-- 2026-12-26 Merge fast sync (3.6.0); hover preview is X-Ray 3.7.0
-- 2026-12-26 X-Ray 3.8.0: Hataba's Smooth style (soft 3D look), beside the pixel ones
