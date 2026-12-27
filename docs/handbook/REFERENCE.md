@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `94698e2` · 2026-12-27
+Commit: `82a0d1e` · 2026-12-27
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `94698e2` · 2026-12-27
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.11.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Autoclave: a new page on the left reads the cycle records from the autoclave's USB flash. Choose the folder and see whic |
+| Elhattab X-Ray | `XRay/` | 3.11.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Autoclave: the assistants are now told about a cycle that says "Passed" without a vacuum too, not only about a failed on |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -327,6 +327,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-27 X-Ray 3.11.1: also report the newest autoclave cycle that passed without a vacuum
+- 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.11.0: the whole date and the third vacuum fit in the autoclave list
 - 2026-12-27 X-Ray 3.11.0: Autoclave page, reads the cycle records from the USB flash
 - 2026-12-27 Docs: refresh generated reference
@@ -339,6 +341,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-27 X-Ray 3.9.0: put a patient who is already here on the clinic schedule
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.8.1: times each step of opening, to find the slow one
-- 2026-12-26 Docs: refresh generated reference
-- 2026-12-26 Merge main (3.7.0); hover preview is X-Ray 3.8.0
 - 2026-12-26 Docs: refresh generated reference
