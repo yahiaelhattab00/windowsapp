@@ -235,7 +235,7 @@ namespace ElhattabXRay
             if (!string.IsNullOrEmpty(mf) && Directory.Exists(mf) && !string.Equals(mf.TrimEnd('\\'), dd.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 new System.Threading.Thread(() => { System.Threading.Thread.Sleep(20000); DataMove.FreeOld(mf, dd); }) { IsBackground = true }.Start();   // old files that were in use during a move
             Directory.CreateDirectory(DataDir);
-            var local = new LocalLibrary(dataDir);
+            var local = new LocalLibrary(dataDir); Program.Step("data.own");
             var old = Lib as IDisposable;
             Lib = local;
             if (!string.IsNullOrWhiteSpace(s.KpDataDir))

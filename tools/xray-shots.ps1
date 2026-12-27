@@ -45,16 +45,25 @@ function Go($name,$theme,$worked,$taken,$extra=@{}) {
 function HoverAt($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 700 }
 function RClick($x,$y) { [W.U]::SetCursorPos($x,$y)|Out-Null; Start-Sleep -Milliseconds 200; [W.U]::mouse_event(8,0,0,0,0); [W.U]::mouse_event(16,0,0,0,0); Start-Sleep -Milliseconds 1200 }
 $t=@(1,1,0)
-# ---- hover preview (3.6.0)
-Go 'h' 0 4898 $t
-HoverAt 700 410; Shot 'h-2-before'; Start-Sleep 5; Shot 'h-3-card'
-HoverAt 1880 600; Start-Sleep 1; Shot 'h-4-left'
-Click 1870 264; Start-Sleep 1; HoverAt 700 500; Start-Sleep 5; Shot 'h-5-list'; Click 1812 264
-Click 720 395; Start-Sleep 2; Keys '{ESC}'; Start-Sleep 1; Shot 'h-6-home'
-HoverAt 180 290; Start-Sleep 5; Shot 'h-7-recent'
-Go 'i' 1 4898 $t
-HoverAt 1740 410; Start-Sleep 5; Shot 'i-2-dark'
-HoverAt 740 410; Start-Sleep 5; [W.U]::mouse_event(0x800,0,0,[uint32]4294966936,0); Start-Sleep 1; Shot 'i-3-scrolled'
+# ---- add to schedule (3.9.0), made-up link to a server that is not there
+Add-Type -AssemblyName System.Security,UIAutomationClient,UIAutomationTypes
+$tok=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes('demo'),[Text.Encoding]::UTF8.GetBytes('ElhattabXRay|clinic'),'LocalMachine'))
+$day=(Get-Date).ToString('yyyy-MM-dd')
+@{St=@{};Ops=@('Endo','Composite','Cleaning / scaling','Check-up','Crown','Extraction','Implant');Today=@(@{id='A1';d=$day;t='16:00';n='Sara Fathy Demo';p='01000000002';x='p2';op='Endo';s='Scheduled'})} | ConvertTo-Json -Depth 5 | Set-Content "$prog\clinic-sync.json" -Encoding ASCII
+function Press($name) { $r=[Windows.Automation.AutomationElement]::RootElement; $c=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty,$name)
+  $e=$r.FindAll('Descendants',$c) | ?{ -not $_.Current.IsOffscreen } | select -Last 1; if (!$e) { "not found: $name" | Add-Content "$out\press.txt"; return }
+  $b=$e.Current.BoundingRectangle; "$name $b" | Add-Content "$out\press.txt"; Click ([int]($b.X+$b.Width/2)) ([int]($b.Y+$b.Height/2)) }
+Go 's' 0 4898 $t @{ClinicToken=$tok}
+RClick 720 395; Shot 's-2-menu'; Keys '{ESC}'
+Click 720 395; Start-Sleep 2; Shot 's-3-page'
+Press 'Add to schedule'; Shot 's-4-card'
+Press 'Add to schedule'; Start-Sleep 1; Shot 's-5-after'
+Copy-Item "$prog\clinic-sync.json" "$out\sync-after.txt"
+Press 'Add to schedule'; Shot 's-6-again'; Keys '{ESC}'
+Keys '{ESC}'; Keys 'Sara Fathy'; Start-Sleep 2; Shot 's-7-search'
+RClick 720 395; Shot 's-8-menu2'; Keys '{ESC}'
+Go 'd' 1 4898 $t @{ClinicToken=$tok}
+Click 720 395; Start-Sleep 2; Press 'Add to schedule'; Shot 'd-2-card'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }

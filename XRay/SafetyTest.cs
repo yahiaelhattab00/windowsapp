@@ -98,6 +98,9 @@ namespace ElhattabXRay
                 check(ClinicSync.Match(bk[2], here) == null, "a removed patient is not offered for a booking (it is added as a new patient)");
                 check(ClinicSync.Match(new ClinicSync.Booking { Name = "Mona Adel", Phone = "", XId = "" }, here) == null, "two patients of the same name and no phone: none is guessed");
                 check(ClinicSync.Match(new ClinicSync.Booking { Name = "ahmed  k", Phone = "", XId = "" }, here).Id == "k7", "one patient of that name and no phone: that patient");
+                var d21 = new DateTime(2026, 12, 21);
+                check(ClinicSync.BookedText(here[2], bk, here, d21) == "Already on the schedule today at 4:00 PM." && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(-1)).Contains("tomorrow"), "Add to schedule says when the patient is already booked");
+                check(ClinicSync.BookedText(here[1], bk, here, d21) == "" && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(1)) == "", "Add to schedule: another patient of the same name, or yesterday's list, is not taken for this patient's booking");
                 check(ClinicSync.PhoneForHere("1055555555") == "01055555555" && ClinicSync.PhoneForHere("01055555555") == "01055555555", "a mobile the clinic sheet kept without its first 0 gets it back on the new patient card");
 
                 // 6. moving a KP X-ray to another patient is all-or-nothing

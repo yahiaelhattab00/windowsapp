@@ -15,6 +15,15 @@ namespace ElhattabXRay
         static Stopwatch opened;
         /// <summary>How long opening has taken so far, since the app itself began (the time before that is Windows loading it).</summary>
         public static long OpenedMs { get { return opened == null ? 0 : opened.ElapsedMilliseconds; } }
+        /// <summary>How long each step of opening took (ms), sent with the activity log as ms.open.… to find the slow one.</summary>
+        public static readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, long>> Steps = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, long>>();
+        static long stepAt; static bool stepsDone;
+        public static void Step(string name)
+        {
+            if (stepsDone || opened == null) return;
+            long now = OpenedMs; Steps.Add(new System.Collections.Generic.KeyValuePair<string, long>(name, now - stepAt)); stepAt = now;
+        }
+        public static void StepsDone() { stepsDone = true; }
 
         [STAThread]
         static void Main(string[] args)
@@ -76,10 +85,11 @@ namespace ElhattabXRay
             {
                 if (!created) return;
                 opened = Stopwatch.StartNew();
-                HomeFix.Run();                                                  // a home folder saved as "D:Folder" (no \) is put right, before the settings are read
+                HomeFix.Run(); Step("home");                                    // a home folder saved as "D:Folder" (no \) is put right, before the settings are read
                 if (Updater.Guard()) return;                                    // puts the old version back if the new one keeps failing
                 if (Updater.PendingVersion() != null && Updater.ApplyPending()) return;   // install a downloaded update first, like Elhattab Portals
                 // Windows remembers which parts the last start needed and gets them ready on another processor core
+                Step("update");
                 try { System.Runtime.ProfileOptimization.SetProfileRoot(Settings.Dir); System.Runtime.ProfileOptimization.StartProfile("start.profile"); } catch { }
                 SafeStart.Begin();                                              // two crashes in a row: open with the extras paused
                 Updater.CheckEarly();                                           // look for a fixed version even if the window never opens
@@ -88,6 +98,7 @@ namespace ElhattabXRay
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 ToolStripManager.Renderer = new MenuLook();                      // every menu in the app's own colours
+                Step("startup");
                 try
                 {
                     Application.Run(new MainForm());
