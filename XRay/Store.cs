@@ -71,7 +71,8 @@ namespace ElhattabXRay
         public string PatientId { get; set; }      // "" = Inbox (not filed yet)
         public string File { get; set; }           // path inside the data folder (or full path for KP images)
         public string Source { get; set; }         // the original file KP Dental wrote (never touched)
-        public string Taken { get; set; }          // yyyy-MM-dd HH:mm:ss
+        public string Taken { get; set; }          // yyyy-MM-dd HH:mm:ss; changed only through Store.SetTaken
+        public string TakenWas { get; set; }       // the first date, when it was corrected by hand ("" = never)
         public string Teeth { get; set; }          // FDI numbers, "16 17", or "" if not labelled
         public string SeriesId { get; set; }
         public int Slot { get; set; }              // place in the series mount, -1 = none
@@ -94,7 +95,7 @@ namespace ElhattabXRay
         public XImage()
         {
             Id = Guid.NewGuid().ToString("N"); PatientId = ""; File = ""; Source = ""; Taken = Store.Now(); Teeth = "";
-            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1; TakenBy = "";
+            SeriesId = ""; Slot = -1; Gamma = 100; Note = ""; Marks = new List<Mark>(); Style = -1; TakenBy = ""; TakenWas = "";
         }
 
         [ScriptIgnore] public string FullPath { get { return Path.IsPathRooted(File) ? Store.Moved(File) : Path.Combine(Store.DataDir, File); } }
@@ -127,6 +128,8 @@ namespace ElhattabXRay
         bool HasSource(string source);
         XImage AddImage(string sourceFile, string patientId, DateTime taken, Action<XImage> fill);
         void Update(XImage img);
+        /// <summary>Corrects the date and time an X-ray was taken (the first one is kept in TakenWas). The file isn't touched.</summary>
+        void SetTaken(string id, DateTime taken);
         Series NewSeries(string patientId, string template);
         List<Series> SeriesOf(string patientId);
         List<XImage> ImagesOfSeries(string seriesId);
@@ -235,7 +238,7 @@ namespace ElhattabXRay
             if (!string.IsNullOrEmpty(mf) && Directory.Exists(mf) && !string.Equals(mf.TrimEnd('\\'), dd.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 new System.Threading.Thread(() => { System.Threading.Thread.Sleep(20000); DataMove.FreeOld(mf, dd); }) { IsBackground = true }.Start();   // old files that were in use during a move
             Directory.CreateDirectory(DataDir);
-            var local = new LocalLibrary(dataDir);
+            var local = new LocalLibrary(dataDir); Program.Step("data.own");
             var old = Lib as IDisposable;
             Lib = local;
             if (!string.IsNullOrWhiteSpace(s.KpDataDir))
@@ -293,6 +296,13 @@ namespace ElhattabXRay
         }
         static Settings Settings_;
         public static void Update(XImage img) { Lib.Update(img); if (img.Hidden) RecycleBin.Note(img.Id); else RecycleBin.Forget(img.Id); RaiseChanged(); }
+        public static void SetTaken(XImage img, DateTime taken)
+        {
+            Lib.SetTaken(img.Id, taken);
+            var now = Lib.GetImage(img.Id); if (now != null) { img.Taken = now.Taken; img.TakenWas = now.TakenWas; }
+            Log.Write("Date of X-ray " + img.Id + " corrected to " + img.Taken + " (first " + img.TakenWas + ")");
+            RaiseChanged();
+        }
         public static Series NewSeries(string patientId, string template) { var s = Lib.NewSeries(patientId, template); RaiseChanged(); return s; }
         public static List<Series> SeriesOf(string patientId) { return Lib.SeriesOf(patientId); }
         public static Series GetSeries(string id) { return Lib.SeriesOf(null).FirstOrDefault(s => s.Id == id); }
@@ -604,7 +614,19 @@ namespace ElhattabXRay
             lock (L)
             {
                 int i = db.Images.FindIndex(x => x.Id == img.Id);
-                if (i >= 0) db.Images[i] = img.Copy();
+                if (i >= 0) { var c = img.Copy(); c.Taken = db.Images[i].Taken; c.TakenWas = db.Images[i].TakenWas; db.Images[i] = c; }      // an open viewer may still hold the date from before a correction
+            }
+            Save();
+        }
+
+        public void SetTaken(string id, DateTime taken)
+        {
+            lock (L)
+            {
+                var i = db.Images.FirstOrDefault(x => x.Id == id);
+                if (i == null) return;
+                if (string.IsNullOrEmpty(i.TakenWas)) i.TakenWas = i.Taken;
+                i.Taken = taken.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             }
             Save();
         }

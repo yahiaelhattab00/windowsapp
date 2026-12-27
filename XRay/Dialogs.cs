@@ -374,6 +374,69 @@ namespace ElhattabXRay
             }
         }
 
+        static DateTimePicker WhenBox(DateTime v, bool time, int x, int y)
+        {
+            return new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = time ? (Settings.Clock24Now ? "HH:mm:ss" : "hh:mm:ss tt") : "dd/MM/yyyy", ShowUpDown = time, Value = v, Location = new Point(x, y), Width = 150 };
+        }
+
+        /// <summary>The date and time an X-ray was taken. Returns null if cancelled or not changed.</summary>
+        public static DateTime? Taken(IWin32Window owner, XImage x)
+        {
+            var now = DateTime.Now; var v = x.TakenAt == DateTime.MinValue ? now : x.TakenAt;
+            using (var f = new Form { Text = "Date taken", Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(420, 176), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                DateTime was; string first = Store.TryDateTime(x.TakenWas, out was) ? "The first date was " + was.ToString("d MMM yyyy  " + Settings.TimeFormat) + "." : "The first date is kept too.";
+                var l = new Label { Text = "When was this X-ray taken?", AutoSize = true, Location = new Point(12, 12), MaximumSize = new Size(396, 0) };
+                var d = WhenBox(v, false, 12, 48); var t = WhenBox(v, true, 174, 48);
+                var n = new Label { Text = first, AutoSize = true, ForeColor = Theme.Dim, Location = new Point(12, 88), MaximumSize = new Size(396, 0) };
+                var ok = Theme.Btn("Save", (s, e) =>
+                {
+                    if (d.Value.Date + t.Value.TimeOfDay > DateTime.Now) { n.Text = "This time is still to come."; n.ForeColor = Theme.Orange; return; }
+                    f.DialogResult = DialogResult.OK;
+                }, 90); ok.Location = new Point(222, 128);
+                var c = Theme.Btn("Cancel", (s, e) => f.DialogResult = DialogResult.Cancel, 90); c.Location = new Point(318, 128);
+                f.Controls.AddRange(new Control[] { l, d, t, n, ok, c });
+                f.AcceptButton = ok; f.CancelButton = c;
+                Theme.Apply(f); n.ForeColor = Theme.Dim;
+                if (f.ShowDialog(owner) != DialogResult.OK) return null;
+                var r = d.Value.Date + new TimeSpan(t.Value.Hour, t.Value.Minute, t.Value.Second);
+                return r == x.TakenAt ? (DateTime?)null : r;
+            }
+        }
+
+        /// <summary>Corrects a timed case (its start and how long it took), or deletes it. True when something was changed.</summary>
+        public static bool Case(IWin32Window owner, CaseRecord a)
+        {
+            using (var f = new Form { Text = a.PatientName, Font = Theme.UiFont, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(420, 226), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                bool changed = false;
+                var l = new Label { Text = "Started", AutoSize = true, Location = new Point(12, 12) };
+                var d = WhenBox(a.StartAt == DateTime.MinValue ? DateTime.Now : a.StartAt, false, 12, 38); var t = WhenBox(a.StartAt == DateTime.MinValue ? DateTime.Now : a.StartAt, true, 174, 38);
+                var l2 = new Label { Text = a.Running ? "Minutes (end the case first)" : "Minutes", AutoSize = true, Location = new Point(12, 80) };
+                var m = new NumericUpDown { Minimum = 0, Maximum = 1440, Value = (decimal)Math.Min(1440, Math.Round(a.Length.TotalMinutes)), Location = new Point(12, 106), Width = 150, Enabled = !a.Running };
+                decimal m0 = m.Value;
+                var n = new Label { Text = "", AutoSize = true, Location = new Point(174, 110) };
+                var ok = Theme.Btn("Save", (s, e) =>
+                {
+                    var st = d.Value.Date + new TimeSpan(t.Value.Hour, t.Value.Minute, t.Value.Second);
+                    if (st > DateTime.Now) { n.Text = "This time is still to come."; n.ForeColor = Theme.Orange; return; }
+                    if (st != a.StartAt || m.Value != m0) { Cases.Edit(a, st, m.Value == m0 ? (double?)null : (double)m.Value); changed = true; }
+                    f.DialogResult = DialogResult.OK;
+                }, 90); ok.Location = new Point(222, 178);
+                var c = Theme.Btn("Cancel", (s, e) => f.DialogResult = DialogResult.Cancel, 90); c.Location = new Point(318, 178);
+                var x = Theme.Btn("Delete…", (s, e) =>
+                {
+                    if (MessageBox.Show(f, "Delete this timed case? The patient and the X-rays stay as they are.", "Delete", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+                    Cases.Delete(a); changed = true; f.DialogResult = DialogResult.OK;
+                }, 90); x.Location = new Point(12, 178);
+                f.Controls.AddRange(new Control[] { l, d, t, l2, m, n, x, ok, c });
+                f.AcceptButton = ok; f.CancelButton = c;
+                Theme.Apply(f);
+                f.ShowDialog(owner);
+                return changed;
+            }
+        }
+
         /// <summary>Simple one-line text question. Returns null if cancelled.</summary>
         public static string Text(IWin32Window owner, string title, string question, string value)
         {

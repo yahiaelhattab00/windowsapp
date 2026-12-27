@@ -28,11 +28,12 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
-        RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme, rbHataba;
+        RailButton rbPatients, rbInbox, rbStats, rbClave, rbSettings, rbTheme, rbHataba;
         HatabaBuddy hataba;
         StatsPage statsPage;
+        AutoclavePage clavePage;
         RailButton rbScreen;
-        bool onStats;
+        bool onStats, onClave;
         // patients page
         StatCard stPatients, stXrays;
         StatusPill homeStatus, pageStatus;
@@ -53,7 +54,7 @@ namespace ElhattabXRay
         bool syncManual;
         LinkLabel updateLink, updateLink2;
         // patient page
-        Pill codeChip, editBtn, notesBtn, pinBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
+        Pill codeChip, editBtn, notesBtn, pinBtn, bookBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
         Label greet, greetSub;
         ClockCard clock, clockSmall;
         CasePill casePill;
@@ -100,6 +101,7 @@ namespace ElhattabXRay
 
         public MainForm()
         {
+            Program.Step("settings");
             Settings.Current = S;
             Chairside.S = S;
             Chairside.StateChanged += () => OnUi(ChairsideChanged);
@@ -112,16 +114,20 @@ namespace ElhattabXRay
             WindowState = FormWindowState.Maximized; KeyPreview = true;
             DoubleBuffered = true;
 
+            Program.Step("look");
             Store.Open(S.DataDir, S);
-            dataMs = Program.OpenedMs;
+            dataMs = Program.OpenedMs; Program.Step("data");
             UpdateTitle();
             BuildUi();
+            Program.Step("screens");
 
             kp = new KpLink(S);
             kp.NewXray += path => OnUi(() => OnNewXray(path));
             kp.NewKpXray += x => OnUi(() => OnKpXray(x));
             kp.StateChanged += st => OnUi(() => { if (sensor == null) ShowState(st); });
+            Program.Step("kplink");
             Guarded("Sensor", () => MakeSensor());
+            Program.Step("sensor");
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
             // the extras: paused in safe mode (after the app closed by itself twice), so the X-rays always keep working
@@ -178,7 +184,7 @@ namespace ElhattabXRay
             thumbMenu.Opening += (s, e) => BuildThumbMenu(e);
             searchTimer.Tick += (s, e) => { searchTimer.Stop(); FillPatients(); };
 
-            builtMs = Program.OpenedMs;
+            builtMs = Program.OpenedMs; Program.Step("rest");
             Load += (s, e) => Started();
             FormClosing += Closing_;
         }
@@ -228,7 +234,7 @@ namespace ElhattabXRay
             {
                 // short here ("Update 3.5.0 ready"), and only where it's clear of the name and the buttons (the patients page always shows it)
                 if (updateLink2.Text != updateText.Split('–')[0].Trim()) { updateLink2.Text = updateText.Split('–')[0].Trim(); tips.SetToolTip(updateLink2, updateText); }
-                int left = pinOn ? pinBtn.Right + 12 : lName.Right + 12, right = headRight - 14;
+                int left = pinOn ? (ClinicSync.Linked ? bookBtn : pinBtn).Right + 12 : lName.Right + 12, right = headRight - 14;
                 updateLink2.Location = new Point(right - updateLink2.PreferredWidth, pageRef.Top + (pageRef.Height - updateLink2.PreferredHeight) / 2);
                 updateLink2.Visible = updateReady && right - updateLink2.PreferredWidth >= left;
                 updateLink2.BringToFront();
@@ -311,7 +317,9 @@ namespace ElhattabXRay
             {
                 Activity.Start();
                 Activity.Max("ms.start.window", builtMs); Activity.Max("ms.start.app", Program.OpenedMs);      // which part of a slow start is ours
-                Log.Write("Opening: window built after " + builtMs + " ms (data " + dataMs + "), shown after " + Program.OpenedMs + " ms");
+                Program.Step("shown"); Program.StepsDone();
+                foreach (var st in Program.Steps) Activity.Max("ms.open." + st.Key, st.Value);
+                Log.Write("Opening: window built after " + builtMs + " ms (data " + dataMs + "), shown after " + Program.OpenedMs + " ms; " + string.Join(", ", Program.Steps.Select(st => st.Key + " " + st.Value)));
                 try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
@@ -322,7 +330,7 @@ namespace ElhattabXRay
             {
                 ElhattabSuggest.Suggest.Wanted = f => !(f is PatientScreen) && f.ClientSize.Width >= 640 && f.ClientSize.Height >= 420 &&
                     (f is MainForm || f is ViewerForm || f is CompareForm || f.FormBorderStyle == FormBorderStyle.Sizable);
-                ElhattabSuggest.Suggest.ScreenOf = f => Task.FromResult(f != this ? f.GetType().Name : onSettings ? "Settings" : onStats ? "Statistics" : onHome ? "Patients" : inboxSelected ? "Inbox" : "Patient page");
+                ElhattabSuggest.Suggest.ScreenOf = f => Task.FromResult(f != this ? f.GetType().Name : onSettings ? "Settings" : onStats ? "Statistics" : onClave ? "Autoclave" : onHome ? "Patients" : inboxSelected ? "Inbox" : "Patient page");
                 ElhattabSuggest.Suggest.Start("xray", Updater.CurrentText);
             });
             Guarded("KP Dental link", () => kp.Start());
@@ -515,6 +523,8 @@ namespace ElhattabXRay
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
             rbStats = new RailButton("\uE9D2", "Statistics: patients, X-rays, busy times, teeth, sensor use and case times", tips);
             rbStats.Click += (s, e) => OpenStats();
+            rbClave = new RailButton("thermometer", "Autoclave: read its cycle records from the USB flash, see what failed or needs a check", tips);
+            rbClave.Click += (s, e) => OpenClave();
             rbScreen = new RailButton("\uE7F4", "Chairside screen on the dental unit (F9 welcome · Shift+F9 close · right-click for more)", tips);
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
@@ -533,29 +543,35 @@ namespace ElhattabXRay
             bool named = S.ShowHints && Screen.FromControl(this).WorkingArea.Height >= 800 * Theme.Zoom * dpi;
             if (named)
             {
-                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbScreen.Named("Chairside");
+                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbClave.Named("Autoclave"); rbScreen.Named("Chairside");
                 rbSettings.Named("Settings"); rbHataba.Named("Hataba"); rbHelp.Named("Help"); rbTheme.Named(Theme.Dark ? "Light" : "Dark");
             }
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbClave); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 10 : 12); }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - (named ? 22 : 16));        // clear of the bar's round end
-                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 10 : 12)));
+                var pages = new Control[] { rbPatients, rbInbox, rbStats, rbClave, rbScreen, rbSettings, rbHataba };
+                // on a short window the buttons move closer, so Help and the theme button stay clear of them
+                int gap = Math.Max(0, Math.Min(named ? 10 : 12, (rbTheme.Top - y - pages.Sum(b => b.Height) - rbHelp.Height) / (pages.Length + 1)));
+                foreach (var b in pages) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + gap; }
+                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - gap));
             };
             rail.Controls.Add(railCard);
 
             content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 18, 14), BackColor = Theme.Back };
-            BuildHome();
-            BuildPatientPage();
-            BuildSettingsPage();
+            Program.Step("ui.rail");
+            BuildHome(); Program.Step("ui.home");
+            BuildPatientPage(); Program.Step("ui.patient");
+            BuildSettingsPage(); Program.Step("ui.settings");
             statsPage = new StatsPage(S) { OpenPatient = p => OpenPatient(p) };
             content.Controls.Add(statsPage);
+            clavePage = new AutoclavePage(S);
+            content.Controls.Add(clavePage);
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
             content.Controls.Add(BuildWarnBar());
 
@@ -566,10 +582,11 @@ namespace ElhattabXRay
 
         void RebuildUi()
         {
-            bool wasHome = onHome, wasSettings = onSettings, wasStats = onStats;
+            bool wasHome = onHome, wasSettings = onSettings, wasStats = onStats, wasClave = onClave;
             BuildUi();
             if (wasSettings) OpenSettings();
             else if (wasStats) OpenStats();
+            else if (wasClave) OpenClave();
             else if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
             if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
         }
@@ -802,6 +819,8 @@ namespace ElhattabXRay
             tips.SetToolTip(notesBtn, "Notes about this patient, for the clinic only");
             pinBtn = Theme.Btn("Pin", (s, e) => TogglePin()); pinBtn.Glyph = "\uE718"; pinBtn.AutoWidth();
             tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
+            bookBtn = Theme.Btn("Add to schedule", (s, e) => AddToSchedule(current)); bookBtn.Glyph = "\uE787"; bookBtn.AutoWidth();
+            tips.SetToolTip(bookBtn, "Add this patient to the clinic schedule");
             clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             casePill = new CasePill { CurrentPatientId = () => current != null && !inboxSelected ? current.Id : null, Width = 230, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             casePill.Click += (s, e) => { var me = e as MouseEventArgs; if (me == null || me.Button == MouseButtons.Left) CaseClick(); };
@@ -821,17 +840,18 @@ namespace ElhattabXRay
             pagePause = SmallBtn("\uE769", "Case timer: pause / carry on (F7, or 4 on the number pad)", () => CaseKey(Keys.F7));
             pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8, or 6 on the number pad)", () => CaseKey(Keys.F8));
             header.Controls.Add(pageUpd); header.Controls.Add(pageRef); header.Controls.Add(pageGo); header.Controls.Add(pagePause); header.Controls.Add(pageEnd);
-            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(bookBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             layoutHead = () =>
             {
                 Func<Control, int> mid = c => back.Top + (back.Height - c.Height) / 2;
                 pinOn = current != null && !inboxSelected;
                 lName.Left = !pinOn ? codeChip.Right + 16 : headFace.Right + 12; lName.MaximumSize = Size.Empty;
-                var mine = new[] { editBtn, notesBtn, pinBtn }; var words = new[] { "Edit", "Notes", current != null && S.IsPinned(current.Id) ? "Pinned" : "Pin" };
+                var mine = new[] { editBtn, notesBtn, pinBtn, bookBtn }; var words = new[] { "Edit", "Notes", current != null && S.IsPinned(current.Id) ? "Pinned" : "Pin", "Add to schedule" };
+                bookBtn.Visible = pinOn && ClinicSync.Linked; if (!ClinicSync.Linked) mine = mine.Take(3).ToArray();
                 // what gives way on a small screen, in this order: Chairside (it's in the side bar too), the words on Edit / Notes / Pin, the clock, the end of a long name
                 for (int less = 0; ; less++)
                 {
-                    for (int i = 0; i < 3; i++) { mine[i].Text = less >= 2 ? "" : words[i]; if (less >= 2) mine[i].Width = mine[i].Height; else mine[i].AutoWidth(); }
+                    for (int i = 0; i < mine.Length; i++) { mine[i].Text = less >= 2 ? "" : words[i]; if (less >= 2) mine[i].Width = mine[i].Height; else mine[i].AutoWidth(); }
                     int x = header.Width - pageStatus.Width;
                     pageStatus.Location = new Point(x, mid(pageStatus));
                     clockSmall.Visible = less < 3;
@@ -1538,6 +1558,7 @@ namespace ElhattabXRay
             cardMenu.Items.Add((pinned ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => { S.Pin(p.Id, !pinned); FillPatients(); });
             cardMenu.Items.Add("Edit details…   (F2)", null, (s, e) => { using (var f = new PatientCardForm(Store.GetPatient(p.Id) ?? p)) if (f.ShowDialog(this) == DialogResult.OK) FillPatients(); });
             cardMenu.Items.Add("Notes…", null, (s, e) => { OpenPatient(p); EditNotes(); });
+            if (ClinicSync.Linked) cardMenu.Items.Add("Add to schedule…", null, (s, e) => AddToSchedule(p));
             cardMenu.Items.Add("Import X-ray files…", null, (s, e) => { OpenPatient(p); ImportFiles(); });
             cardMenu.Items.Add(PictureMenu(p));
             string phone = !string.IsNullOrWhiteSpace(p.Phone1) ? p.Phone1.Trim() : (p.Phone2 ?? "").Trim();
@@ -1626,6 +1647,16 @@ namespace ElhattabXRay
                 OpenPatient(np);
                 if (f.Booked) Balloon("سيُضاف الموعد إلى جدول العيادة مع المزامنة القادمة.");
             }
+        }
+
+        /// <summary>Puts a patient who is already here on the clinic schedule, without opening the clinic app. Someone who is only on this PC is added there first (ClinicSync.Book).</summary>
+        void AddToSchedule(Patient p)
+        {
+            p = p == null ? null : Store.GetPatient(p.Id);
+            if (p == null || !ClinicSync.Linked) return;
+            Activity.Use("patient.schedule");
+            using (var f = new PatientCardForm(p, null, null, true))
+                if (f.ShowDialog(this) == DialogResult.OK && f.Booked) Balloon("سيُضاف الموعد إلى جدول العيادة مع المزامنة القادمة.");
         }
 
         void EditPatient()
@@ -2803,6 +2834,7 @@ namespace ElhattabXRay
             thumbMenu.Items.Add("Open", null, (s, a) => OpenViewer(x.Id));
             thumbMenu.Items.Add("Which teeth…", null, (s, a) => LabelImage(x));
             thumbMenu.Items.Add("Note…", null, (s, a) => { string t = Ask.Text(this, "Note", "Note for this X-ray:", x.Note); if (t != null) { x.Note = t.Trim(); Store.Update(x); } });
+            thumbMenu.Items.Add("Date taken…", null, (s, a) => { var t = Ask.Taken(this, x); if (t != null) Store.SetTaken(x, t.Value); });
             thumbMenu.Items.Add("Turn right", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation + 90); Store.Update(x); LearnTurn(x); });
             thumbMenu.Items.Add("Turn left", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation - 90); Store.Update(x); LearnTurn(x); });
             thumbMenu.Items.Add("Export…", null, (s, a) => ExportImages(new List<XImage> { x }));
@@ -3496,8 +3528,24 @@ namespace ElhattabXRay
             statsPage.Reload();
         }
 
+        void OpenClave()
+        {
+            LeaveSettings();
+            onClave = true; onHome = false;
+            home.Visible = false; page.Visible = false; clavePage.Visible = true; clavePage.BringToFront();
+            rbPatients.Active = false; rbInbox.Active = false; rbClave.Active = true;
+            rbPatients.Invalidate(); rbInbox.Invalidate(); rbClave.Invalidate();
+            clavePage.Open();
+        }
+
         void LeaveSettings()
         {
+            if (onClave || (clavePage != null && clavePage.Visible))
+            {
+                onClave = false;
+                if (clavePage != null) clavePage.Visible = false;
+                if (rbClave != null) { rbClave.Active = false; rbClave.Invalidate(); }
+            }
             if (onStats || (statsPage != null && statsPage.Visible))
             {
                 onStats = false;
@@ -3676,6 +3724,7 @@ namespace ElhattabXRay
             m.Items.Add("Edit details…   (F2)", null, (s, e) => EditPatient());
             m.Items.Add("Notes…   (N)", null, (s, e) => EditNotes());
             m.Items.Add((S.IsPinned(p.Id) ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => TogglePin());
+            if (ClinicSync.Linked) m.Items.Add("Add to schedule…", null, (s, e) => AddToSchedule(p));
             var a = Cases.Active;
             m.Items.Add((a != null && a.PatientId == p.Id ? "Stop the case timer" : "Start the case timer") + "   (Ctrl+T)", null, (s, e) => CaseClick());
             m.Items.Add("Import X-ray files…   (Ctrl+I)", null, (s, e) => ImportFiles());

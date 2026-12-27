@@ -173,6 +173,7 @@ namespace ElhattabXRay
         public bool PrintNoHeading { get; set; }          // leave out the clinic name, address and logo
         // patients page (this PC)
         public int PatientView { get; set; }              // 0 cards, 1 list
+        public string AutoclaveDir { get; set; }          // the folder with the autoclave's records read last (Autoclave.cs)
         public string PatientSort { get; set; }           // "recent" (null), "az", "code", "count"
         public bool HideEmptyPatients { get; set; }       // hide patients with no X-rays (not while searching, not pinned or added today)
         public int PatientSeenDays { get; set; }          // only patients with an X-ray in the last N days (0 = any time)

@@ -56,6 +56,15 @@ namespace ElhattabXRay
                 check(l.Patients().Any(p => p.Name == "Test patient"), "a damaged data file opens from its last good copy, not empty");
                 check(Directory.GetFiles(lib, "xray-data.json.bad-*").Length == 1, "the damaged file is kept aside, not written over");
 
+                // 3.10: the date an X-ray was taken can be corrected; the first one is kept
+                string dl = Path.Combine(root, "dates"); Directory.CreateDirectory(dl);
+                File.WriteAllText(Path.Combine(dl, "xray-data.json"), "{\"Patients\":[],\"Images\":[{\"Id\":\"d1\",\"PatientId\":\"p1\",\"File\":\"Images/a.png\",\"Taken\":\"2026-01-02 10:00:00\"}],\"Series\":[],\"NextCode\":2}", Encoding.UTF8);
+                var dll = new LocalLibrary(dl); var open = dll.GetImage("d1");
+                dll.SetTaken("d1", new DateTime(2025, 12, 31, 9, 0, 0)); dll.SetTaken("d1", new DateTime(2025, 12, 30, 9, 0, 0));
+                open.Note = "still open"; dll.Update(open);
+                var d1 = new LocalLibrary(dl).GetImage("d1");
+                check(d1.Taken == "2025-12-30 09:00:00" && d1.TakenWas == "2026-01-02 10:00:00" && d1.Note == "still open", "a corrected date stays, the first one is kept, and an X-ray that was open before doesn't bring the old date back");
+
                 // 4b. a save that can't be written (file held by another program, disk full) is noticed, kept in memory and written later
                 string held = Path.Combine(root, "held"); Directory.CreateDirectory(held);
                 var hl = new LocalLibrary(held);
@@ -98,6 +107,9 @@ namespace ElhattabXRay
                 check(ClinicSync.Match(bk[2], here) == null, "a removed patient is not offered for a booking (it is added as a new patient)");
                 check(ClinicSync.Match(new ClinicSync.Booking { Name = "Mona Adel", Phone = "", XId = "" }, here) == null, "two patients of the same name and no phone: none is guessed");
                 check(ClinicSync.Match(new ClinicSync.Booking { Name = "ahmed  k", Phone = "", XId = "" }, here).Id == "k7", "one patient of that name and no phone: that patient");
+                var d21 = new DateTime(2026, 12, 21);
+                check(ClinicSync.BookedText(here[2], bk, here, d21) == "Already on the schedule today at 4:00 PM." && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(-1)).Contains("tomorrow"), "Add to schedule says when the patient is already booked");
+                check(ClinicSync.BookedText(here[1], bk, here, d21) == "" && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(1)) == "", "Add to schedule: another patient of the same name, or yesterday's list, is not taken for this patient's booking");
                 check(ClinicSync.PhoneForHere("1055555555") == "01055555555" && ClinicSync.PhoneForHere("01055555555") == "01055555555", "a mobile the clinic sheet kept without its first 0 gets it back on the new patient card");
 
                 // 6. moving a KP X-ray to another patient is all-or-nothing
@@ -268,6 +280,10 @@ namespace ElhattabXRay
                 check(File.Exists(to) && Path.GetDirectoryName(loose) == Path.Combine("files", "152") && plain == Path.Combine("files", "152", "abc.png"), "backup: a loose KP file gets a name Windows accepts, other X-rays keep theirs: " + loose);
                 var one = UsbBackup.Snapshots(drive);
                 check(one.Count == 1 && UsbBackup.Newest(s) != null, "backup: the first one is made and found");
+                check(UsbBackup.FindDir(drive) == drive && UsbBackup.FindDir(UsbBackup.Root(drive)) == drive && UsbBackup.FindDir(Path.Combine(UsbBackup.Root(drive), "files")) == drive
+                    && UsbBackup.FindDir(root) == drive && UsbBackup.FindDir(data) == null && KpLibrary.FindRoot(drive) == null, "backup: chosen as KP's folder (as from iCloud), it is recognised as a backup, a plain folder isn't");
+                string kpf = Path.Combine(root, "kpf"); Directory.CreateDirectory(Path.Combine(kpf, "sqlite")); Directory.CreateDirectory(Path.Combine(kpf, "patients")); File.WriteAllText(Path.Combine(kpf, "sqlite", "ypb.db"), "");
+                check(KpLibrary.FindRoot(kpf) == kpf && KpLibrary.FindRoot(Path.Combine(kpf, "sqlite")) == kpf && KpLibrary.FindRoot(Path.Combine(kpf, "patients")) == kpf && KpLibrary.FindRoot(data) == null, "KP's folder: found also from its sqlite or patients folder");
                 Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
                 string said = run(true);
                 var two = UsbBackup.Snapshots(drive);
@@ -294,6 +310,26 @@ namespace ElhattabXRay
                 int had = UsbBackup.Snapshots(drive).Count;
                 using (new FileStream(x3.FullPath, FileMode.Open, FileAccess.Read, FileShare.None)) said = run(true);
                 check(UsbBackup.Snapshots(drive).Count == had && said.Contains("Old backup updated, with problems"), "backup: a file that never could be copied is reported, and doesn't stop the update: " + said);
+                // iCloud: a new X-ray goes there by itself, with one list a day, and nothing is written when there is nothing new
+                string cloud = Path.Combine(root, "iCloudDrive", "X-Ray"); Directory.CreateDirectory(cloud);
+                check(UsbBackup.InICloud(cloud) && !UsbBackup.InICloud(drive) && UsbBackup.NewOnes() == null, "iCloud: other places keep to their schedule");
+                s.BackupDir3 = cloud; s.BackupEvery = 1;
+                said = UsbBackup.NewOnes(); int lists = UsbBackup.Snapshots(cloud).Count; string list1 = UsbBackup.Snapshots(cloud).FirstOrDefault();
+                System.Threading.Thread.Sleep(1100);
+                var x4 = Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
+                string said2 = UsbBackup.NewOnes(); var after = UsbBackup.Snapshots(cloud);
+                var snap4 = after.Count > 0 ? UsbBackup.Read(after[0]) : new UsbBackup.Snapshot(); var in4 = snap4.Images.FirstOrDefault(i => i.X.Id == x4.Id);
+                check(lists == 1 && after.Count == 1 && after[0] != list1 && in4 != null && File.Exists(Path.Combine(UsbBackup.Root(cloud), in4.File)), "iCloud: a new X-ray is copied at once and listed: " + said + " / " + said2);
+                check(UsbBackup.NewOnes() == null && UsbBackup.Snapshots(cloud).SequenceEqual(after), "iCloud: nothing new, nothing written");
+                if (in4 != null)
+                {
+                    var stamp = Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).ToDictionary(f => f, f => File.GetLastWriteTimeUtc(f));
+                    using (var seen = BackupView.Picture(in4, UsbBackup.Root(cloud)))
+                    using (var bv = new BackupView(snap4, UsbBackup.Root(cloud), snap4.Patients[0]))
+                        check(seen != null && seen.Width == 20 && bv.Count == snap4.Images.Count(i => i.X.PatientId == "b1" && !i.X.Hidden), "iCloud: the X-rays open from the backup");
+                    check(Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).All(f => stamp.ContainsKey(f) && stamp[f] == File.GetLastWriteTimeUtc(f)), "iCloud: looking changes nothing there");
+                }
+                s.BackupDir3 = ""; s.BackupEvery = 0;
                 File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
                 int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];
                 said = run(true);
@@ -369,6 +405,24 @@ namespace ElhattabXRay
                 check(i1 != null && i1.TakenBy == "Clinic 2", "a KP X-ray shows the KP login that took it (got \"" + (i1 != null ? i1.TakenBy : "none") + "\")");
                 check(i2 != null && i2.TakenBy == "Dr. Syagy", "a KP X-ray recorded with a user number shows that user's name (got \"" + (i2 != null ? i2.TakenBy : "none") + "\")");
                 check(lib2.KnownLogins().Contains("Clinic 2") && lib2.KnownLogins().Contains("Dr. Syagy"), "KP's logins are listed for Settings → Sensor → Taken by on this PC");
+
+                // 3.10: a corrected date is written in KP's record, the first one is kept, and saving an X-ray that was open before doesn't bring the old date back
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    using (var cmd = c.CreateCommand()) { cmd.CommandText = "drop trigger stop_test"; cmd.ExecuteNonQuery(); }
+                }
+                lib2.SetTaken("kp1", new DateTime(2025, 3, 4, 9, 30, 0)); lib2.SetTaken("kp1", new DateTime(2025, 3, 5, 9, 30, 0));
+                lib2.Update(new XImage { Id = "kp1", PatientId = "2", Teeth = "", Note = "n", Taken = "2001-01-01 00:00:00" });
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    using (var cmd = c.CreateCommand()) { cmd.CommandText = "select imageTime || '|' || annotation from image where id=1"; check(Convert.ToString(cmd.ExecuteScalar()) == "2025-03-05 09:30:00|n", "a KP X-ray's date is corrected in KP's record and stays after another change"); }
+                }
+                string loose = Path.Combine(p2, "loose.png"); File.WriteAllBytes(loose, new byte[] { 7, 7, 7 }); File.SetLastWriteTime(loose, new DateTime(2024, 1, 2, 3, 4, 5));
+                lib2.SetTaken("kpf:2/loose.png", new DateTime(2023, 1, 1, 8, 0, 0));
+                var lo = lib2.GetImage("kpf:2/loose.png"); lo.Note = "x"; lib2.Update(lo); lo = lib2.GetImage("kpf:2/loose.png");
+                check(lo.Taken == "2023-01-01 08:00:00" && lo.TakenWas == "2024-01-02 03:04:05" && lo.Note == "x" && File.GetLastWriteTime(loose).Year == 2024, "a KP file with no record: the date is corrected beside it, the file isn't touched");
 
                 // 2.99.5: the put-back list. The log names the first patient; KP's records only allow a guess.
                 string lf; check(PutBack.LogTest(out lf), "put back: automatic moves are read from the log with the first patient" + (lf != "" ? " (" + lf + ")" : ""));

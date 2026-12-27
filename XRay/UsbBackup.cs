@@ -42,6 +42,22 @@ namespace ElhattabXRay
         }
 
         public static string Root(string dir) { return string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, FolderName); }
+        /// <summary>The place that holds the app's backup, when the folder chosen is that place, the backup itself, a folder inside it, or the folder just above. Null when there is no backup.</summary>
+        public static string FindDir(string chosen)
+        {
+            if (string.IsNullOrEmpty(chosen)) return null;
+            try
+            {
+                if (Directory.Exists(Root(chosen))) return chosen;
+                var d = new DirectoryInfo(chosen);
+                for (int up = 0; d != null && up < 3; up++, d = d.Parent)
+                    if (d.Parent != null && string.Equals(d.Name, FolderName, StringComparison.OrdinalIgnoreCase)) return d.Parent.FullName;
+                foreach (var sub in Directory.GetDirectories(chosen)) if (Directory.Exists(Root(sub))) return sub;
+            }
+            catch (Exception ex) { Log.Write("Looking for a backup in " + chosen, ex); }
+            return null;
+        }
+
         static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
         static void Say(string s) { Status = s; var c = Changed; if (c != null) try { c(); } catch { } }
 
@@ -51,7 +67,7 @@ namespace ElhattabXRay
             try { var r = Path.GetPathRoot(dir); return Directory.Exists(r) && (Directory.Exists(dir) || Directory.Exists(Path.GetDirectoryName(dir.TrimEnd('\\')) ?? r)); } catch { return false; }
         }
 
-        public static readonly string[] PlaceNames = { "USB drive", "Clinic network", "Google Drive" };
+        public static readonly string[] PlaceNames = { "USB drive", "Clinic network", "Google Drive or iCloud" };
 
         public static string DirOf(Settings S, int place) { return S == null ? "" : (place == 0 ? S.BackupDir : place == 1 ? S.BackupDir2 : S.BackupDir3) ?? ""; }
         public static string LastOf(Settings S, int place) { return S == null ? "" : (place == 0 ? S.BackupLast : place == 1 ? S.BackupLast2 : S.BackupLast3) ?? ""; }
@@ -106,10 +122,47 @@ namespace ElhattabXRay
                             ? "The USB backup is due. Plug in the backup drive (" + S.BackupDir + ") and it starts by itself."
                             : "A backup is due but can't be reached: " + string.Join(", ", missing.Select(i => PlaceNames[i] + " (" + DirOf(S, i) + ")")) + ".");
                     }
+                    NewOnes();
                     if (CheckDue(S) && !Running) { var r = Check(); if (S.BackupCheckBad) { var n = Notice; if (n != null) n("Weekly backup check found a problem: " + r); } }
                 }
                 catch (Exception ex) { Log.Write("Backup check failed", ex); }
             }, null, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(10));
+            soon = new System.Threading.Timer(_ => { try { Interlocked.Exchange(ref waiting, 0); if (Running) Soon(); else NewOnes(); } catch (Exception ex) { Log.Write("iCloud copy of a new X-ray", ex); } }, null, Timeout.Infinite, Timeout.Infinite);
+            Store.Changed += Soon;
+        }
+
+        // ------------------------------------------------------------------ iCloud: every new X-ray at once
+        static System.Threading.Timer soon; static int waiting;
+        static readonly HashSet<string>[] known = new HashSet<string>[3];      // the X-rays each place has, as of its last look
+        static readonly Dictionary<string, int> tries = new Dictionary<string, int>();
+        static void Soon() { if (Interlocked.Exchange(ref waiting, 1) == 0) soon.Change(60000, Timeout.Infinite); }
+
+        /// <summary>A folder inside iCloud Drive (iCloud for Windows names it iCloudDrive).</summary>
+        public static bool InICloud(string dir) { return (dir ?? "").Split('\\', '/').Any(p => p.Equals("iCloudDrive", StringComparison.OrdinalIgnoreCase)); }
+
+        /// <summary>The place that holds a backup in this PC's iCloud Drive, or null.</summary>
+        public static string ICloudBackup()
+        {
+            var at = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };
+            try { at.AddRange(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.RootDirectory.FullName)); } catch { }
+            return at.Select(d => Path.Combine(d, "iCloudDrive")).Where(Directory.Exists).Select(FindDir).FirstOrDefault(d => d != null);
+        }
+
+        /// <summary>A minute after a change here: when there is an X-ray that iCloud doesn't have yet, it is copied with a new list.
+        /// The list of the same day is replaced, so there is one list a day. Null when there was nothing to do.</summary>
+        internal static string NewOnes()
+        {
+            var S = Settings.Current;
+            if (S == null || S.BackupEvery <= 0 || Running || Store.Lib == null) return null;
+            var places = Places(S).Where(i => InICloud(DirOf(S, i)) && DateTime.Now >= retryAt[i] && DriveThere(DirOf(S, i))).ToList();
+            if (places.Count == 0) return null;
+            var ids = Store.Lib.AllImages().Select(x => x.Id).ToList();
+            Func<int, List<string>> lacks = i => ids.Where(id => { int n; return (known[i] == null || !known[i].Contains(id)) && !(tries.TryGetValue(id, out n) && n >= 3); }).ToList();
+            places = places.Where(i => lacks(i).Count > 0).ToList();
+            if (places.Count == 0) return null;
+            string r = RunNow(places, false, true).Result;
+            foreach (var id in places.Where(i => known[i] != null).SelectMany(lacks).Distinct().ToList()) { int n; tries.TryGetValue(id, out n); tries[id] = n + 1; }     // no file to copy: not looked for at every change
+            return r;
         }
 
         /// <summary>When the newest backup at any chosen place that can be reached was made, or null when there is none.</summary>
@@ -129,7 +182,8 @@ namespace ElhattabXRay
 
         /// <summary>Backs up to every chosen place that can be reached now (or only the places given).
         /// update: the new backup takes the place of the newest one there, instead of being kept beside it.</summary>
-        public static Task<string> RunNow(List<int> only = null, bool update = false)
+        /// newOnly: writes nothing when the place already has every file.
+        public static Task<string> RunNow(List<int> only = null, bool update = false, bool newOnly = false)
         {
             if (Interlocked.Exchange(ref running, 1) == 1) return Task.FromResult("A backup is already running.");
             Say("Backing up…");
@@ -143,7 +197,7 @@ namespace ElhattabXRay
                     if (places.Count == 0) return "Choose where the backup goes first.";
                     foreach (var i in places)
                     {
-                        try { lines.Add(PlaceNames[i] + ": " + Run(i, update)); }
+                        try { lines.Add(PlaceNames[i] + ": " + Run(i, update, newOnly)); }
                         catch (Exception ex)
                         {
                             Log.Write("Backup to " + PlaceNames[i] + " failed", ex);
@@ -159,7 +213,7 @@ namespace ElhattabXRay
             });
         }
 
-        static string Run(int place, bool update)
+        static string Run(int place, bool update, bool newOnly = false)
         {
             var S = Settings.Current;
             string dir = DirOf(S, place);
@@ -169,7 +223,9 @@ namespace ElhattabXRay
             string root = Root(dir);
             Directory.CreateDirectory(Path.Combine(root, "files")); Directory.CreateDirectory(Path.Combine(root, "snapshots"));
 
-            string old = update ? Snapshots(dir).FirstOrDefault() : null;
+            string old = Snapshots(dir).FirstOrDefault();
+            if (newOnly) update = old != null && Path.GetFileName(old).StartsWith("backup-" + DateTime.Now.ToString("yyyyMMdd"));     // one list a day, however many X-rays are taken
+            if (!update) old = null;
 
             var snap = new Snapshot { Made = Store.Now(), Version = Updater.Current.ToString(), Pc = Environment.MachineName, Library = Store.Lib != null && Store.Lib.IsKp ? "KP Dental" : "Elhattab X-Ray" };
             var live = Store.Patients; foreach (var p in live) p.Removed = false;
@@ -219,6 +275,7 @@ namespace ElhattabXRay
                     catch (Exception ex) { failed++; if (firstError == null) { firstError = ex.Message; Log.Write("USB backup photo", ex); } }
             }
 
+            if (newOnly && todo.Count == 0 && failed == 0) { known[place] = new HashSet<string>(snap.Images.Select(i => i.X.Id)); return "nothing new."; }
             long need = todo.Sum(t => t.Size - t.Old), free = FreeOn(dir), spare = Spare(dir);
             if (free >= 0 && need > 0 && need + spare > free)
                 throw new IOException("not enough space on the drive: " + todo.Count + " files need " + DataMove.Gb(need) + ", and only " + DataMove.Gb(free) + " is free. Free at least " + DataMove.Gb(need + spare - free) + " or choose another place. Nothing was copied, and the older backups there are kept");
@@ -238,6 +295,7 @@ namespace ElhattabXRay
             try { string d = DriverBackup.CopyTo(Path.Combine(root, "sensor driver")); if (d != null) Log.Write("Sensor driver copied to the backup: " + d); }
             catch (Exception ex) { Log.Write("USB backup: sensor driver", ex); }
 
+            known[place] = new HashSet<string>(snap.Images.Select(i => i.X.Id));
             string name = "backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
             string path = Path.Combine(root, "snapshots", name);
             File.WriteAllText(path + ".part", Js().Serialize(snap));
@@ -502,9 +560,10 @@ namespace ElhattabXRay
         UsbBackup.Snapshot snap; string root;
         readonly List<string> files;
 
-        public RestoreForm(string dir)
+        /// <summary>viewOnly: only to look (a PC outside the clinic): the buttons that bring patients back are left out.</summary>
+        public RestoreForm(string dir, bool viewOnly = false)
         {
-            Text = "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
+            Text = viewOnly ? "X-rays in the backup (read only)" : "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(820, 600); MinimumSize = new Size(640, 440); Padding = new Padding(14);
             files = UsbBackup.Snapshots(dir);
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 84, WrapContents = true };
@@ -520,14 +579,25 @@ namespace ElhattabXRay
             lv.Columns.Add("Patient", 260); lv.Columns.Add("Phone", 140); lv.Columns.Add("X-rays", 70); lv.Columns.Add("In the backup as", 200);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
             bar.Controls.Add(Theme.Btn("Close", (s, e) => Close(), 100));
-            bar.Controls.Add(Theme.Btn("Bring back the whole clinic", (s, e) => Restore(true)));
-            bar.Controls.Add(Theme.Btn("Bring back this patient", (s, e) => Restore(false), 0, true));
+            if (!viewOnly)
+            {
+                bar.Controls.Add(Theme.Btn("Bring back the whole clinic", (s, e) => Restore(true)));
+                bar.Controls.Add(Theme.Btn("Bring back this patient", (s, e) => Restore(false), 0, true));
+            }
+            bar.Controls.Add(Theme.Btn("See X-rays", (s, e) => See(), 0, viewOnly));
+            lv.DoubleClick += (s, e) => See();
             Controls.Add(lv); Controls.Add(info); Controls.Add(top); Controls.Add(bar);
             Theme.Apply(this);
             lv.BackColor = Theme.Field; lv.ForeColor = Theme.Text; info.ForeColor = Theme.Dim;
-            info.Text = "Nothing here is overwritten or deleted: a restore only adds back patients and X-rays this PC doesn't have, and takes patients out of the recycle bin.";
+            info.Text = viewOnly ? "Double-click a patient to see the X-rays. Nothing can be changed here." : "Nothing here is overwritten or deleted: a restore only adds back patients and X-rays this PC doesn't have, and takes patients out of the recycle bin.";
             KeyPreview = true; KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
             Shown += (s, e) => { if (files.Count > 0) which.SelectedIndex = 0; else { info.Text = "No backup found on " + dir + ". Choose \"Other backup file…\" to pick one."; } };
+        }
+
+        void See()
+        {
+            if (snap == null || lv.SelectedItems.Count == 0) { MessageBox.Show(this, "Choose a patient in the list first.", Text); return; }
+            using (var f = new BackupView(snap, root, (Patient)lv.SelectedItems[0].Tag)) f.ShowDialog(this);
         }
 
         static string Nice(string f)

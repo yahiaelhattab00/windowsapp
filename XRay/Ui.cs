@@ -564,8 +564,9 @@ namespace ElhattabXRay
     {
         public readonly HintBox Box = new HintBox { BorderStyle = BorderStyle.None, Font = Theme.F("Segoe UI", 12f) };
         readonly Label hint = new Label { Text = "Ctrl K", AutoSize = true, Font = Theme.Small };
-        public SearchBox(string placeholder)
+        public SearchBox(string placeholder, string keys = "Ctrl K")
         {
+            hint.Text = keys;
             Radius = 26; Height = 54; Padding = new Padding(0);
             Controls.Add(Box); Controls.Add(hint);
             Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam;

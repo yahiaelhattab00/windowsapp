@@ -143,6 +143,25 @@ namespace ElhattabXRay
             return a;
         }
 
+        /// <summary>Corrects a case by hand: when it started and, when it has ended, how many minutes it took (null = as it was; pauses stay left out).</summary>
+        public static void Edit(CaseRecord c, DateTime start, double? minutes)
+        {
+            lock (L)
+            {
+                if (!All_().Contains(c)) return;
+                var len = minutes.HasValue ? TimeSpan.FromMinutes(minutes.Value) : c.Length;
+                c.Start = start.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                if (!c.Running) c.End = (start + len + TimeSpan.FromSeconds(c.PausedSeconds)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            Save();
+        }
+
+        public static void Delete(CaseRecord c)
+        {
+            lock (L) if (!All_().Remove(c)) return;
+            Save();
+        }
+
         public static void Resume()
         {
             lock (L) { var a = All_().LastOrDefault(c => c.Running); if (a == null || !a.Paused) return; Unpause(a); }

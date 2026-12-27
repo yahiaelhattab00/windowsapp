@@ -65,6 +65,8 @@ namespace ElhattabXRay
             public bool FlipH { get; set; }
             public List<Mark> Marks { get; set; }
             public bool OwnTurn { get; set; }      // KP had no turn record: the turn lives here
+            public string Taken { get; set; }      // corrected date of a KP file that has no database row ("" = the file's own)
+            public string TakenWas { get; set; }   // the first date, when it was corrected
             public long At { get; set; }           // when it was changed (UTC ticks): the newest wins between PCs
             public Extra() { Style = -1; Gamma = 100; Slot = -1; SeriesId = ""; Teeth = ""; Note = ""; Marks = new List<Mark>(); }
         }
@@ -90,6 +92,15 @@ namespace ElhattabXRay
             {
                 backupTimer = new System.Threading.Timer(_ => { try { if ((DateTime.Now - lastBackup).TotalMinutes >= 20) BackupNow(); } catch (Exception ex) { Log.Write("KP database backup", ex); } }, null, 120000, System.Threading.Timeout.Infinite);
             }
+        }
+
+        /// <summary>KP's data folder when the folder chosen is that one or its sqlite or patients folder. Null when it isn't.</summary>
+        public static string FindRoot(string chosen)
+        {
+            if (string.IsNullOrEmpty(chosen)) return null;
+            if (File.Exists(Path.Combine(chosen, "sqlite", "ypb.db"))) return chosen;
+            string up = Path.GetDirectoryName(chosen.TrimEnd('\\')), name = Path.GetFileName(chosen.TrimEnd('\\')).ToLowerInvariant();
+            return (name == "sqlite" || name == "patients") && !string.IsNullOrEmpty(up) && File.Exists(Path.Combine(up, "sqlite", "ypb.db")) ? up : null;
         }
 
         public void Dispose() { }
@@ -570,6 +581,7 @@ namespace ElhattabXRay
             if (e == null) return;
             x.Brightness = e.Brightness; x.Contrast = e.Contrast; x.Gamma = e.Gamma == 0 ? 100 : e.Gamma; x.Invert = e.Invert; x.Sharpen = e.Sharpen; x.Style = e.Style; x.Filter = e.Filter; x.LowDose = e.LowDose;
             x.Hidden = e.Hidden; x.SeriesId = e.SeriesId ?? ""; x.Slot = e.Slot; x.Marks = (e.Marks ?? new List<Mark>()).ToList();
+            x.TakenWas = e.TakenWas ?? ""; if (all && !string.IsNullOrEmpty(e.Taken)) x.Taken = e.Taken;
             if (all) { x.Teeth = e.Teeth ?? ""; x.Note = e.Note ?? ""; x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
             else if (e.OwnTurn) { x.Rotation = e.Rotation; x.FlipH = e.FlipH; }
         }
@@ -783,6 +795,29 @@ namespace ElhattabXRay
             SaveExtra(img, false, ownTurn);
         }
 
+        public void SetTaken(string id, DateTime taken)
+        {
+            bool loose = id.StartsWith("kpf:"); long n = 0;
+            if (!loose && !(id.StartsWith("kp") && long.TryParse(id.Substring(2), out n))) { local.SetTaken(id, taken); return; }
+            var x = GetImage(id);
+            if (x == null) return;
+            string t = taken.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), first = string.IsNullOrEmpty(x.TakenWas) ? x.Taken : x.TakenWas;
+            if (!loose)
+            {
+                BeforeWrite();
+                using (var c = Conn())
+                    Cmd(c, "update image set imageTime=@p0, modifyTime=@p1, updatetime=@p1, updateby=@p2 where id=@p3", t, Store.Now(), Doctor(c), n).ExecuteNonQuery();
+            }
+            lock (L)
+            {
+                Extra e;
+                if (!extras.Images.TryGetValue(id, out e))
+                    extras.Images[id] = e = new Extra { Teeth = loose ? x.Teeth : "", Note = loose ? x.Note : "", Rotation = loose ? x.Rotation : 0, FlipH = loose && x.FlipH };
+                e.TakenWas = first; if (loose) e.Taken = t; e.At = DateTime.UtcNow.Ticks;
+            }
+            ShareExtras();
+        }
+
         static SqliteCommand CmdT(SqliteConnection c, SqliteTransaction tr, string sql, params object[] args)
         {
             var cmd = Cmd(c, sql, args); cmd.Transaction = tr; return cmd;
@@ -824,13 +859,22 @@ namespace ElhattabXRay
         {
             bool turn = all || ownTurn;
             lock (L)
+            {
+                Extra was; extras.Images.TryGetValue(x.Id, out was);
                 extras.Images[x.Id] = new Extra
                 {
+                    Taken = was != null ? was.Taken : "", TakenWas = was != null ? was.TakenWas : "",
                     Brightness = x.Brightness, Contrast = x.Contrast, Gamma = x.Gamma, Invert = x.Invert, Sharpen = x.Sharpen, Style = x.Style, Filter = x.Filter, LowDose = x.LowDose, Hidden = x.Hidden,
                     SeriesId = x.SeriesId ?? "", Slot = x.Slot, Marks = (x.Marks ?? new List<Mark>()).ToList(),
                     Teeth = all ? x.Teeth : "", Note = all ? x.Note : "", Rotation = turn ? x.Rotation : 0, FlipH = turn && x.FlipH, OwnTurn = ownTurn,
                     At = DateTime.UtcNow.Ticks
                 };
+            }
+            ShareExtras();
+        }
+
+        void ShareExtras()
+        {
             SaveExtras();
             extrasDirty = true;
             System.Threading.Tasks.Task.Run(() => { try { var d = Assistant.SharedDir; if (d != null) SyncExtras(d); } catch { } });

@@ -19,7 +19,7 @@ namespace ElhattabXRay
     /// the same patient; this PC only keeps which of its patients are linked, for the tick on the cards.</summary>
     public static class ClinicSync
     {
-        public const string Url = "https://app.elhattab.online/exec";
+        public const string Url = "http://127.0.0.1:9/exec";
         static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         static Timer timer;
         static int running, applying;
@@ -335,6 +335,28 @@ namespace ElhattabXRay
             }
             Log.Write("Clinic sync: booking for " + p.Name + " on " + Str(a, "date") + " " + Str(a, "time") + " waits for the next sync");
             RunNow();
+        }
+
+        /// <summary>Where this patient already is on the clinic schedule today or tomorrow (or waiting to be sent), "" when nowhere:
+        /// shown before booking, so nobody is added twice.</summary>
+        public static string AlreadyBooked(Patient p)
+        {
+            if (p == null || !Linked) return "";
+            Dictionary<string, object> w; List<Dictionary<string, object>> raw;
+            lock (L) { w = St().Appts.FirstOrDefault(a => Str(a, "x") == p.Id); raw = St().Today.ToList(); }
+            if (w != null) return "Already waiting to go on the schedule: " + Str(w, "date") + " " + Str(w, "time") + ".";
+            return BookedText(p, Parse(raw), Store.Patients, DateTime.Today);
+        }
+        internal static string BookedText(Patient p, List<Booking> list, List<Patient> here, DateTime today)
+        {
+            foreach (var b in list)
+            {
+                if (b.Day < today) continue;                    // the list of an earlier sync
+                var m = Match(b, here); if (m == null || m.Id != p.Id) continue;
+                return "Already on the schedule " + (b.Day == today ? "today" : b.Day == today.AddDays(1) ? "tomorrow" : b.Day.ToString("dd/MM/yyyy")) +
+                    (b.Time.HasValue ? " at " + today.Add(b.Time.Value).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "") + ".";
+            }
+            return "";
         }
 
         /// <summary>A patient was merged into another here: the clinic app keeps its ID linked to the kept patient
@@ -822,6 +844,17 @@ namespace ElhattabXRay
             if (f.ContainsKey("a") && Str(f, "a") != "") p.Address = Str(f, "a");
             if (f.ContainsKey("m") && Str(f, "m") != "") p.MedicalHistory = Str(f, "m");
             if (p.Phone2 == null) p.Phone2 = "";
+        }
+
+        /// <summary>Tells the clinic app the newest autoclave cycle and the newest one that failed, so it can notify the assistants. Only these two numbers are sent.</summary>
+        public static void ReportAutoclave(int last, int bad)
+        {
+            if (!Linked || last <= 0) return;
+            Task.Run(() =>
+            {
+                try { var r = Post(new Dictionary<string, object> { { "action", "xr_autoclave" }, { "token", TokenNow() }, { "last", last }, { "bad", bad } }); if (!Ok(r)) Log.Write("Autoclave result not taken by the clinic app: " + Msg(r, "")); }
+                catch (Exception ex) { Log.Write("Autoclave result not sent to the clinic app", ex); }
+            });
         }
 
         // ------------------------------------------------------------------ the web call
