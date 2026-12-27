@@ -1,3 +1,4 @@
+A backup folder (in iCloud or on a USB drive) chosen as KP Dental's data folder now opens as a backup, instead of an error.
 Date taken: right-click an X-ray to correct the day and time it was taken. The first date is kept too.
 Case timer: click a case in Statistics > Recent cases to correct its start or minutes, or to delete it.
 Text written on an X-ray: double-click it (or right-click) to change it.

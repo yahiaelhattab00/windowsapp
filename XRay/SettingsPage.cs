@@ -985,6 +985,18 @@ namespace ElhattabXRay
         {
             string p = Browse(S.KpDataDir, "Choose KP Dental's data folder (the one with the sqlite and patients folders inside).");
             if (p == null) return;
+            p = KpLibrary.FindRoot(p) ?? p;
+            string backup = File.Exists(Path.Combine(p, "sqlite", "ypb.db")) ? null : UsbBackup.FindDir(p);
+            if (backup != null)
+            {
+                // the app's own backup (iCloud, a USB drive…) is opened as a backup: it never becomes the live folder, or new X-rays would go into it
+                if (MessageBox.Show(this, "This folder is a backup made by Elhattab X-Ray, not KP Dental's data folder.\n\n" + (UsbBackup.Snapshots(backup).Count > 0
+                        ? "Open the backup now? You can see its patients and bring back one patient or the whole clinic. Your KP folder stays as it is."
+                        : "It isn't finished yet: it has no list of patients. Let the backup finish on the PC that makes it (Settings → Backup), then try again."),
+                    "Settings", UsbBackup.Snapshots(backup).Count > 0 ? MessageBoxButtons.OKCancel : MessageBoxButtons.OK) == DialogResult.OK && UsbBackup.Snapshots(backup).Count > 0)
+                    using (var rf = new RestoreForm(backup)) rf.ShowDialog(FindForm());
+                return;
+            }
             if (!File.Exists(Path.Combine(p, "sqlite", "ypb.db"))) { MessageBox.Show(this, "That folder isn't KP Dental's data folder: it has no sqlite\\ypb.db inside.", "Settings"); return; }
             if (S.DataDir.StartsWith(p, StringComparison.OrdinalIgnoreCase)) { MessageBox.Show(this, "This app's folder can't be inside KP's folder.", "Settings"); return; }
             SetFolders(S.DataDir, S.KpFolder, p, false);

@@ -280,6 +280,10 @@ namespace ElhattabXRay
                 check(File.Exists(to) && Path.GetDirectoryName(loose) == Path.Combine("files", "152") && plain == Path.Combine("files", "152", "abc.png"), "backup: a loose KP file gets a name Windows accepts, other X-rays keep theirs: " + loose);
                 var one = UsbBackup.Snapshots(drive);
                 check(one.Count == 1 && UsbBackup.Newest(s) != null, "backup: the first one is made and found");
+                check(UsbBackup.FindDir(drive) == drive && UsbBackup.FindDir(UsbBackup.Root(drive)) == drive && UsbBackup.FindDir(Path.Combine(UsbBackup.Root(drive), "files")) == drive
+                    && UsbBackup.FindDir(root) == drive && UsbBackup.FindDir(data) == null && KpLibrary.FindRoot(drive) == null, "backup: chosen as KP's folder (as from iCloud), it is recognised as a backup, a plain folder isn't");
+                string kpf = Path.Combine(root, "kpf"); Directory.CreateDirectory(Path.Combine(kpf, "sqlite")); Directory.CreateDirectory(Path.Combine(kpf, "patients")); File.WriteAllText(Path.Combine(kpf, "sqlite", "ypb.db"), "");
+                check(KpLibrary.FindRoot(kpf) == kpf && KpLibrary.FindRoot(Path.Combine(kpf, "sqlite")) == kpf && KpLibrary.FindRoot(Path.Combine(kpf, "patients")) == kpf && KpLibrary.FindRoot(data) == null, "KP's folder: found also from its sqlite or patients folder");
                 Store.Lib.AddImage(pic, "b1", DateTime.Now, null);
                 string said = run(true);
                 var two = UsbBackup.Snapshots(drive);

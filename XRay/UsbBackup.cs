@@ -42,6 +42,22 @@ namespace ElhattabXRay
         }
 
         public static string Root(string dir) { return string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, FolderName); }
+        /// <summary>The place that holds the app's backup, when the folder chosen is that place, the backup itself, a folder inside it, or the folder just above. Null when there is no backup.</summary>
+        public static string FindDir(string chosen)
+        {
+            if (string.IsNullOrEmpty(chosen)) return null;
+            try
+            {
+                if (Directory.Exists(Root(chosen))) return chosen;
+                var d = new DirectoryInfo(chosen);
+                for (int up = 0; d != null && up < 3; up++, d = d.Parent)
+                    if (d.Parent != null && string.Equals(d.Name, FolderName, StringComparison.OrdinalIgnoreCase)) return d.Parent.FullName;
+                foreach (var sub in Directory.GetDirectories(chosen)) if (Directory.Exists(Root(sub))) return sub;
+            }
+            catch (Exception ex) { Log.Write("Looking for a backup in " + chosen, ex); }
+            return null;
+        }
+
         static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
         static void Say(string s) { Status = s; var c = Changed; if (c != null) try { c(); } catch { } }
 

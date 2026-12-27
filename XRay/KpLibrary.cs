@@ -94,6 +94,15 @@ namespace ElhattabXRay
             }
         }
 
+        /// <summary>KP's data folder when the folder chosen is that one or its sqlite or patients folder. Null when it isn't.</summary>
+        public static string FindRoot(string chosen)
+        {
+            if (string.IsNullOrEmpty(chosen)) return null;
+            if (File.Exists(Path.Combine(chosen, "sqlite", "ypb.db"))) return chosen;
+            string up = Path.GetDirectoryName(chosen.TrimEnd('\\')), name = Path.GetFileName(chosen.TrimEnd('\\')).ToLowerInvariant();
+            return (name == "sqlite" || name == "patients") && !string.IsNullOrEmpty(up) && File.Exists(Path.Combine(up, "sqlite", "ypb.db")) ? up : null;
+        }
+
         public void Dispose() { }
 
         // files this app writes into KP's folders, so the folder watcher doesn't treat them as new X-rays
