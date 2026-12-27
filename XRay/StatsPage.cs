@@ -134,7 +134,7 @@ namespace ElhattabXRay
             AddCard("X-rays by hour", 260, new BarChart(hrs.Select(h => new DateTime(2000, 1, 1, h, 0, 0).ToString(Settings.Clock24Now ? "HH" : "htt").ToLowerInvariant()).ToArray(), hrs.Select(h => d.Hours[h]).ToArray()) { Gold = true });
             AddCard("Teeth X-rayed most", 270, new ToothHeat(d.Teeth, d.Labelled == 0 ? "No X-rays have teeth labelled yet." : d.Labelled + " labelled X-rays · " + d.Upper + " upper, " + d.Lower + " lower"));
             AddCard("Patients with the most X-rays", 270, TopList(d.Top));
-            AddCard("Recent cases", 270, CaseList(d.Cases));
+            AddCard("Recent cases (click one to correct it)", 270, CaseList(d.Cases));
             AddCard("Chair time per day (last 14 days)", 270, ChairChart(d.Cases));
             foreach (var t in tiles) body.Controls.Add(t);
             foreach (var c in cards) body.Controls.Add(c);
@@ -187,12 +187,13 @@ namespace ElhattabXRay
         Control CaseList(List<CaseRecord> all)
         {
             var f = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            var list = all.OrderByDescending(c => c.StartAt).Take(12).ToList();
+            var list = all.OrderByDescending(c => c.StartAt).Take(100).ToList();
             if (list.Count == 0) f.Controls.Add(new Label { Text = "No cases timed yet. The timer is on each patient's page.", AutoSize = true, MaximumSize = new Size(420, 0), ForeColor = Theme.Dim });
             foreach (var c in list)
             {
                 var cc = c;
-                var row = new Control { Height = 24, Width = 440, Margin = new Padding(0, 0, 0, 2) };
+                var row = new Control { Height = 24, Width = 440, Margin = new Padding(0, 0, 0, 2), Cursor = Cursors.Hand };
+                row.Click += (a, e) => { if (Ask.Case(this, cc)) Reload(); };             // correct or delete it
                 row.Paint += (a, e) =>
                 {
                     var g = e.Graphics; g.Clear(row.Parent != null ? row.Parent.BackColor : Theme.Panel);

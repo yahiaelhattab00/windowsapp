@@ -802,6 +802,13 @@ namespace ElhattabPortals
                     case "done":
                         await BoardCall("board_done", new Dictionary<string, object> { { "id", m["id"] }, { "done", m.ContainsKey("done") && m["done"] is bool && (bool)m["done"] } });
                         await BoardPoll(); break;
+                    case "edit":
+                        {
+                            var r = await BoardCall("board_edit", new Dictionary<string, object> { { "id", m["id"] }, { "text", Str(m, "text") } });
+                            ToBoard(new Dictionary<string, object> { { "t", "editResult" }, { "ok", IsOk(r) }, { "msg", MsgOf(r, "") } });
+                            if (IsOk(r)) await BoardPoll();
+                            break;
+                        }
                     case "del":
                         await BoardCall("board_delete", new Dictionary<string, object> { { "id", m["id"] } });
                         await BoardPoll(); break;

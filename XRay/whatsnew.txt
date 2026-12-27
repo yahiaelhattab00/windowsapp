@@ -1,3 +1,6 @@
+Date taken: right-click an X-ray to correct the day and time it was taken. The first date is kept too.
+Case timer: click a case in Statistics > Recent cases to correct its start or minutes, or to delete it.
+Text written on an X-ray: double-click it (or right-click) to change it.
 Add to schedule: a patient who is already here can go on the clinic schedule from the patient's page, or by right-clicking the patient. Someone the clinic app doesn't know yet is added there too.
 The app now measures each step of its opening, to find what makes it slow on some PCs.
 Patients page: rest the mouse on a patient for 2 seconds to see their details and newest X-rays without opening the file. It works on the cards, the list, Recently opened and today's schedule.

@@ -56,6 +56,15 @@ namespace ElhattabXRay
                 check(l.Patients().Any(p => p.Name == "Test patient"), "a damaged data file opens from its last good copy, not empty");
                 check(Directory.GetFiles(lib, "xray-data.json.bad-*").Length == 1, "the damaged file is kept aside, not written over");
 
+                // 3.10: the date an X-ray was taken can be corrected; the first one is kept
+                string dl = Path.Combine(root, "dates"); Directory.CreateDirectory(dl);
+                File.WriteAllText(Path.Combine(dl, "xray-data.json"), "{\"Patients\":[],\"Images\":[{\"Id\":\"d1\",\"PatientId\":\"p1\",\"File\":\"Images/a.png\",\"Taken\":\"2026-01-02 10:00:00\"}],\"Series\":[],\"NextCode\":2}", Encoding.UTF8);
+                var dll = new LocalLibrary(dl); var open = dll.GetImage("d1");
+                dll.SetTaken("d1", new DateTime(2025, 12, 31, 9, 0, 0)); dll.SetTaken("d1", new DateTime(2025, 12, 30, 9, 0, 0));
+                open.Note = "still open"; dll.Update(open);
+                var d1 = new LocalLibrary(dl).GetImage("d1");
+                check(d1.Taken == "2025-12-30 09:00:00" && d1.TakenWas == "2026-01-02 10:00:00" && d1.Note == "still open", "a corrected date stays, the first one is kept, and an X-ray that was open before doesn't bring the old date back");
+
                 // 4b. a save that can't be written (file held by another program, disk full) is noticed, kept in memory and written later
                 string held = Path.Combine(root, "held"); Directory.CreateDirectory(held);
                 var hl = new LocalLibrary(held);
@@ -372,6 +381,24 @@ namespace ElhattabXRay
                 check(i1 != null && i1.TakenBy == "Clinic 2", "a KP X-ray shows the KP login that took it (got \"" + (i1 != null ? i1.TakenBy : "none") + "\")");
                 check(i2 != null && i2.TakenBy == "Dr. Syagy", "a KP X-ray recorded with a user number shows that user's name (got \"" + (i2 != null ? i2.TakenBy : "none") + "\")");
                 check(lib2.KnownLogins().Contains("Clinic 2") && lib2.KnownLogins().Contains("Dr. Syagy"), "KP's logins are listed for Settings → Sensor → Taken by on this PC");
+
+                // 3.10: a corrected date is written in KP's record, the first one is kept, and saving an X-ray that was open before doesn't bring the old date back
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    using (var cmd = c.CreateCommand()) { cmd.CommandText = "drop trigger stop_test"; cmd.ExecuteNonQuery(); }
+                }
+                lib2.SetTaken("kp1", new DateTime(2025, 3, 4, 9, 30, 0)); lib2.SetTaken("kp1", new DateTime(2025, 3, 5, 9, 30, 0));
+                lib2.Update(new XImage { Id = "kp1", PatientId = "2", Teeth = "", Note = "n", Taken = "2001-01-01 00:00:00" });
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbFile + ";Pooling=False"))
+                {
+                    c.Open();
+                    using (var cmd = c.CreateCommand()) { cmd.CommandText = "select imageTime || '|' || annotation from image where id=1"; check(Convert.ToString(cmd.ExecuteScalar()) == "2025-03-05 09:30:00|n", "a KP X-ray's date is corrected in KP's record and stays after another change"); }
+                }
+                string loose = Path.Combine(p2, "loose.png"); File.WriteAllBytes(loose, new byte[] { 7, 7, 7 }); File.SetLastWriteTime(loose, new DateTime(2024, 1, 2, 3, 4, 5));
+                lib2.SetTaken("kpf:2/loose.png", new DateTime(2023, 1, 1, 8, 0, 0));
+                var lo = lib2.GetImage("kpf:2/loose.png"); lo.Note = "x"; lib2.Update(lo); lo = lib2.GetImage("kpf:2/loose.png");
+                check(lo.Taken == "2023-01-01 08:00:00" && lo.TakenWas == "2024-01-02 03:04:05" && lo.Note == "x" && File.GetLastWriteTime(loose).Year == 2024, "a KP file with no record: the date is corrected beside it, the file isn't touched");
 
                 // 2.99.5: the put-back list. The log names the first patient; KP's records only allow a guess.
                 string lf; check(PutBack.LogTest(out lf), "put back: automatic moves are read from the log with the first patient" + (lf != "" ? " (" + lf + ")" : ""));

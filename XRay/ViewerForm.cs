@@ -55,7 +55,7 @@ namespace ElhattabXRay
         public event Action<double> CalibrationLine;          // length in original pixels
         public event Action ZoomChanged, MarksChanged;
         public event Action<int, int> Adjust;                 // right-drag: dx (contrast), dy (brightness)
-        public event Func<string> AskText;
+        public event Func<string, string> AskText;              // the text now ("" = a new one)
         /// <summary>Teach pen: asks what was drawn (null = cancelled).</summary>
         public event Func<string> TeachLabel;
         public event Action<double, double> PointerAt;
@@ -258,7 +258,7 @@ namespace ElhattabXRay
                     case Tool.Teach: case Tool.Pen:
                         drawing = new List<PointF> { p }; Invalidate(); return;
                     case Tool.Text:
-                        var ask = AskText; string t = ask != null ? ask() : null;
+                        var ask = AskText; string t = ask != null ? ask("") : null;
                         if (!string.IsNullOrWhiteSpace(t)) { Marks.Add(ToMark("text", new List<PointF> { p }, t.Trim())); Changed(); }
                         return;
                 }
@@ -346,7 +346,35 @@ namespace ElhattabXRay
             dragging = false; Cursor = Mode == Tool.Pan ? Cursors.Default : Cursors.Cross;
         }
 
-        protected override void OnMouseDoubleClick(MouseEventArgs e) { if (Mode == Tool.Pan && e.Button == MouseButtons.Left) Fit(); }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) 
+        {
+            if (Mode != Tool.Pan || e.Button != MouseButtons.Left) return;
+            int i = TextAt(e.Location); if (i >= 0) EditText(i); else Fit();
+        }
+
+        /// <summary>The written text under this point (its place in Marks), or -1.</summary>
+        public int TextAt(Point at)
+        {
+            if (bmp == null) return -1;
+            using (var g = CreateGraphics()) using (var font = MarkFont())
+                for (int i = Marks.Count - 1; i >= 0; i--)
+                {
+                    if (Marks[i].Type != "text" || string.IsNullOrEmpty(Marks[i].Text)) continue;
+                    var s = Shown(Marks[i]); if (s.Count == 0) continue;
+                    if (new RectangleF(ToScreen(s[0]), g.MeasureString(Marks[i].Text, font)).Contains(at)) return i;
+                }
+            return -1;
+        }
+
+        /// <summary>Changes a text already written on the X-ray; left empty, it is taken off.</summary>
+        public void EditText(int i)
+        {
+            dragging = false;
+            var ask = AskText; var m = Marks[i]; string t = ask != null ? ask(m.Text) : null;
+            if (t == null || t.Trim() == m.Text || i >= Marks.Count || Marks[i] != m) return;
+            if (t.Trim() == "") Marks.RemoveAt(i); else Marks[i] = new Mark { Type = m.Type, P = m.P, Text = t.Trim() };
+            Changed();
+        }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (Loupe) Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -434,9 +462,11 @@ namespace ElhattabXRay
         {
             zoom = 1; origin = PointF.Empty;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var font = new Font("Segoe UI Semibold", 11f * Math.Max(1f, Math.Max(SrcW, SrcH) / 900f)))
+            using (var font = MarkFont())
                 foreach (var m in Marks) DrawMark(g, font, m.Type, Shown(m), m.Text);
         }
+
+        Font MarkFont() { return new Font("Segoe UI Semibold", 11f * Math.Max(1f, Math.Max(SrcW, SrcH) / 900f)); }
 
         void DrawMark(Graphics g, Font font, string type, List<PointF> shown, string text)
         {
@@ -905,7 +935,7 @@ namespace ElhattabXRay
                 img.Brightness = sBright.Value; img.Contrast = sContrast.Value;
                 Changed(false);
             };
-            canvas.AskText += () => Ask.Text(this, "Text", "Text to put on the X-ray:", "");
+            canvas.AskText += now => Ask.Text(this, "Text", "Text to put on the X-ray:", now);
             canvas.TeachLabel += () =>
             {
                 string lab = Ask.Choice(this, "Teach Hataba", "What did you draw around?", Lessons.Names);
@@ -1410,6 +1440,9 @@ namespace ElhattabXRay
             Action<string, Action> add = (t, a) => m.Items.Add(t, null, (s, e) => a());
             add("Which teeth…   (T)", LabelTooth);
             add("Note…   (N)", EditNote);
+            add("Date taken…", () => { var t = Ask.Taken(this, img); if (t != null) { Store.SetTaken(img, t.Value); UpdateInfo(); } });
+            int tx = at == canvas ? canvas.TextAt(pt) : -1;
+            if (tx >= 0) add("Change this text…", () => canvas.EditText(tx));
             m.Items.Add(new ToolStripSeparator());
             add("Turn right   (R)", () => Turn(90));
             add("Turn left   (Shift+R)", () => Turn(-90));

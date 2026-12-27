@@ -38,6 +38,7 @@ button{font-family:inherit;cursor:pointer}
 .btn.pri{background:var(--green);color:var(--cream);height:40px;padding:0 22px;font-size:13.5px}
 .btn.pri:hover{background:#52695B}
 .btn.pri:disabled{opacity:.55}
+.edt{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px;padding:8px;resize:vertical}
 .btn.del{background:var(--redbg);color:var(--red)}
 .who{color:var(--ok);font-size:12px;font-weight:600}
 .day{text-align:center;color:var(--mute);font-size:12px;margin:14px 0 8px}
@@ -121,6 +122,7 @@ function linkify(box,txt){var re=/(#|\bP-?|\bID[:\s#]*)(\d{1,8})\b/gi,i=0,m;
 function drawNames(names,sel){sel.innerHTML='';names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)})}
 
 function draw(){
+  if(S.ed)return;                       // a message is being edited: the list waits, so nothing typed is lost
   var w=$('wrap');w.innerHTML='';
   if(!S.msgs.length){w.appendChild(el('div','empty','No messages yet. Write the first one below.'));return}
   var lastDay='',L=S.hide?S.msgs.filter(function(m){return !m.done}):S.msgs;
@@ -138,11 +140,21 @@ function draw(){
     var a=el('div','acts');
     var d=el('button','btn',m.done?'Undo done':'✔ Done');d.onclick=function(){post({a:'done',id:m.id,done:!m.done})};a.appendChild(d);
     if(m.done)a.appendChild(el('span','who','Done by '+m.doneBy+(m.doneAt?' · '+m.doneAt:'')));
-    if(m.from===S.me||S.me==='Doctor'){var x=el('button','btn del','Delete');x.onclick=function(){if(confirm('Delete this message?'))post({a:'del',id:m.id})};a.appendChild(x)}
+    if(m.from===S.me||S.me==='Doctor'){var e=el('button','btn','Edit');e.onclick=function(){edit(m,tx,a)};a.appendChild(e);var x=el('button','btn del','Delete');x.onclick=function(){if(confirm('Delete this message?'))post({a:'del',id:m.id})};a.appendChild(x)}
     if(m.seen&&m.seen.length)a.appendChild(el('span','who','Seen by '+m.seen.map(function(x){return x.n+' '+x.t}).join(', ')));
     c.appendChild(a);w.appendChild(c);
   });
   if(S.stick){var l=$('list');l.scrollTop=l.scrollHeight}
+}
+
+// change the text of a message that was sent
+function edit(m,tx,a){
+  if(S.ed)return;S.ed=m;tx.innerHTML='';a.innerHTML='';
+  var t=el('textarea','edt');t.value=m.text;t.maxLength=500;t.rows=3;t.setAttribute('aria-label','Edit message');tx.appendChild(t);
+  var er=S.edErr=el('span','who'),ok=S.edOk=el('button','btn','Save'),no=el('button','btn','Cancel'),end=function(){S.ed=null;draw()};er.setAttribute('role','alert');
+  ok.onclick=function(){var v=t.value.trim();if(!v){er.textContent='Write a message first.';return}if(v===m.text){end();return}ok.disabled=true;er.textContent='';S.edTxt=v;post({a:'edit',id:m.id,text:v})};
+  no.onclick=end;t.onkeydown=function(e){if(e.key==='Escape'){e.preventDefault();end()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ok.onclick()}};
+  a.appendChild(ok);a.appendChild(no);a.appendChild(er);t.focus();
 }
 
 // hide the notes that are done (remembered on this PC)
@@ -179,7 +191,7 @@ wv.addEventListener('message',function(e){
   var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m)}catch(x){return}}if(!m||!m.t)return;
   switch(m.t){
     case 'nolink':show('nolink');break;
-    case 'login':show('login');$('go').disabled=false;$('pw').value='';
+    case 'login':S.ed=null;show('login');$('go').disabled=false;$('pw').value='';
       if(m.names&&m.names.length)drawNames(m.names,$('nm'));if(m.msg)$('lerr').textContent=m.msg;
       if(m.lastName){$('nm').value=m.lastName}break;
     case 'loginResult':$('go').disabled=false;if(!m.ok)$('lerr').textContent=m.msg||'Could not sign in.';break;
@@ -193,7 +205,8 @@ wv.addEventListener('message',function(e){
       S.names.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n===S.me?'Myself (reminder)':n;sel.appendChild(o)});
       sel.value=keep;if(sel.value!==keep)sel.value='Everyone';
       draw();break;
-    case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('urg').checked=false;$('rem').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else $('perr').textContent=m.msg||'Could not send.';break;
+    case 'editResult':if(!S.ed)break;if(m.ok){S.msgs.forEach(function(x){if(x.id===S.ed.id)x.text=S.edTxt});S.ed=null;draw()}else{S.edOk.disabled=false;S.edErr.textContent=m.msg||'Could not save.'}break;
+    case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('urg').checked=false;$('rem').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else if(S.ed){S.edOk.disabled=false;S.edErr.textContent=m.msg||'Could not save.'}else $('perr').textContent=m.msg||'Could not send.';break;
     case 'offline':if($('main').style.display==='none'&&$('login').hidden&&$('nolink').hidden){$('wmsg').textContent=m.msg;$('again').hidden=false}else{$('off').textContent=m.msg;$('off').hidden=false}break;
     case 'err':if($('wait').style.display!=='none'){$('wmsg').textContent='Could not reach the clinic app. Check the internet.';$('again').hidden=false}
       $('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;

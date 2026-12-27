@@ -2825,6 +2825,7 @@ namespace ElhattabXRay
             thumbMenu.Items.Add("Open", null, (s, a) => OpenViewer(x.Id));
             thumbMenu.Items.Add("Which teeth…", null, (s, a) => LabelImage(x));
             thumbMenu.Items.Add("Note…", null, (s, a) => { string t = Ask.Text(this, "Note", "Note for this X-ray:", x.Note); if (t != null) { x.Note = t.Trim(); Store.Update(x); } });
+            thumbMenu.Items.Add("Date taken…", null, (s, a) => { var t = Ask.Taken(this, x); if (t != null) Store.SetTaken(x, t.Value); });
             thumbMenu.Items.Add("Turn right", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation + 90); Store.Update(x); LearnTurn(x); });
             thumbMenu.Items.Add("Turn left", null, (s, a) => { x.Rotation = Settings.Norm(x.Rotation - 90); Store.Update(x); LearnTurn(x); });
             thumbMenu.Items.Add("Export…", null, (s, a) => ExportImages(new List<XImage> { x }));
