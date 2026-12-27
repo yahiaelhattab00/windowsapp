@@ -631,10 +631,10 @@ namespace ElhattabXRay
             scroll.ValueChanged += (a, b) => Invalidate();
             cols = new List<Column>
             {
-                new Column { Name = "Cycle", W = 66, Text = c => c.Number.ToString(), By = c => c.Number },
-                new Column { Name = "Date", W = 122, Drop = 3, Text = c => c.When, By = c => c.Date.HasValue ? (c.Date.Value + (c.Start ?? TimeSpan.Zero)).Ticks : 0 },
-                new Column { Name = "Program", W = 118, Text = c => c.Program, By = c => c.SetTemp * 1000 + c.HoldMinutes },
-                new Column { Name = "Vacuums, bar", W = 122, Drop = 2, Text = c => string.Join("  ", c.Vacuums.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture))), By = c => c.Vacuums.DefaultIfEmpty(9).Max() },
+                new Column { Name = "Cycle", W = 62, Text = c => c.Number.ToString(), By = c => c.Number },
+                new Column { Name = "Date", W = 138, Drop = 3, Text = c => c.When, By = c => c.Date.HasValue ? (c.Date.Value + (c.Start ?? TimeSpan.Zero)).Ticks : 0 },
+                new Column { Name = "Program", W = 112, Text = c => c.Program, By = c => c.SetTemp * 1000 + c.HoldMinutes },
+                new Column { Name = "Vacuums, bar", W = 134, Drop = 2, Text = c => string.Join("  ", c.Vacuums.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture))), By = c => c.Vacuums.DefaultIfEmpty(9).Max() },
                 new Column { Name = "Sterilizing °C", W = 106, Drop = 4, Text = c => Range(c, true), By = c => Num(c.Min, true) },
                 new Column { Name = "bar", W = 90, Drop = 1, Text = c => Range(c, false), By = c => Num(c.Min, false) },
                 new Column { Name = "Result", W = 116, Text = c => Autoclave.StateNames[(int)c.State], By = c => (int)c.State },
