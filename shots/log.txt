@@ -1,17 +1,17 @@
-2026-12-27 22:15:43 [v3.11.0] Logo refreshed for 3.11.0
-2026-12-27 22:15:44 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-27 22:15:44 [v3.11.0] Opening: window built after 2429 ms (data 1284), shown after 2588 ms; home 1, update 4, startup 47, settings 255, look 118, data.own 859, data 0, ui.rail 89, ui.home 212, ui.patient 335, ui.settings 419, screens 68, kplink 1, sensor 8, rest 13, shown 158
-2026-12-27 22:15:45 [v3.11.0] App started
-2026-12-27 22:15:48 [v3.11.0] Driver check:
+2026-12-27 22:20:56 [v3.11.0] Logo refreshed for 3.11.0
+2026-12-27 22:20:59 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 22:20:59 [v3.11.0] Opening: window built after 3293 ms (data 559), shown after 3572 ms; home 1, update 4, startup 45, settings 304, look 108, data.own 97, data 0, ui.rail 128, ui.home 278, ui.patient 361, ui.settings 1815, screens 109, kplink 1, sensor 8, rest 34, shown 278
+2026-12-27 22:21:00 [v3.11.0] App started
+2026-12-27 22:21:03 [v3.11.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-27 22:16:21 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-27 22:16:21 [v3.11.0] Opening: window built after 511 ms (data 106), shown after 592 ms; home 1, update 4, startup 12, settings 58, look 7, data.own 24, data 0, ui.rail 37, ui.home 26, ui.patient 48, ui.settings 213, screens 59, kplink 1, sensor 9, rest 12, shown 80
-2026-12-27 22:16:21 [v3.11.0] Driver check:
+2026-12-27 22:21:35 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 22:21:35 [v3.11.0] Opening: window built after 542 ms (data 112), shown after 622 ms; home 1, update 4, startup 13, settings 58, look 9, data.own 27, data 0, ui.rail 40, ui.home 28, ui.patient 49, ui.settings 223, screens 68, kplink 1, sensor 9, rest 12, shown 79
+2026-12-27 22:21:35 [v3.11.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
-2026-12-27 22:16:21 [v3.11.0] App started
+2026-12-27 22:21:35 [v3.11.0] App started
