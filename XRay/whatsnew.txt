@@ -1,3 +1,4 @@
+Autoclave: the assistants are now told about a cycle that says "Passed" without a vacuum too, not only about a failed one (on a PC linked to the clinic app).
 Autoclave: a new page on the left reads the cycle records from the autoclave's USB flash. Choose the folder and see which cycles passed, failed or need a check, with temperatures, pressures, search and filters, and save them as PDF or CSV.
 Autoclave: cycles that say "Passed" without a real vacuum, too cool or held too short are marked, and so are missing and cut-off records. Nothing on the flash is changed.
 Autoclave: on a PC linked to the clinic app, the numbers of the newest cycle and of the newest failed one are sent to it, so the assistants can be told. Nothing else is sent.

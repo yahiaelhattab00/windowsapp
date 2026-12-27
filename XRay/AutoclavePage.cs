@@ -180,7 +180,7 @@ namespace ElhattabXRay
                 book = t.Result;
                 S.AutoclaveDir = dir; S.SaveSoon();
                 Activity.Use("autoclave.read");
-                ClinicSync.ReportAutoclave(book.Last, book.Cycles.Where(c => c.State == Autoclave.State.Fault).Select(c => c.Number).DefaultIfEmpty(0).Max());
+                ClinicSync.ReportAutoclave(book.Last, book.Newest(c => c.State == Autoclave.State.Fault), book.Newest(Autoclave.NoVacuumPass));
                 ShowBook();
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }

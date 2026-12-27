@@ -70,9 +70,13 @@ namespace ElhattabXRay
             public List<Note> Notes = new List<Note>();
             public int First { get { return Cycles.Count == 0 ? 0 : Cycles[0].Number; } }
             public int Last { get { return Cycles.Count == 0 ? 0 : Cycles[Cycles.Count - 1].Number; } }
+            /// <summary>The number of the newest cycle of a kind, 0 if there is none.</summary>
+            public int Newest(Func<Cycle, bool> kind) { return Cycles.Where(kind).Select(c => c.Number).DefaultIfEmpty(0).Max(); }
         }
 
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        /// <summary>The autoclave wrote Passed, but no vacuum was pulled.</summary>
+        public static bool NoVacuumPass(Cycle c) { return c.State == State.Check && c.Has(Flag.NoVacuum); }
         public static readonly string[] StateNames = { "Passed", "Passed, check", "Fault", "Cut off" };
         public static readonly string[] Names = { "No vacuum", "No sterilizing values", "Too cool", "Too hot", "Held too short", "Impossible reading", "Started under pressure", "Weak vacuum", "Number used twice", "Fault", "Cut off" };
 
@@ -513,6 +517,7 @@ namespace ElhattabXRay
                 ok(g1.Program == "134 °C · 18 min" && g1.Class == "B" && g1.DryMinutes == 5 && g1.SetBar == 2.1 && g1.Date == new DateTime(2026, 3, 14) && g1.Steps.Count == 6 && g1.Vacuums.SequenceEqual(good), "its program, class, date and vacuum steps");
                 ok(g1.Min.Temp == 134.5 && g1.Max.Temp == 134.8 && g1.Max.Bar == 2.1 && g1.Dry.Temp == 112 && g1.Held == new TimeSpan(0, 18, 30), "its temperatures, pressures and sterilizing time");
                 ok(only(102, Flag.NoVacuum) && c1(102).State == State.Check, "\"Passed\" without a vacuum is flagged");
+                ok(b.Newest(c => c.State == State.Fault) == 112 && b.Newest(NoVacuumPass) == 102 && b.Newest(c => c.Number > 999) == 0, "the newest failed cycle and the newest one without a vacuum, for the assistants' alert");
                 ok(only(103, Flag.WeakVacuum), "one weak vacuum step is flagged");
                 ok(only(105, Flag.TooHot), "too hot is flagged");
                 ok(only(106, Flag.TooShort), "held too short is flagged");
