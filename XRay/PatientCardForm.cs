@@ -39,9 +39,9 @@ namespace ElhattabXRay
         readonly Timer wait = new Timer { Interval = 180 };
         bool sexTouched;
         const int W = 820, H0 = 560, MoreH = 250, BookH = 334;
-        // booking in the clinic schedule (new patients only, PC linked to the clinic app; Arabic for the assistants)
+        // booking in the clinic schedule (new patients, or bookOnly for one who is already here; PC linked to the clinic app; Arabic for the assistants)
         public bool Booked;
-        readonly bool canBook;
+        readonly bool canBook, bookOnly;
         readonly CheckBox cBook = new CheckBox { Text = "إضافة إلى جدول العيادة", AutoSize = true, RightToLeft = RightToLeft.Yes };
         readonly Panel book = new Panel();
         readonly DateTimePicker bDate = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy" };
@@ -64,9 +64,9 @@ namespace ElhattabXRay
             { "not specified", "غير محدد" } };
         Point drag;
 
-        public PatientCardForm(Patient p = null, string presetName = null, string presetPhone = null)
+        public PatientCardForm(Patient p = null, string presetName = null, string presetPhone = null, bool bookOnly = false)
         {
-            isNew = p == null;
+            isNew = p == null; this.bookOnly = bookOnly && !isNew;
             P = p ?? new Patient { Code = Settings.Current == null || Settings.Current.SuggestCode ? Store.NewCode() : "" };
             preview.Id = "";
             Text = isNew ? "New patient" : "Edit patient";
@@ -94,7 +94,7 @@ namespace ElhattabXRay
             y += 156;
             moreLink.Location = new Point(x + 2, y); moreLink.LinkColor = Theme.Primary == Color.White ? Theme.Accent : Theme.Primary; moreLink.ActiveLinkColor = Theme.Accent; moreLink.LinkBehavior = LinkBehavior.HoverUnderline; moreLink.Font = Theme.Bold;
             moreLink.Click += (s, e) => ShowMore(!more.Visible);
-            canBook = isNew && ClinicSync.Linked;
+            canBook = (isNew || this.bookOnly) && ClinicSync.Linked;
             cBook.Location = new Point(x + 200, y - 3); cBook.Font = Theme.Bold; cBook.Visible = canBook;
             cBook.CheckedChanged += (s, e) => Relayout();
             BuildBook();
@@ -156,6 +156,7 @@ namespace ElhattabXRay
             foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes, bDet, bNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
             BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; cBook.BackColor = Theme.Panel; book.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
             face.BackColor = Theme.Mix(Theme.Brand, Color.White, 0.05); title.ForeColor = Color.White;
+            if (this.bookOnly) ShowBookOnly();
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
             Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
             Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
@@ -216,15 +217,26 @@ namespace ElhattabXRay
             Relayout();
         }
 
+        /// <summary>A patient who is already here: only the booking section. Saving books and changes nothing in the patient's details.</summary>
+        void ShowBookOnly()
+        {
+            foreach (Control c in Controls) if (c != face && c != title && c != sub && c != book && c != save && c != cancel && c != toothBtn && c.Top >= 122) c.Visible = false;
+            Text = "Add to schedule"; title.Text = P.Name;
+            string had = ClinicSync.AlreadyBooked(P);
+            sub.Text = had != "" ? had + " This adds one more appointment." : "Choose the day and time, then Add to schedule.";
+            save.Text = "Add to schedule"; save.AutoWidth(); toothBtn.Visible = true;
+            cBook.Checked = true; Relayout(); PlaceButtons();
+        }
+
         /// <summary>Stacks the open fold-outs (more details, then the booking) under the main fields and sizes the card.</summary>
         void Relayout()
         {
             float k = K;
-            book.Visible = canBook && cBook.Checked;
+            bool booking = canBook && cBook.Checked; book.Visible = booking;
             AutoScrollPosition = new Point(0, 0);
-            int y = H0 - 80;
+            int y = bookOnly ? 134 : H0 - 80;
             if (more.Visible) { more.Top = (int)Math.Round(y * k); y += MoreH; }
-            if (book.Visible) { book.Top = (int)Math.Round(y * k); y += BookH; }
+            if (booking) { book.Top = (int)Math.Round(y * k); y += BookH; }
             int h = (int)Math.Round((y + 80) * k), w = (int)Math.Round(W * k);
             var wa = Visible ? Screen.FromControl(this).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
             int max = wa.Height - 10;
@@ -402,6 +414,14 @@ namespace ElhattabXRay
 
         void SaveClose()
         {
+            if (bookOnly)
+            {
+                string err = BookError();
+                if (err != null) { sub.Text = err; return; }
+                DoBook(P);
+                if (Booked) DialogResult = DialogResult.OK; else sub.Text = "The appointment could not be saved. Try again.";
+                return;
+            }
             string name = fName.Box.Text.Trim();
             if (name == "") { fName.Box.Focus(); sub.Text = "Type the patient's name first."; return; }
             string bookErr = BookError();

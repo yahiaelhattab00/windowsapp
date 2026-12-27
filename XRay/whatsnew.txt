@@ -1,3 +1,4 @@
+Add to schedule: a patient who is already here can go on the clinic schedule from the patient's page, or by right-clicking the patient. Someone the clinic app doesn't know yet is added there too.
 The app now measures each step of its opening, to find what makes it slow on some PCs.
 Patients page: rest the mouse on a patient for 2 seconds to see their details and newest X-rays without opening the file. It works on the cards, the list, Recently opened and today's schedule.
 Hataba has a new look, Smooth: a soft 3D tooth. Pick it in Settings (search "style") or right-click him. The pixel Hataba stays as he is until you change him.
