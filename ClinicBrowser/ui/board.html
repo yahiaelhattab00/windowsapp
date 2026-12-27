@@ -208,7 +208,7 @@ wv.addEventListener('message',function(e){
     case 'editResult':if(!S.ed)break;if(m.ok){S.msgs.forEach(function(x){if(x.id===S.ed.id)x.text=S.edTxt});S.ed=null;draw()}else{S.edOk.disabled=false;S.edErr.textContent=m.msg||'Could not save.'}break;
     case 'postResult':$('send').disabled=false;if(m.ok){$('txt').value='';$('urg').checked=false;$('rem').value='';$('txt').oninput();S.stick=true;$('txt').focus()}else if(S.ed){S.edOk.disabled=false;S.edErr.textContent=m.msg||'Could not save.'}else $('perr').textContent=m.msg||'Could not send.';break;
     case 'offline':if($('main').style.display==='none'&&$('login').hidden&&$('nolink').hidden){$('wmsg').textContent=m.msg;$('again').hidden=false}else{$('off').textContent=m.msg;$('off').hidden=false}break;
-    case 'err':if($('wait').style.display!=='none'){$('wmsg').textContent='Could not reach the clinic app. Check the internet.';$('again').hidden=false}
+    case 'err':if(S.ed){S.edOk.disabled=false;S.edErr.textContent='Could not reach the clinic app. Check the internet.'}if($('wait').style.display!=='none'){$('wmsg').textContent='Could not reach the clinic app. Check the internet.';$('again').hidden=false}
       $('send').disabled=false;$('go').disabled=false;$('perr').textContent=m.msg||'';if($('login').hidden===false)$('lerr').textContent=m.msg||'';break;
   }
 });
