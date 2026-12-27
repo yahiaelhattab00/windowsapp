@@ -28,11 +28,12 @@ namespace ElhattabXRay
 
         // ------------------------------------------------------------------ UI (built in BuildUi, rebuilt when the theme changes)
         Panel rail, content, home, page;
-        RailButton rbPatients, rbInbox, rbStats, rbSettings, rbTheme, rbHataba;
+        RailButton rbPatients, rbInbox, rbStats, rbClave, rbSettings, rbTheme, rbHataba;
         HatabaBuddy hataba;
         StatsPage statsPage;
+        AutoclavePage clavePage;
         RailButton rbScreen;
-        bool onStats;
+        bool onStats, onClave;
         // patients page
         StatCard stPatients, stXrays;
         StatusPill homeStatus, pageStatus;
@@ -329,7 +330,7 @@ namespace ElhattabXRay
             {
                 ElhattabSuggest.Suggest.Wanted = f => !(f is PatientScreen) && f.ClientSize.Width >= 640 && f.ClientSize.Height >= 420 &&
                     (f is MainForm || f is ViewerForm || f is CompareForm || f.FormBorderStyle == FormBorderStyle.Sizable);
-                ElhattabSuggest.Suggest.ScreenOf = f => Task.FromResult(f != this ? f.GetType().Name : onSettings ? "Settings" : onStats ? "Statistics" : onHome ? "Patients" : inboxSelected ? "Inbox" : "Patient page");
+                ElhattabSuggest.Suggest.ScreenOf = f => Task.FromResult(f != this ? f.GetType().Name : onSettings ? "Settings" : onStats ? "Statistics" : onClave ? "Autoclave" : onHome ? "Patients" : inboxSelected ? "Inbox" : "Patient page");
                 ElhattabSuggest.Suggest.Start("xray", Updater.CurrentText);
             });
             Guarded("KP Dental link", () => kp.Start());
@@ -522,6 +523,8 @@ namespace ElhattabXRay
             rbInbox = new RailButton("", "Inbox – X-rays not filed yet", tips);
             rbStats = new RailButton("\uE9D2", "Statistics: patients, X-rays, busy times, teeth, sensor use and case times", tips);
             rbStats.Click += (s, e) => OpenStats();
+            rbClave = new RailButton("thermometer", "Autoclave: read its cycle records from the USB flash, see what failed or needs a check", tips);
+            rbClave.Click += (s, e) => OpenClave();
             rbScreen = new RailButton("\uE7F4", "Chairside screen on the dental unit (F9 welcome · Shift+F9 close · right-click for more)", tips);
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
@@ -540,20 +543,23 @@ namespace ElhattabXRay
             bool named = S.ShowHints && Screen.FromControl(this).WorkingArea.Height >= 800 * Theme.Zoom * dpi;
             if (named)
             {
-                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbScreen.Named("Chairside");
+                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbClave.Named("Autoclave"); rbScreen.Named("Chairside");
                 rbSettings.Named("Settings"); rbHataba.Named("Hataba"); rbHelp.Named("Help"); rbTheme.Named(Theme.Dark ? "Light" : "Dark");
             }
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbClave); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
             railCard.Resize += (s, e) =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
-                foreach (var b in new Control[] { rbPatients, rbInbox, rbStats, rbScreen, rbSettings, rbHataba }) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + (named ? 10 : 12); }
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - (named ? 22 : 16));        // clear of the bar's round end
-                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - (named ? 10 : 12)));
+                var pages = new Control[] { rbPatients, rbInbox, rbStats, rbClave, rbScreen, rbSettings, rbHataba };
+                // on a short window the buttons move closer, so Help and the theme button stay clear of them
+                int gap = Math.Max(0, Math.Min(named ? 10 : 12, (rbTheme.Top - y - pages.Sum(b => b.Height) - rbHelp.Height) / (pages.Length + 1)));
+                foreach (var b in pages) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + gap; }
+                rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - gap));
             };
             rail.Controls.Add(railCard);
 
@@ -564,6 +570,8 @@ namespace ElhattabXRay
             BuildSettingsPage(); Program.Step("ui.settings");
             statsPage = new StatsPage(S) { OpenPatient = p => OpenPatient(p) };
             content.Controls.Add(statsPage);
+            clavePage = new AutoclavePage(S);
+            content.Controls.Add(clavePage);
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
             content.Controls.Add(BuildWarnBar());
 
@@ -574,10 +582,11 @@ namespace ElhattabXRay
 
         void RebuildUi()
         {
-            bool wasHome = onHome, wasSettings = onSettings, wasStats = onStats;
+            bool wasHome = onHome, wasSettings = onSettings, wasStats = onStats, wasClave = onClave;
             BuildUi();
             if (wasSettings) OpenSettings();
             else if (wasStats) OpenStats();
+            else if (wasClave) OpenClave();
             else if (wasHome) ShowHome(); else if (inboxSelected) OpenInbox(); else if (current != null) OpenPatient(current); else ShowHome();
             if (viewer != null && !viewer.IsDisposed) viewer.Invalidate(true);
         }
@@ -3519,8 +3528,24 @@ namespace ElhattabXRay
             statsPage.Reload();
         }
 
+        void OpenClave()
+        {
+            LeaveSettings();
+            onClave = true; onHome = false;
+            home.Visible = false; page.Visible = false; clavePage.Visible = true; clavePage.BringToFront();
+            rbPatients.Active = false; rbInbox.Active = false; rbClave.Active = true;
+            rbPatients.Invalidate(); rbInbox.Invalidate(); rbClave.Invalidate();
+            clavePage.Open();
+        }
+
         void LeaveSettings()
         {
+            if (onClave || (clavePage != null && clavePage.Visible))
+            {
+                onClave = false;
+                if (clavePage != null) clavePage.Visible = false;
+                if (rbClave != null) { rbClave.Active = false; rbClave.Invalidate(); }
+            }
             if (onStats || (statsPage != null && statsPage.Visible))
             {
                 onStats = false;

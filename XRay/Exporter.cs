@@ -102,7 +102,7 @@ namespace ElhattabXRay
             WriteVia(path, fs => enc.Save(fs));
         }
 
-        static void WriteVia(string path, Action<Stream> write)
+        internal static void WriteVia(string path, Action<Stream> write)
         {
             string tmp = path + ".part";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) write(fs);
@@ -280,7 +280,7 @@ namespace ElhattabXRay
             });
         }
 
-        static byte[] Jpeg(Bitmap b)
+        internal static byte[] Jpeg(Bitmap b)
         {
             using (var ms = new MemoryStream())
             {

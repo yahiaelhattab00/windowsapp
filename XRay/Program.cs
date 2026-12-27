@@ -40,6 +40,8 @@ namespace ElhattabXRay
             // build check: ElhattabXRay.exe --selftest-quiet <folder>  (Hataba: quiet rules, Do Not Disturb, retakes)
             if (args.Length >= 2 && args[0] == "--selftest-quiet") { Environment.Exit(Hataba.QuietSelfTest(args[1])); return; }
             if (args.Length >= 2 && args[0] == "--selftest-xo") { Environment.Exit(HatabaGames.XoSelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-autoclave <folder>  (autoclave records: reading, what to check, search, CSV and PDF)
+            if (args.Length >= 2 && args[0] == "--selftest-autoclave") { Environment.Exit(Autoclave.SelfTest(args[1], AutoclavePage.OnePdf)); return; }
             // build check: ElhattabXRay.exe --selftest-keyboard <folder>  (names typed with the wrong keyboard layout are found)
             // build check: ElhattabXRay.exe --selftest-lowdose <folder>  (low-dose clean-up and exposure reading on a made-up X-ray)
             if (args.Length >= 2 && args[0] == "--selftest-lowdose") { Environment.Exit(LowDoseCore.SelfTest(args[1])); return; }

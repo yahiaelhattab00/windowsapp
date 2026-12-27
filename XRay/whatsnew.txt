@@ -1,3 +1,6 @@
+Autoclave: a new page on the left reads the cycle records from the autoclave's USB flash. Choose the folder and see which cycles passed, failed or need a check, with temperatures, pressures, search and filters, and save them as PDF or CSV.
+Autoclave: cycles that say "Passed" without a real vacuum, too cool or held too short are marked, and so are missing and cut-off records. Nothing on the flash is changed.
+Autoclave: on a PC linked to the clinic app, the numbers of the newest cycle and of the newest failed one are sent to it, so the assistants can be told. Nothing else is sent.
 iCloud backup: each new X-ray is copied to iCloud about a minute after it is added.
 Outside the clinic: Settings > Backup > See the clinic's X-rays from iCloud. You look at any patient's X-rays, and nothing can be changed there.
 A backup folder (in iCloud or on a USB drive) chosen as KP Dental's data folder now opens as a backup, instead of an error.

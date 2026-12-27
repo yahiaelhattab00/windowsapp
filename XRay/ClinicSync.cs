@@ -846,6 +846,17 @@ namespace ElhattabXRay
             if (p.Phone2 == null) p.Phone2 = "";
         }
 
+        /// <summary>Tells the clinic app the newest autoclave cycle and the newest one that failed, so it can notify the assistants. Only these two numbers are sent.</summary>
+        public static void ReportAutoclave(int last, int bad)
+        {
+            if (!Linked || last <= 0) return;
+            Task.Run(() =>
+            {
+                try { var r = Post(new Dictionary<string, object> { { "action", "xr_autoclave" }, { "token", TokenNow() }, { "last", last }, { "bad", bad } }); if (!Ok(r)) Log.Write("Autoclave result not taken by the clinic app: " + Msg(r, "")); }
+                catch (Exception ex) { Log.Write("Autoclave result not sent to the clinic app", ex); }
+            });
+        }
+
         // ------------------------------------------------------------------ the web call
         static Dictionary<string, object> Post(Dictionary<string, object> body)
         {

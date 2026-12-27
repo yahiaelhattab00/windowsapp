@@ -75,6 +75,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 | Program | `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (Settings → "The program" → Move… can move it) |
 | Settings, logs, update files, Hataba's files | `C:\ProgramData\ElhattabXRay` (or where "Move…" put it): `settings.json` (+ `.bak`), `log.txt`, `crash.txt`, `crashes.txt`, `activity.json` (activity log, last 10 days), `recycle-bin.json`, `rollback\`, `sensor-driver\` |
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
+| Autoclave records (3.11.0+) | Read from the folder chosen on the Autoclave page (the autoclave's USB flash). Nothing is written there and no copy is kept; the folder is remembered as `AutoclaveDir` in `settings.json`. Reader, checks and reports: `XRay/Autoclave.cs`. On a linked PC the newest cycle number and the newest failed one go to the clinic app (`xr_autoclave`) |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
 | Hataba's shared brain | `<KP folder>\.elhattab\hataba\brain` (all PCs), or this PC only; trainer files in `%LOCALAPPDATA%\ElhattabXRay\trainer` |
 | Elhattab Before After | Program `%LOCALAPPDATA%\Programs\Elhattab Before After`; `draft.json` (work in progress), `photos\` (copies of added photos), `prefs.txt`, `log.txt`, `update\`, `rollback\` in `%LOCALAPPDATA%\ElhattabBeforeAfter`. Films are made with Windows' own Media Foundation |

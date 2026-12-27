@@ -116,6 +116,13 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-xo', "$pwd\xotest" -Wait -PassThru
           Get-Content xotest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "X O self-test failed ($($p.ExitCode))" }
+      - name: Self-test (autoclave records)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force clavetest | Out-Null
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-autoclave', "$pwd\clavetest" -Wait -PassThru
+          Get-Content clavetest\report.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Autoclave self-test failed ($($p.ExitCode))" }
       - name: Self-test (Hataba quiet rules)
         shell: pwsh
         run: |
