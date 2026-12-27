@@ -1,0 +1,17 @@
+2026-12-27 22:09:42 [v3.11.0] Logo refreshed for 3.11.0
+2026-12-27 22:09:44 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 22:09:44 [v3.11.0] Opening: window built after 2771 ms (data 525), shown after 2952 ms; home 1, update 3, startup 39, settings 295, look 79, data.own 108, data 0, ui.rail 189, ui.home 216, ui.patient 296, ui.settings 1394, screens 132, kplink 0, sensor 8, rest 11, shown 180
+2026-12-27 22:09:45 [v3.11.0] App started
+2026-12-27 22:09:49 [v3.11.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 22:10:20 [v3.11.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 22:10:20 [v3.11.0] Opening: window built after 346 ms (data 69), shown after 393 ms; home 1, update 3, startup 9, settings 35, look 6, data.own 15, data 0, ui.rail 29, ui.home 18, ui.patient 30, ui.settings 143, screens 39, kplink 0, sensor 8, rest 10, shown 47
+2026-12-27 22:10:20 [v3.11.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 22:10:20 [v3.11.0] App started
