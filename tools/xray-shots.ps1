@@ -54,16 +54,13 @@ function Press($name) { $r=[Windows.Automation.AutomationElement]::RootElement; 
   $e=$r.FindAll('Descendants',$c) | ?{ -not $_.Current.IsOffscreen } | select -Last 1; if (!$e) { "not found: $name" | Add-Content "$out\press.txt"; $w=[Windows.Automation.AutomationElement]::FromHandle((Get-Process ElhattabXRay|select -First 1).MainWindowHandle); $w.FindAll("Descendants",[Windows.Automation.Condition]::TrueCondition) | %{ $_.Current.Name } | ?{ $_ } | select -First 60 | Add-Content "$out\press.txt"; return }
   $b=$e.Current.BoundingRectangle; "$name $b" | Add-Content "$out\press.txt"; Click ([int]($b.X+$b.Width/2)) ([int]($b.Y+$b.Height/2)) }
 Go 's' 0 4898 $t @{ClinicToken=$tok}
-RClick 720 460; Shot 's-2-menu'; Keys '{ESC}'
-Click 720 460; Start-Sleep 2; Shot 's-3-page'
-Press 'Add to schedule'; Shot 's-4-card'
-Press 'Add to schedule'; Start-Sleep 1; Shot 's-5-after'
+Click 720 460; Start-Sleep 1; Press 'Add to schedule'; Click 1280 510; Click 1256 747; Shot 's-5-after'
 Copy-Item "$prog\clinic-sync.json" "$out\sync-after.txt"
 Press 'Add to schedule'; Shot 's-6-again'; Keys '{ESC}'
-Keys '{ESC}'; Start-Sleep 1; Click 470 460; Start-Sleep 2; Press 'Add to schedule'; Shot 's-7-booked'; Keys '{ESC}'
+Keys '{ESC}'; Start-Sleep 1; Click 470 460; Start-Sleep 1; Press 'Add to schedule'; Shot 's-7-booked'; Keys '{ESC}'
 try { Set-DisplayResolution -Width 1366 -Height 768 -Force } catch { "$_" }
 Go 'd' 1 4898 $t @{ClinicToken=$tok}
-Click 720 460; Start-Sleep 2; Shot 'd-2-page'; Press 'Add to schedule'; Shot 'd-3-card'
+Click 720 460; Start-Sleep 1; Click 601 118; Shot 'd-3-card'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 Get-Content "$prog\log.txt" -Tail 120 | Set-Content "$out\log.txt"
 if (Test-Path "$prog\crashes.txt") { Get-Content "$prog\crashes.txt" -Tail 80 | Add-Content "$out\log.txt" }
