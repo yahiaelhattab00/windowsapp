@@ -1,0 +1,21 @@
+2026-12-27 12:55:33 [v3.9.0] Logo refreshed for 3.9.0
+2026-12-27 12:55:34 [v3.9.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 12:55:35 [v3.9.0] Opening: window built after 2161 ms (data 525), shown after 2340 ms; home 1, update 4, startup 42, settings 285, look 96, data.own 97, data 0, ui.rail 133, ui.home 158, ui.patient 323, ui.settings 870, screens 129, kplink 0, sensor 9, rest 14, shown 178
+2026-12-27 12:55:35 [v3.9.0] App started
+2026-12-27 12:55:38 [v3.9.0] Clinic live: not connected (No connection could be made because the target machine actively refused it 127.0.0.1:9), trying again
+2026-12-27 12:55:40 [v3.9.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 12:55:57 [v3.9.0] Clinic sync: booking for Omar Nabil Demo on 2026-12-27 12:55 waits for the next sync
+2026-12-27 12:55:59 [v3.9.0] Clinic sync failed :: HttpRequestException: An error occurred while sending the request. (inner SocketException: No connection could be made because the target machine actively refused it 127.0.0.1:9) @ System.Net.Sockets.Socket.InternalEndConnect(IAsyncResult asyncResult) | System.Net.Sockets.Socket.EndConnect(IAsyncResult asyncResult) | System.Net.ServicePoint.ConnectSocketInternal(Boolean connectFailure, Socket s4, Socket s6, Socket& socket, IPAddress& address, ConnectSocketState state, IAsyncResult asyncResult, Exception& exception)
+2026-12-27 12:56:28 [v3.9.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-27 12:56:29 [v3.9.0] Opening: window built after 505 ms (data 107), shown after 586 ms; home 1, update 4, startup 12, settings 55, look 9, data.own 26, data 0, ui.rail 37, ui.home 30, ui.patient 48, ui.settings 221, screens 36, kplink 1, sensor 12, rest 13, shown 81
+2026-12-27 12:56:29 [v3.9.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet
+2026-12-27 12:56:29 [v3.9.0] App started
+2026-12-27 12:56:30 [v3.9.0] Clinic live: not connected (No connection could be made because the target machine actively refused it 127.0.0.1:9), trying again
