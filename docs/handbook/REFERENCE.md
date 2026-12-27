@@ -3,17 +3,17 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `5fc218f` · 2026-12-27
+Commit: `ed18edd` · 2026-12-27
 
 ## Apps and current versions
 
 | App | Folder | Version | Release tag | Download | Built by | What's new (first line) |
 |---|---|---|---|---|---|---|
 | Elhattab Before After | `BeforeAfter/` | 1.2.0 | `ba-v…` | `ElhattabBeforeAfter.zip` | `beforeafter.yml` | Elhattab Before After 1.2.0 |
-| ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
+| ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.9.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Add to schedule: a patient who is already here can go on the clinic schedule from the patient's page, or by right-clicki |
+| Elhattab X-Ray | `XRay/` | 3.10.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Date taken: right-click an X-ray to correct the day and time it was taken. The first date is kept too. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -322,6 +322,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-27 Portals: an edit that fails says so
+- 2026-12-27 X-Ray 3.10.0: correct the date an X-ray was taken, timed cases and text on an X-ray; Portals 1.10.0: edit a message
+- 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.9.0: put a patient who is already here on the clinic schedule
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.8.1: times each step of opening, to find the slow one
@@ -334,6 +337,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-26 X-Ray 3.6.0: patient changes sync within seconds
 - 2026-12-26 Merge fast sync (3.6.0); hover preview is X-Ray 3.7.0
 - 2026-12-26 X-Ray 3.8.0: Hataba's Smooth style (soft 3D look), beside the pixel ones
-- 2026-12-26 Hover preview: the small hint no longer covers it
-- 2026-12-26 X-Ray: patient changes go to the clinic app in 2 seconds and arrive at once over one live connection
-- 2026-12-26 X-Ray 3.6.0: preview of a patient and the newest X-rays after 2 seconds under the mouse
