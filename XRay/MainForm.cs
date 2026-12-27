@@ -100,6 +100,7 @@ namespace ElhattabXRay
 
         public MainForm()
         {
+            Program.Step("settings");
             Settings.Current = S;
             Chairside.S = S;
             Chairside.StateChanged += () => OnUi(ChairsideChanged);
@@ -112,16 +113,20 @@ namespace ElhattabXRay
             WindowState = FormWindowState.Maximized; KeyPreview = true;
             DoubleBuffered = true;
 
+            Program.Step("look");
             Store.Open(S.DataDir, S);
-            dataMs = Program.OpenedMs;
+            dataMs = Program.OpenedMs; Program.Step("data");
             UpdateTitle();
             BuildUi();
+            Program.Step("screens");
 
             kp = new KpLink(S);
             kp.NewXray += path => OnUi(() => OnNewXray(path));
             kp.NewKpXray += x => OnUi(() => OnKpXray(x));
             kp.StateChanged += st => OnUi(() => { if (sensor == null) ShowState(st); });
+            Program.Step("kplink");
             Guarded("Sensor", () => MakeSensor());
+            Program.Step("sensor");
             kp.Problem += msg => OnUi(() => Balloon(msg));
             Store.Changed += () => OnUi(QueueRefresh);
             // the extras: paused in safe mode (after the app closed by itself twice), so the X-rays always keep working
@@ -178,7 +183,7 @@ namespace ElhattabXRay
             thumbMenu.Opening += (s, e) => BuildThumbMenu(e);
             searchTimer.Tick += (s, e) => { searchTimer.Stop(); FillPatients(); };
 
-            builtMs = Program.OpenedMs;
+            builtMs = Program.OpenedMs; Program.Step("rest");
             Load += (s, e) => Started();
             FormClosing += Closing_;
         }
@@ -311,7 +316,9 @@ namespace ElhattabXRay
             {
                 Activity.Start();
                 Activity.Max("ms.start.window", builtMs); Activity.Max("ms.start.app", Program.OpenedMs);      // which part of a slow start is ours
-                Log.Write("Opening: window built after " + builtMs + " ms (data " + dataMs + "), shown after " + Program.OpenedMs + " ms");
+                Program.Step("shown"); Program.StepsDone();
+                foreach (var st in Program.Steps) Activity.Max("ms.open." + st.Key, st.Value);
+                Log.Write("Opening: window built after " + builtMs + " ms (data " + dataMs + "), shown after " + Program.OpenedMs + " ms; " + string.Join(", ", Program.Steps.Select(st => st.Key + " " + st.Value)));
                 try { Activity.Took("start", (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds, 15000); } catch { }
                 if (SafeStart.Level > 0) Activity.Use("safe_start");
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
@@ -551,9 +558,10 @@ namespace ElhattabXRay
             rail.Controls.Add(railCard);
 
             content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 18, 14), BackColor = Theme.Back };
-            BuildHome();
-            BuildPatientPage();
-            BuildSettingsPage();
+            Program.Step("ui.rail");
+            BuildHome(); Program.Step("ui.home");
+            BuildPatientPage(); Program.Step("ui.patient");
+            BuildSettingsPage(); Program.Step("ui.settings");
             statsPage = new StatsPage(S) { OpenPatient = p => OpenPatient(p) };
             content.Controls.Add(statsPage);
             content.Controls.Add(setPage); content.Controls.Add(page); content.Controls.Add(home);
