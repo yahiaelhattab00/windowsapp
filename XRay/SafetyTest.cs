@@ -327,6 +327,13 @@ namespace ElhattabXRay
                     using (var seen = BackupView.Picture(in4, UsbBackup.Root(cloud)))
                     using (var bv = new BackupView(snap4, UsbBackup.Root(cloud), snap4.Patients[0]))
                         check(seen != null && seen.Width == 20 && bv.Count == snap4.Images.Count(i => i.X.PatientId == "b1" && !i.X.Hidden), "iCloud: the X-rays open from the backup");
+                    try {
+                        string big = Path.Combine(root, "big.png"); using (var bb = new Bitmap(900, 1200)) { using (var g = Graphics.FromImage(bb)) using (var br = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 900, 1200), Color.Black, Color.White, 40f)) g.FillRectangle(br, 0, 0, 900, 1200); bb.Save(big, System.Drawing.Imaging.ImageFormat.Png); }
+                        File.Copy(big, Path.Combine(UsbBackup.Root(cloud), in4.File), true); in4.X.Teeth = "16 17"; in4.X.Note = "Check again in 6 months";
+                        Action<System.Windows.Forms.Form, string> shot = (f, n) => { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new Point(0, 0); f.Show(); var t = DateTime.Now; while ((DateTime.Now - t).TotalSeconds < 5) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); } using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Path.Combine(@"C:\bshots", n)); } f.Dispose(); };
+                        Directory.CreateDirectory(@"C:\bshots");
+                        shot(new BackupView(snap4, UsbBackup.Root(cloud), snap4.Patients[0]), "view.png"); shot(new RestoreForm(cloud, true), "list.png"); shot(new RestoreForm(cloud), "restore.png");
+                    } catch (Exception ex) { Directory.CreateDirectory(@"C:\bshots"); File.WriteAllText(@"C:\bshots\err.txt", ex.ToString()); }
                     check(Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).All(f => stamp.ContainsKey(f) && stamp[f] == File.GetLastWriteTimeUtc(f)), "iCloud: looking changes nothing there");
                 }
                 s.BackupDir3 = ""; s.BackupEvery = 0;
