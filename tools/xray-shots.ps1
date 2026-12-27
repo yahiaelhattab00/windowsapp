@@ -64,7 +64,7 @@ for ($n=1000;$n -lt 1700;$n++) {
   $x+="D.S.T.: $($he.ToString('HH:mm:ss'))`r`n      0.30 112.0`r`nC.E.T.: $($ce.ToString('HH:mm:ss'))`r`n----------------`r`nResult: $(if($bad){'Fault'}else{'Passed'})`r`nOperator:`r`n`r`n================`r`n    Thanks"
   [IO.File]::WriteAllText("$fl\$('{0:d5}' -f $n).TXT",$x,[Text.Encoding]::ASCII)
 }
-Go 'a' 0 4898 @{AutoclaveDir=$fl}
+Go 'a' 0 4898 $t @{AutoclaveDir=$fl;BackupLast=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')}
 Click 52 360; Start-Sleep 3; Shot 'a-2-overview'
 Click 225 137; Start-Sleep 1; Shot 'a-3-cycles'
 Click 500 194; Keys '1300-1330'; Start-Sleep 1; Click 500 330; Shot 'a-4-search'
@@ -72,7 +72,7 @@ Click 52 173; Start-Sleep 1; Shot 'a-5-home-again'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
 try { Set-DisplayResolution -Width 1366 -Height 768 -Force } catch { "$_" }
 Start-Sleep 3
-Go 'b' 1 4898 @{AutoclaveDir=$fl}
+Go 'b' 1 4898 $t @{AutoclaveDir=$fl;BackupLast=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')}
 Click 52 356; Start-Sleep 3; Shot 'b-2-overview'
 Click 225 137; Start-Sleep 1; Click 500 420; Shot 'b-3-cycles'
 Get-Process ElhattabXRay -EA SilentlyContinue | Stop-Process -Force
