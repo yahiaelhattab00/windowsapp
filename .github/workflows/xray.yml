@@ -83,6 +83,7 @@ jobs:
           Get-Content safetytest\report.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "safety self-test failed ($($p.ExitCode))" }
       - name: Keep pictures
+        if: always()
         shell: pwsh
         run: |
           Copy-Item C:\bshots shots -Recurse
