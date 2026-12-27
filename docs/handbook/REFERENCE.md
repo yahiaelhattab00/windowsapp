@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `ce4860a` · 2026-12-27
+Commit: `94698e2` · 2026-12-27
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `ce4860a` · 2026-12-27
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.10.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | iCloud backup: each new X-ray is copied to iCloud about a minute after it is added. |
+| Elhattab X-Ray | `XRay/` | 3.11.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Autoclave: a new page on the left reads the cycle records from the autoclave's USB flash. Choose the folder and see whic |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -101,6 +101,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (names typed with the wrong keyboard layout are found)
 - Self-test (low dose - a cleaned half-dose X-ray is as clean as a full one)
 - Self-test (X O - Hataba on Hard never loses)
+- Self-test (autoclave records)
 - Self-test (Hataba quiet rules)
 - Self-test (Settings - every card in a topic, the scroll bar comes and goes)
 - Self-test (patients page - the preview under the mouse)
@@ -121,6 +122,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-settings` | Settings: every card in a topic, the scroll bar comes and goes |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
+| `--selftest-autoclave` | autoclave records: reading, what to check, search, CSV and PDF |
 | `--selftest-keyboard` | names typed with the wrong keyboard layout are found |
 | `--selftest-lowdose` | low-dose clean-up and exposure reading on a made-up X-ray |
 | `--selftest-safety` | folder move, data file copies, clinic sync never wipes |
@@ -137,6 +139,8 @@ Runs on pushes to: main, 'xray-*'
 | `Activity.cs` | Activity log (2.95): counts what is used on this PC and what goes wrong, one day at a time, so the doctor's Claude can read it and suggest fixes and updates. Kept in activity.json beside the settings (the last 10 days... |
 | `Anatomy.cs` | How Hataba places an X-ray in the mouth, the way Dr. Yahia does: 1. Turned the right way (as the X-ray is shown): crowns pointing down = upper jaw, crowns up = lower jaw. 2. The main tooth is in the middle. Its distal... |
 | `Assistant.cs` | One thing the assistant found, in the X-ray file's own pixels (so it stays put when the X-ray is turned). |
+| `Autoclave.cs` | Autoclave records: reads the TXT file the autoclave (Joinchamp B23, and others that print the same record) saves on its USB flash for every cycle, checks each one, and makes the CSV and PDF reports. It only reads: not... |
+| `AutoclavePage.cs` | The Autoclave page: choose the folder on the autoclave's USB flash, see how every cycle went and what to check, search, and save it as PDF or CSV. |
 | `Avatar.cs` | Male / female for each patient. KP Dental saves "male" for everyone unless changed, so a confirmed choice (made here) wins, then KP's "female", then a guess from the first name. |
 | `BackupView.cs` | One patient's X-rays straight from a backup (iCloud, USB…), to look only: nothing in the backup or in this PC's own library is changed. A file that iCloud keeps online is fetched when its X-ray is chosen. Wheel = zoom... |
 | `Brain.cs` | Hataba's trained brain: a small image network trained on the doctor's own labelled X-rays (on Google Colab or overnight on a clinic PC). It runs offline here, shared by every PC through the KP folder. Answers: how to ... |
@@ -323,6 +327,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-27 X-Ray 3.11.0: the whole date and the third vacuum fit in the autoclave list
+- 2026-12-27 X-Ray 3.11.0: Autoclave page, reads the cycle records from the USB flash
+- 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.10.1: each new X-ray goes to iCloud at once; see them read only from iCloud on a PC outside the clinic
 - 2026-12-27 X-Ray 3.10.1: a backup folder chosen as KP's data folder opens as a backup
 - 2026-12-27 Docs: refresh generated reference
@@ -334,7 +341,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-27 X-Ray 3.8.1: times each step of opening, to find the slow one
 - 2026-12-26 Docs: refresh generated reference
 - 2026-12-26 Merge main (3.7.0); hover preview is X-Ray 3.8.0
-- 2026-12-26 Docs: refresh generated reference
-- 2026-12-26 Merge main (3.6.0); hover preview is X-Ray 3.8.0
-- 2026-12-26 Merge main (3.6.0); Smooth Hataba becomes 3.7.0
 - 2026-12-26 Docs: refresh generated reference
