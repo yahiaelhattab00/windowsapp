@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `1e27642` · 2026-12-26
+Commit: `f8f60c6` · 2026-12-27
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `1e27642` · 2026-12-26
 | ElhattabPortals | `ClinicBrowser/` | 1.9.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.8.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Patients page: rest the mouse on a patient for 2 seconds to see their details and newest X-rays without opening the file |
+| Elhattab X-Ray | `XRay/` | 3.8.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | The app now measures each step of its opening, to find what makes it slow on some PCs. |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -322,6 +322,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-27 X-Ray 3.8.1: times each step of opening, to find the slow one
+- 2026-12-26 Docs: refresh generated reference
 - 2026-12-26 Merge main (3.7.0); hover preview is X-Ray 3.8.0
 - 2026-12-26 Docs: refresh generated reference
 - 2026-12-26 Merge main (3.6.0); hover preview is X-Ray 3.8.0
@@ -335,5 +337,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-26 X-Ray 3.6.0: preview of a patient and the newest X-rays after 2 seconds under the mouse
 - 2026-12-25 Docs: refresh generated reference
 - 2026-12-25 X-Ray 3.5.0: the first right-click on an X-ray opens its menu
-- 2026-12-25 X-Ray 3.5.0: Settings self-test starts like the app does; side bar's round end stays clear
-- 2026-12-25 X-Ray 3.5.0: fixes after looking at every screen (menus, side bar edge, Settings scroll bar, hints in empty boxes, cut dates, shortcuts sheet)
