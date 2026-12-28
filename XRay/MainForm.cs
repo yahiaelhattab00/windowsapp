@@ -325,6 +325,21 @@ namespace ElhattabXRay
                 var wt = new Timer { Interval = 20000 }; wt.Tick += (s, e) => Activity.WatchWindows(); wt.Start();
                 WatchClicks();
             });
+            // Hataba's brain and what he learned are loaded behind the open window (this took most of the opening time),
+            // so they are ready for the first X-ray
+            new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(Light.On ? 60000 : 3000);
+                    var w = System.Diagnostics.Stopwatch.StartNew();
+                    bool brain = Brain.Ready, eye = Findings.Ready; long loaded = w.ElapsedMilliseconds;
+                    Assistant.ReportCard();
+                    Activity.Max("ms.warm.brain", loaded); Activity.Max("ms.warm.learned", w.ElapsedMilliseconds - loaded);
+                    Log.Write("Hataba is ready behind the window: brain " + loaded + " ms, what he learned " + (w.ElapsedMilliseconds - loaded) + " ms");
+                }
+                catch (Exception ex) { Log.Write("Hataba could not get ready", ex); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "Hataba warm-up" }.Start();
             // 2.99: the doctor's "Suggest" tab on every big window, never on the chairside screen patients see (Suggest.cs)
             Guarded("Suggest tab", () =>
             {

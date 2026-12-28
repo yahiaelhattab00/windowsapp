@@ -110,12 +110,14 @@ namespace ElhattabXRay
         // ---------------------------------------------------------------- learned models (with mirrored copies)
         class Model { public List<float[]> F = new List<float[]>(); public List<string> Y = new List<string>(); public List<int> G = new List<int>(); public double Acc; public int N; }
         static Model side, type; static int builtFrom = -1;
+        static readonly object buildGate = new object();        // Settings and the viewer may both ask, on different threads
 
-        static void Build()
+        static void Build() { lock (buildGate) BuildNow(); }
+        static void BuildNow()
         {
             var ex = Assistant.ThumbExamples();
-            if (builtFrom == ex.Count && side != null) return;
-            side = new Model(); type = new Model();
+            if (builtFrom == ex.Count && Anatomy.side != null) return;
+            Model side = new Model(), type = new Model();       // shown to the others only when ready
             int gid = 0;
             foreach (var e in ex)
             {
@@ -133,7 +135,7 @@ namespace ElhattabXRay
                 gid++;
             }
             side.Acc = Loo(side); type.Acc = Loo(type);
-            builtFrom = ex.Count;
+            Anatomy.side = side; Anatomy.type = type; builtFrom = ex.Count;
         }
 
         static double Loo(Model m)

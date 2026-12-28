@@ -503,13 +503,16 @@ namespace ElhattabXRay
 
         static Model ModelFor(string what)
         {
+            Dictionary<string, Model> set; Model m;
             lock (gate)
             {
                 if (models == null) models = new Dictionary<string, Model>();
-                Model m;
-                if (!models.TryGetValue(what, out m)) models[what] = m = Build(e => (what == "jaw" ? e.Jaw : what == "rot" ? e.Rot : e.Side) ?? "");
-                return m;
+                set = models; if (set.TryGetValue(what, out m)) return m;
             }
+            // worked out without holding the others up (it tests every X-ray he learned); when he learns meanwhile, "models" is a new set
+            m = Build(e => (what == "jaw" ? e.Jaw : what == "rot" ? e.Rot : e.Side) ?? "");
+            lock (gate) set[what] = m;
+            return m;
         }
 
         /// <summary>The online brain's answer for this X-ray, if any PC asked already.</summary>

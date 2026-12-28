@@ -84,7 +84,9 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ loading the brain (checked at most once a minute)
-        static void Look()
+        static readonly object lookGate = new object();        // the second one to ask waits until it is loaded
+        static void Look() { lock (lookGate) LookNow(); }
+        static void LookNow()
         {
             if ((DateTime.Now - lastLook).TotalSeconds < 60) return;
             lastLook = DateTime.Now;

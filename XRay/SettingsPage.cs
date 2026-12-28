@@ -142,9 +142,41 @@ namespace ElhattabXRay
             return t.Cards.Select(n => cards.FindIndex(c => c.Title.StartsWith(n))).Where(i => i >= 0).ToList();
         }
 
+        /// <summary>Rows whose text takes long to work out (Hataba's report card tests him on every X-ray he learned; lessons and labels
+        /// read the whole X-ray list). Built on the window's thread they held up opening the app by 14 to 44 seconds,
+        /// so they are worked out in the background when Settings is opened.</summary>
+        class SlowText { public Label L; public string Name; public Func<string> Text; }
+        readonly List<SlowText> slow = new List<SlowText>();
+        Action myDriveFound; static string myDrive;
+        int slowBusy; const string Waiting = "Working it out…";
+        void Slow(SetCard.Item row, string name, Func<string> text) { row.Desc.Text = Waiting; slow.Add(new SlowText { L = row.Desc, Name = name, Text = text }); }
+        void FillSlow()
+        {
+            if (System.Threading.Interlocked.Exchange(ref slowBusy, 1) == 1) return;
+            var th = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    try { myDrive = Brain.MyDrive(); } catch { }
+                    BeginInvoke((Action)(() => { if (!IsDisposed && myDriveFound != null) myDriveFound(); }));
+                    foreach (var s in slow)
+                    {
+                        var w = Stopwatch.StartNew(); string t;
+                        try { t = s.Text(); } catch (Exception ex) { Log.Write("Settings: " + s.Name + " could not be read", ex); t = "Couldn't be read just now."; }
+                        Activity.Max("ms.settings." + s.Name, w.ElapsedMilliseconds);
+                        var l = s.L; BeginInvoke((Action)(() => { if (!l.IsDisposed) l.Text = t; }));
+                    }
+                }
+                catch { }                      // the page was closed meanwhile
+                finally { System.Threading.Interlocked.Exchange(ref slowBusy, 0); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "Settings texts" };
+            th.Start();
+        }
+
         /// <summary>Called when the page is shown: refreshes things that change elsewhere.</summary>
         public void Refresh_()
         {
+            FillSlow();
             if (tAuto != null && tAuto.Checked != S.AutoFile) tAuto.Checked = S.AutoFile;
             UpdateUsed(); UpdateCalib();
             Arrange();
@@ -185,7 +217,8 @@ namespace ElhattabXRay
             var kind = new Segmented("Google Drive or a folder", "Cloudflare R2"); kind.SetQuiet(S.CopyKind == 1 ? 1 : 0); kind.Width = kind.NeededWidth();
             kind.Changed += () => { S.CopyKind = kind.Index; S.Save(); };
             cs.Row("Where the copy goes", "Google Drive: free 15 GB with your Gmail, and you can look at the X-rays at drive.google.com or in the Drive phone app. Cloudflare R2: 10 GB free, private storage only.", null, kind);
-            lCopyDir = cs.Row("Google Drive folder", PathText(S.CopyDir, Brain.MyDrive() != null ? "My Drive (" + Brain.MyDrive() + ") is used when you turn the copy on" : "Install Google Drive for desktop, or choose any folder (OneDrive, a USB disk)"), null,
+            Func<string> copyDirText = () => PathText(S.CopyDir, myDrive != null ? "My Drive (" + myDrive + ") is used when you turn the copy on" : "Install Google Drive for desktop, or choose any folder (OneDrive, a USB disk)");
+            lCopyDir = cs.Row("Google Drive folder", copyDirText(), null,
                 Buttons(Btn("Choose…", () => ChooseCopyDir(), ""), Btn("Open", () => OpenFolder(string.IsNullOrEmpty(S.CopyDir) ? "" : Path.Combine(S.CopyDir, CloudCopy.FolderName)), ""))).Desc;
             cs.Items.Last().Note = "The copy goes in a folder named \"" + CloudCopy.FolderName + "\". Keep it private: don't share it or make a link to it.";
             Func<string, string, Func<string>, Action<string>, bool, Field> r2Field = (title, hint, get, set, secret) =>
@@ -229,7 +262,7 @@ namespace ElhattabXRay
             Func<int, string> placeText = i =>
             {
                 string dir = UsbBackup.DirOf(S, i), last = UsbBackup.LastOf(S, i), note = UsbBackup.NoteOf(S, i);
-                if (dir == "") return i == 0 ? "Not chosen. Plug in a USB drive and choose it." : i == 1 ? "Not chosen. Choose a shared folder on another PC (\\\\PC\\folder)." : (Brain.MyDrive() != null ? "Not chosen. \"Use My Drive\" puts it in " + Brain.MyDrive() + "." : "Not chosen. Install Google Drive for desktop, then choose My Drive.");
+                if (dir == "") return i == 0 ? "Not chosen. Plug in a USB drive and choose it." : i == 1 ? "Not chosen. Choose a shared folder on another PC (\\\\PC\\folder)." : (myDrive != null ? "Not chosen. \"Use My Drive\" puts it in " + myDrive + "." : "Not chosen. Install Google Drive for desktop, then choose My Drive.");
                 bool same = UsbBackup.SameDrive(dir, string.IsNullOrWhiteSpace(S.KpDataDir) ? S.DataDir : S.KpDataDir);
                 return (same ? "On the same drive as the X-rays, so it is lost too if that drive breaks. Choose another drive.  ·  " : "") + dir + (last == "" ? (note != "" ? "  ·  " + note : "  ·  not backed up yet") : "  ·  last " + last + (note.StartsWith("Failed") || note.StartsWith("Couldn't") ? "  ·  " + note : "")) + (UsbBackup.InICloud(dir) && S.BackupEvery > 0 ? "  ·  each new X-ray is copied about a minute after it is added" : "");
             };
@@ -279,6 +312,7 @@ namespace ElhattabXRay
                 btns.Add(Btn("Stop using", () => { if (UsbBackup.DirOf(S, i) != "" && MessageBox.Show(this, "Stop backing up to " + UsbBackup.DirOf(S, i) + "?\n\nThe copies already there stay.", "Backup", MessageBoxButtons.OKCancel) == DialogResult.OK) setPlace(i, ""); }, ""));
                 lPlace[i] = ub.Row(UsbBackup.PlaceNames[i], placeText(i), null, Buttons(btns.ToArray())).Desc;
             }
+            myDriveFound = () => { refreshBackup(); if (string.IsNullOrEmpty(S.CopyDir)) lCopyDir.Text = copyDirText(); };
             var every = new Segmented("Off", "Every day", "Every week");
             every.SetQuiet(S.BackupEvery >= 7 ? 2 : S.BackupEvery >= 1 ? 1 : 0); every.Width = every.NeededWidth();
             every.Changed += () => { S.BackupEvery = every.Index == 2 ? 7 : every.Index; S.Save(); refreshBackup(); };
@@ -361,6 +395,7 @@ namespace ElhattabXRay
             var lHw = ca.Row("This PC in the clinic app", "Reading this PC's network cards and serial…").Desc;
             System.Threading.Tasks.Task.Run(() => ClinicSync.HwText()).ContinueWith(r => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lHw.Text = r.Result)); } catch { } });
 
+            Program.Step("set.places");
             // ---------- Orientation
             var ori = Add("Turning new X-rays");
             ori.Row("Auto-rotate new X-rays", "Turn each new X-ray by where the tooth is: upper, lower or bitewing.", Tg(S.AutoRotate, v => S.AutoRotate = v));
@@ -391,6 +426,7 @@ namespace ElhattabXRay
             // 2.89: who took each X-ray, like KP Dental's logins
             var logins = new System.Collections.Generic.List<string>();
             try { var kpl = Store.Lib as KpLibrary; if (kpl != null) logins = kpl.KnownLogins(); } catch { }
+            Program.Step("set.logins");
             var fBy = new Field(S.TakenBy ?? "", false) { Placeholder = "Automatic: " + Store.TakenByAuto(), Tag = "wide" };
             fBy.Box.TextChanged += (a, b) => { S.TakenBy = fBy.Box.Text.Trim(); S.SaveSoon(); };
             sen.Row("Taken by on this PC", "Each X-ray shows who took it. KP Dental's X-rays show the KP login that took them. X-rays this app takes on this PC show this name. Leave it empty to use the KP login last seen taking X-rays on this PC." +
@@ -566,6 +602,7 @@ namespace ElhattabXRay
             ps.Row("Keep the X-ray on screen for", null, null, mins);
             ps.Row("", null, null, Buttons(Btn("Show the Chairside screen now", () => { var o = ScreenOpen; if (o != null) o(); }, "\uE7F4")));
 
+            Program.Step("set.middle");
             // ---------- AI assistant
             var ai = hatabaCard = Add("Hataba · حطبة — your AI assistant");
             ai.Intro = "The little retro tooth in the corner. He works offline on this PC — nothing is sent anywhere — and gives hints; you decide. He stays quiet: click him for his card (what he kept for you, today's X-rays, Quiz me). A small gold dot on him means he has a note. Drag him onto an X-ray to ask about that spot. Ctrl+J (or J in the viewer) hides him.";
@@ -602,16 +639,17 @@ namespace ElhattabXRay
             snd.Changed += () => { S.HatabaSoundLevel = snd.Index; S.Save(); HatabaSound.Mood(HatabaMood.Happy); };
             ai.Row("His sounds", "Little 8-bit chirps when he talks, reacts or does a move you ask for. Soft is quieter for when a patient is in the chair. This PC only.", snd);
             ai.Row("Dark areas at root tips", "Circles a dark area just past a root filling's tip that may be a lesion or cyst.", Tg(S.AssistantLesion, v => S.AssistantLesion = v));
-            ai.Row("His trained eye 📖", Findings.Summary + " Each box is checked against his X-ray book (is it where that finding belongs, what normal anatomy looks like it there) and shown as a hint for you to confirm. ✓ makes the box one of your lessons; ✗ makes him stricter.",
-                Tg(S.AssistantModel, v => S.AssistantModel = v));
-            ai.Row("Study session (Google Colab)", "He studies your teach-pen outlines (" + Lessons.Count() + " so far; a few hundred make him useful) and the DENTEX X-rays dentists outlined (non-commercial licence; on by default, you can switch it off in the notebook). Puts Hataba_Study in your Hataba folder in Google Drive; you press Run all; his trained eye comes back by itself.", null,
-                Buttons(Btn("Prepare his study session", () => PrepareStudy(), "\uE82D"), Btn("Open his X-ray book", () => HatabaBook.Open(null, FindForm()), "\uE736")));
-            var mem = Assistant.Mem;
-            ai.Row("What it has learned", Assistant.LearnedCount + " labelled X-rays · " + (mem.Right + mem.Wrong) + " of your ✓/✗ answers", null,
-                Buttons(Btn("Forget what it learned", () => { if (MessageBox.Show(this, "The assistant forgets everything it learned from your X-rays and answers. Continue?", "AI assistant", MessageBoxButtons.OKCancel) == DialogResult.OK) Assistant.Forget(); }, "")));
+            Slow(ai.Row("His trained eye 📖", "", Tg(S.AssistantModel, v => S.AssistantModel = v)), "eye", () => Findings.Summary + " Each box is checked against his X-ray book (is it where that finding belongs, what normal anatomy looks like it there) and shown as a hint for you to confirm. ✓ makes the box one of your lessons; ✗ makes him stricter.");
+            Slow(ai.Row("Study session (Google Colab)", "", null,
+                Buttons(Btn("Prepare his study session", () => PrepareStudy(), "\uE82D"), Btn("Open his X-ray book", () => HatabaBook.Open(null, FindForm()), "\uE736"))),
+                "study", () => "He studies your teach-pen outlines (" + Lessons.Count() + " so far; a few hundred make him useful) and the DENTEX X-rays dentists outlined (non-commercial licence; on by default, you can switch it off in the notebook). Puts Hataba_Study in your Hataba folder in Google Drive; you press Run all; his trained eye comes back by itself.");
+            Slow(ai.Row("What it has learned", "", null,
+                Buttons(Btn("Forget what it learned", () => { if (MessageBox.Show(this, "The assistant forgets everything it learned from your X-rays and answers. Continue?", "AI assistant", MessageBoxButtons.OKCancel) == DialogResult.OK) Assistant.Forget(); }, ""))),
+                "learned", () => Assistant.LearnedCount + " labelled X-rays · " + (Assistant.Mem.Right + Assistant.Mem.Wrong) + " of your ✓/✗ answers");
             ai.Items.Last().Note = "Hints only — not a diagnosis. Always check the X-ray yourself.";
-            ai.Row("Report card", Assistant.ReportCard().Replace("\n", "  ·  "), null,
-                Buttons(Btn("Study all my X-rays now", () => { Assistant.StudyFast = true; StudyNow?.Invoke(); MessageBox.Show(this, "Hataba is studying every labelled or turned X-ray in the background. It takes a few minutes; keep working.", "Hataba"); }, "")));
+            Slow(ai.Row("Report card", "", null,
+                Buttons(Btn("Study all my X-rays now", () => { Assistant.StudyFast = true; StudyNow?.Invoke(); MessageBox.Show(this, "Hataba is studying every labelled or turned X-ray in the background. It takes a few minutes; keep working.", "Hataba"); }, ""))),
+                "report", () => Assistant.ReportCard().Replace("\n", "  ·  "));
             ai.Row("Learning KP's picture", Enhance.KpInfo == "" ? "He studies the pictures KP Dental already processed (40 a day in the background) so the Natural look matches KP." : Enhance.KpInfo, null);
             // online brain
             ai.Row("Online brain ☁", "Off by default. When on, Hataba can send one X-ray picture (no name, no patient details) and your question to an online AI for a written second opinion. Gemini is free (Google may use what you send to improve its products); Claude is paid and doesn't. If the one you choose is busy, he asks the next one that has a key.",
@@ -644,10 +682,12 @@ namespace ElhattabXRay
                 System.Threading.Tasks.Task.Run(() => OnlineBrain.Ask("Say hello to Dr. Yahia in one short, cheerful sentence as Hataba the tooth.", null))
                     .ContinueWith(r => BeginInvoke((Action)(() => { Cursor = Cursors.Default; MessageBox.Show(this, r.Result, "Hataba's online brain"); })));
             }, "")));
-            ai.Row("His own brain 🧠", Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + ", plus " + Math.Max(0, Brain.TrainingCount - Brain.LabelledCount) + " you turned by hand that teach him turning (he needs 60 to start; 500+ makes him good).", null,
-                Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE"), Btn("Turning lessons", () => { var t = TurnNow; if (t != null) t(); }, "\uE7AD")));
-            ai.Row("Use the graphics card", "Hataba's brain thinks on the graphics card when this PC has one that can (DirectX 12), and on the processor when it can't. His big brain needs it to stay quick. " + Brain.DeviceLine,
-                Tg(!S.HatabaCpuOnly, v => { S.HatabaCpuOnly = !v; System.Threading.Tasks.Task.Run(() => Brain.Reload()).ContinueWith(_ => { try { BeginInvoke((Action)(() => Hataba.Say(Brain.DeviceLine, HatabaMood.Think, 8))); } catch { } }); }));
+            Slow(ai.Row("His own brain 🧠", "", null,
+                Buttons(Btn("Teaching mode", () => { var t = TeachNow; if (t != null) t(); }, "\uE7BE"), Btn("Turning lessons", () => { var t = TurnNow; if (t != null) t(); }, "\uE7AD"))),
+                "brain", () => Brain.Summary + " Labelled X-rays: " + Brain.LabelledCount + ", plus " + Math.Max(0, Brain.TrainingCount - Brain.LabelledCount) + " you turned by hand that teach him turning (he needs 60 to start; 500+ makes him good).");
+            Slow(ai.Row("Use the graphics card", "",
+                Tg(!S.HatabaCpuOnly, v => { S.HatabaCpuOnly = !v; System.Threading.Tasks.Task.Run(() => Brain.Reload()).ContinueWith(_ => { try { BeginInvoke((Action)(() => Hataba.Say(Brain.DeviceLine, HatabaMood.Think, 8))); } catch { } }); })),
+                "card", () => "Hataba's brain thinks on the graphics card when this PC has one that can (DirectX 12), and on the processor when it can't. His big brain needs it to stay quick. " + Brain.DeviceLine);
             ai.Row("Train on Google Colab", "Free and fast (Google's GPU), and it makes his big brain. Puts the labelled X-rays (pictures only, no names) and the trainer in a \"Hataba\" folder in your Google Drive; you press Run all in Colab; the new brain comes back through Drive by itself."
                 + (string.IsNullOrEmpty(S.ColabDir) ? "" : " Folder: " + S.ColabDir), null,
                 Buttons(Btn("Prepare for Colab", () => PrepareColab(), "\uE753")));
@@ -822,9 +862,12 @@ namespace ElhattabXRay
                     var p = new SettingsPage(s) { Dock = DockStyle.None };
                     ok(p.cards.Count > 10, "the page is built" + (p.failed != null ? ": " + p.failed : ""));
                     p.SetBounds(0, 0, 1790, 980);
+                    ok(p.slow.Count > 0 && p.slow.All(x => x.L.Text == Waiting), "building the page (at every opening of the app) leaves the slow texts for later");
                     f.Controls.Add(p); f.Show();
                     Action wait = () => { for (int i = 0; i < 6; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(5); } };
                     wait(); p.Visible = true; p.BringToFront(); p.Refresh_(); wait();
+                    for (int i = 0; i < 400 && p.slow.Any(x => x.L.Text == Waiting); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                    ok(p.slow.All(x => x.L.Text != Waiting && !x.L.Text.StartsWith("Couldn't be read")), "opening it fills them in: " + string.Join(" | ", p.slow.Select(x => x.Name + " = " + x.L.Text)));
                     Action<string> check = what =>
                     {
                         wait();
