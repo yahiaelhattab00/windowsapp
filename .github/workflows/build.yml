@@ -58,11 +58,11 @@ jobs:
         run: |
           dotnet build ClinicBrowser/ClinicBrowser.csproj -c Release -o dist -p:Version=$env:VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          dotnet build Repair/Repair.csproj -c Release -o repair
-          Copy-Item repair\ElhattabRepair.exe dist\
+          dotnet build Repair/Repair.csproj -c Release -o repairout
+          Copy-Item repairout\ElhattabRepair.exe dist\
           Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
           # the list of program files the self-repair checks against (after this, nothing in dist may change)
-          $p = Start-Process repair\ElhattabRepair.exe -ArgumentList '--list', "$pwd\dist" -Wait -PassThru
+          $p = Start-Process repairout\ElhattabRepair.exe -ArgumentList '--list', "$pwd\dist" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'files.sha256 was not made' }
 
       - name: Check output
@@ -106,7 +106,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $p = Start-Process repair\ElhattabRepair.exe -ArgumentList '--check', "$pwd\dist" -Wait -PassThru
+          $p = Start-Process repairout\ElhattabRepair.exe -ArgumentList '--check', "$pwd\dist" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'A program file changed after files.sha256 was made' }
           Compress-Archive -Path dist\* -DestinationPath ElhattabPortals.zip -Force
           $h = (Get-FileHash ElhattabPortals.zip -Algorithm SHA256).Hash.ToLower()
