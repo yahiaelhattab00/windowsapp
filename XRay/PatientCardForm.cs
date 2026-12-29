@@ -31,10 +31,6 @@ namespace ElhattabXRay
         readonly Label title = new Label { AutoSize = true }, sub = new Label { AutoSize = true }, matchHead = new Label { AutoSize = false };
         readonly FlowLayoutPanel matches = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         readonly Panel more = new Panel();
-        /// <summary>The buttons' strip. It stays at the bottom of the card, also while the fields scroll on a small screen.</summary>
-        readonly Panel foot = new Panel();
-        bool moreOn;   // more.Visible is false until the card itself is on screen, so it can't tell while the card is being built
-        internal static Rectangle TestArea;   // self-test: a pretend screen
         readonly LinkLabel moreLink = new LinkLabel { AutoSize = true, Text = "More details  ▾" };
         readonly Pill save, cancel;
         Pill toothBtn;
@@ -42,7 +38,7 @@ namespace ElhattabXRay
         public string Teeth = "";
         readonly Timer wait = new Timer { Interval = 180 };
         bool sexTouched;
-        const int W = 820, H0 = 560, MoreH = 250, BookH = 334, FootH = 74;
+        const int W = 820, H0 = 560, MoreH = 250, BookH = 334;
         // booking in the clinic schedule (new patients, or bookOnly for one who is already here; PC linked to the clinic app; Arabic for the assistants)
         public bool Booked;
         readonly bool canBook, bookOnly;
@@ -97,7 +93,7 @@ namespace ElhattabXRay
             Controls.Add(Cap("PHONE", x + 0, y + 76)); fPhone.SetBounds(x, y + 98, lw, 42);
             y += 156;
             moreLink.Location = new Point(x + 2, y); moreLink.LinkColor = Theme.Primary == Color.White ? Theme.Accent : Theme.Primary; moreLink.ActiveLinkColor = Theme.Accent; moreLink.LinkBehavior = LinkBehavior.HoverUnderline; moreLink.Font = Theme.Bold;
-            moreLink.Click += (s, e) => ShowMore(!moreOn);
+            moreLink.Click += (s, e) => ShowMore(!more.Visible);
             canBook = (isNew || this.bookOnly) && ClinicSync.Linked;
             cBook.Location = new Point(x + 200, y - 3); cBook.Font = Theme.Bold; cBook.Visible = canBook;
             cBook.CheckedChanged += (s, e) => Relayout();
@@ -123,9 +119,7 @@ namespace ElhattabXRay
             toothBtn = Theme.Btn("Tooth: choose", (s, e) => PickTooth()); toothBtn.Glyph = "\uE8EC"; toothBtn.Height = 46; toothBtn.AutoWidth(); toothBtn.Visible = isNew;
             PlaceButtons();
 
-            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, cBook, matchHead, matches, more, book, foot });
-            foot.Controls.AddRange(new Control[] { save, cancel, toothBtn }); foot.BringToFront();
-            foot.LocationChanged += (s, e) => PinFoot();
+            Controls.AddRange(new Control[] { face, title, sub, close, fName, sex, sexHint, fAge, cBirth, dBirth, fPhone, moreLink, cBook, matchHead, matches, more, book, save, cancel, toothBtn });
             CancelButton = cancel;
 
             // values
@@ -160,11 +154,10 @@ namespace ElhattabXRay
             GuessSex(); UpdateFace(); FillMatches();
             Theme.Apply(this);
             foreach (var f in new[] { fName, fAge, fPhone, fPhone2, fAddress, fEmail, fMed, fNotes, bDet, bNotes }) { f.BackColor = Theme.Panel; f.Box.BackColor = Theme.Field; f.Box.BorderStyle = BorderStyle.None; }
-            BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; cBook.BackColor = Theme.Panel; book.BackColor = Theme.Panel; foot.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
+            BackColor = Theme.Panel; cBirth.BackColor = Theme.Panel; cBook.BackColor = Theme.Panel; book.BackColor = Theme.Panel; moreLink.BackColor = Theme.Panel; sexHint.BackColor = Theme.Panel;
             face.BackColor = Theme.Mix(Theme.Brand, Color.White, 0.05); title.ForeColor = Color.White;
             if (this.bookOnly) ShowBookOnly();
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
-            Load += (s, e) => Relayout();   // again at the monitor's own scaling
             Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
             Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
             // drag by the header
@@ -182,8 +175,7 @@ namespace ElhattabXRay
 
         void PlaceButtons()
         {
-            foot.SetBounds(1, ClientSize.Height - FootH, W - 2, FootH);   // inside the card's border line
-            const int by = FootH - 66;
+            int by = ClientSize.Height - 66;
             int sw = save.Width;
             save.Location = new Point(W - 28 - sw, by);
             cancel.Location = new Point(save.Left - 12 - cancel.Width, by);
@@ -220,7 +212,7 @@ namespace ElhattabXRay
 
         void ShowMore(bool on)
         {
-            moreOn = on; more.Visible = on;
+            more.Visible = on;
             moreLink.Text = on ? "Fewer details  ▴" : "More details  ▾";
             Relayout();
         }
@@ -228,8 +220,7 @@ namespace ElhattabXRay
         /// <summary>A patient who is already here: only the booking section. Saving books and changes nothing in the patient's details.</summary>
         void ShowBookOnly()
         {
-            moreOn = false;
-            foreach (Control c in Controls) if (c != face && c != title && c != sub && c != book && c != foot && c.Top >= 122) c.Visible = false;
+            foreach (Control c in Controls) if (c != face && c != title && c != sub && c != book && c != save && c != cancel && c != toothBtn && c.Top >= 122) c.Visible = false;
             Text = "Add to schedule"; title.Text = P.Name;
             string had = ClinicSync.AlreadyBooked(P);
             sub.Text = had != "" ? had + " This adds one more appointment." : "Choose the day and time, then Add to schedule.";
@@ -244,7 +235,7 @@ namespace ElhattabXRay
             bool booking = canBook && cBook.Checked; book.Visible = booking;
             AutoScrollPosition = new Point(0, 0);
             int y = bookOnly ? 134 : H0 - 80;
-            if (moreOn) { more.Top = (int)Math.Round(y * k); y += MoreH; }
+            if (more.Visible) { more.Top = (int)Math.Round(y * k); y += MoreH; }
             if (booking) { book.Top = (int)Math.Round(y * k); y += BookH; }
             int h = (int)Math.Round((y + 80) * k), w = (int)Math.Round(W * k);
             var wa = !TestArea.IsEmpty ? TestArea : Visible ? Screen.FromControl(this).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -253,26 +244,11 @@ namespace ElhattabXRay
             bool scroll = h > max;
             AutoScroll = scroll;
             ClientSize = new Size(scroll ? w + SystemInformation.VerticalScrollBarWidth : w, scroll ? max : h);
-            if (Visible) Top = Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height));
+            if (Visible && Top + Height > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+            int by = h - (int)Math.Round(66 * k);
+            save.Top = by; cancel.Top = by;
             if (scroll) AutoScrollMinSize = new Size(0, h); else AutoScrollMinSize = Size.Empty;
-            PinFoot();
             Invalidate();
-        }
-
-        void PinFoot()
-        {
-            int top = ClientSize.Height - foot.Height - 1;   // 1: the card's border line
-            if (foot.Top != top) foot.Top = top;
-        }
-
-        /// <summary>A field reached with Tab scrolls clear of the buttons' strip, not behind it.</summary>
-        protected override Point ScrollToControl(Control c)
-        {
-            if (!AutoScroll || foot.Contains(c)) return DisplayRectangle.Location;
-            var p = base.ScrollToControl(c);
-            int bottom = PointToClient(c.PointToScreen(new Point(0, c.Height))).Y + p.Y - DisplayRectangle.Y;
-            if (bottom > foot.Top) p.Y -= bottom - foot.Top;
-            return p;
         }
 
         /// <summary>The Arabic booking section: date and time (now), status, operations from the clinic app, details,
@@ -479,6 +455,8 @@ namespace ElhattabXRay
             DialogResult = DialogResult.OK;
         }
 
+        bool moreOn { get { return moreLink.Text.StartsWith("Fewer"); } }
+        internal static Rectangle TestArea;
         /// <summary>Self-test: on several screens and scalings, with the details closed or open, Save is really on the card and every field can be scrolled to.
         /// Made-up patients only; nothing is saved.</summary>
         public static int SelfTest(string dir)
