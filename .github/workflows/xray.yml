@@ -44,6 +44,7 @@ jobs:
       - name: Self-test (New and Edit patient - Save always there, every field reached)
         shell: pwsh
         run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-patientcard', "$pwd\cardtest" -Wait -PassThru
           Get-Content cardtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
           exit 0
