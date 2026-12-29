@@ -56,6 +56,7 @@ namespace ElhattabXRay
             Controls.Add(body); Controls.Add(note); Controls.Add(bar);
             Theme.Apply(this);
             note.ForeColor = Theme.Dim;
+            ActiveControl = no;                                         // Windows ticks a radio button that gets the focus by itself: no value may be chosen that way
         }
     }
 }
