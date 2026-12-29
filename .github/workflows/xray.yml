@@ -81,6 +81,7 @@ jobs:
           New-Item -ItemType Directory -Force safetytest | Out-Null
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-safety', "$pwd\safetytest" -Wait -PassThru
           Get-Content safetytest\report.txt -ErrorAction SilentlyContinue
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\safetytest\merge-ask.png")); for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("SHOT:" + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
           if ($p.ExitCode -ne 0) { throw "safety self-test failed ($($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         if: always()
