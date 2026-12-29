@@ -1,0 +1,125 @@
+﻿ok    light-duplicates: found 8
+ok    light-duplicates: a click on the box ticks it
+ok    light-duplicates: a click on the name chooses the row and leaves the tick
+ok    light-01-duplicates: the button "Close" is inside the window
+ok    light-01-duplicates: the button "Merge 1 ticked" is inside the window
+ok    light-recycle bin: 4 patients (4)
+ok    light-02-recycle-bin: the button "Close" is inside the window
+ok    light-02-recycle-bin: the button "Put back all" is inside the window
+ok    light-02-recycle-bin: the button "Put back" is inside the window
+ok    light-03-restore: the button "Other backup file…" is inside the window
+ok    light-03-restore: the button "Close" is inside the window
+ok    light-03-restore: the button "Bring back the whole clinic" is inside the window
+ok    light-03-restore: the button "Bring back this patient" is inside the window
+ok    light-03-restore: the button "See X-rays" is inside the window
+ok    light-04-other-clinics: the button "Close" is inside the window
+ok    light-04-other-clinics: the button "Put back ticked" is inside the window
+ok    light-04-other-clinics: the button "Choose the patient…" is inside the window
+ok    light-04-other-clinics: the button "Open the X-ray" is inside the window
+ok    light-05-sensor-shots: the button "Close" is inside the window
+ok    light-05-sensor-shots: the button "Open the folder" is inside the window
+ok    light-05-sensor-shots: the button "Put in the Inbox" is inside the window
+ok    light-05-sensor-shots: the button "Put in the open patient" is inside the window
+ok    light-chooser: typing works (demo)
+ok    light-chooser: a click chooses the third patient
+ok    light-06-choose-patient: the button "Choose" is inside the window
+ok    light-06-choose-patient: the button "Cancel" is inside the window
+ok    light-06-choose-patient: the button "New patient" is inside the window
+ok    light-07-edit-patient: the button "Save" is inside the window
+ok    light-07-edit-patient: the button "Cancel" is inside the window
+ok    light-08-new-patient: the button "Save — ready for X-ray" is inside the window
+ok    light-08-new-patient: the button "Cancel" is inside the window
+ok    light-08-new-patient: the button "Tooth: choose" is inside the window
+ok    light-booking: the date and number boxes are as tall as the others
+ok    light-booking: the arrow keys count up (2)
+ok    light-booking: the down arrow counts down (1)
+ok    light-22-booking: the button "Add to schedule" is inside the window
+ok    light-22-booking: the button "Cancel" is inside the window
+ok    light-22-booking: the button "Tooth: choose" is inside the window
+ok    light-09-find-patient: the button "Add "Sara" as a new patient" is inside the window
+ok    light-09-find-patient: the button "Cancel" is inside the window
+ok    light-merge: nothing chosen in advance (8 choices)
+ok    light-merge: a click chooses one
+ok    light-merge: Merge waits for every question
+ok    light-10-merge: the button "Merge" is inside the window
+ok    light-10-merge: the button "Skip this patient" is inside the window
+ok    light-10-merge: the button "Cancel" is inside the window
+ok    light-11-teeth: the button "OK" is inside the window
+ok    light-11-teeth: the button "Cancel" is inside the window
+ok    light-11-teeth: the button "No tooth" is inside the window
+ok    light-12-help: the button "Close" is inside the window
+ok    light-12-help: the button "Report a problem…" is inside the window
+ok    light-12-help: the button "Keyboard shortcuts" is inside the window
+ok    light-13-passcode: the button "Open" is inside the window
+ok    light-13-passcode: the button "Cancel" is inside the window
+ok    light-14-text: {ENTER} answers OK (got OK)
+ok    light-15-date: {ESC} answers Cancel (got Cancel)
+ok    light-16-case: {ESC} answers Cancel (got Cancel)
+ok    light-17-choice: {ESC} answers Cancel (got Cancel)
+ok    light-18-message: {ESC} answers Cancel (got Cancel)
+ok    light-19-message-yes-no: n answers No (got No)
+ok    light-20-message-info: {ESC} answers OK (got OK)
+ok    light-21-message-second: {ENTER} answers No (got No)
+ok    dark-duplicates: found 8
+ok    dark-duplicates: a click on the box ticks it
+ok    dark-duplicates: a click on the name chooses the row and leaves the tick
+ok    dark-01-duplicates: the button "Close" is inside the window
+ok    dark-01-duplicates: the button "Merge 1 ticked" is inside the window
+ok    dark-recycle bin: 4 patients (4)
+ok    dark-02-recycle-bin: the button "Close" is inside the window
+ok    dark-02-recycle-bin: the button "Put back all" is inside the window
+ok    dark-02-recycle-bin: the button "Put back" is inside the window
+ok    dark-03-restore: the button "Other backup file…" is inside the window
+ok    dark-03-restore: the button "Close" is inside the window
+ok    dark-03-restore: the button "Bring back the whole clinic" is inside the window
+ok    dark-03-restore: the button "Bring back this patient" is inside the window
+ok    dark-03-restore: the button "See X-rays" is inside the window
+ok    dark-04-other-clinics: the button "Close" is inside the window
+ok    dark-04-other-clinics: the button "Put back ticked" is inside the window
+ok    dark-04-other-clinics: the button "Choose the patient…" is inside the window
+ok    dark-04-other-clinics: the button "Open the X-ray" is inside the window
+ok    dark-05-sensor-shots: the button "Close" is inside the window
+ok    dark-05-sensor-shots: the button "Open the folder" is inside the window
+ok    dark-05-sensor-shots: the button "Put in the Inbox" is inside the window
+ok    dark-05-sensor-shots: the button "Put in the open patient" is inside the window
+ok    dark-chooser: typing works (demo)
+ok    dark-chooser: a click chooses the third patient
+ok    dark-06-choose-patient: the button "Choose" is inside the window
+ok    dark-06-choose-patient: the button "Cancel" is inside the window
+ok    dark-06-choose-patient: the button "New patient" is inside the window
+ok    dark-07-edit-patient: the button "Save" is inside the window
+ok    dark-07-edit-patient: the button "Cancel" is inside the window
+ok    dark-08-new-patient: the button "Save — ready for X-ray" is inside the window
+ok    dark-08-new-patient: the button "Cancel" is inside the window
+ok    dark-08-new-patient: the button "Tooth: choose" is inside the window
+ok    dark-booking: the date and number boxes are as tall as the others
+ok    dark-booking: the arrow keys count up (2)
+ok    dark-booking: the down arrow counts down (1)
+ok    dark-22-booking: the button "Add to schedule" is inside the window
+ok    dark-22-booking: the button "Cancel" is inside the window
+ok    dark-22-booking: the button "Tooth: choose" is inside the window
+ok    dark-09-find-patient: the button "Add "Sara" as a new patient" is inside the window
+ok    dark-09-find-patient: the button "Cancel" is inside the window
+ok    dark-merge: nothing chosen in advance (8 choices)
+ok    dark-merge: a click chooses one
+ok    dark-merge: Merge waits for every question
+ok    dark-10-merge: the button "Merge" is inside the window
+ok    dark-10-merge: the button "Skip this patient" is inside the window
+ok    dark-10-merge: the button "Cancel" is inside the window
+ok    dark-11-teeth: the button "OK" is inside the window
+ok    dark-11-teeth: the button "Cancel" is inside the window
+ok    dark-11-teeth: the button "No tooth" is inside the window
+ok    dark-12-help: the button "Close" is inside the window
+ok    dark-12-help: the button "Report a problem…" is inside the window
+ok    dark-12-help: the button "Keyboard shortcuts" is inside the window
+ok    dark-13-passcode: the button "Open" is inside the window
+ok    dark-13-passcode: the button "Cancel" is inside the window
+ok    dark-14-text: {ENTER} answers OK (got OK)
+ok    dark-15-date: {ESC} answers Cancel (got Cancel)
+ok    dark-16-case: {ESC} answers Cancel (got Cancel)
+ok    dark-17-choice: {ESC} answers Cancel (got Cancel)
+ok    dark-18-message: {ESC} answers Cancel (got Cancel)
+ok    dark-19-message-yes-no: n answers No (got No)
+ok    dark-20-message-info: {ESC} answers OK (got OK)
+ok    dark-21-message-second: {ENTER} answers No (got No)
+ALL OK
