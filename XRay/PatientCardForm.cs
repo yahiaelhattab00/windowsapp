@@ -245,7 +245,7 @@ namespace ElhattabXRay
             bool booking = canBook && cBook.Checked; book.Visible = booking;
             AutoScrollPosition = new Point(0, 0);
             int y = bookOnly ? 134 : H0 - 80;
-            if (moreOn) { more.Top = (int)Math.Round(y * k); y += MoreH; }
+            if (moreOn) { more.Top = (int)Math.Round((y + 6) * k); y += MoreH; }
             if (booking) { book.Top = (int)Math.Round(y * k); y += BookH; }
             int h = (int)Math.Round((y + 80) * k), w = (int)Math.Round(W * k);
             var wa = !TestArea.IsEmpty ? TestArea : Visible ? Screen.FromControl(this).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
