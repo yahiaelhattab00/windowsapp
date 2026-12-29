@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `e2a0bb5` · 2026-12-29
+Commit: `381adfb` · 2026-12-29
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `e2a0bb5` · 2026-12-29
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.13.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Merging patients: when the two copies differ, the app asks which name, phone, birth date, gender, address and email to k |
+| Elhattab X-Ray | `XRay/` | 3.14.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New look for the lists (Duplicate patients, Recycle bin, Restore, Sensor shots, choose a patient): taller rows, a clear  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -105,6 +105,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (Hataba quiet rules)
 - Self-test (Settings - every card in a topic, the scroll bar comes and goes)
 - Self-test (New and Edit patient - Save always there, every field reached)
+- Self-test (small windows and lists - buttons in sight, ticks, choices and keys work, light and dark)
 - Self-test (patients page - the preview under the mouse)
 - Self-test (compare view - Link, fit, dates)
 - Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
@@ -121,6 +122,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-compare` | Compare: Link, fit, dates, take off |
 | `--selftest-preview` | patients page: the preview under the mouse |
 | `--selftest-patientcard` | New / Edit patient: Save always there, every field reached |
+| `--selftest-windows` | the small windows and lists, light and dark: buttons, ticks, keys, pictures |
 | `--selftest-settings` | Settings: every card in a topic, the scroll bar comes and goes |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
@@ -200,6 +202,7 @@ Runs on pushes to: main, 'xray-*'
 | `MenuLook.cs` | How every right-click and drop-down menu looks: the app's own colours (dark over the X-ray viewer and Compare), roomy rows, the keyboard shortcut in its own column at the right, and Delete / Remove in red. The menus t... |
 | `MergeAsk.cs` | Asked before a merge when the copies of a patient differ: which name stays, and which phone, birth date, gender, address or email. Nothing is chosen in advance, and what isn't chosen goes to the patient's notes. |
 | `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Where the two differ the doctor chooses (MergeAsk) and the value... |
+| `MessageBox.cs` | Every message and question of the app, in the app's own look. It stands in for Windows' MessageBox (same name, same answers, same keys), and hands over to it when there is no window thread to draw on (a crash while op... |
 | `OnlineBrain.cs` | Hataba's online brain: sends one X-ray picture (no name, no patient details) and the question to Claude through the doctor's own Anthropic API key, and returns the written reading. Off unless the doctor turns it on an... |
 | `OrientFix.cs` | Hataba fixing X-rays that come in turned, upside down or mirrored — like a dental X-ray technician would. One switch stops him (Settings → Hataba, his right-click menu, or telling him "stop fixing"), and every fix he ... |
 | `Passcode.cs` | Settings are locked with the doctor's passcode. Once opened, they stay open for 10 minutes after you leave them. |
@@ -233,6 +236,8 @@ Runs on pushes to: main, 'xray-*'
 | `Updater.cs` | Updates from this repository's GitHub Releases tagged "xr-v1.2.3" (Elhattab Portals releases are tagged "v1.2.3" and are ignored). |
 | `UsbBackup.cs` | Scheduled copies to a USB drive (or any folder) that can be brought back: one patient or the whole clinic. The drive gets a folder "Elhattab X-Ray USB backup" with every X-ray file (copied once, never deleted), the ph... |
 | `ViewerForm.cs` | How far one wheel notch, one + / − press or one trackpad swipe zooms an X-ray (Settings → Images → Zoom speed). A wheel step follows the size of the scroll, so a trackpad or a smooth-scrolling mouse that sends many sm... |
+| `WinLook.cs` | The Windows 11 look of the app's small windows and lists, in the app's own colours: title bar in the window's colour, tall list rows with a rounded highlight, text boxes and drop-downs with a thin frame, drawn ticks a... |
+| `WindowsTest.cs` | Self-test of the small windows and lists (duplicates, recycle bin, restore, chooser, questions, messages): opens each one in the light and the dark theme with made-up patients, checks that the buttons can be seen and ... |
 
 ## `XRay/trainer/`
 
@@ -330,6 +335,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-29 X-Ray 3.14.0: Windows 11 look for the lists, small windows and messages
+- 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.13.0: a merge asks which name and details to keep
 - 2026-12-29 MergeAsk: no value is ticked when the window opens
 - 2026-12-29 X-Ray: a merge asks which name and details to keep, and loses nothing of either patient
@@ -343,5 +350,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-28 X-Ray 3.11.2: open the window before Hataba's brain and Settings counts are worked out
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.11.1: also report the newest autoclave cycle that passed without a vacuum
-- 2026-12-27 Docs: refresh generated reference
-- 2026-12-27 X-Ray 3.11.0: the whole date and the third vacuum fit in the autoclave list
