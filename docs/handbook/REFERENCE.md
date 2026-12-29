@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `0f6d064` · 2026-12-29
+Commit: `5ed5050` · 2026-12-29
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `0f6d064` · 2026-12-29
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.12.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Autoclave: the cycles are now saved on this PC. The full history stays without the flash, each reading adds only the new |
+| Elhattab X-Ray | `XRay/` | 3.12.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Edit patient: the Save button was hidden when the patient already had more details (address, email, notes). It now stays |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -104,6 +104,7 @@ Runs on pushes to: main, 'xray-*'
 - Self-test (autoclave records)
 - Self-test (Hataba quiet rules)
 - Self-test (Settings - every card in a topic, the scroll bar comes and goes)
+- Self-test (New and Edit patient - Save always there, every field reached)
 - Self-test (patients page - the preview under the mouse)
 - Self-test (compare view - Link, fit, dates)
 - Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
@@ -119,6 +120,7 @@ Runs on pushes to: main, 'xray-*'
 | `--selftest-levels` | writes report.txt there, exit code 0 = passed |
 | `--selftest-compare` | Compare: Link, fit, dates, take off |
 | `--selftest-preview` | patients page: the preview under the mouse |
+| `--selftest-patientcard` | New / Edit patient: Save always there, every field reached |
 | `--selftest-settings` | Settings: every card in a topic, the scroll bar comes and goes |
 | `--selftest-xo` | X O: Hataba on Hard never loses |
 | `--selftest-quiet` | Hataba: quiet rules, Do Not Disturb, retakes |
@@ -327,6 +329,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-29 X-Ray 3.12.1: Save is always visible in Edit patient (#109)
+- 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.12.0: the autoclave's records are kept on this PC, backed up, and shown in the clinic app
 - 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.11.3: read KP's logins when Settings opens, not while the app opens
@@ -340,5 +344,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.10.1: each new X-ray goes to iCloud at once; see them read only from iCloud on a PC outside the clinic
 - 2026-12-27 X-Ray 3.10.1: a backup folder chosen as KP's data folder opens as a backup
-- 2026-12-27 Docs: refresh generated reference
-- 2026-12-27 Portals: an edit that fails says so
