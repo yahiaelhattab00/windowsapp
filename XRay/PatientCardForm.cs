@@ -166,6 +166,7 @@ namespace ElhattabXRay
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
             Load += (s, e) => Relayout();   // again at the monitor's own scaling
             Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
+            Resize += (s, e) => PinFoot();
             Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
             // drag by the header
             MouseDown += (s, e) => { if (e.Button == MouseButtons.Left && e.Y < 120) drag = e.Location; };
@@ -492,6 +493,7 @@ namespace ElhattabXRay
                 var s = new Settings { DataDir = data, KpDataDir = "" };
                 Settings.Current = s; Chairside.S = s; Store.Open(data, s);
                 Theme.Use(false); Theme.SetZoom(100);
+                log.AppendLine("real screen: " + Screen.PrimaryScreen.Bounds.Size);   // Windows keeps a window about as small as the real screen
                 foreach (var screen in new[] { new Size(1920, 1040), new Size(1366, 728), new Size(1280, 680) })
                 foreach (float scale in new[] { 1f, 1.25f, 1.5f })
                 foreach (string kind in new[] { "edit, details filled", "edit, no details", "new" })
