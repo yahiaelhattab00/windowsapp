@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `1582caa` · 2026-12-28
+Commit: `8871b82` · 2026-12-29
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `1582caa` · 2026-12-28
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.11.2 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Opening is faster: Hataba's brain, his report card and the counts in Settings are no longer worked out before the window |
+| Elhattab X-Ray | `XRay/` | 3.11.3 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Opening is faster again: KP Dental's logins (Settings > Sensor > Taken by) are read when you open Settings, not before t |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -327,6 +327,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-29 X-Ray 3.11.3: read KP's logins when Settings opens, not while the app opens
+- 2026-12-28 Docs: refresh generated reference
 - 2026-12-28 X-Ray 3.11.2: open the window before Hataba's brain and Settings counts are worked out
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.11.1: also report the newest autoclave cycle that passed without a vacuum
@@ -339,6 +341,4 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 Portals: an edit that fails says so
 - 2026-12-27 X-Ray 3.10.0: correct the date an X-ray was taken, timed cases and text on an X-ray; Portals 1.10.0: edit a message
-- 2026-12-27 Docs: refresh generated reference
-- 2026-12-27 X-Ray 3.9.0: put a patient who is already here on the clinic schedule
 - 2026-12-27 Docs: refresh generated reference
