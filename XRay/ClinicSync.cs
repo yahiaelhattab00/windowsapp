@@ -359,6 +359,17 @@ namespace ElhattabXRay
             return "";
         }
 
+        /// <summary>What the doctor chose to keep in the clinic app, in this app's field names. Null = no choice came with it.</summary>
+        static Dictionary<string, string> ClinicChoice(Dictionary<string, object> o)
+        {
+            object v; var s = o.TryGetValue("set", out v) ? v as Dictionary<string, object> : null;
+            if (s == null) return null;
+            var d = new Dictionary<string, string>();
+            foreach (var k in new[] { new[] { "name", "Name" }, new[] { "phone", "Phone1" }, new[] { "dob", "BirthDate" }, new[] { "gender", "Gender" }, new[] { "address", "Address" } })
+            { string t = Str(s, k[0]); if (!string.IsNullOrWhiteSpace(t)) d[k[1]] = t; }
+            return d;
+        }
+
         /// <summary>A patient was merged into another here: the clinic app keeps its ID linked to the kept patient
         /// and never removes it there.</summary>
         public static void NoteMerge(string fromId, string intoId)
@@ -771,7 +782,7 @@ namespace ElhattabXRay
                                     if (op == "merge")
                                     {
                                         Merges.Rec rec;
-                                        int left = Merges.Merge(x, into, out rec);
+                                        int left = Merges.Merge(x, into, out rec, ClinicChoice(o));
                                         if (left > 0) ack["left"] = left;
                                         Log.Write("Clinic sync: merged " + (rec != null ? rec.FromName + " into " + rec.IntoName : x + " into " + into) + " (asked in the clinic app)");
                                     }
