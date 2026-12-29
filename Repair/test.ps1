@@ -10,7 +10,13 @@ $reg = "HKCU:\Software\Elhattab Repair\$Id"
 $name = [IO.Path]::GetFileNameWithoutExtension($Exe)
 $script:failed = 0
 function Check($what, $ok) { if ($ok) { Write-Host "PASS  $what" } else { Write-Host "FAIL  $what"; $script:failed++ } }
-function Tool([string[]]$a) { $p = if ($a) { Start-Process $tool -ArgumentList $a -PassThru -Wait } else { Start-Process $tool -PassThru -Wait }; $p.ExitCode }
+# not Start-Process -Wait: that also waits for the app the helper opens
+function Tool([string[]]$a) {
+  $p = if ($a) { Start-Process $tool -ArgumentList $a -PassThru } else { Start-Process $tool -PassThru }
+  $null = $p.Handle
+  if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'the helper did not finish in 2 minutes' }
+  $p.ExitCode
+}
 function Whole($d) { (Tool @('--check', "`"$d`"")) -eq 0 }
 function Stop-App { Get-Process $name, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
 function Blank($d) { Get-ChildItem $d -Recurse -File | Where-Object Length -gt 0 | ForEach-Object { [IO.File]::WriteAllBytes($_.FullName, [byte[]]::new($_.Length)) } }
