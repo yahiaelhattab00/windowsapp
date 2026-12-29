@@ -48,7 +48,8 @@ jobs:
               if ($LASTEXITCODE -ne 0) { $rel = $pv }
             }
           }
-          $v = if ($rel -ne '') { $rel } else { '0.0.1' }
+          # a test build carries its real version: with a lower one the app would update itself to the newest release in the middle of the tests
+          $v = if ($rel -ne '') { $rel } else { ([xml](Get-Content ClinicBrowser/ClinicBrowser.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE=$rel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
@@ -100,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item dist distcopy -Recurse
-          ./Repair/test.ps1 -Id portals -App dist -Exe ElhattabPortals.exe -OldVersion 1.10.0
+          ./Repair/test.ps1 -Id portals -App dist -Exe ElhattabPortals.exe -OldVersion 1.10.0 -Log "$env:APPDATA\ElhattabPortals\log.txt"
           Remove-Item dist -Recurse -Force; Rename-Item distcopy dist
 
       - name: Package

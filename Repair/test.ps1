@@ -1,6 +1,6 @@
 # Build check of the self-repair: program files are blanked, removed and half-updated on purpose, and must come back by themselves.
-# Run it with -Id xray or portals, -App <program folder that has run once for 20 s>, -Exe <its exe>.
-param([string]$Id, [string]$App, [string]$Exe, [string]$OldVersion = '')
+# Run it with -Log <the app's log.txt>, -Id xray or portals, -App <program folder that has run once for 20 s>, -Exe <its exe>.
+param([string]$Id, [string]$App, [string]$Exe, [string]$OldVersion = '', [string]$Log)
 $ErrorActionPreference = 'Stop'
 $App = (Resolve-Path $App).Path
 $homeDir = Join-Path $env:LOCALAPPDATA 'Elhattab Repair'
@@ -11,6 +11,8 @@ $name = [IO.Path]::GetFileNameWithoutExtension($Exe)
 $script:failed = 0
 function Check($what, $ok) { if ($ok) { Write-Host "PASS  $what" } else { Write-Host "FAIL  $what"; $script:failed++ } }
 # not Start-Process -Wait: that also waits for the app the helper opens
+function Show-Log { Get-Content "$homeDir\log.txt" -ErrorAction SilentlyContinue | Out-Host; Get-ItemProperty $reg | Out-Host }
+trap { Show-Log; break }
 function Tool([string[]]$a) {
   $p = if ($a) { Start-Process $tool -ArgumentList $a -PassThru } else { Start-Process $tool -PassThru }
   $null = $p.Handle
@@ -41,14 +43,16 @@ Check 'blanked: Windows cannot start the app any more' (-not $started)
 Tool | Out-Null
 Check 'blanked: every program file is back' (Whole $App)
 Check 'blanked: the app is open again' (Running)
-Check 'blanked: the repair is noted for the app to report' ($null -ne (Get-ItemProperty $reg).Repaired)
+for ($i = 0; $i -lt 20 -and (Get-ItemProperty $reg).Repaired; $i++) { Start-Sleep 1 }
+Check 'blanked: the app wrote down that it was repaired' (Select-String -Path $Log -Pattern 'repaired itself' -Quiet)
 Stop-App; Reset-Count
 
 # 2. one file gone, one changed
 $dll = Get-ChildItem $App -Filter *.dll | Select-Object -First 1
 Remove-Item $dll.FullName; Add-Content "$App\whatsnew.txt" 'x'
 Tool | Out-Null
-Check 'one file missing, one changed: repaired' (Whole $App)
+$ok = Whole $App; if (-not $ok) { Show-Log; Get-Process $name -ErrorAction SilentlyContinue | Out-Host }
+Check 'one file missing, one changed: repaired' $ok
 Stop-App; Reset-Count
 
 # 3. an update is copying right now: hands off
@@ -78,7 +82,7 @@ if ($OldVersion) {
   Tool | Out-Null
   Check "the clean copy is damaged too: version $OldVersion is downloaded again" ((Whole $App) -and (Get-Item "$App\$Exe").VersionInfo.ProductVersion.StartsWith($OldVersion))
   Stop-App; Reset-Count
-  Remove-Item $good -Recurse -Force; Rename-Item $keep $good
+  Remove-Item $good -Recurse -Force; Move-Item $keep $good
   Set-ItemProperty $reg -Name Version -Value $v
 }
 
@@ -90,5 +94,5 @@ Write-Host "the timer repaired it after about $($i * 10) s"
 Check 'the timer repairs it by itself' ((Running) -and (Whole $App))
 schtasks /change /tn $task /disable | Out-Host
 Stop-App; Reset-Count
-Get-Content "$homeDir\log.txt" | Out-Host
+Show-Log
 if ($script:failed) { throw "self-repair test: $($script:failed) failed" }

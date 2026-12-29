@@ -235,7 +235,7 @@ jobs:
           Remove-Item 'HKCU:\Software\Elhattab Repair', "$env:LOCALAPPDATA\Elhattab Repair" -Recurse -Force -ErrorAction SilentlyContinue
           Start-Process "$app\ElhattabXRay.exe"
           for ($i = 0; $i -lt 30 -and -not (Test-Path $kept); $i++) { Start-Sleep 2 }
-          ./Repair/test.ps1 -Id xray -App $app -Exe ElhattabXRay.exe -OldVersion 3.14.0
+          ./Repair/test.ps1 -Id xray -App $app -Exe ElhattabXRay.exe -OldVersion 3.14.0 -Log "$data\log.txt"
 
           # an update that a power cut left blank is thrown away, and the app opens as before
           function New-Update { Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$data\update" | Out-Null; Copy-Item xrnext "$data\update\new" -Recurse; Set-Content "$data\update\ready.txt" '99.0.0' -NoNewline }
