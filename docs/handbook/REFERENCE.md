@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `5ed5050` · 2026-12-29
+Commit: `e2a0bb5` · 2026-12-29
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `5ed5050` · 2026-12-29
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.12.1 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Edit patient: the Save button was hidden when the patient already had more details (address, email, notes). It now stays |
+| Elhattab X-Ray | `XRay/` | 3.13.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Merging patients: when the two copies differ, the app asks which name, phone, birth date, gender, address and email to k |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -198,7 +198,8 @@ Runs on pushes to: main, 'xray-*'
 | `LowDoseCore.cs` | The maths of the low-dose clean-up and the exposure reading (2.91). Pure: pixels in, pixels out. A shorter exposure gives the sensor fewer X-ray photons, and the picture gets grainier (quantum mottle): the grain grows... |
 | `MainForm.cs` | While the app is idle the assistant studies the doctor's labelled X-rays (low priority, a few per second). |
 | `MenuLook.cs` | How every right-click and drop-down menu looks: the app's own colours (dark over the X-ray viewer and Compare), roomy rows, the keyboard shortcut in its own column at the right, and Delete / Remove in red. The menus t... |
-| `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Each merge is written down so it can be undone. |
+| `MergeAsk.cs` | Asked before a merge when the copies of a patient differ: which name stays, and which phone, birth date, gender, address or email. Nothing is chosen in advance, and what isn't chosen goes to the patient's notes. |
+| `Merges.cs` | Merging a patient entered twice: the X-rays of one move to the other, empty details are filled from it, and the merged patient goes to Removed patients. Where the two differ the doctor chooses (MergeAsk) and the value... |
 | `OnlineBrain.cs` | Hataba's online brain: sends one X-ray picture (no name, no patient details) and the question to Claude through the doctor's own Anthropic API key, and returns the written reading. Off unless the doctor turns it on an... |
 | `OrientFix.cs` | Hataba fixing X-rays that come in turned, upside down or mirrored — like a dental X-ray technician would. One switch stops him (Settings → Hataba, his right-click menu, or telling him "stop fixing"), and every fix he ... |
 | `Passcode.cs` | Settings are locked with the doctor's passcode. Once opened, they stay open for 10 minutes after you leave them. |
@@ -329,6 +330,10 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-29 X-Ray 3.13.0: a merge asks which name and details to keep
+- 2026-12-29 MergeAsk: no value is ticked when the window opens
+- 2026-12-29 X-Ray: a merge asks which name and details to keep, and loses nothing of either patient
+- 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.12.1: Save is always visible in Edit patient (#109)
 - 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.12.0: the autoclave's records are kept on this PC, backed up, and shown in the clinic app
@@ -340,7 +345,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-27 X-Ray 3.11.1: also report the newest autoclave cycle that passed without a vacuum
 - 2026-12-27 Docs: refresh generated reference
 - 2026-12-27 X-Ray 3.11.0: the whole date and the third vacuum fit in the autoclave list
-- 2026-12-27 X-Ray 3.11.0: Autoclave page, reads the cycle records from the USB flash
-- 2026-12-27 Docs: refresh generated reference
-- 2026-12-27 X-Ray 3.10.1: each new X-ray goes to iCloud at once; see them read only from iCloud on a PC outside the clinic
-- 2026-12-27 X-Ray 3.10.1: a backup folder chosen as KP's data folder opens as a backup
