@@ -504,7 +504,7 @@ namespace ElhattabXRay
                     if (kind == "edit, details filled") { p.Address = "Test street"; p.Notes = "Test note"; }
                     using (var f = new PatientCardForm(p))
                     {
-                        f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0);
+                        f.TopMost = true; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0);
                         if (scale != 1f) f.Scale(new SizeF(scale, scale));
                         f.Show(); Application.DoEvents();
                         for (int step = 0; step < 3; step++)   // as opened, then the details link pressed twice
@@ -513,7 +513,7 @@ namespace ElhattabXRay
                             string at = screen.Width + "x" + screen.Height + " at " + (int)(scale * 100) + "%, " + kind + ", details " + (f.moreOn ? "open" : "closed") + (step == 0 ? " (as opened)" : "");
                             if (step == 0) check(f.moreOn == (kind == "edit, details filled"), at + ": the details open only when there are some");
                             check(f.Top >= 0 && f.Bottom <= screen.Height, at + ": the card is inside the screen");
-                            using (var bmp = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); bmp.Save(System.IO.Path.Combine(dir, (++n).ToString("00") + ".png")); }
+                            using (var bmp = new Bitmap(f.Width, f.Height)) { f.Refresh(); Application.DoEvents(); using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Location, Point.Empty, f.Size); bmp.Save(System.IO.Path.Combine(dir, (++n).ToString("00") + ".png")); }
                             log.AppendLine("      picture " + n.ToString("00"));
                             check(f.OnTop(f.save) && f.OnTop(f.cancel), at + ": Save and Cancel can be seen and clicked");
                             var fields = new List<Field> { f.fName, f.fAge, f.fPhone };
