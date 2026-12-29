@@ -194,7 +194,7 @@ namespace ElhattabXRay
                 var c = Parse(Encoding.GetEncoding(28591).GetString(raw));
                 if (c == null) { b.Other++; continue; }
                 c.File = files[i];
-                if (c.Number == 0) { int n; if (int.TryParse(Path.GetFileNameWithoutExtension(files[i]), out n)) c.Number = n; }
+                if (c.Number == 0) { int n; if (int.TryParse(Regex.Replace(Path.GetFileNameWithoutExtension(files[i]), "^(\\d+)-[0-9a-f]{16}$", "$1"), out n)) c.Number = n; }
                 if (!seen.Add(c.Printed)) { b.Copies++; continue; }           // the same record saved in two places
                 b.Cycles.Add(c);
             }
@@ -203,6 +203,45 @@ namespace ElhattabXRay
             b.Cycles = b.Cycles.OrderBy(c => c.Number).ThenBy(c => c.File, StringComparer.OrdinalIgnoreCase).ToList();
             LookOver(b);
             return b;
+        }
+
+        /// <summary>This PC's own log: every record ever read from the flash, as the autoclave wrote it. It is in the app's folder, so it moves and is backed up with it.</summary>
+        public static string LogDir { get { return Path.Combine(Store.DataDir, "autoclave"); } }
+
+        /// <summary>Adds the records of a folder that the log doesn't have yet, and says how many. The name holds a mark of the content, so a record is kept once
+        /// and nothing kept is ever replaced, also when the autoclave starts its numbers again.</summary>
+        public static int Keep(Book from, string log)
+        {
+            Directory.CreateDirectory(log); int added = 0;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                foreach (var c in from.Cycles)
+                {
+                    string to = Path.Combine(log, c.Number.ToString("00000", Inv) + "-" + BitConverter.ToString(sha.ComputeHash(Encoding.GetEncoding(28591).GetBytes(c.Printed)), 0, 8).Replace("-", "").ToLowerInvariant() + ".txt");
+                    if (File.Exists(to)) continue;
+                    File.Copy(c.File, to + ".part", true); File.SetAttributes(to + ".part", FileAttributes.Normal); File.Move(to + ".part", to); added++;
+                }
+            return added;
+        }
+
+        /// <summary>A saved cycle in short, for the clinic app: mark, number, date, program, result, temperatures, pressures, vacuums, what to check. Null when it isn't from the log.</summary>
+        public static object[] LogRow(Cycle c)
+        {
+            var m = Regex.Match(Path.GetFileName(c.File), @"^\d+-([0-9a-f]{16})\.txt$"); if (!m.Success) return null;
+            Func<Func<Reading, double>, string, string> range = (v, f) => c.Min == null || c.Max == null ? "" : v(c.Min).ToString(f, Inv) + " - " + v(c.Max).ToString(f, Inv);
+            return new object[] { m.Groups[1].Value, c.Number, c.ClockRan && c.Date.HasValue ? (c.Date.Value.Date + c.Start.Value).ToString("yyyy-MM-dd HH:mm", Inv) : "", c.Program, (int)c.State,
+                range(r => r.Temp, "0.0"), range(r => r.Bar, "0.00"), string.Join("  ", c.Vacuums.Select(v => v.ToString("0.00", Inv))), c.Short };
+        }
+
+        /// <summary>Copies the log's new files to a backup.</summary>
+        public static void BackUp(string log, string to)
+        {
+            if (!Directory.Exists(log)) return;
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(log, "*.txt"))
+            {
+                string t = Path.Combine(to, Path.GetFileName(f)); if (File.Exists(t)) continue;
+                File.Copy(f, t + ".part", true); File.Move(t + ".part", t);
+            }
         }
 
         static void Find(DirectoryInfo dir, List<string> files, Action<int, int> progress, Func<bool> stop, int depth)
@@ -550,6 +589,18 @@ namespace ElhattabXRay
                 ok(Read(root, (i, n) => { }, () => true) == null, "Stop stops it");
                 bool threw = false; try { Read(Path.Combine(folder, "not here"), (i, n) => { }, () => false); } catch (Exception) { threw = true; }
                 ok(threw, "a flash that isn't there is told, not read as empty");
+
+                // the log on this PC
+                string logDir = Path.Combine(folder, "log"), bak = Path.Combine(folder, "backup"); foreach (var x in new[] { logDir, bak }) if (Directory.Exists(x)) Directory.Delete(x, true);
+                Func<Book> kept = () => Read(logDir, (i, n) => { }, () => false); Func<Book, string> all = x => string.Join("|", x.Cycles.Select(c => c.Number + ":" + c.State + ":" + c.Short + ":" + c.Printed).OrderBy(t => t, StringComparer.Ordinal));
+                ok(Keep(b, logDir) == 12 && all(kept()) == all(b), "every record is saved, and reads back the same");
+                var lr = LogRow(kept().Cycles.First(c => c.Number == 102)); ok(LogRow(c1(102)) == null && lr.Length == 9 && ((string)lr[0]).Length == 16 && (int)lr[1] == 102 && (string)lr[2] == "2026-03-14 10:00" && (int)lr[4] == 1 && (string)lr[5] == "134.5 - 134.8" && (string)lr[7] == "0.00  -0.02  -0.05" && (string)lr[8] == "No vacuum", "a saved cycle in short, for the clinic app: " + string.Join(";", lr));
+                ok(Keep(b, logDir) == 0 && kept().Cycles.Count == 12, "reading the same flash again adds nothing");
+                foreach (var f in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.Delete(f);
+                put(a, "00101.TXT", Made(101, "121 1.10", "-B-SP=20mDP=5m", good, 121.2, 121.6, "Passed", null, "10:12:00", "10:32:30")); put(a, "00114.TXT", Made(114, "134 2.10", B18, good, 134.5, 134.8, "Passed")); put(a, "00115.TXT", plain.Substring(0, 60));
+                var b3 = Read(root, (i, n) => { }, () => false); int more = Keep(b3, logDir); var k = kept();
+                ok(more == b3.Cycles.Count && more >= 2 && k.Cycles.Count == 12 + more && k.Cycles.Count(c => c.Number == 101) >= 2 && b.Cycles.All(c => k.Cycles.Any(z => z.Printed == c.Printed)), "an emptied flash loses nothing, and a number used again replaces nothing");
+                BackUp(logDir, bak); BackUp(logDir, bak); ok(all(Read(bak, (i, n) => { }, () => false)) == all(k), "the backup holds the whole log and can be read back");
             }
             catch (Exception ex) { ok(false, ex.ToString()); }
             File.WriteAllLines(Path.Combine(folder, "report.txt"), log);

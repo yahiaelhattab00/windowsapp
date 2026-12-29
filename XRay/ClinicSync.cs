@@ -857,6 +857,32 @@ namespace ElhattabXRay
             });
         }
 
+        static int logBusy;
+        /// <summary>Sends the clinic app the cycles of this PC's autoclave log that it doesn't have yet (values only, not the printed record). It says first which it has, so nothing is sent twice.</summary>
+        public static void SendAutoclaveLog(List<Autoclave.Cycle> cycles)
+        {
+            if (!Linked || cycles.Count == 0) return;
+            Task.Run(() =>
+            {
+                if (Interlocked.Exchange(ref logBusy, 1) == 1) return;
+                try
+                {
+                    var r = Post(new Dictionary<string, object> { { "action", "xr_clave_log" }, { "token", TokenNow() } });
+                    if (!Ok(r) || !r.ContainsKey("have")) { Log.Write("Autoclave log not taken by the clinic app: " + Msg(r, "it is too old")); return; }
+                    var have = new HashSet<string>(((System.Collections.IEnumerable)r["have"]).Cast<object>().Select(Convert.ToString));
+                    var rows = cycles.Select(Autoclave.LogRow).Where(x => x != null && !have.Contains((string)x[0])).ToList();
+                    for (int i = 0; i < rows.Count; i += 400)
+                    {
+                        r = Post(new Dictionary<string, object> { { "action", "xr_clave_log" }, { "token", TokenNow() }, { "rows", rows.Skip(i).Take(400).ToList() } });
+                        if (!Ok(r)) { Log.Write("Autoclave log not taken by the clinic app: " + Msg(r, "")); return; }
+                    }
+                    if (rows.Count > 0) Log.Write("Autoclave log: " + rows.Count + " cycles sent to the clinic app");
+                }
+                catch (Exception ex) { Log.Write("Autoclave log not sent to the clinic app", ex); }
+                finally { Interlocked.Exchange(ref logBusy, 0); }
+            });
+        }
+
         // ------------------------------------------------------------------ the web call
         static Dictionary<string, object> Post(Dictionary<string, object> body)
         {

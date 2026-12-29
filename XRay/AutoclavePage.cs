@@ -15,6 +15,7 @@ namespace ElhattabXRay
     /// <summary>The Autoclave page: choose the folder on the autoclave's USB flash, see how every cycle went and what to check, search, and save it as PDF or CSV.</summary>
     public class AutoclavePage : Panel
     {
+        static int news;                          // how many cycles the last reading added to the log
         static Autoclave.Book book;               // kept while the program is open: a change of theme doesn't read the flash again
         static int turn;                          // the reading that counts; an older one stops by itself
         readonly Settings S;
@@ -129,13 +130,13 @@ namespace ElhattabXRay
         }
 
         // ------------------------------------------------------------------ choosing and reading the folder
-        /// <summary>Called each time the page is opened: shows what was read, or reads the last folder by itself when the flash is plugged in.</summary>
+        /// <summary>Called each time the page is opened: shows the log kept on this PC, with what is new on the flash when it is plugged in.</summary>
         public void Open()
         {
             if (book != null) { if (!shown) ShowBook(); return; }
-            if (reading || string.IsNullOrEmpty(S.AutoclaveDir)) return;
-            string dir = Where(S.AutoclaveDir);
-            if (dir != null) Read_(dir); else Say(Away);
+            if (reading) return;
+            string dir = string.IsNullOrEmpty(S.AutoclaveDir) ? null : Where(S.AutoclaveDir);
+            if (dir != null || Directory.Exists(Autoclave.LogDir)) Read_(dir); else if (!string.IsNullOrEmpty(S.AutoclaveDir)) Say(Away);
         }
 
         string Away { get { return "The flash with the last folder (" + S.AutoclaveDir + ") isn't plugged in. Plug it in and press Read again, or choose another folder."; } }
@@ -163,25 +164,48 @@ namespace ElhattabXRay
 
         void ReadAgain()
         {
-            string dir = Where(book != null ? book.Folder : S.AutoclaveDir ?? "");
+            string dir = Where(S.AutoclaveDir ?? "");
             if (dir != null) Read_(dir); else Say(Away);
         }
 
+        /// <summary>Reads the folder, adds its new records to the log on this PC and shows the whole log. No folder = only the log.</summary>
         public void Read_(string dir)
         {
+            string log = Autoclave.LogDir; Autoclave.Book flash = null; string unsaved = null; int added = 0;
             int my = ++turn;
             done = all = 0; reading = true; Buttons(); timer.Start(); Progress(); emptyCard.Invalidate();
-            Task.Run(() => Autoclave.Read(dir, (i, n) => { if (my == turn) { done = i; all = n; } }, () => my != turn)).ContinueWith(t =>
+            Task.Run(() =>
+            {
+                Action<int, int> tell = (i, n) => { if (my == turn) { done = i; all = n; } };
+                if (dir != null)
+                {
+                    try { flash = Autoclave.Read(dir, tell, () => my != turn); }
+                    catch (Exception ex) when (book == null && Directory.Exists(log)) { Log.Write("Autoclave records", ex); unsaved = "The folder couldn't be read: " + ex.Message + " The cycles saved before are shown."; }
+                    if (my != turn) return null;
+                    if (flash != null && flash.Cycles.Count == 0 && !Directory.Exists(log)) return flash;
+                    try { if (flash != null && flash.Cycles.Count > 0) added = Autoclave.Keep(flash, log); }
+                    catch (Exception ex) { Log.Write("Autoclave log", ex); unsaved = "The new cycles couldn't be saved on this PC: " + ex.Message + " They are shown from the flash."; return flash; }
+                }
+                var kept = Autoclave.Read(log, tell, () => my != turn);
+                if (kept != null && flash != null) kept.Unreadable += flash.Unreadable;
+                return kept;
+            }).ContinueWith(t =>
             {
                 if (IsDisposed || my != turn) return;
                 Ended();
                 if (t.IsFaulted) { var ex = t.Exception.GetBaseException(); Log.Write("Autoclave records", ex); Say("The folder couldn't be read: " + ex.Message); return; }
-                if (t.Result.Cycles.Count == 0) { Say("There are no autoclave records in " + dir + ". Choose the folder with the TXT files the autoclave saved."); return; }
-                book = t.Result;
-                S.AutoclaveDir = dir; S.SaveSoon();
-                Activity.Use("autoclave.read");
-                ClinicSync.ReportAutoclave(book.Last, book.Newest(c => c.State == Autoclave.State.Fault), book.Newest(Autoclave.NoVacuumPass));
+                string none = flash != null && flash.Cycles.Count == 0 ? "There are no autoclave records in " + dir + ". Choose the folder with the TXT files the autoclave saved." : null;
+                if (t.Result == null || t.Result.Cycles.Count == 0) { Say(none ?? ""); return; }
+                book = t.Result; news = added;
+                if (flash != null && none == null)
+                {
+                    S.AutoclaveDir = dir; S.SaveSoon();
+                    Activity.Use("autoclave.read");
+                    ClinicSync.ReportAutoclave(flash.Last, flash.Newest(c => c.State == Autoclave.State.Fault), flash.Newest(Autoclave.NoVacuumPass));
+                }
+                if (book.Folder == log) ClinicSync.SendAutoclaveLog(book.Cycles);
                 ShowBook();
+                if ((none ?? unsaved) != null) Say(none ?? unsaved);
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
@@ -204,14 +228,14 @@ namespace ElhattabXRay
         void Say(string text)
         {
             if (book != null) { if (text != "") MessageBox.Show(this, text, "Autoclave"); return; }
-            message.Text = text != "" ? text : "Plug the autoclave's USB flash into this PC and choose its folder. The folders inside it are read too. Nothing on the flash is changed.";
+            message.Text = text != "" ? text : "Plug the autoclave's USB flash into this PC and choose its folder. The cycles are saved on this PC, so later you can see them without the flash. Nothing on the flash is changed.";
         }
 
         void About()
         {
             if (book == null || reading) return;
             int n = tabs.Index == 1 ? list.Items.Count : book.Cycles.Count;
-            about.Text = (n == book.Cycles.Count ? n.ToString("N0") + " cycles" : n.ToString("N0") + " of " + book.Cycles.Count.ToString("N0") + " cycles") + "  ·  " + book.Folder + "  ·  read " + book.ReadAt.ToString(book.ReadAt.Date == DateTime.Today ? Settings.TimeFormat : "d MMM " + Settings.TimeFormat);
+            about.Text = (n == book.Cycles.Count ? n.ToString("N0") + " cycles" : n.ToString("N0") + " of " + book.Cycles.Count.ToString("N0") + " cycles") + (book.Folder == Autoclave.LogDir ? " saved on this PC" + (news > 0 ? ", " + news.ToString("N0") + " new" : "") : "  ·  " + book.Folder) + "  ·  read " + book.ReadAt.ToString(book.ReadAt.Date == DateTime.Today ? Settings.TimeFormat : "d MMM " + Settings.TimeFormat);
         }
 
         void ShowBook()

@@ -295,6 +295,9 @@ namespace ElhattabXRay
             try { string d = DriverBackup.CopyTo(Path.Combine(root, "sensor driver")); if (d != null) Log.Write("Sensor driver copied to the backup: " + d); }
             catch (Exception ex) { Log.Write("USB backup: sensor driver", ex); }
 
+            try { Autoclave.BackUp(Autoclave.LogDir, Path.Combine(root, "autoclave")); }
+            catch (Exception ex) { failed++; if (firstError == null) firstError = "autoclave log: " + ex.Message; Log.Write("USB backup: autoclave log", ex); }
+
             known[place] = new HashSet<string>(snap.Images.Select(i => i.X.Id));
             string name = "backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json";
             string path = Path.Combine(root, "snapshots", name);

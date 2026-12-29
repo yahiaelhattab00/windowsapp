@@ -1,3 +1,5 @@
+Autoclave: the cycles are now saved on this PC. The full history stays without the flash, each reading adds only the new cycles, and the backup includes them.
+Autoclave: on a PC linked to the clinic app, the saved cycles (number, program, result and values) can also be seen there, on a phone too: Menu > Autoclave log.
 Opening is faster again: KP Dental's logins (Settings > Sensor > Taken by) are read when you open Settings, not before the window appears.
 Opening is faster: Hataba's brain, his report card and the counts in Settings are no longer worked out before the window appears. He gets ready behind the open window, and Settings fills in his numbers a moment after you open it.
 Autoclave: the assistants are now told about a cycle that says "Passed" without a vacuum too, not only about a failed one (on a PC linked to the clinic app).
