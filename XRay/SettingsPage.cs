@@ -424,19 +424,25 @@ namespace ElhattabXRay
             tAuto = Tg(S.AutoFile, v => { S.AutoFile = v; var a = AutoChanged; if (a != null) a(); });
             sen.Row("Automatic mode", "While a patient's file is open, each new X-ray goes straight into that patient. When off it goes to the Inbox.", tAuto);
             // 2.89: who took each X-ray, like KP Dental's logins
-            var logins = new System.Collections.Generic.List<string>();
-            try { var kpl = Store.Lib as KpLibrary; if (kpl != null) logins = kpl.KnownLogins(); } catch { }
             Program.Step("set.logins");
             var fBy = new Field(S.TakenBy ?? "", false) { Placeholder = "Automatic: " + Store.TakenByAuto(), Tag = "wide" };
             fBy.Box.TextChanged += (a, b) => { S.TakenBy = fBy.Box.Text.Trim(); S.SaveSoon(); };
-            sen.Row("Taken by on this PC", "Each X-ray shows who took it. KP Dental's X-rays show the KP login that took them. X-rays this app takes on this PC show this name. Leave it empty to use the KP login last seen taking X-rays on this PC." +
-                (logins.Count > 0 ? " KP Dental's logins: " + string.Join(", ", logins) + "." : ""), null, fBy);
-            if (logins.Count > 0)
+            const string takenBy = "Each X-ray shows who took it. KP Dental's X-rays show the KP login that took them. X-rays this app takes on this PC show this name. Leave it empty to use the KP login last seen taking X-rays on this PC.";
+            var picks = Buttons(Btn("Automatic", () => fBy.Box.Text = "", "\uE895"));
+            // KP's logins are read from its whole X-ray list, which took 3 to 5 seconds of opening the app
+            Slow(sen.Row("Taken by on this PC", "", null, fBy), "logins", () =>
             {
-                var picks = logins.Take(4).Select(n => Btn(n, () => fBy.Box.Text = n, "\uE77B")).ToList();
-                picks.Add(Btn("Automatic", () => fBy.Box.Text = "", "\uE895"));
-                sen.Row("", null, null, Buttons(picks.ToArray()));
-            }
+                var kpl = Store.Lib as KpLibrary; var logins = kpl != null ? kpl.KnownLogins() : new List<string>();
+                if (logins.Count == 0) return takenBy;
+                BeginInvoke((Action)(() =>
+                {
+                    if (picks.IsDisposed || picks.Controls.Count > 1) return;
+                    int at = 0;
+                    foreach (var n in logins.Take(4)) { var name = n; var b = Btn(name, () => fBy.Box.Text = name, "\uE77B"); picks.Controls.Add(b); picks.Controls.SetChildIndex(b, at++); }
+                }));
+                return takenBy + " KP Dental's logins: " + string.Join(", ", logins) + ".";
+            });
+            sen.Row("", null, null, picks);
             sen.Row("Negative X-rays", "Turn on if X-rays from the sensor come out as negatives.", Tg(!S.SensorInvert, v => S.SensorInvert = !v));
             sen.Row("Come to the front", "Bring this window forward when an X-ray arrives.", Tg(S.BringToFront, v => S.BringToFront = v));
             var life = new Field(S.SensorLife.ToString(), false) { Width = 110 };
