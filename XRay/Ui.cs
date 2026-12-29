@@ -133,8 +133,9 @@ namespace ElhattabXRay
             else if (c is Form) { c.BackColor = Back; c.ForeColor = Text; }
             else if (!(c is Pill) && !(c is Card) && (c.BackColor == SystemColors.Control || c.BackColor == SystemColors.Window)) c.BackColor = Back;
             if (c.ForeColor == SystemColors.ControlText || c.ForeColor == SystemColors.WindowText) c.ForeColor = Text;
-            if (c is TextBox) ((TextBox)c).BorderStyle = BorderStyle.FixedSingle;
+            if (c is TextBox && !(c.Parent is UpDownBase)) ((TextBox)c).BorderStyle = BorderStyle.FixedSingle;
             foreach (Control k in c.Controls) Apply(k);
+            if (c is Form) WinLook.Dress((Form)c);
         }
 
         public static Pill Btn(string text, EventHandler click, int w = 0, bool primary = false)
@@ -175,6 +176,7 @@ namespace ElhattabXRay
         /// <summary>Drawn faint because it has nothing to do now (Pause with no case running); it still shows its hint.</summary>
         public bool Quiet { get { return quiet; } set { if (quiet == value) return; quiet = value; Invalidate(); } }
         public bool OnDark;            // used in the dark viewer panel
+        public int Corner = -1;        // round corner in pixels; -1 = fully round (the small windows use a square-ish button like Windows)
         public string Glyph;           // Segoe MDL2 Assets character shown before the text
         bool hover, down;
 
@@ -220,12 +222,12 @@ namespace ElhattabXRay
             if (Quiet && !hover) fore = Theme.Mix(fore, fill, 0.6);
             if (!Enabled) { fill = Theme.Mix(fill, bg, 0.5); fore = Theme.Mix(fore, bg, 0.5); }
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (var p = Theme.Round(r, Height / 2f))
+            using (var p = Theme.Round(r, Corner >= 0 ? Corner : Height / 2f))
             {
                 using (var b = new SolidBrush(fill)) g.FillPath(b, p);
                 if (edged) using (var pen = new Pen(Theme.Edge)) g.DrawPath(pen, p);
                 // reached with the Tab key: a ring shows which button Enter presses
-                if (Focused && ShowFocusCues) using (var ring = Theme.Round(new RectangleF(2.5f, 2.5f, Width - 5.5f, Height - 5.5f), Height / 2f - 2)) using (var pen = new Pen(Primary || Selected ? fore : OnDark ? Theme.VAccent : Theme.Accent, 1.6f)) g.DrawPath(pen, ring);
+                if (Focused && ShowFocusCues) using (var ring = Theme.Round(new RectangleF(2.5f, 2.5f, Width - 5.5f, Height - 5.5f), Corner >= 0 ? Corner - 2 : Height / 2f - 2)) using (var pen = new Pen(Primary || Selected ? fore : OnDark ? Theme.VAccent : Theme.Accent, 1.6f)) g.DrawPath(pen, ring);
             }
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis;
             if (Glyph != null)
@@ -279,6 +281,7 @@ namespace ElhattabXRay
         string[] opts = new string[0];
         int index;
         public bool OnDark;
+        public int Corner = -1;        // as Pill.Corner
         public event Action Changed;
         public Segmented(params string[] options)
         {
@@ -321,7 +324,7 @@ namespace ElhattabXRay
             g.Clear(bg);
             bool edged = !OnDark && !Theme.Dark && bg == Theme.Back;
             Color track = OnDark ? Theme.VField : edged ? Theme.Panel : Theme.Mix(Theme.Field, Theme.Text, 0.04);
-            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Corner >= 0 ? Corner : Height / 2f))
             {
                 using (var b = new SolidBrush(track)) g.FillPath(b, p);
                 if (edged) using (var pen = new Pen(Theme.Edge)) g.DrawPath(pen, p);
@@ -331,10 +334,10 @@ namespace ElhattabXRay
             {
                 bool on = i == index;
                 if (on)
-                    using (var p = Theme.Round(cells[i], cells[i].Height / 2f))
+                    using (var p = Theme.Round(cells[i], Corner >= 0 ? Corner - 2 : cells[i].Height / 2f))
                     using (var b = new SolidBrush(OnDark ? Theme.VAccent : Theme.Primary)) g.FillPath(b, p);
                 else if (i == hot)
-                    using (var p = Theme.Round(cells[i], cells[i].Height / 2f))
+                    using (var p = Theme.Round(cells[i], Corner >= 0 ? Corner - 2 : cells[i].Height / 2f))
                     using (var b = new SolidBrush(OnDark ? Theme.Mix(Theme.VField, Color.White, 0.08) : Theme.Hover)) g.FillPath(b, p);
                 Color fore = on ? (OnDark ? Theme.VBack : Theme.PrimaryText) : (OnDark ? Theme.VText : Theme.Dim);
                 TextRenderer.DrawText(g, opts[i], Font, cells[i], fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);

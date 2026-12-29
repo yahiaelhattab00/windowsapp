@@ -140,7 +140,7 @@ namespace ElhattabXRay
         {
             hereLogin = (thisPcLogin ?? "").Trim();
             Text = "X-rays from other clinics on your patients"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
-            ClientSize = new Size(980, 560); AutoScaleMode = AutoScaleMode.Dpi; MinimizeBox = false;
+            ClientSize = new Size(980, 560); AutoScaleMode = AutoScaleMode.Dpi; MinimizeBox = false; Padding = new Padding(10, 0, 10, 4);
             list.SmallImageList = pics;
             list.Columns.Add("Taken", 170); list.Columns.Add("KP login", 120); list.Columns.Add("Now on", 180); list.Columns.Add("Goes back to", 180); list.Columns.Add("Why", 300);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 54, Padding = new Padding(8) };

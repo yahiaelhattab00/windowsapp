@@ -27,7 +27,7 @@ namespace ElhattabXRay
         {
             qs = questions;
             Text = "Choose what to keep"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; MinimizeBox = false; MaximizeBox = false; ShowInTaskbar = false;
-            AutoScaleMode = AutoScaleMode.Dpi; Padding = new Padding(14);
+            AutoScaleMode = AutoScaleMode.Dpi; Padding = new Padding(18, 10, 14, 10);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
             ok = Theme.Btn("Merge", (s, e) => { DialogResult = DialogResult.OK; }, 110, true); ok.Enabled = false;
             bar.Controls.Add(ok);
@@ -43,16 +43,16 @@ namespace ElhattabXRay
                 foreach (var v in q.Values)
                 {
                     var qq = q; var vv = v;
-                    var rb = new RadioButton { Text = v.Replace("&", "&&"), AutoSize = true, MaximumSize = new Size(440, 0), Margin = new Padding(4, 2, 0, 2), Cursor = Cursors.Hand, TabStop = true };
+                    var rb = new RadioButton { Text = v.Replace("&", "&&"), AutoSize = false, Size = new Size(446, Math.Max(40, TextRenderer.MeasureText(v, Theme.UiFont, new Size(390, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 18)), Tag = "card", Margin = new Padding(0, 3, 0, 3), Cursor = Cursors.Hand, TabStop = true };
                     rb.CheckedChanged += (s, e) => { if (!rb.Checked) return; Chosen[qq.Field] = vv; ok.Enabled = qs.All(z => Chosen.ContainsKey(z.Field)); ok.Invalidate(); };
                     g.Controls.Add(rb);
                 }
-                rows += 34 + q.Values.Count * 30;
+                rows += 34 + g.Controls.OfType<RadioButton>().Sum(r => r.Height + 6);
                 body.Controls.Add(g);
             }
             // never taller than the screen: the choices scroll and the buttons stay in sight
             float k = DeviceDpi / 96f;
-            ClientSize = new Size(500, Math.Min(62 + rows + 56 + 34, (int)(Screen.FromPoint(Cursor.Position).WorkingArea.Height / k) - 60));
+            ClientSize = new Size(504, Math.Min(62 + rows + 56 + 34, (int)(Screen.FromPoint(Cursor.Position).WorkingArea.Height / k) - 60));
             Controls.Add(body); Controls.Add(note); Controls.Add(bar);
             Theme.Apply(this);
             note.ForeColor = Theme.Dim;

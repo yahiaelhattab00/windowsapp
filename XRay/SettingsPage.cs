@@ -1369,6 +1369,7 @@ namespace ElhattabXRay
     public class Field : Panel
     {
         public readonly HintBox Box;
+        public int Corner = -1;        // set in the small windows: framed like Windows' own boxes (WinLook)
         public string Placeholder { get { return Box.Hint; } set { Box.Hint = value; } }
         public Field(string text, bool multi)
         {
@@ -1394,6 +1395,7 @@ namespace ElhattabXRay
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Panel);
             if (Box == null) return;
+            if (Corner >= 0) { WinLook.Box(g, ClientRectangle, Theme.Field, Box.Focused, Enabled, Corner); return; }
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Box.Multiline ? 14 : (Height - 1) / 2f))
             {
                 using (var b = new SolidBrush(Theme.Field)) g.FillPath(b, p);

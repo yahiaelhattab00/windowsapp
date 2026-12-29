@@ -155,6 +155,7 @@ namespace ElhattabXRay
             };
             Shown += (s, e) => box.Box.Focus();
             Fill();
+            WinLook.Dress(this);
         }
 
         void Fill()
@@ -219,7 +220,7 @@ namespace ElhattabXRay
             var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
             bool on = hover || Focused;
-            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 16))
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 8))
             {
                 using (var b = new SolidBrush(on ? Theme.Mix(Theme.Panel, Theme.Accent, 0.08) : Theme.Panel)) g.FillPath(b, p);
                 using (var pen = new Pen(Strong ? Theme.Orange : on ? Theme.Accent : Theme.Border, Strong ? 1.6f : 1f)) g.DrawPath(pen, p);
@@ -240,7 +241,7 @@ namespace ElhattabXRay
             }
             TextRenderer.DrawText(g, count + " X-rays", Theme.Small, new Rectangle(Width - 170, 8, 80, 48), Theme.Dim, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             var btn = new Rectangle(Width - 80, 16, 66, 32);
-            using (var p = Theme.Round(btn, 16)) using (var b = new SolidBrush(Theme.Primary)) g.FillPath(b, p);
+            using (var p = Theme.Round(btn, 6)) using (var b = new SolidBrush(Theme.Primary)) g.FillPath(b, p);
             TextRenderer.DrawText(g, "Open", Theme.Bold, btn, Theme.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (Strong) TextRenderer.DrawText(g, "SAME?", Theme.Caps, new Rectangle(Width - 170, 4, 80, 16), Theme.Orange, TextFormatFlags.Right);
         }
@@ -264,7 +265,7 @@ namespace ElhattabXRay
                          new[] { 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38 }, sel);
             Build(child, new[] { 55, 54, 53, 52, 51, 61, 62, 63, 64, 65 },
                          new[] { 85, 84, 83, 82, 81, 71, 72, 73, 74, 75 }, sel);
-            adult.SetBounds(10, 40, 770, 120); child.SetBounds(10, 40, 770, 120);
+            adult.SetBounds(2, 40, 786, 120); child.SetBounds(2, 40, 786, 120);
             bool kid = sel.Count > 0 && sel.All(n => n / 10 >= 5);
             adult.Visible = !kid; child.Visible = kid;
 
@@ -290,7 +291,7 @@ namespace ElhattabXRay
         {
             int w = 46, h = 50, gap = 2;
             int total = upper.Length * (w + gap) + 14;
-            int x0 = (770 - total) / 2;
+            int x0 = (786 - total) / 2;
             for (int r = 0; r < 2; r++)
             {
                 var row = r == 0 ? upper : lower;
@@ -308,6 +309,7 @@ namespace ElhattabXRay
 
         static void Tint(CheckBox b)
         {
+            b.Invalidate();
             b.BackColor = b.Checked ? Theme.Accent : Theme.Panel;
             b.ForeColor = Theme.Text;
             b.FlatAppearance.BorderColor = Theme.Field;
@@ -327,7 +329,7 @@ namespace ElhattabXRay
         public PatientPicker(string title)
         {
             Text = title; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent;
-            MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(420, 480);
+            MinimizeBox = false; ShowInTaskbar = false; AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(440, 540); Padding = new Padding(12, 6, 12, 4);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 50, Padding = new Padding(8) };
             var ok = Theme.Btn("Choose", (s, e) => Pick(), 100);
             bar.Controls.Add(ok);
@@ -336,7 +338,7 @@ namespace ElhattabXRay
             {
                 using (var f = new PatientCardForm(null, q.Text)) if (f.ShowDialog(this) == DialogResult.OK) { Chosen = f.Chosen ?? f.P; DialogResult = DialogResult.OK; }
             }, 120));
-            Controls.Add(list); Controls.Add(q); Controls.Add(bar);
+            Controls.Add(list); Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 }); Controls.Add(q); Controls.Add(bar);
             q.TextChanged += (s, e) => Fill();
             list.DoubleClick += (s, e) => Pick();
             list.Format += (s, e) => { var p = e.ListItem as Patient; if (p != null) e.Value = p.Name + (p.Phone1 != "" ? "   " + p.Phone1 : ""); };

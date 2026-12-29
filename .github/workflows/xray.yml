@@ -160,6 +160,13 @@ jobs:
             cardtest/*.png
             cardtest/report.txt
           if-no-files-found: ignore
+      - name: Self-test (small windows and lists - buttons in sight, ticks, choices and keys work, light and dark)
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-windows', "$pwd\windowstest" -Wait -PassThru
+          Get-Content windowstest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "windows self-test failed ($($p.ExitCode))" }
       - name: Self-test (patients page - the preview under the mouse)
         shell: pwsh
         run: |

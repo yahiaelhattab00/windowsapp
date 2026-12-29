@@ -93,7 +93,7 @@ namespace ElhattabXRay
             sexHint.Location = new Point(x + 266, y + 33); sexHint.Font = Theme.Small; sexHint.ForeColor = Theme.Dim;
             y += 80;
             Controls.Add(Cap("AGE", x, y)); fAge.SetBounds(x, y + 22, 110, 42);
-            cBirth.Location = new Point(x + 126, y + 32); dBirth.Location = new Point(x + 230, y + 30); dBirth.Enabled = false;
+            cBirth.Location = new Point(x + 126, y + 30); dBirth.Tall = 42; dBirth.SetBounds(x + 248, y + 22, 150, 42); dBirth.Enabled = false;
             Controls.Add(Cap("PHONE", x + 0, y + 76)); fPhone.SetBounds(x, y + 98, lw, 42);
             y += 156;
             moreLink.Location = new Point(x + 2, y); moreLink.LinkColor = Theme.Primary == Color.White ? Theme.Accent : Theme.Primary; moreLink.ActiveLinkColor = Theme.Accent; moreLink.LinkBehavior = LinkBehavior.HoverUnderline; moreLink.Font = Theme.Bold;
@@ -165,9 +165,9 @@ namespace ElhattabXRay
             if (this.bookOnly) ShowBookOnly();
             Shown += (s, e) => { if (fName.Box.Text == "") fName.Box.Focus(); else { fName.Box.Focus(); fName.Box.SelectionStart = fName.Box.Text.Length; } };
             Load += (s, e) => Relayout();   // again at the monitor's own scaling
-            Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
+            Load += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 20, 20));
             Resize += (s, e) => PinFoot();
-            Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 28, 28));
+            Resize += (s, e) => Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 20, 20));
             // drag by the header
             MouseDown += (s, e) => { if (e.Button == MouseButtons.Left && e.Y < 120) drag = e.Location; };
             MouseMove += (s, e) => { if (e.Button == MouseButtons.Left && drag != Point.Empty) Location = new Point(Location.X + e.X - drag.X, Location.Y + e.Y - drag.Y); };
@@ -245,7 +245,7 @@ namespace ElhattabXRay
             bool booking = canBook && cBook.Checked; book.Visible = booking;
             AutoScrollPosition = new Point(0, 0);
             int y = bookOnly ? 134 : H0 - 80;
-            if (moreOn) { more.Top = (int)Math.Round((y + 6) * k); y += MoreH; }
+            if (moreOn) { more.Top = (int)Math.Round((y + 12) * k); y += MoreH; }
             if (booking) { book.Top = (int)Math.Round(y * k); y += BookH; }
             int h = (int)Math.Round((y + 80) * k), w = (int)Math.Round(W * k);
             var wa = !TestArea.IsEmpty ? TestArea : Visible ? Screen.FromControl(this).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -282,7 +282,7 @@ namespace ElhattabXRay
         {
             book.SetBounds(0, H0 - 74, W, BookH); book.Visible = false;
             int R = W - 32;
-            var head = new Label { Text = "موعد في جدول العيادة — بنفس بيانات المريض", Font = Theme.Bold, ForeColor = Theme.Text, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleRight, BackColor = Color.Transparent };
+            var head = new Label { Text = "موعد في جدول العيادة — بنفس بيانات المريض", Font = Theme.Bold, ForeColor = Theme.Text, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
             head.SetBounds(32, 2, W - 64, 26); book.Controls.Add(head);
             var now = DateTime.Now;
             bDate.Value = now.Date; bTime.Value = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
@@ -322,7 +322,7 @@ namespace ElhattabXRay
 
         Label RCap(string t, int right, int y, int w)
         {
-            var l = new Label { Text = t, Font = Theme.Bold, ForeColor = Theme.Dim, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleRight, BackColor = Color.Transparent };
+            var l = new Label { Text = t, Font = Theme.Bold, ForeColor = Theme.Dim, AutoSize = false, RightToLeft = RightToLeft.Yes, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
             l.SetBounds(right - w, y, w, 20); return l;
         }
 

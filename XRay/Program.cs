@@ -36,6 +36,8 @@ namespace ElhattabXRay
             if (args.Length >= 2 && args[0] == "--selftest-preview") { Environment.Exit(HoverPreview.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-patientcard <folder>  (New / Edit patient: Save always there, every field reached)
             if (args.Length >= 2 && args[0] == "--selftest-patientcard") { Environment.Exit(PatientCardForm.SelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-windows <folder>  (the small windows and lists, light and dark: buttons, ticks, keys, pictures)
+            if (args.Length >= 2 && args[0] == "--selftest-windows") { Environment.Exit(WindowsTest.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-settings <folder>  (Settings: every card in a topic, the scroll bar comes and goes)
             if (args.Length >= 2 && args[0] == "--selftest-settings") { Environment.Exit(SettingsPage.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-xo <folder>  (X O: Hataba on Hard never loses)

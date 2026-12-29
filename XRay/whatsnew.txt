@@ -1,3 +1,5 @@
+New look for the lists (Duplicate patients, Recycle bin, Restore, Sensor shots, choose a patient): taller rows, a clear highlight, and columns that fill the window.
+New look for the small windows, like Windows 11: Edit patient, the merge questions, date and text questions, the teeth chart, and every message. They follow the dark theme too. Everything works as before.
 Merging patients: when the two copies differ, the app asks which name, phone, birth date, gender, address and email to keep.
 Merging patients: nothing is lost. The other phone goes to the second phone box, medical history is joined, and what you don't keep is written in the notes. Undo merge puts it all back.
 Edit patient: the Save button was hidden when the patient already had more details (address, email, notes). It now stays at the bottom of the window, on small screens too.

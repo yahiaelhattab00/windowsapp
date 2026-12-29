@@ -384,7 +384,7 @@ namespace ElhattabXRay
         {
             current = currentPatient; attach = attachShot;
             Text = "Sensor shots"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
-            ClientSize = new Size(760, 520); AutoScaleMode = AutoScaleMode.Dpi; MinimizeBox = false;
+            ClientSize = new Size(760, 520); AutoScaleMode = AutoScaleMode.Dpi; MinimizeBox = false; Padding = new Padding(10, 0, 10, 4);
             list.SmallImageList = pics;
             list.Columns.Add("Taken", 190); list.Columns.Add("Where it is", 330); list.Columns.Add("File", 200);
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44 };

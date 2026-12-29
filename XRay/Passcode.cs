@@ -70,10 +70,11 @@ namespace ElhattabXRay
             box = new TextBox { Location = new Point(64, 60), Width = 190, UseSystemPasswordChar = true, MaxLength = 8, Font = new Font("Segoe UI", 16f), TextAlign = HorizontalAlignment.Center };
             box.KeyPress += (s, e) => { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
             hint = new Label { AutoSize = true, Location = new Point(64, 104), ForeColor = Theme.Red, Font = Theme.Small };
-            var ok = new Button { Text = "Open", DialogResult = DialogResult.OK, Location = new Point(136, 128), Width = 80, FlatStyle = FlatStyle.System };
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(224, 128), Width = 80, FlatStyle = FlatStyle.System };
+            var ok = new Pill { Text = "Open", Primary = true, DialogResult = DialogResult.OK, Location = new Point(124, 126), Size = new Size(86, 32) };
+            var cancel = new Pill { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(218, 126), Size = new Size(86, 32) };
             AcceptButton = ok; CancelButton = cancel;
             Controls.AddRange(new Control[] { lock_, l, box, hint, ok, cancel });
+            WinLook.Dress(this);
             Shown += (s, e) => box.Focus();
         }
 
