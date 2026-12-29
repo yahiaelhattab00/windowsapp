@@ -137,6 +137,21 @@ jobs:
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-settings', "$pwd\settingstest" -Wait -PassThru
           Get-Content settingstest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "settings self-test failed ($($p.ExitCode))" }
+      - name: Self-test (New and Edit patient - Save always there, every field reached)
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-patientcard', "$pwd\cardtest" -Wait -PassThru
+          Get-Content cardtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "patient card self-test failed ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: patientcard-selftest
+          path: |
+            cardtest/*.png
+            cardtest/report.txt
+          if-no-files-found: ignore
       - name: Self-test (patients page - the preview under the mouse)
         shell: pwsh
         run: |
