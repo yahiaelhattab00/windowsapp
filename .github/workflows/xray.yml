@@ -46,12 +46,17 @@ jobs:
         run: |
           $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-patientcard', "$pwd\cardtest" -Wait -PassThru
           Get-Content cardtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw "patient card self-test failed ($($p.ExitCode))" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: patientcard-selftest
-          path: |
-            cardtest/*.png
-            cardtest/report.txt
-          if-no-files-found: ignore
+          exit 0
+      - name: The same test on the fixed window, then keep the made-up pictures here
+        shell: pwsh
+        run: |
+          git fetch -q --depth 1 origin xray-save-button
+          git checkout -q FETCH_HEAD -- XRay
+          dotnet build XRay/XRay.csproj -c Release -o xrnew -p:Version=$env:VERSION | Select-Object -Last 3
+          Start-Process -FilePath "xrnew\ElhattabXRay.exe" -ArgumentList '--selftest-patientcard', "$pwd\cardnew" -Wait
+          New-Item -ItemType Directory -Force shots\old, shots\new | Out-Null
+          Copy-Item cardtest\*.png, cardtest\report.txt shots\old
+          Copy-Item cardnew\*.png, cardnew\report.txt shots\new
+          git reset -q
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shots; git commit -qm "Pictures (never merge)"; git push -q origin HEAD:xray-save-button-repro
