@@ -6,6 +6,7 @@ on:
     paths:
       - 'XRay/**'
       - 'XRaySensor/**'
+      - 'Repair/**'
       - '.github/workflows/xray.yml'
   workflow_dispatch:
 
@@ -40,6 +41,12 @@ jobs:
           dotnet build XRaySensor/XRaySensor.csproj -c Release -o xrsensor -p:Version=$env:VERSION
           Copy-Item xrsensor\ElhattabSensor.exe, xrsensor\ElhattabSensor.exe.config xrdist\ -ErrorAction SilentlyContinue
           Copy-Item xrsensor\ElhattabSensor.exe xrdist\
+          dotnet build Repair/Repair.csproj -c Release -o xrrepair
+          Copy-Item xrrepair\ElhattabRepair.exe xrdist\
+          Remove-Item xrdist\*.pdb -ErrorAction SilentlyContinue
+          # the list of program files the self-repair checks against (after this, nothing in xrdist may change)
+          $p = Start-Process xrrepair\ElhattabRepair.exe -ArgumentList '--list', "$pwd\xrdist" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path xrdist\files.sha256)) { throw 'files.sha256 was not made' }
 
       - name: Self-test (faint 16-bit X-rays come out clear)
         shell: pwsh
@@ -218,6 +225,45 @@ jobs:
           if (-not (Select-String -Path "$data\log.txt" -Pattern 'Light mode on' -Quiet)) { throw "Light mode did not turn on for a slow PC" }
           Remove-Item "$data\starting.txt","$data\crashes.txt" -ErrorAction SilentlyContinue
 
+      - name: Self-repair test (blanked, missing and half-updated program files come back by themselves)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'ElhattabXRay'
+          # an Arabic Windows user name is in the app's own path
+          $app = Join-Path $PWD 'عيادة\xrapp'; New-Item -ItemType Directory -Force (Split-Path $app) | Out-Null; Copy-Item xrdist $app -Recurse
+          $kept = "$env:LOCALAPPDATA\Elhattab Repair\xray\good"
+          Remove-Item 'HKCU:\Software\Elhattab Repair', "$env:LOCALAPPDATA\Elhattab Repair" -Recurse -Force -ErrorAction SilentlyContinue
+          Start-Process "$app\ElhattabXRay.exe"
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $kept); $i++) { Start-Sleep 2 }
+          ./Repair/test.ps1 -Id xray -App $app -Exe ElhattabXRay.exe -OldVersion 3.14.0
+
+          # an update that a power cut left blank is thrown away, and the app opens as before
+          function New-Update { Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$data\update" | Out-Null; Copy-Item xrnext "$data\update\new" -Recurse; Set-Content "$data\update\ready.txt" '99.0.0' -NoNewline }
+          function Ver { (Get-Item "$app\ElhattabXRay.exe").VersionInfo.ProductVersion.Split('+')[0] }
+          function Stop-App { Get-Process ElhattabXRay, ElhattabSensor -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
+          dotnet build XRay/XRay.csproj -c Release -o xrnext -p:Version=99.0.0 | Select-Object -Last 2
+          Copy-Item xrdist\ElhattabSensor.exe, xrdist\ElhattabRepair.exe xrnext\
+          Start-Process xrrepair\ElhattabRepair.exe -ArgumentList '--list', "$pwd\xrnext" -Wait
+          $was = Ver
+          New-Update
+          [IO.File]::WriteAllBytes("$data\update\new\ElhattabXRay.exe", [byte[]]::new(1000000))
+          Start-Process "$app\ElhattabXRay.exe"; Start-Sleep 20
+          $ok = (Ver) -eq $was -and @(Get-Process ElhattabXRay -ErrorAction SilentlyContinue).Count -gt 0
+          Write-Host "a blank update is not installed and the app is open: $ok"; if (-not $ok) { throw 'A blank update was installed' }
+          Stop-App
+          # a good one goes in, whole, and becomes the new clean copy
+          New-Update
+          Start-Process "$app\ElhattabXRay.exe"
+          for ($i = 0; $i -lt 45; $i++) { Start-Sleep 2; $g = Get-Item "$kept\ElhattabXRay.exe" -ErrorAction SilentlyContinue; if ($g -and $g.VersionInfo.ProductVersion.StartsWith('99.')) { break } }
+          $c = (Start-Process xrrepair\ElhattabRepair.exe -ArgumentList '--check', "`"$app`"" -Wait -PassThru).ExitCode
+          $copy = (Get-Item "$kept\ElhattabXRay.exe").VersionInfo.ProductVersion
+          Write-Host "after the update: version $(Ver), check $c, clean copy $copy"
+          Get-Content "$data\log.txt" -Tail 30 | Write-Host
+          if ((Ver) -ne '99.0.0' -or $c -ne 0 -or -not $copy.StartsWith('99.0.0')) { throw 'The update did not go in whole' }
+          Stop-App
+          Remove-Item "$data\update","$data\rollback" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item 'HKCU:\Software\Elhattab Repair' -Recurse -Force
+
       - name: Update test (an old copy downloads the newest release and installs it at its next start)
         shell: pwsh
         run: |
@@ -252,14 +298,15 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem xrdist | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll','ElhattabSensor.exe','QRCoder.dll','onnxruntime.dll','DirectML.dll','Microsoft.ML.OnnxRuntime.dll','trainer\train.py','trainer\setup-trainer.ps1','trainer\Hataba_Colab.ipynb') {
+          foreach ($f in 'ElhattabXRay.exe','Install.cmd','Uninstall.cmd','whatsnew.txt','e_sqlite3.dll','Microsoft.Data.Sqlite.dll','ElhattabSensor.exe','ElhattabRepair.exe','files.sha256','QRCoder.dll','onnxruntime.dll','DirectML.dll','Microsoft.ML.OnnxRuntime.dll','trainer\train.py','trainer\setup-trainer.ps1','trainer\Hataba_Colab.ipynb') {
             if (-not (Test-Path "xrdist\$f")) { throw "Missing $f in build output" }
           }
 
       - name: Package
         shell: pwsh
         run: |
-          Remove-Item xrdist\*.pdb -ErrorAction SilentlyContinue
+          $p = Start-Process xrrepair\ElhattabRepair.exe -ArgumentList '--check', "$pwd\xrdist" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'A program file changed after files.sha256 was made' }
           Compress-Archive -Path xrdist\* -DestinationPath ElhattabXRay.zip -Force
           $h = (Get-FileHash ElhattabXRay.zip -Algorithm SHA256).Hash.ToLower()
           "$h  ElhattabXRay.zip" | Out-File -FilePath ElhattabXRay.zip.sha256 -Encoding ascii -NoNewline

@@ -1,3 +1,5 @@
+Self-repair: if a power cut or a fault damages the program, it is repaired and opened again by itself within a few minutes. Only program files are replaced, never X-rays or patients.
+Updates are checked on the disk before and after they are installed, so a power cut can't leave a broken one behind.
 New look for the lists (Duplicate patients, Recycle bin, Restore, Sensor shots, choose a patient): taller rows, a clear highlight, and columns that fill the window.
 New look for the small windows, like Windows 11: Edit patient, the merge questions, date and text questions, the teeth chart, and every message. They follow the dark theme too. Everything works as before.
 Merging patients: when the two copies differ, the app asks which name, phone, birth date, gender, address and email to keep.

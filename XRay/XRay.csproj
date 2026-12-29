@@ -8,7 +8,7 @@
     <AssemblyName>ElhattabXRay</AssemblyName>
     <RootNamespace>ElhattabXRay</RootNamespace>
     <Product>Elhattab X-Ray</Product>
-    <Version>3.14.0</Version>
+    <Version>3.15.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -48,6 +48,10 @@
     <Content Include="whatsnew.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="icons-license.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="trainer\train.py;trainer\setup-trainer.ps1;trainer\Hataba_Colab.ipynb;trainer\study.py;trainer\Hataba_Study.ipynb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Repair\RepairKit.cs" Link="RepairKit.cs" />
   </ItemGroup>
 
 </Project>

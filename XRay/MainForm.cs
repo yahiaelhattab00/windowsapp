@@ -437,7 +437,7 @@ namespace ElhattabXRay
             Activated += (s, e) => { if ((DateTime.Now - lastCheck).TotalSeconds > 60) CheckUpdate(false); };
             updTimer.Start();
             var healthy = new Timer { Interval = 8000 };
-            healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); SafeStart.Healthy(); };   // still running after 8 seconds = the update is good
+            healthy.Tick += (s, e) => { healthy.Stop(); healthy.Dispose(); Updater.MarkHealthy(); SafeStart.Healthy(); Updater.SelfRepair(); };   // still running after 8 seconds = the update is good
             healthy.Start();
             var first = new Timer { Interval = 3000 };
             first.Tick += (s, e) => { first.Stop(); first.Dispose(); CheckUpdate(false); };

@@ -64,6 +64,13 @@ then `python tools/hataba-smooth/bake.py <renders> XRay/assets/hataba`. A new ou
 never downloads that version again. To stop a bad version reaching more PCs, delete its Release on GitHub (Releases page).
 PCs never go down a version on their own: fix or `git revert` the change and release a **higher** version.
 
+**Self-repair (X-Ray 3.15+, Portals 1.11+).** A power cut just after an update can leave the new files blank, so the exe can't start.
+`ElhattabRepair.exe` (`Repair/`) lives outside the program folders, runs at sign-in and every 2 minutes (scheduled task "Elhattab Repair <user>"),
+checks the program files against `files.sha256` (made by the build) and puts damaged ones back from its clean copy, or from the same
+version's Release when that copy is damaged too. It never touches X-rays, patients or settings, waits while the app is open, and stops after
+3 repairs a day. Nothing may change a file named in `files.sha256` after the build or while the app runs (`Repair/test.ps1` checks it).
+A change in `Repair/` needs a higher `<Version>` there and a new version of both apps.
+
 **First install on a PC:** Releases → newest release of the app → download the zip → extract → `Install.cmd`.
 X-Ray installs per user in `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (no admin) and starts with Windows.
 KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
@@ -74,6 +81,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 |---|---|
 | Program | `%LOCALAPPDATA%\Programs\Elhattab X-Ray` (Settings → "The program" → Move… can move it) |
 | Settings, logs, update files, Hataba's files | `C:\ProgramData\ElhattabXRay` (or where "Move…" put it): `settings.json` (+ `.bak`), `log.txt`, `crash.txt`, `crashes.txt`, `activity.json` (activity log, last 10 days), `recycle-bin.json`, `rollback\`, `sensor-driver\` |
+| Self-repair (X-Ray and Portals) | `%LOCALAPPDATA%\Elhattab Repair`: `ElhattabRepair.exe`, `log.txt`, `xray\good` and `portals\good` (clean copies). Registry `HKCU\Software\Elhattab Repair` |
 | X-rays and photos ("This app's folder") | Chosen in Settings → Folders. Holds `kp-backup\` (copies of KP's database) and "Sensor driver backup" |
 | Autoclave records (3.11.0+) | Read from the folder chosen on the Autoclave page (the autoclave's USB flash). Nothing is written there. From 3.12.0 each new record is kept once in `autoclave\` in the app's data folder (never replaced or deleted), and the page shows that log; backups copy it to `autoclave\`. To restore on a new PC: Autoclave > Choose folder > `autoclave` in the backup. The flash's folder is remembered as `AutoclaveDir` in `settings.json`. Reader, checks and reports: `XRay/Autoclave.cs`. On a linked PC the newest cycle number, the newest failed one and (3.11.1+) the newest one passed without a vacuum go to the clinic app (`xr_autoclave`), and from 3.12.0 the cycles it doesn't have yet (`xr_clave_log`) |
 | KP Dental's data | KP's data folder (Settings → "KP Dental's data folder"): `sqlite\ypb.db` and `patients\` |
@@ -88,6 +96,7 @@ KP Sensor Helper needs one "Yes" (it runs as admin because KP Dental does).
 |---|---|
 | X-Ray opens in "safe start" (extras paused) | It crashed twice early. Details in `crash.txt`. Fix the cause and release a new version (a new version starts afresh), or press "Turn everything back on". |
 | A new version won't start | It goes back by itself after 3 failed starts. Read `log.txt` / `crash.txt`, fix, release a higher version. |
+| Windows says the exe is "corrupted and unreadable" | Wait 2 to 3 minutes: it is repaired and opened by itself (`%LOCALAPPDATA%\Elhattab Repair\log.txt`). Older versions: download the zip from Releases and run `Install.cmd`. If it keeps happening, check the PC's power and disk. |
 | No X-rays arrive from the sensor | Settings → Sensor: "Who uses the sensor", "Sensor driver" (Check now / Restore… from the driver backup), "Sensor shots" lists every picture of the last 60 days even if it never reached a patient. |
 | Orange line at the top of X-Ray (2.96+) | "Not on the disk yet": the disk is full or another program holds the file; free space, press Try again, and don't close the app (changes are in memory until then). "KP Dental's patients can't be reached": turn on the clinic server PC / check the network; it reconnects by itself. "Only … left on drive": free space on that drive. |
 | Library looks empty | Settings → Folders: check "KP Dental's data folder" and "This app's folder" still point to the right drive. `settings.json.bak` is the last good settings file. |

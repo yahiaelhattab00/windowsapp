@@ -73,7 +73,9 @@ namespace ElhattabXRay
                 tries++;
                 File.WriteAllText(RBTries, tries.ToString());
                 if (tries < 4) return false;          // 2 normal starts, then a safe start (extras paused), then go back
-                if (!File.Exists(Path.Combine(RBBackup, "ElhattabXRay.exe"))) { File.Delete(RBPending); return false; }
+                // a power cut can leave this copy blank: then the clean copy kept for self-repair (the last version that ran well) is used
+                string back = ElhattabRepair.RepairKit.Usable(RBBackup, "ElhattabXRay.exe") ? RBBackup : ElhattabRepair.RepairKit.Good("xray");
+                if (back == null) { File.Delete(RBPending); return false; }
                 File.WriteAllText(RBBlocked, pv.ToString());
                 File.Delete(RBPending); File.Delete(RBTries);
                 try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
@@ -81,10 +83,12 @@ namespace ElhattabXRay
                 try { File.WriteAllText(Path.Combine(RB, "went-back.txt"), pv.ToString()); } catch { }
                 string bat = Path.Combine(RB, "rollback.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabXRay.exe");
+                ElhattabRepair.RepairKit.Busy("xray");
                 File.WriteAllText(bat,
-                    "@echo off\r\nchcp 65001 >nul\r\ntaskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
-                    "xcopy \"" + RBBackup + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
+                    "@echo off\r\nchcp 65001 >nul\r\ntaskkill /IM ElhattabSensor.exe /F >nul 2>&1\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\ndel \"" + ListFile + "\" >nul 2>&1\r\n" +
+                    "xcopy \"" + back + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
                     "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" +
+                    ElhattabRepair.RepairKit.SettleLines(AppDir, "wait", 15) +
                     "start \"\" \"" + exe + "\"\r\n");
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;
@@ -105,10 +109,20 @@ namespace ElhattabXRay
             catch { return null; }
         }
 
+        static string ListFile { get { return Path.Combine(AppDir, ElhattabRepair.RepairKit.ListName); } }
+
         /// <summary>The new version started fine: stop counting.</summary>
         public static void MarkHealthy()
         {
             try { if (File.Exists(RBPending)) File.Delete(RBPending); if (File.Exists(RBTries)) File.Delete(RBTries); } catch { }
+        }
+
+        /// <summary>Keeps the repair helper and a clean copy of this version ready, and notes a repair it made (Repair/).</summary>
+        public static void SelfRepair()
+        {
+            string fixedNow = ElhattabRepair.RepairKit.TakeRepaired("xray");
+            if (fixedNow != null) { Log.Write("The app was damaged and repaired itself: " + fixedNow); Activity.Error("self-repair", fixedNow); }
+            ElhattabRepair.RepairKit.Care("xray", AppDir, CurrentText, s => Log.Write(s));
         }
 
         public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); } }
@@ -267,6 +281,7 @@ namespace ElhattabXRay
                     string zip = Path.Combine(Root, "update.zip");
                     File.WriteAllBytes(zip, data);
                     ZipFile.ExtractToDirectory(zip, NewDir);
+                    ElhattabRepair.RepairKit.Flush(NewDir);          // really on the disk before it counts as downloaded
                     File.Delete(zip);
                     return true;
                 }).ConfigureAwait(false);
@@ -289,6 +304,12 @@ namespace ElhattabXRay
             try
             {
                 if (PendingVersion() == null) return false;
+                if (!ElhattabRepair.RepairKit.Usable(NewDir, "ElhattabXRay.exe"))
+                {
+                    Log.Write("The downloaded update is damaged (a power cut?): it is downloaded again");
+                    Directory.Delete(Root, true);
+                    return false;
+                }
                 try
                 {
                     // keep a copy of the working version for rollback (a second try of the same update keeps the first, clean copy)
@@ -315,17 +336,20 @@ namespace ElhattabXRay
                     ":wait\r\n" +
                     "ping 127.0.0.1 -n 2 >nul\r\n" +
                     "set /a tries+=1\r\n" +
+                    "del \"" + ListFile + "\" >nul 2>&1\r\n" +          // half-copied files are never taken for a whole program
                     "xcopy \"" + NewDir + "\\*\" \"" + AppDir + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
                     "if not errorlevel 1 goto copied\r\n" +
                     "if %tries% LSS 30 goto wait\r\n" +
                     "echo %date% %time% >> \"" + FailedFile + "\"\r\n" +
                     "goto open\r\n" +
                     ":copied\r\n" +
+                    ElhattabRepair.RepairKit.SettleLines(AppDir, "wait", 30) +
                     "rd /s /q \"" + NewDir + "\" >nul 2>&1\r\n" +
                     "del \"" + Marker + "\" >nul 2>&1\r\n" +
                     "del \"" + FailedFile + "\" >nul 2>&1\r\n" +
                     ":open\r\n" +
                     "start \"\" \"" + exe + "\"\r\n";
+                ElhattabRepair.RepairKit.Busy("xray");
                 File.WriteAllText(bat, script);
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;

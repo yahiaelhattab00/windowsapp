@@ -57,14 +57,17 @@ namespace ElhattabPortals
                 tries++;
                 File.WriteAllText(RBTries, tries.ToString());
                 if (tries < 3) return false;
-                if (!File.Exists(Path.Combine(RBBackup, "ElhattabPortals.exe"))) { File.Delete(RBPending); return false; }
+                // a power cut can leave this copy blank: then the clean copy kept for self-repair (the last version that ran well) is used
+                string back = ElhattabRepair.RepairKit.Usable(RBBackup, "ElhattabPortals.exe") ? RBBackup : ElhattabRepair.RepairKit.Good("portals");
+                if (back == null) { File.Delete(RBPending); return false; }
 
                 File.WriteAllText(RBBlocked, pv.ToString());                     // do not download this version again
                 File.Delete(RBPending); File.Delete(RBTries);
                 try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
                 string bat = Path.Combine(RB, "rollback.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabPortals.exe");
-                File.WriteAllText(bat, SwapScript(RBBackup, AppDir, "", exe));
+                ElhattabRepair.RepairKit.Busy("portals");
+                File.WriteAllText(bat, SwapScript(back, AppDir, "", exe));
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 return true;
             }
@@ -76,8 +79,9 @@ namespace ElhattabPortals
         public static string SwapScript(string from, string to, string after, string exe)
         {
             return "@echo off\r\nchcp 65001 >nul\r\nset tries=0\r\n:wait\r\nping 127.0.0.1 -n 2 >nul\r\nset /a tries+=1\r\n" +
+                "del \"" + Path.Combine(to, ElhattabRepair.RepairKit.ListName) + "\" >nul 2>&1\r\n" +          // half-copied files are never taken for a whole program
                 "xcopy \"" + from + "\\*\" \"" + to + "\\\" /E /Y /I /Q >nul 2>&1\r\n" +
-                "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" + after +
+                "if errorlevel 1 if %tries% LSS 15 goto wait\r\n" + ElhattabRepair.RepairKit.SettleLines(to, "wait", 15) + after +
                 "start \"\" \"" + exe + "\"\r\n";
         }
 
@@ -85,6 +89,14 @@ namespace ElhattabPortals
         public static void MarkHealthy()
         {
             try { if (File.Exists(RBPending)) File.Delete(RBPending); if (File.Exists(RBTries)) File.Delete(RBTries); } catch { }
+        }
+
+        /// <summary>Keeps the repair helper and a clean copy of this version ready, and notes a repair it made (Repair/).</summary>
+        public static void SelfRepair()
+        {
+            string fixedNow = ElhattabRepair.RepairKit.TakeRepaired("portals");
+            if (fixedNow != null) { Log.Write("The app was damaged and repaired itself: " + fixedNow); Activity.Error("self-repair", fixedNow); }
+            ElhattabRepair.RepairKit.Care("portals", AppDir, CurrentText, s => Log.Write(s));
         }
 
         public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); } }
@@ -164,6 +176,7 @@ namespace ElhattabPortals
 
                 File.WriteAllBytes(zip, data);
                 ZipFile.ExtractToDirectory(zip, NewDir);
+                ElhattabRepair.RepairKit.Flush(NewDir);          // really on the disk before it counts as downloaded
                 File.Delete(zip);
                 if (!File.Exists(Path.Combine(NewDir, "ElhattabPortals.exe"))) { Directory.Delete(Root, true); return new Result { State = "error", Msg = "The update file was incomplete and was ignored." }; }
                 File.WriteAllText(Marker, v.ToString());
@@ -181,6 +194,12 @@ namespace ElhattabPortals
             try
             {
                 if (PendingVersion() == null) return false;
+                if (!ElhattabRepair.RepairKit.Usable(NewDir, "ElhattabPortals.exe"))
+                {
+                    Log.Write("The downloaded update is damaged (a power cut?): it is downloaded again");
+                    Directory.Delete(Root, true);
+                    return false;
+                }
                 try
                 {
                     if (Directory.Exists(RB)) Directory.Delete(RB, true);       // keep a copy of the working version for rollback
@@ -191,6 +210,7 @@ namespace ElhattabPortals
                 catch { }
                 string bat = Path.Combine(Root, "apply.cmd");
                 string exe = Path.Combine(AppDir, "ElhattabPortals.exe");
+                ElhattabRepair.RepairKit.Busy("portals");
                 File.WriteAllText(bat, SwapScript(NewDir, AppDir,
                     "rd /s /q \"" + NewDir + "\" >nul 2>&1\r\n" +
                     "del \"" + Marker + "\" >nul 2>&1\r\n", exe));

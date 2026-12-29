@@ -1,3 +1,4 @@
+Self-repair: if a power cut or a fault damages the program, it is repaired and opened again by itself within a few minutes.
 Messages: you can now edit a message after sending it. The Doctor can edit any message.
 WhatsApp is now inside this app. WhatsApp buttons open the chat here with the message written, not in the browser.
 The first time, scan the code with the clinic's phone: WhatsApp > Linked devices > Link a device.

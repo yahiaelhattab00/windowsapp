@@ -236,7 +236,7 @@ namespace ElhattabPortals
             StartBoardTimer();
             WarmWa();
             var ok = new System.Windows.Forms.Timer { Interval = 8000 };
-            ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); };      // still running after 8 seconds = the update is good
+            ok.Tick += (s2, e2) => { ok.Stop(); Updater.MarkHealthy(); Updater.SelfRepair(); };      // still running after 8 seconds = the update is good
             ok.Start();
         }
 

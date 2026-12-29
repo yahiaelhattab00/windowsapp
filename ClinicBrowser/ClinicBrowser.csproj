@@ -8,7 +8,7 @@
     <AssemblyName>ElhattabPortals</AssemblyName>
     <RootNamespace>ElhattabPortals</RootNamespace>
     <Product>Elhattab Dental Clinic Portals</Product>
-    <Version>1.10.0</Version>
+    <Version>1.11.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -33,6 +33,10 @@
     <Content Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="whatsnew.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\install\Install.cmd" Link="Install.cmd" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Repair\RepairKit.cs" Link="RepairKit.cs" />
   </ItemGroup>
 
 </Project>

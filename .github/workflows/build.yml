@@ -55,12 +55,20 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: dotnet build ClinicBrowser/ClinicBrowser.csproj -c Release -o dist -p:Version=$env:VERSION
+        run: |
+          dotnet build ClinicBrowser/ClinicBrowser.csproj -c Release -o dist -p:Version=$env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          dotnet build Repair/Repair.csproj -c Release -o repair
+          Copy-Item repair\ElhattabRepair.exe dist\
+          Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
+          # the list of program files the self-repair checks against (after this, nothing in dist may change)
+          $p = Start-Process repair\ElhattabRepair.exe -ArgumentList '--list', "$pwd\dist" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'files.sha256 was not made' }
 
       - name: Check output
         shell: pwsh
         run: |
-          foreach ($f in 'ElhattabPortals.exe','Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','WebView2Loader.dll','ui\index.html','ui\app.js','Install.cmd') {
+          foreach ($f in 'ElhattabPortals.exe','Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','WebView2Loader.dll','ui\index.html','ui\app.js','Install.cmd','ElhattabRepair.exe','files.sha256') {
             if (-not (Test-Path "dist\$f")) { throw "Missing $f in build output" }
           }
 
@@ -88,9 +96,18 @@ jobs:
             selftest/*.png
             selftest/report.txt
 
+      - name: Self-repair test (blanked, missing and half-updated program files come back by themselves)
+        shell: pwsh
+        run: |
+          Copy-Item dist distcopy -Recurse
+          ./Repair/test.ps1 -Id portals -App dist -Exe ElhattabPortals.exe -OldVersion 1.10.0
+          Remove-Item dist -Recurse -Force; Rename-Item distcopy dist
+
       - name: Package
         shell: pwsh
         run: |
+          $p = Start-Process repair\ElhattabRepair.exe -ArgumentList '--check', "$pwd\dist" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'A program file changed after files.sha256 was made' }
           Compress-Archive -Path dist\* -DestinationPath ElhattabPortals.zip -Force
           $h = (Get-FileHash ElhattabPortals.zip -Algorithm SHA256).Hash.ToLower()
           "$h  ElhattabPortals.zip" | Out-File -FilePath ElhattabPortals.zip.sha256 -Encoding ascii -NoNewline
