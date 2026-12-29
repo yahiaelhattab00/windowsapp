@@ -1,3 +1,5 @@
+Merging patients: when the two copies differ, the app asks which name, phone, birth date, gender, address and email to keep.
+Merging patients: nothing is lost. The other phone goes to the second phone box, medical history is joined, and what you don't keep is written in the notes. Undo merge puts it all back.
 Edit patient: the Save button was hidden when the patient already had more details (address, email, notes). It now stays at the bottom of the window, on small screens too.
 Autoclave: the cycles are now saved on this PC. The full history stays without the flash, each reading adds only the new cycles, and the backup includes them.
 Autoclave: on a PC linked to the clinic app, the saved cycles (number, program, result and values) can also be seen there, on a phone too: Menu > Autoclave log.
