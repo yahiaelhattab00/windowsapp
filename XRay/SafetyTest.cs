@@ -204,6 +204,7 @@ namespace ElhattabXRay
                 check(Store.InLastYear(yl, yNow) == 2, "12-month count: older, undated and removed X-rays aren't counted");
 
                 BackupUpdate(Path.Combine(root, "usb"), check);
+                MergeChoices(folder, root, check);
 
                 try { Directory.Delete(root, true); } catch { }
             }
@@ -253,6 +254,58 @@ namespace ElhattabXRay
                 KpHd.TestMake = null;
                 try { foreach (var n in made.Distinct()) foreach (var f in Directory.GetFiles(KpHd.CacheDir, n + "-*")) File.Delete(f); } catch { }
             }
+        }
+
+        /// <summary>Merging two copies of a patient that differ: the chosen name and details stay, nothing of either is lost, and undo
+        /// puts both back. Also saves a picture of the window that asks (merge-ask.png).</summary>
+        static void MergeChoices(string folder, string root, Action<bool, string> check)
+        {
+            var home = typeof(Settings).GetField("dir", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var recs = typeof(Merges).GetField("recs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object oldHome = home.GetValue(null); var oldSettings = Settings.Current;
+            try
+            {
+                string data = Path.Combine(root, "mdata"), hm = Path.Combine(root, "mhome"), pic = Path.Combine(root, "m.png");
+                Directory.CreateDirectory(hm); home.SetValue(null, hm); recs.SetValue(null, null);
+                using (var b = new Bitmap(20, 20)) b.Save(pic, System.Drawing.Imaging.ImageFormat.Png);
+                var s = new Settings { DataDir = data, KpDataDir = "" }; Settings.Current = s; Store.Open(data, s);
+                Action fresh = () =>
+                {
+                    Store.Lib.SavePatient(new Patient { Id = "k", Code = "5", Name = "Sara Nabil Test", Phone1 = "01000000009", Address = "Nine street", MedicalHistory = "Diabetes", Notes = "Keep note" });
+                    Store.Lib.SavePatient(new Patient { Id = "o", Code = "8", Name = "Sarah Nabil Test", Phone1 = "+201000000010", Phone2 = "01000000011", BirthDate = "1990-05-01", Address = "Ten street", Email = "a@example.com", MedicalHistory = "diabetes\r\nPenicillin allergy", Notes = "Other note" });
+                };
+                fresh(); Store.Lib.AddImage(pic, "o", DateTime.Now, null);
+                var q = Merges.Differences(new[] { Store.GetPatient("k"), Store.GetPatient("o") });
+                check(string.Join(",", q.Select(x => x.Field)) == "Name,Phone1,Address", "merge: asks about the name, phone and address, not about what only one of them has: " + string.Join(",", q.Select(x => x.Field)));
+                check(Merges.Differences(new[] { new Patient { Name = "A", Phone1 = "01000000009" }, new Patient { Name = "A", Phone1 = "+20 100 000 0009" } }).Count == 0, "merge: the same phone written in two ways is not asked about");
+
+                using (var f = new MergeAsk(Store.GetPatient("k"), q, true))
+                {
+                    f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new Point(0, 0); f.Show(); System.Windows.Forms.Application.DoEvents();
+                    Func<System.Windows.Forms.Control, IEnumerable<System.Windows.Forms.Control>> all = null; all = c => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(all(x)));
+                    var go = all(f).OfType<Pill>().Single(x => x.Text == "Merge"); var rb = all(f).OfType<System.Windows.Forms.RadioButton>().ToList();
+                    bool none = !go.Enabled && rb.Count == 6 && rb.All(x => !x.Checked);
+                    rb[1].Checked = true; rb[3].Checked = true; bool part = !go.Enabled; rb[4].Checked = true;
+                    System.Windows.Forms.Application.DoEvents();
+                    check(none && part && go.Enabled, "merge: nothing is chosen in advance, and Merge works only after every choice");
+                    check(f.Chosen["Name"] == "Sarah Nabil Test" && f.Chosen["Phone1"] == "+201000000010" && f.Chosen["Address"] == "Nine street", "merge: the window gives back what was chosen");
+                    check(f.ClientRectangle.Contains(f.RectangleToClient(go.Parent.RectangleToScreen(go.Bounds))), "merge: the Merge button is inside the window");
+                    using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(Path.Combine(folder, "merge-ask.png")); }
+                    f.Close();
+                }
+
+                Merges.Rec rec; int left = Merges.Merge("o", "k", out rec, new Dictionary<string, string> { { "Name", "Sarah Nabil Test" }, { "Phone1", "+201000000010" }, { "Address", "Nine street" } });
+                var k = Store.GetPatient("k");
+                check(left == 0 && Store.ImagesOf("k", true).Count == 1 && k.Name == "Sarah Nabil Test" && k.Phone1 == "+201000000010" && k.Phone2 == "01000000009" && k.Address == "Nine street" && k.BirthDate == "1990-05-01" && k.Email == "a@example.com", "merge: the chosen values stay, the other phone goes to the second box, empty details are filled");
+                check(k.MedicalHistory == "Diabetes\r\nPenicillin allergy" && k.Notes == "Keep note\r\nOther note\r\nMerged with Sarah Nabil Test #8. Also written before: name: Sara Nabil Test; phone: 01000000011; address: Ten street", "merge: medical history is joined and what wasn't chosen is in the notes: " + k.Notes.Replace("\r\n", " | "));
+                Merges.Undo(rec); k = Store.GetPatient("k"); var o = Store.GetPatient("o");
+                check(k.Name == "Sara Nabil Test" && k.Phone1 == "01000000009" && k.Phone2 == "" && k.BirthDate == "" && k.Email == "" && k.MedicalHistory == "Diabetes" && k.Notes == "Keep note" && o != null && o.Name == "Sarah Nabil Test" && Store.ImagesOf("o", true).Count == 1, "merge: undo puts both patients back as they were");
+                Merges.Merge("o", "k", out rec); k = Store.GetPatient("k");
+                check(k.Name == "Sara Nabil Test" && k.Phone1 == "01000000009" && k.Notes.Contains("name: Sarah Nabil Test") && k.Notes.Contains("address: Ten street"), "merge: without choices (an older clinic app) the kept patient's own values stay and the others are in the notes");
+                k.Address = "Edited later"; Store.Lib.SavePatient(k); Merges.Undo(rec);
+                check(Store.GetPatient("k").Address == "Edited later" && Store.GetPatient("k").Notes == "Keep note", "merge: undo leaves what was edited after the merge");
+            }
+            finally { home.SetValue(null, oldHome); Settings.Current = oldSettings; recs.SetValue(null, null); }
         }
 
         /// <summary>Back up now: "Update the old one" replaces the newest backup only when nothing would be lost; "Make a new save" keeps both.</summary>

@@ -56,7 +56,7 @@ namespace ElhattabXRay
         static string[] Words(string name) { return Store.Norm(name).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); }
 
         /// <summary>Phone made comparable: last 10 digits, so 01012345678, +201012345678 and 00201012345678 are one number.</summary>
-        static string PhoneKey(string s)
+        public static string PhoneKey(string s)
         {
             string d = Store.Digits(s);
             if (d.Length < 8) return "";
@@ -241,8 +241,8 @@ namespace ElhattabXRay
             int sure = groups.Count(g => g.Sure);
             note.Text = groups.Count == 0 ? "Every patient on the list is there once." :
                 groups.Count + " patient(s) look entered more than once. " + (sure > 0 ? "The " + sure + " ticked ones match with nothing disagreeing. " : "") +
-                "Orange rows have something to check (a different phone or birth date, or a short name) before you tick them. " +
-                "Merge moves the X-rays to the patient kept, fills empty details, and puts the copy in the recycle bin. Right-click a row to keep the other one or to say they're different people.";
+                "Orange rows have something to check (a different phone or birth date, or a short name) before you tick them. Where the copies differ, you choose what to keep. " +
+                "Merge moves the X-rays to the patient kept, loses no detail, and puts the copy in the recycle bin. Right-click a row to keep the other one or to say they're different people.";
             lv.EndUpdate();
             Cursor = Cursors.Default;
             UpdateButton();
@@ -282,6 +282,17 @@ namespace ElhattabXRay
             int people = groups.Sum(g => g.Others.Count);
             if (ask && groups.Count > 1 && MessageBox.Show(this, "Merge " + people + " duplicate patient(s) into the " + groups.Count + " patients kept?\n\nYou can undo it here, or later with right-click on a patient → Undo merge.",
                 "Merge duplicates", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            // the choices first, so stopping halfway merges nothing
+            var picks = new Dictionary<Duplicates.Group, Dictionary<string, string>>();
+            foreach (var g in groups)
+            {
+                Dictionary<string, string> c;
+                var a = MergeAsk.For(this, g.Keep, g.Others, groups.Count > 1, out c);
+                if (a == DialogResult.Cancel) return;
+                if (a == DialogResult.OK) picks[g] = c;                 // otherwise skipped: it stays on the list
+            }
+            groups.RemoveAll(g => !picks.ContainsKey(g));
+            if (groups.Count == 0) return;
             Cursor = Cursors.WaitCursor;
             int ok = 0, stuck = 0; var errors = new List<string>();
             foreach (var g in groups)
@@ -289,7 +300,7 @@ namespace ElhattabXRay
                 {
                     try
                     {
-                        Merges.Rec rec; int left = Merges.Merge(p.Id, g.Keep.Id, out rec);
+                        Merges.Rec rec; int left = Merges.Merge(p.Id, g.Keep.Id, out rec, picks[g]);
                         if (rec != null) done.Add(rec);
                         if (left > 0) stuck++; else ok++;
                         if (Merged != null) Merged(p.Id, g.Keep.Id);

@@ -1609,13 +1609,16 @@ namespace ElhattabXRay
             if (keep.Id == p.Id) { MessageBox.Show(this, "Choose the other copy of this patient.", "Merge"); return; }
             int n = Store.ImagesOf(p.Id, true).Count, k = Store.ImagesOf(keep.Id, true).Count;
             if (MessageBox.Show(this, "Merge \"" + p.Name + "\" (" + n + " X-rays) into \"" + keep.Name + "\" (" + k + " X-rays)?\n\n" +
-                "The X-rays move to " + keep.Name + ", empty details are filled in, and " + p.Name + " goes to the recycle bin. " +
+                "The X-rays move to " + keep.Name + ", no detail is lost, and " + p.Name + " goes to the recycle bin. " +
                 "Right-click " + keep.Name + " → Undo merge puts it all back." + (ClinicSync.Linked ? "\n\nThe clinic app keeps both, and neither is removed there." : ""),
                 "Merge patients", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Dictionary<string, string> choose;
+            if (MergeAsk.For(this, keep, new[] { p }, false, out choose) != DialogResult.OK) return;
             try
             {
                 Merges.Rec rec;
-                int left = Merges.Merge(p.Id, keep.Id, out rec);
+                int left = Merges.Merge(p.Id, keep.Id, out rec, choose);
+                keep = Store.GetPatient(keep.Id) ?? keep;
                 if (current != null && current.Id == p.Id) current = Store.GetPatient(keep.Id);
                 FillPatients();
                 if (left > 0) MessageBox.Show(this, left + " X-ray(s) could not be moved (files KP Dental keeps in " + p.Name + "'s folder), so " + p.Name + " stays on the list.", "Merge");
