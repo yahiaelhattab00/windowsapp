@@ -533,3 +533,5 @@ namespace ElhattabXRay
         protected override void OnFormClosed(FormClosedEventArgs e) { wait.Dispose(); base.OnFormClosed(e); }
     }
 }
+
+// pictures again
