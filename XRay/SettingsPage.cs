@@ -347,7 +347,7 @@ namespace ElhattabXRay
                     if (at == null || UsbBackup.Snapshots(at).Count == 0) { MessageBox.Show(this, "No finished backup was found in iCloud Drive on this PC. Check that iCloud for Windows is signed in with iCloud Drive on, and that the clinic PC backs up to iCloud.", "iCloud"); return; }
                     using (var rf = new RestoreForm(at, true)) rf.ShowDialog(FindForm());
                 }, ""))).Desc;
-            ub.Items.Last().Note = "For a PC outside the clinic that is signed in to the same iCloud: new X-rays come down by themselves while Elhattab X-Ray is open. Read only: nothing in iCloud or in this PC's own patients changes.";
+            ub.Items.Last().Note = "For a PC outside the clinic that is signed in to the same iCloud: new X-rays come down by themselves while Elhattab X-Ray is open. Nothing in iCloud changes. When this PC is linked to the clinic app, a turn, brightness, teeth, note or drawing you change here on an X-ray the clinic has is sent to the clinic PC.";
             ICloudGet.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lGet.Text = getText())); } catch { } };
             lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
                 Btn("Check now", () =>

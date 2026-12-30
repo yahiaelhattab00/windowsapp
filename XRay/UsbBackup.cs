@@ -564,13 +564,13 @@ namespace ElhattabXRay
         readonly ListView lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = true, BorderStyle = BorderStyle.None };
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(0, 6, 0, 0) };
         UsbBackup.Snapshot snap; string root;
-        List<string> files; readonly bool viewOnly;
+        List<string> files; readonly bool viewOnly; bool newest;
 
         /// <summary>viewOnly: only to look (a PC outside the clinic): the buttons that bring patients back are left out.</summary>
         public RestoreForm(string dir, bool viewOnly = false)
         {
             this.viewOnly = viewOnly;
-            Text = viewOnly ? "The clinic's X-rays (read only)" : "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
+            Text = viewOnly ? "The clinic's X-rays" : "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(820, 600); MinimumSize = new Size(640, 440); Padding = new Padding(14);
             files = UsbBackup.Snapshots(dir);
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 84, WrapContents = true };
@@ -596,7 +596,7 @@ namespace ElhattabXRay
             Controls.Add(lv); Controls.Add(info); Controls.Add(top); Controls.Add(bar);
             Theme.Apply(this);
             lv.BackColor = Theme.Field; lv.ForeColor = Theme.Text; info.ForeColor = Theme.Dim;
-            info.Text = viewOnly ? "Double-click a patient to see the X-rays. Nothing can be changed here." : "Nothing here is overwritten or deleted: a restore only adds back patients and X-rays this PC doesn't have, and takes patients out of the recycle bin.";
+            info.Text = viewOnly ? "Double-click a patient to see the X-rays." : "Nothing here is overwritten or deleted: a restore only adds back patients and X-rays this PC doesn't have, and takes patients out of the recycle bin.";
             KeyPreview = true; KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
             if (viewOnly)
             {
@@ -619,7 +619,7 @@ namespace ElhattabXRay
         void See()
         {
             if (snap == null || lv.SelectedItems.Count == 0) { MessageBox.Show(this, "Choose a patient in the list first.", Text); return; }
-            using (var f = new BackupView(snap, root, (Patient)lv.SelectedItems[0].Tag)) f.ShowDialog(this);
+            using (var f = new BackupView(snap, root, (Patient)lv.SelectedItems[0].Tag, newest && ClinicEdits.CanSend)) f.ShowDialog(this);
         }
 
         static string Nice(string f)
@@ -637,7 +637,7 @@ namespace ElhattabXRay
 
         void Load_(string file)
         {
-            try { Cursor = Cursors.WaitCursor; snap = UsbBackup.Read(file); root = UsbBackup.RootOf(file); Fill(); info.Text = "Backup from " + Nice(file) + " on " + (snap.Pc ?? "a PC") + ": " + snap.Patients.Count + " patients, " + snap.Images.Count + " X-rays."; }
+            try { Cursor = Cursors.WaitCursor; snap = UsbBackup.Read(file); root = UsbBackup.RootOf(file); newest = viewOnly && files.Count > 0 && file == files[0]; if (newest) ClinicEdits.Overlay(snap); Fill(); info.Text = "Backup from " + Nice(file) + " on " + (snap.Pc ?? "a PC") + ": " + snap.Patients.Count + " patients, " + snap.Images.Count + " X-rays."; }
             catch (Exception ex) { Log.Write("Backup unreadable", ex); MessageBox.Show(this, "This backup can't be read: " + ex.Message, "Restore"); }
             finally { Cursor = Cursors.Default; }
         }

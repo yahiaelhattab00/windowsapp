@@ -140,6 +140,7 @@ namespace ElhattabXRay
                     Guarded("Phone copies", PhoneCopy.Start);
                     Guarded("Backup", UsbBackup.Start);
                     Guarded("X-rays from iCloud", ICloudGet.Start);
+                    Guarded("Edits between the X-ray PCs", ClinicEdits.Start);
                 };
                 if (!Light.On) extras();
                 else
@@ -152,6 +153,8 @@ namespace ElhattabXRay
             }
             UsbBackup.Notice += msg => OnUi(() => Balloon(msg));
             ICloudGet.Changed += () => OnUi(UpdateClinicBtns);
+            ClinicEdits.InUse = id => { var v = viewer; return v != null && !v.IsDisposed && v.ShownId == id; };
+            ClinicEdits.Changed += () => OnUi(ShowWarnings);
             // the recycle bin lets go of what has been there 30 days: shortly after start, then once a day
             var binSweep = new Timer { Interval = 45000 };
             binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => { try { RecycleBin.Sweep(); } catch (Exception ex) { Log.Write("Recycle bin sweep", ex); } }); };
@@ -623,12 +626,12 @@ namespace ElhattabXRay
             clinicBtn.Parent.PerformLayout();
         }
 
-        /// <summary>Read only: one patient's X-rays as the clinic has them, or the clinic's whole list.</summary>
+        /// <summary>One patient's X-rays as the clinic has them (edits there are sent to the clinic PC), or the clinic's whole list.</summary>
         void OpenClinic(Patient inClinic)
         {
             var snap = ICloudGet.Snap; if (snap == null) return;
             Activity.Use("clinic.icloud");
-            if (inClinic != null) { using (var f = new BackupView(snap, ICloudGet.Root, inClinic)) f.ShowDialog(this); return; }
+            if (inClinic != null) { using (var f = new BackupView(snap, ICloudGet.Root, inClinic, ClinicEdits.CanSend)) f.ShowDialog(this); return; }
             ICloudGet.Seen(S); rbClinic.Badge = 0;
             using (var f = new RestoreForm(ICloudGet.Dir, true)) f.ShowDialog(this);
             ICloudGet.Seen(S); rbClinic.Badge = 0;
@@ -1293,7 +1296,7 @@ namespace ElhattabXRay
             warnLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Font = Theme.Bold, ForeColor = Theme.Text, TextAlign = ContentAlignment.MiddleLeft };
             var again = Theme.Btn("Try again", (s, e) =>
             {
-                if (Store.SaveError == null && kpAway == null && diskLow == null && UsbBackup.Late(S, DateTime.Now) != null)
+                if (Store.SaveError == null && kpAway == null && diskLow == null && ClinicEdits.Question == null && UsbBackup.Late(S, DateTime.Now) != null)
                 {
                     warnLabel.Text = "Backing up…";
                     UsbBackup.RunNow().ContinueWith(t => OnUi(() => { ShowWarnings(); Balloon(t.IsFaulted ? "The backup failed." : t.Result); }));
@@ -1302,7 +1305,7 @@ namespace ElhattabXRay
                 kpAwayAt = DateTime.MinValue; CheckHealth(true);
             }); again.Dock = DockStyle.Right;
             // "See Settings → Backup": a click goes there
-            warnLabel.Click += (s, e) => { if (warnLabel.Text.Contains("Settings → Backup")) { OpenSettings(); setPage.ShowTopic("Backup & cloud"); } };
+            warnLabel.Click += (s, e) => { if (warnLabel.Text == ClinicEdits.Question) { ClinicEdits.AskAll(this); ShowWarnings(); } else if (warnLabel.Text.Contains("Settings → Backup")) { OpenSettings(); setPage.ShowTopic("Backup & cloud"); } };
             card.Controls.Add(warnLabel); card.Controls.Add(again);
             warnBar.Controls.Add(card);
             ShowWarnings();
@@ -1314,8 +1317,8 @@ namespace ElhattabXRay
             if (warnBar == null) return;
             string save = Store.SaveError;
             string msg = save != null ? "Not on the disk yet: " + save.Trim().TrimEnd('.') + ". Everything is kept in memory and tried again every 30 seconds. Please don't close the app or turn off the PC."
-                       : kpAway ?? diskLow ?? UsbBackup.Late(S, DateTime.Now);
-            if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); warnLabel.Cursor = msg.Contains("Settings → Backup") ? Cursors.Hand : Cursors.Default; }
+                       : kpAway ?? diskLow ?? ClinicEdits.Question ?? UsbBackup.Late(S, DateTime.Now);
+            if (msg != null && warnLabel.Text != msg) { warnLabel.Text = msg; tips.SetToolTip(warnLabel, msg); warnLabel.Cursor = msg.Contains("Settings → Backup") || msg.Contains("Click here") ? Cursors.Hand : Cursors.Default; }
             warnBar.Visible = msg != null;
         }
 

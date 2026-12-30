@@ -63,6 +63,7 @@ namespace ElhattabXRay
             {
                 var s = UsbBackup.Read(newest);       // half-synced or offline: throws, and is tried again in 5 minutes with the old list kept
                 if (s == null || s.Images == null || s.Patients == null) throw new IOException("the newest list isn't complete yet");
+                ClinicEdits.Overlay(s);
                 Dir = dir; Root = UsbBackup.RootOf(newest); Snap = s; listFile = newest; complete = false;
                 Tell();
             }

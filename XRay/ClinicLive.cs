@@ -13,14 +13,14 @@ namespace ElhattabXRay
     /// daily limit. Without it (no internet, old Windows) the sync every few minutes goes on as before.</summary>
     public class ClinicLive
     {
-        readonly string url; readonly Func<string> token; readonly Action pull;
+        readonly string url; readonly Func<string> token; readonly Action pull, edits;
         public int PingMs = 45000, DeadMs = 120000, FirstWaitMs = 5000, RefusedMs = 30 * 60000;
         volatile bool stop;
         /// <summary>True while the clinic app has accepted this PC's connection.</summary>
         public volatile bool On;
         long seen;
 
-        public ClinicLive(string url, Func<string> token, Action pull) { this.url = url; this.token = token; this.pull = pull; }
+        public ClinicLive(string url, Func<string> token, Action pull, Action edits = null) { this.url = url; this.token = token; this.pull = pull; this.edits = edits ?? (() => { }); }
         public void Start() { new Thread(Loop) { IsBackground = true, Name = "Clinic live" }.Start(); }
         public void Stop() { stop = true; }
 
@@ -84,9 +84,10 @@ namespace ElhattabXRay
                                 }
                                 catch { }
                             }, null, PingMs, PingMs);
-                            if (again) pull();                          // it was away: something may have changed meanwhile
+                            if (again) { pull(); edits(); }                          // it was away: something may have changed meanwhile
                         }
                         else if (m.Contains("\"t\":\"c\"")) pull();
+                        else if (m.Contains("\"t\":\"e\"")) edits();       // an edit made on the other X-ray PC, or its answer (ClinicEdits)
                     }
                 }
                 finally { if (ping != null) ping.Dispose(); }
@@ -108,7 +109,7 @@ namespace ElhattabXRay
             {
                 int port = 18000 + new Random().Next(9000);
                 web = new HttpListener(); web.Prefixes.Add("http://localhost:" + port + "/"); web.Start();
-                int conns = 0, pulls = 0, pings = 0; string hello = ""; WebSocket cur = null; bool refuse = false;
+                int conns = 0, pulls = 0, pings = 0, edited = 0; string hello = ""; WebSocket cur = null; bool refuse = false;
                 Action<WebSocket, string> say = (w, s) => w.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(s)), WebSocketMessageType.Text, true, CancellationToken.None).Wait(5000);
                 Task.Run(async () =>
                 {
@@ -134,12 +135,13 @@ namespace ElhattabXRay
                         });
                     }
                 });
-                live = new ClinicLive("ws://localhost:" + port + "/_live", () => "tok-1", () => Interlocked.Increment(ref pulls)) { PingMs = 300, DeadMs = 5000, FirstWaitMs = 200 };
+                live = new ClinicLive("ws://localhost:" + port + "/_live", () => "tok-1", () => Interlocked.Increment(ref pulls), () => Interlocked.Increment(ref edited)) { PingMs = 300, DeadMs = 5000, FirstWaitMs = 200 };
                 live.Start();
                 ok(until(() => live.On, 10000), "connects and is accepted");
                 ok(hello == "{\"x\":\"tok-1\"}", "signs in with this PC's own token");
                 Thread.Sleep(200); ok(pulls == 0, "no extra sync at the first connection");
                 say(cur, "{\"t\":\"c\"}"); ok(until(() => pulls == 1, 3000), "a change in the clinic app starts a sync at once");
+                say(cur, "{\"t\":\"e\"}"); ok(until(() => edited == 1, 3000) && pulls == 1, "an edit from the other X-ray PC is fetched at once");
                 ok(until(() => pings >= 2, 5000), "keeps the line awake"); ok(pulls == 1, "an answered ping starts no sync");
                 cur.Abort(); ok(until(() => conns == 2 && live.On && pulls == 2, 10000), "a lost connection comes back by itself and catches up");
                 refuse = true; cur.Abort(); ok(until(() => conns == 3, 10000), "asks again"); Thread.Sleep(2500);

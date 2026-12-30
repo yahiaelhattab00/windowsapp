@@ -113,7 +113,7 @@ namespace ElhattabXRay
                 catch (Exception ex) { Log.Write("Clinic sync clock", ex); }
             }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
             Store.Changed += () => { if (applying == 0 && soonAt == DateTime.MaxValue) soonAt = DateTime.Now.AddMinutes(1); };
-            live = new ClinicLive(Url.Replace("https://", "wss://").Replace("/exec", "/_live"), () => Linked ? Token(Settings.Current) : "", PullSoon);
+            live = new ClinicLive(Url.Replace("https://", "wss://").Replace("/exec", "/_live"), () => Linked ? Token(Settings.Current) : "", PullSoon, ClinicEdits.Soon);
             live.Start();
         }
         static void Kick(int ms) { var t = timer; if (t != null) try { t.Change(ms, 10000); } catch { } }

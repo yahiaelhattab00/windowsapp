@@ -397,6 +397,52 @@ namespace ElhattabXRay
                     var seenS = new Settings(); int fresh0 = ICloudGet.Unseen(seenS); seenS.ICloudSeen = "2000-01-01 00:00:00";
                     check(fresh0 == 0 && ICloudGet.Unseen(seenS) > 0, "from iCloud: new X-rays are counted from the first look on");
                 }
+                // edits made on the other PC reach the clinic PC: the clinic app is played by a small list here
+                {
+                    var js = new System.Web.Script.Serialization.JavaScriptSerializer(); var rows = new List<Dictionary<string, object>>(); var answers = new List<object>(); bool atClinic = false;
+                    ClinicEdits.TestReset();
+                    ClinicEdits.TestPost = body =>
+                    {
+                        var b = js.Deserialize<Dictionary<string, object>>(body); var got = new List<object>();
+                        foreach (Dictionary<string, object> e in (System.Collections.IEnumerable)b["send"]) { got.Add(e["id"]); rows.Add(e); }
+                        foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)b["done"]) { rows.RemoveAll(q => (string)q["id"] == (string)a["id"]); answers.Add(a); }
+                        foreach (var sid in (System.Collections.IEnumerable)b["seen"]) answers.RemoveAll(a => (string)((Dictionary<string, object>)a)["id"] == (string)sid);
+                        return js.Serialize(new Dictionary<string, object> { { "ok", true }, { "got", got }, { "edits", (bool)b["pull"] ? rows : new List<Dictionary<string, object>>() }, { "answers", atClinic ? new List<object>() : answers } });
+                    };
+                    Action home1 = () => { atClinic = false; s.BackupDir3 = ""; ClinicEdits.Pass(); }, clinic1 = () => { atClinic = true; s.BackupDir3 = cloud; ClinicEdits.Pass(); };
+                    try
+                    {
+                        s.BackupDir3 = "";
+                        var was = Store.GetImage(x4.Id); var file = File.ReadAllBytes(x4.FullPath);
+                        Func<Action<XImage>, XImage> edit = f => { var z = was.Copy(); f(z); return z; };
+                        ClinicEdits.Record(was, edit(z => z.Rotation = 90));
+                        ClinicEdits.Record(edit(z => z.Rotation = 90), edit(z => { z.Rotation = 180; z.Note = "From home"; z.Marks.Add(new Mark { Text = "a", P = new List<double> { 0.1, 2, 3, 4 } }); }));
+                        check(ClinicEdits.Waiting == 1, "edits: several changes of one X-ray are one edit");
+                        ClinicEdits.Record(edit(z => z.File = "only-here.png"), edit(z => { z.File = "only-here.png"; z.Rotation = 90; }));
+                        check(ClinicEdits.Waiting == 1, "edits: an X-ray the clinic doesn't have isn't sent");
+                        home1(); check(rows.Count == 1 && ClinicEdits.Waiting == 1 && Store.GetImage(x4.Id).Rotation == was.Rotation, "edits: sent, and nothing applied outside the clinic PC");
+                        ClinicEdits.InUse = q => q == x4.Id; clinic1(); check(rows.Count == 1 && Store.GetImage(x4.Id).Rotation == was.Rotation, "edits: an X-ray open in the viewer waits");
+                        ClinicEdits.InUse = q => false; clinic1(); var got4 = Store.GetImage(x4.Id);
+                        check(rows.Count == 0 && got4.Rotation == 180 && got4.Note == "From home" && got4.Marks.Count == 1 && got4.Marks[0].P[0] == 0.1 && got4.Taken == was.Taken && got4.PatientId == was.PatientId, "edits: applied on the clinic PC");
+                        check(File.ReadAllBytes(x4.FullPath).SequenceEqual(file), "edits: the X-ray's file stays as it was");
+                        home1(); check(ClinicEdits.Waiting == 0 && ClinicEdits.ClashCount == 0 && answers.Count == 0, "edits: the answer comes back and ends it");
+                        var old4 = UsbBackup.Read(UsbBackup.Snapshots(cloud)[0]); old4.Made = "2000-01-01 00:00:00"; ClinicEdits.Overlay(old4);
+                        check(old4.Images.First(i => i.X.Id == x4.Id).X.Rotation == 180, "edits: shown at home before the clinic's next list");
+                        // both changed the note; only home changed the teeth
+                        was = Store.GetImage(x4.Id); var here2 = was.Copy(); here2.Note = "From the clinic"; Store.Lib.Update(here2);
+                        ClinicEdits.Record(was, edit(z => { z.Note = "Mine"; z.Teeth = "16"; }));
+                        home1(); clinic1(); got4 = Store.GetImage(x4.Id);
+                        check(got4.Note == "From the clinic" && got4.Teeth == "16", "edits: changed on both PCs, the clinic's note stays and the teeth are taken");
+                        home1(); check(ClinicEdits.ClashCount == 1 && ClinicEdits.Question != null, "edits: the person outside is asked");
+                        ClinicEdits.TestReset(); var cl = ClinicEdits.Clashes.Single();
+                        check(cl.D.Count == 1 && cl.D["Note"][0] == "From the clinic" && cl.D["Note"][1] == "Mine", "edits: the question survives a restart, with both notes");
+                        ClinicEdits.Choose(cl, new List<string> { "Note" }, true); home1(); clinic1(); home1();
+                        check(Store.GetImage(x4.Id).Note == "Mine" && ClinicEdits.ClashCount == 0 && ClinicEdits.Waiting == 0, "edits: \"Use mine\" replaces the clinic's");
+                        var junk = new XImage(); check(!ClinicEdits.Put(junk, "Rotation", "45") && !ClinicEdits.Put(junk, "Gamma", "9999") && !ClinicEdits.Put(junk, "Hidden", "1") && !junk.Hidden, "edits: a value that makes no sense, or removing, is refused");
+                        using (var bv = new BackupView(ICloudGet.Snap, ICloudGet.Root, ICloudGet.Snap.Patients.First(q => q.Id == "b1"), true)) check(bv.Controls.OfType<System.Windows.Forms.FlowLayoutPanel>().Single().Controls.OfType<System.Windows.Forms.Button>().Count() + bv.Controls.OfType<System.Windows.Forms.FlowLayoutPanel>().Single().Controls.OfType<Pill>().Count() >= 9, "edits: the clinic's X-rays have the edit buttons");
+                    }
+                    finally { ClinicEdits.TestPost = null; ClinicEdits.InUse = q => false; ClinicEdits.TestReset(); }
+                }
                 s.BackupDir3 = ""; s.BackupEvery = 0;
                 File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
                 int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];

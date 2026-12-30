@@ -295,7 +295,7 @@ namespace ElhattabXRay
             catch { return ""; }
         }
         static Settings Settings_;
-        public static void Update(XImage img) { Lib.Update(img); if (img.Hidden) RecycleBin.Note(img.Id); else RecycleBin.Forget(img.Id); RaiseChanged(); }
+        public static void Update(XImage img) { var was = ClinicEdits.Before(img.Id); Lib.Update(img); ClinicEdits.Record(was, img); if (img.Hidden) RecycleBin.Note(img.Id); else RecycleBin.Forget(img.Id); RaiseChanged(); }
         public static void SetTaken(XImage img, DateTime taken)
         {
             Lib.SetTaken(img.Id, taken);
