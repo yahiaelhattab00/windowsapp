@@ -338,13 +338,17 @@ namespace ElhattabXRay
                     })); } catch { } });
                 }, ""),
                 Btn("Restore…", () => RestoreFrom(), ""))).Desc;
-            ub.Row("See the clinic's X-rays from iCloud", "For a PC outside the clinic that is signed in to the same iCloud. Read only: nothing in iCloud or on this PC changes.", null, Buttons(
+            Func<string> getText = () => UsbBackup.Places(S).Any(i => UsbBackup.InICloud(UsbBackup.DirOf(S, i))) ? "Not needed here: this PC sends the X-rays to iCloud." : S.ICloudGetOff ? "Off on this PC." : ICloudGet.Status == "" ? "On. Looks every 5 minutes for the clinic's backup in this PC's iCloud Drive." : ICloudGet.Status;
+            Label lGet = null;
+            lGet = ub.Row("The clinic's X-rays from iCloud", getText(), Tg(!S.ICloudGetOff, v => { S.ICloudGetOff = !v; ICloudGet.RunNow(); if (lGet != null) lGet.Text = getText(); }), Buttons(
                 Btn("Open…", () =>
                 {
                     string at = UsbBackup.ICloudBackup();
                     if (at == null || UsbBackup.Snapshots(at).Count == 0) { MessageBox.Show(this, "No finished backup was found in iCloud Drive on this PC. Check that iCloud for Windows is signed in with iCloud Drive on, and that the clinic PC backs up to iCloud.", "iCloud"); return; }
                     using (var rf = new RestoreForm(at, true)) rf.ShowDialog(FindForm());
-                }, "")));
+                }, ""))).Desc;
+            ub.Items.Last().Note = "For a PC outside the clinic that is signed in to the same iCloud: new X-rays come down by themselves while Elhattab X-Ray is open. Read only: nothing in iCloud or in this PC's own patients changes.";
+            ICloudGet.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lGet.Text = getText())); } catch { } };
             lCheck = ub.Row("Weekly check", checkText(), null, Buttons(
                 Btn("Check now", () =>
                 {

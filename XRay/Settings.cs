@@ -195,6 +195,8 @@ namespace ElhattabXRay
         public string BackupCheckLast { get; set; }
         public string BackupCheckNote { get; set; }
         public bool BackupCheckBad { get; set; }
+        public bool ICloudGetOff { get; set; }          // don't bring the clinic's X-rays down from iCloud on this PC
+        public string ICloudSeen { get; set; }          // the newest clinic X-ray when the Clinic list was last opened here
         public static string DefaultDentist = "Dr. Yahia Mohammed Elhattab";
 
         [ScriptIgnore] public string DoctorName { get { return string.IsNullOrWhiteSpace(Dentist) ? DefaultDentist : Dentist.Trim(); } }

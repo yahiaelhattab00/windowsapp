@@ -382,6 +382,21 @@ namespace ElhattabXRay
                         check(seen != null && seen.Width == 20 && bv.Count == snap4.Images.Count(i => i.X.PatientId == "b1" && !i.X.Hidden), "iCloud: the X-rays open from the backup");
                     check(Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).All(f => stamp.ContainsKey(f) && stamp[f] == File.GetLastWriteTimeUtc(f)), "iCloud: looking changes nothing there");
                 }
+                // another PC gets them from iCloud by itself: only reads, newest first, and knows what it lacks
+                {
+                    var asked = new List<string>(); var stamp = Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).ToDictionary(f => f, f => File.GetLastWriteTimeUtc(f));
+                    ICloudGet.TestOnline = f => { asked.Add(f); return true; };
+                    try { ICloudGet.Pass(cloud); ICloudGet.Pass(cloud); } finally { ICloudGet.TestOnline = null; }
+                    check(ICloudGet.Ready && asked.Count == ICloudGet.Snap.Images.Count && asked.Count > 0, "from iCloud: every X-ray is brought down once: " + ICloudGet.Status);
+                    check(Directory.GetFiles(cloud, "*", SearchOption.AllDirectories).All(f => stamp.ContainsKey(f) && stamp[f] == File.GetLastWriteTimeUtc(f)), "from iCloud: nothing there is written");
+                    var me = new Patient { Id = "other-pc", Name = "backup one" }; var there = ICloudGet.Find(me);
+                    var mine = Store.ImagesOf("b1", true);
+                    check(there != null && there.Id == "b1" && ICloudGet.Find(new Patient { Id = "b1", Name = "Somebody Else" }) == null, "from iCloud: the patient is found by name, never by number alone");
+                    int none = ICloudGet.NotHere(there, mine).Count, one4 = ICloudGet.NotHere(there, mine.Where(x => x.Id != x4.Id).ToList()).Count;
+                    check(none == 0 && one4 == 1, "from iCloud: only the X-rays this PC lacks are offered (" + none + ", " + one4 + ")");
+                    var seenS = new Settings(); int fresh0 = ICloudGet.Unseen(seenS); seenS.ICloudSeen = "2000-01-01 00:00:00";
+                    check(fresh0 == 0 && ICloudGet.Unseen(seenS) > 0, "from iCloud: new X-rays are counted from the first look on");
+                }
                 s.BackupDir3 = ""; s.BackupEvery = 0;
                 File.Delete(x1.FullPath);                                // the X-ray's file is gone from this PC: the old backup is the one that knows it
                 int before = UsbBackup.Snapshots(drive).Count; string newest = UsbBackup.Snapshots(drive)[0];

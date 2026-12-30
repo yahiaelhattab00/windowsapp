@@ -139,6 +139,7 @@ namespace ElhattabXRay
                     Guarded("Clinic app sync", ClinicSync.Start);
                     Guarded("Phone copies", PhoneCopy.Start);
                     Guarded("Backup", UsbBackup.Start);
+                    Guarded("X-rays from iCloud", ICloudGet.Start);
                 };
                 if (!Light.On) extras();
                 else
@@ -150,6 +151,7 @@ namespace ElhattabXRay
                 }
             }
             UsbBackup.Notice += msg => OnUi(() => Balloon(msg));
+            ICloudGet.Changed += () => OnUi(UpdateClinicBtns);
             // the recycle bin lets go of what has been there 30 days: shortly after start, then once a day
             var binSweep = new Timer { Interval = 45000 };
             binSweep.Tick += (s, e) => { binSweep.Interval = 24 * 3600 * 1000; Task.Run(() => { try { RecycleBin.Sweep(); } catch (Exception ex) { Log.Write("Recycle bin sweep", ex); } }); };
@@ -540,6 +542,8 @@ namespace ElhattabXRay
             rbStats.Click += (s, e) => OpenStats();
             rbClave = new RailButton("thermometer", "Autoclave: read its cycle records from the USB flash, see what failed or needs a check", tips);
             rbClave.Click += (s, e) => OpenClave();
+            rbClinic = new RailButton("cloud", "The clinic's patients and X-rays, brought here from iCloud (read only)", tips) { Visible = false };
+            rbClinic.Click += (s, e) => OpenClinic(null);
             rbScreen = new RailButton("\uE7F4", "Chairside screen on the dental unit (F9 welcome · Shift+F9 close · right-click for more)", tips);
             rbScreen.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ChairMenu(rbScreen, e.Location); else ToggleScreen(); };
             rbScreen.Active = Chairside.IsOpen;
@@ -558,24 +562,25 @@ namespace ElhattabXRay
             bool named = S.ShowHints && Screen.FromControl(this).WorkingArea.Height >= 800 * Theme.Zoom * dpi;
             if (named)
             {
-                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbClave.Named("Autoclave"); rbScreen.Named("Chairside");
+                rbPatients.Named("Patients"); rbInbox.Named("Inbox"); rbStats.Named("Statistics"); rbClave.Named("Autoclave"); rbClinic.Named("Clinic"); rbScreen.Named("Chairside");
                 rbSettings.Named("Settings"); rbHataba.Named("Hataba"); rbHelp.Named("Help"); rbTheme.Named(Theme.Dark ? "Light" : "Dark");
             }
             railCard.Controls.Add(logo); railCard.Controls.Add(ver);
-            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbClave); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
-            railCard.Resize += (s, e) =>
+            railCard.Controls.Add(rbPatients); railCard.Controls.Add(rbInbox); railCard.Controls.Add(rbStats); railCard.Controls.Add(rbClave); railCard.Controls.Add(rbClinic); railCard.Controls.Add(rbScreen); railCard.Controls.Add(rbSettings); railCard.Controls.Add(rbHataba); railCard.Controls.Add(rbHelp); railCard.Controls.Add(rbTheme);
+            layRail = () =>
             {
                 int w = railCard.Width;
                 logo.Left = (w - logo.Width) / 2;
                 ver.Location = new Point((w - ver.Width) / 2, logo.Bottom + 4);
                 int y = ver.Bottom + 22;
                 rbTheme.Location = new Point((w - rbTheme.Width) / 2, railCard.Height - rbTheme.Height - (named ? 22 : 16));        // clear of the bar's round end
-                var pages = new Control[] { rbPatients, rbInbox, rbStats, rbClave, rbScreen, rbSettings, rbHataba };
+                var pages = new Control[] { rbPatients, rbInbox, rbStats, rbClave, rbClinic, rbScreen, rbSettings, rbHataba }.Where(b => b != rbClinic || ICloudGet.Ready).ToArray();
                 // on a short window the buttons move closer, so Help and the theme button stay clear of them
                 int gap = Math.Max(0, Math.Min(named ? 10 : 12, (rbTheme.Top - y - pages.Sum(b => b.Height) - rbHelp.Height) / (pages.Length + 1)));
                 foreach (var b in pages) { b.Location = new Point((w - b.Width) / 2, y); y += b.Height + gap; }
                 rbHelp.Location = new Point((w - rbHelp.Width) / 2, Math.Max(y, rbTheme.Top - rbHelp.Height - gap));
             };
+            railCard.Resize += (s, e) => layRail();
             rail.Controls.Add(railCard);
 
             content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 18, 14), BackColor = Theme.Back };
@@ -593,6 +598,40 @@ namespace ElhattabXRay
             Controls.Add(content); Controls.Add(rail);
             // UI size: every box of the window grows or shrinks with the text (built at normal size, then scaled once)
             if (Theme.Zoom != 1f) { content.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); rail.Scale(new SizeF(Theme.Zoom, Theme.Zoom)); }
+        }
+
+        RailButton rbClinic; Pill clinicBtn; Action layRail; Patient clinicPatient;
+
+        /// <summary>The Clinic button (left bar) and "From the clinic" on the patient's page: only on a PC that gets the clinic's X-rays from iCloud.</summary>
+        void UpdateClinicBtns()
+        {
+            if (rbClinic == null || layRail == null) return;
+            bool on = ICloudGet.Ready;
+            rbClinic.Badge = on ? ICloudGet.Unseen(S) : 0;
+            rbClinic.Visible = on; layRail();
+            UpdateClinicBtn();
+        }
+
+        void UpdateClinicBtn()
+        {
+            if (clinicBtn == null) return;
+            int n = 0; clinicPatient = null;
+            if (ICloudGet.Ready && current != null && !inboxSelected)
+                try { clinicPatient = ICloudGet.Find(current); n = ICloudGet.NotHere(clinicPatient, Store.ImagesOf(current.Id, true)).Count; } catch (Exception ex) { Log.Write("X-rays from the clinic", ex); }
+            if (n > 0) { clinicBtn.Text = n + " from the clinic"; clinicBtn.AutoWidth(); }
+            clinicBtn.Visible = n > 0;
+            clinicBtn.Parent.PerformLayout();
+        }
+
+        /// <summary>Read only: one patient's X-rays as the clinic has them, or the clinic's whole list.</summary>
+        void OpenClinic(Patient inClinic)
+        {
+            var snap = ICloudGet.Snap; if (snap == null) return;
+            Activity.Use("clinic.icloud");
+            if (inClinic != null) { using (var f = new BackupView(snap, ICloudGet.Root, inClinic)) f.ShowDialog(this); return; }
+            ICloudGet.Seen(S); rbClinic.Badge = 0;
+            using (var f = new RestoreForm(ICloudGet.Dir, true)) f.ShowDialog(this);
+            ICloudGet.Seen(S); rbClinic.Badge = 0;
         }
 
         void RebuildUi()
@@ -983,6 +1022,9 @@ namespace ElhattabXRay
             chartBtn = Theme.Btn("Chart", (s, e) => OpenChart()); chartBtn.Glyph = "\uE80A"; chartBtn.AutoWidth();
             tips.SetToolTip(chartBtn, "Full-mouth chart: drag an X-ray onto a tooth to name it");
             xHead.Controls.Add(xTitle); xHead.Controls.Add(sizeSeg); xHead.Controls.Add(removedBtn); xHead.Controls.Add(importBtn); xHead.Controls.Add(selectBtn); xHead.Controls.Add(chartBtn);
+            clinicBtn = Theme.Btn("From the clinic", (s, e) => { if (clinicPatient != null) OpenClinic(clinicPatient); }); clinicBtn.Glyph = "\uE753"; clinicBtn.AutoWidth(); clinicBtn.Visible = false;
+            tips.SetToolTip(clinicBtn, "X-rays of this patient that the clinic has and this PC doesn't. Read only.");
+            xHead.Controls.Add(clinicBtn);
             xHead.Layout += (s, e) =>
             {
                 int x = xHead.Width - sizeSeg.Width; sizeSeg.Location = new Point(x, 4);
@@ -990,6 +1032,7 @@ namespace ElhattabXRay
                 x -= importBtn.Width + 10; importBtn.Location = new Point(x, 4);
                 x -= removedBtn.Width + 10; removedBtn.Location = new Point(x, 4);
                 x -= selectBtn.Width + 10; selectBtn.Location = new Point(x, 4);
+                if (clinicBtn.Visible) { x -= clinicBtn.Width + 10; clinicBtn.Location = new Point(x, 4); }
             };
             selBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Visible = false, BackColor = Theme.Panel, WrapContents = false, Padding = new Padding(0, 2, 0, 4) };
             selLabel = L("", Theme.Bold, Theme.Text); selLabel.Margin = new Padding(0, 10, 12, 0);
@@ -1762,6 +1805,7 @@ namespace ElhattabXRay
                 dLast.Text = dates.Count > 0 ? dates.Max().ToString("dd/MM/yyyy") : "–";
             }
             xTitle.Text = "X-rays   " + list.Count;
+            UpdateClinicBtn();
             if (list.Count == 0)
             {
                 thumbs.Controls.Add(new Label

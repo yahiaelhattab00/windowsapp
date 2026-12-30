@@ -526,6 +526,9 @@ namespace ElhattabXRay
             return r;
         }
 
+        /// <summary>The same person in a backup's list (same record, or same name and phone), or null.</summary>
+        internal static Patient MatchIn(Snapshot s, Patient p) { return s.Patients.FirstOrDefault(x => x.Id == p.Id && Same(p, x, true)) ?? s.Patients.FirstOrDefault(x => !x.Removed && Same(p, x, false)); }
+
         static bool Same(Patient a, Patient b, bool byId)
         {
             if (byId) return Store.Norm(a.Name).Replace(" ", "") == Store.Norm(b.Name).Replace(" ", "") || (a.Code == b.Code && !string.IsNullOrEmpty(a.Code));
@@ -561,12 +564,13 @@ namespace ElhattabXRay
         readonly ListView lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = true, BorderStyle = BorderStyle.None };
         readonly Label info = new Label { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(0, 6, 0, 0) };
         UsbBackup.Snapshot snap; string root;
-        readonly List<string> files;
+        List<string> files; readonly bool viewOnly;
 
         /// <summary>viewOnly: only to look (a PC outside the clinic): the buttons that bring patients back are left out.</summary>
         public RestoreForm(string dir, bool viewOnly = false)
         {
-            Text = viewOnly ? "X-rays in the backup (read only)" : "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
+            this.viewOnly = viewOnly;
+            Text = viewOnly ? "The clinic's X-rays (read only)" : "Restore from a backup"; Font = Theme.UiFont; StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(820, 600); MinimumSize = new Size(640, 440); Padding = new Padding(14);
             files = UsbBackup.Snapshots(dir);
             var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 84, WrapContents = true };
@@ -579,7 +583,7 @@ namespace ElhattabXRay
             top.Controls.Add(new Label { Text = "Find", AutoSize = true, Margin = new Padding(0, 8, 22, 0) });
             search.TextChanged += (s, e) => Fill();
             top.Controls.Add(search);
-            lv.Columns.Add("Patient", 260); lv.Columns.Add("Phone", 140); lv.Columns.Add("X-rays", 70); lv.Columns.Add("In the backup as", 200);
+            lv.Columns.Add("Patient", 260); lv.Columns.Add("Phone", 140); lv.Columns.Add("X-rays", 70); lv.Columns.Add(viewOnly ? "Newest X-ray" : "In the backup as", 200);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
             bar.Controls.Add(Theme.Btn("Close", (s, e) => Close(), 100));
             if (!viewOnly)
@@ -594,7 +598,22 @@ namespace ElhattabXRay
             lv.BackColor = Theme.Field; lv.ForeColor = Theme.Text; info.ForeColor = Theme.Dim;
             info.Text = viewOnly ? "Double-click a patient to see the X-rays. Nothing can be changed here." : "Nothing here is overwritten or deleted: a restore only adds back patients and X-rays this PC doesn't have, and takes patients out of the recycle bin.";
             KeyPreview = true; KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            if (viewOnly)
+            {
+                Action come = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => Newer(dir))); } catch { } };
+                ICloudGet.Changed += come; Disposed += (s, e) => ICloudGet.Changed -= come;
+            }
             Shown += (s, e) => { if (files.Count > 0) which.SelectedIndex = 0; else { info.Text = "No backup found on " + dir + ". Choose \"Other backup file…\" to pick one."; } };
+        }
+
+        /// <summary>A newer list came from iCloud while the window is open: shown at once, unless an older list was chosen.</summary>
+        void Newer(string dir)
+        {
+            var now = UsbBackup.Snapshots(dir);
+            if (now.Count == 0 || (files.Count > 0 && now[0] == files[0])) return;
+            bool first = which.SelectedIndex <= 0; string was = first ? null : files[which.SelectedIndex];
+            files = now; which.Items.Clear(); foreach (var f in files) which.Items.Add(Nice(f));
+            if (first) which.SelectedIndex = 0; else { int k = files.IndexOf(was); if (k >= 0) which.SelectedIndex = k; }
         }
 
         void See()
@@ -630,12 +649,14 @@ namespace ElhattabXRay
             {
                 var q = Store.Norm(search.Text ?? "").Trim(); var qd = Store.Digits(search.Text);
                 var qForms = KeyboardSwap.WordForms(search.Text ?? "");
-                var counts = snap.Images.Where(i => i.X != null).GroupBy(i => i.X.PatientId).ToDictionary(g => g.Key ?? "", g => g.Count());
-                foreach (var p in snap.Patients.OrderBy(p => p.Name))
+                var counts = snap.Images.Where(i => i.X != null && !(viewOnly && i.X.Hidden)).GroupBy(i => i.X.PatientId).ToDictionary(g => g.Key ?? "", g => g.Count());
+                var last = snap.Images.Where(i => i.X != null && !i.X.Hidden).GroupBy(i => i.X.PatientId ?? "").ToDictionary(g => g.Key, g => g.Max(i => i.X.TakenAt));
+                Func<Patient, DateTime> newest = p => { DateTime d; return last.TryGetValue(p.Id, out d) ? d : DateTime.MinValue; };
+                foreach (var p in viewOnly ? snap.Patients.Where(p => !p.Removed).OrderByDescending(newest).ThenBy(p => p.Name) : snap.Patients.OrderBy(p => p.Name))
                 {
                     if (q != "" && !Store.Norm(p.Name).Contains(q) && !KeyboardSwap.NameHas(Store.Norm(p.Name), qForms) && !(qd.Length >= 3 && (Store.Digits(p.Phone1).Contains(qd) || Store.Digits(p.Phone2).Contains(qd)))) continue;
                     int c; counts.TryGetValue(p.Id, out c);
-                    lv.Items.Add(new ListViewItem(new[] { p.Name, p.Phone1 ?? "", c.ToString(), p.Removed ? "Removed at the time" : "In the list" }) { Tag = p });
+                    lv.Items.Add(new ListViewItem(new[] { p.Name, p.Phone1 ?? "", c.ToString(), viewOnly ? (newest(p) == DateTime.MinValue ? "" : newest(p).ToString("d MMM yyyy, HH:mm")) : p.Removed ? "Removed at the time" : "In the list" }) { Tag = p });
                     if (lv.Items.Count >= 2000) break;
                 }
             }
