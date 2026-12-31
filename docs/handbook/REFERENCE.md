@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `081be4f` · 2026-12-30
+Commit: `01c600f` · 2026-12-31
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `081be4f` · 2026-12-30
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.15.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | A PC outside the clinic now gets the clinic's new X-rays from iCloud by itself. The Clinic button on the left shows them |
+| Elhattab X-Ray | `XRay/` | 3.16.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | Case status: on a patient's page, press Status and choose Done, Postponed, Cancelled, No show or Scheduled. It is saved  |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -337,6 +337,8 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-31 X-Ray 3.16.0: set the visit's status in the clinic app; Done stops the case timer and records finish time and duration
+- 2026-12-31 Docs: refresh generated reference
 - 2026-12-30 Edits made outside the clinic reach the clinic PC (only changed fields, the clinic's value stays on a clash)
 - 2026-12-30 X-Ray 3.15.0: a PC outside the clinic gets the clinic's new X-rays from iCloud by itself, read only
 - 2026-12-29 Docs: refresh generated reference
@@ -350,5 +352,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.12.0: the autoclave's records are kept on this PC, backed up, and shown in the clinic app
 - 2026-12-29 Docs: refresh generated reference
-- 2026-12-29 X-Ray 3.11.3: read KP's logins when Settings opens, not while the app opens
-- 2026-12-28 Docs: refresh generated reference
