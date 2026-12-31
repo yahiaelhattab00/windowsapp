@@ -3,7 +3,7 @@
 > Made by `tools/docs-gen.mjs` from the code on every push to `main`. Do not edit by hand: change the code or the
 > generator. The how-to guide is [HANDBOOK.md](HANDBOOK.md).
 
-Commit: `381adfb` · 2026-12-29
+Commit: `081be4f` · 2026-12-30
 
 ## Apps and current versions
 
@@ -13,7 +13,7 @@ Commit: `381adfb` · 2026-12-29
 | ElhattabPortals | `ClinicBrowser/` | 1.10.0 | `v…` | `ElhattabPortals.zip` | `build.yml` | Messages: you can now edit a message after sending it. The Doctor can edit any message. |
 | KP Sensor Helper | `KPHelper/` | 1.4.1 | `kp-v…` | `KPSensorHelper.zip` | `kphelper.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
 | Elhattab Montage | `Montage/` | 2.0.1 | `mt-v…` | `ElhattabMontage.zip` | `montage.yml` | The app now sends crash reports and simple usage counts to Claude by itself, so problems can be found and fixed. No pati |
-| Elhattab X-Ray | `XRay/` | 3.14.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | New look for the lists (Duplicate patients, Recycle bin, Restore, Sensor shots, choose a patient): taller rows, a clear  |
+| Elhattab X-Ray | `XRay/` | 3.15.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` | A PC outside the clinic now gets the clinic's new X-rays from iCloud by itself. The Clinic button on the left shows them |
 | ElhattabSensor (part of Elhattab X-Ray) | `XRaySensor/` | 2.7.0 | `xr-v…` | `ElhattabXRay.zip` | `xray.yml` |  |
 
 ## Checks run before each release (GitHub Actions)
@@ -146,10 +146,11 @@ Runs on pushes to: main, 'xray-*'
 | `Autoclave.cs` | Autoclave records: reads the TXT file the autoclave (Joinchamp B23, and others that print the same record) saves on its USB flash for every cycle, checks each one, and makes the CSV and PDF reports. It only reads: not... |
 | `AutoclavePage.cs` | The Autoclave page: choose the folder on the autoclave's USB flash, see how every cycle went and what to check, search, and save it as PDF or CSV. |
 | `Avatar.cs` | Male / female for each patient. KP Dental saves "male" for everyone unless changed, so a confirmed choice (made here) wins, then KP's "female", then a guess from the first name. |
-| `BackupView.cs` | One patient's X-rays straight from a backup (iCloud, USB…), to look only: nothing in the backup or in this PC's own library is changed. A file that iCloud keeps online is fetched when its X-ray is chosen. Wheel = zoom... |
+| `BackupView.cs` | One patient's X-rays straight from a backup (iCloud, USB…), to look only: nothing in the backup or in this PC's own library is changed. With edit: turn, brightness, teeth and note can be changed, and go to the clinic ... |
 | `Brain.cs` | Hataba's trained brain: a small image network trained on the doctor's own labelled X-rays (on Google Colab or overnight on a clinic PC). It runs offline here, shared by every PC through the KP folder. Answers: how to ... |
 | `Capture.cs` | Every picture the sensor service saves into the capture folder is written down here once it is in a patient's file (or the Inbox). Anything in the capture folder that isn't written down has not arrived yet: SensorHost... |
 | `Cases.cs` | One case: how long you worked on a patient. Started by hand or by the first X-ray. |
+| `ClinicEdits.cs` | Edits made on a PC outside the clinic (turn, look, teeth, note, drawings) reach the clinic PC. Only the fields that changed travel, each with the value it had before, through the clinic app (/_xr/edits); the X-ray's p... |
 | `ClinicLive.cs` | One quiet connection to the clinic app, so a patient changed on a phone, the website or the other X-ray PC shows here within seconds. The clinic app only says "something changed" (no names, nothing about the patient);... |
 | `ClinicSync.cs` | Keeps the patients in step with the clinic app (app.elhattab.online). The PC is linked once with a code the doctor makes in the clinic app, so no password is kept here; the clinic app's answer token is stored encrypte... |
 | `CloudCopy.cs` | A copy of every X-ray outside the clinic, so a fire, theft or a dead disk never takes them. Runs on the one PC where it's turned on (the clinic server). Copies only what's new or changed, never deletes anything in the... |
@@ -182,6 +183,7 @@ Runs on pushes to: main, 'xray-*'
 | `HelpForm.cs` | Short how-to guides, plus "Report a problem", which saves a report file (the log with patient names taken out) on the Desktop for the doctor to send to whoever he chooses. Nothing is sent from here. |
 | `HomeFix.cs` | "Move the program" to a drive's root (for example D:) used to save the new home as "D:Elhattab X-Ray\Home", with no "\" after the drive. Windows reads such a path from whatever folder is current on D:, which depends o... |
 | `HoverPreview.cs` | Patients page: resting the mouse on a patient for 2 seconds shows who it is and the newest X-rays, without opening the file. It only shows: it never takes the keyboard or a click, and it goes away when the mouse leave... |
+| `ICloudGet.cs` | A PC outside the clinic: brings the clinic's X-rays down from iCloud by itself (iCloud keeps them online until a file is read), newest first, and keeps the clinic's newest list of patients ready for the Clinic button ... |
 | `Icons.cs` | One set of line icons for the whole app, drawn as shapes so they look the same on every PC and at every size (before 3.5 they were letters from three Windows fonts, each with its own weight). A button keeps its old le... |
 | `ImageLoader.cs` | A grey X-ray image, 8 bits per pixel, row by row. |
 | `ImageOps.cs` | The four one-click looks in the viewer (2.84): HD (KP Dental's HD view, the default), Endo (canals, files and apices), Inverse (HD in negative) and Color (HD with densities in colour). Each is just a saved Style, Filt... |
@@ -335,6 +337,9 @@ Runs on pushes to: main, 'xray-*'
 
 ## Last 15 commits
 
+- 2026-12-30 Edits made outside the clinic reach the clinic PC (only changed fields, the clinic's value stays on a clash)
+- 2026-12-30 X-Ray 3.15.0: a PC outside the clinic gets the clinic's new X-rays from iCloud by itself, read only
+- 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.14.0: Windows 11 look for the lists, small windows and messages
 - 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.13.0: a merge asks which name and details to keep
@@ -347,6 +352,3 @@ Runs on pushes to: main, 'xray-*'
 - 2026-12-29 Docs: refresh generated reference
 - 2026-12-29 X-Ray 3.11.3: read KP's logins when Settings opens, not while the app opens
 - 2026-12-28 Docs: refresh generated reference
-- 2026-12-28 X-Ray 3.11.2: open the window before Hataba's brain and Settings counts are worked out
-- 2026-12-27 Docs: refresh generated reference
-- 2026-12-27 X-Ray 3.11.1: also report the newest autoclave cycle that passed without a vacuum
