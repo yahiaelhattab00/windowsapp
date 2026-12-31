@@ -1,0 +1,10 @@
+2026-12-31 12:21:48 [v3.16.0] Logo refreshed for 3.16.0
+2026-12-31 12:21:50 [v3.16.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-31 12:21:50 [v3.16.0] Opening: window built after 2483 ms (data 571), shown after 2680 ms; home 1, update 4, startup 45, settings 335, look 132, data.own 54, data 0, ui.rail 127, ui.home 169, ui.patient 333, set.places 162, set.logins 9, set.middle 274, ui.settings 750, screens 66, kplink 0, sensor 8, rest 14, shown 196
+2026-12-31 12:21:51 [v3.16.0] App started
+2026-12-31 12:21:53 [v3.16.0] Hataba is ready behind the window: brain 263 ms, what he learned 9 ms
+2026-12-31 12:21:55 [v3.16.0] Driver check:
+KP's sensor driver: missing in C:\fakekp and no backup to use
+Sensor service: not running
+Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
+Driver backup: none yet

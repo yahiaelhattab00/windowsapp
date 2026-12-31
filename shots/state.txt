@@ -1,0 +1,25 @@
+[{"FirstXray":"","Laps":[],"PatientId":"p3","PatientName":"Omar Nabil Demo","PausedSeconds":0,"Start":"2026-12-31 11:45:45","PausedAt":"","LastXray":"","Xrays":0,"Auto":false,"End":""}]
+{
+    "Today":  [
+                  {
+                      "id":  "A1",
+                      "n":  "Omar Nabil Demo",
+                      "x":  "p3",
+                      "p":  "",
+                      "t":  "10:00",
+                      "s":  "Scheduled",
+                      "d":  "2026-12-31",
+                      "op":  "Filling"
+                  },
+                  {
+                      "id":  "A2",
+                      "n":  "Laila Kamal Demo",
+                      "x":  "p4",
+                      "p":  "",
+                      "t":  "11:30",
+                      "s":  "Scheduled",
+                      "d":  "2026-12-31",
+                      "op":  "Endo"
+                  }
+              ]
+}
