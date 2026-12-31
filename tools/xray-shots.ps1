@@ -51,7 +51,7 @@ $tok=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([T
 $d=(Get-Date).ToString('yyyy-MM-dd')
 @{Today=@(@{id='A1';d=$d;t='10:00';n='Omar Nabil Demo';p='';x='p3';op='Filling';s='Scheduled'},@{id='A2';d=$d;t='11:30';n='Laila Kamal Demo';p='';x='p4';op='Endo';s='Scheduled'})} | ConvertTo-Json -Depth 5 | Set-Content "$prog\clinic-sync.json" -Encoding UTF8
 @(@{PatientId='p3';PatientName='Omar Nabil Demo';Start=(Get-Date).AddMinutes(-36).ToString('yyyy-MM-dd HH:mm:ss');End='';FirstXray='';LastXray='';Xrays=0;Auto=$false;PausedAt='';PausedSeconds=0;Laps=@()}) | ForEach-Object { '[' + ($_ | ConvertTo-Json -Compress) + ']' } | Set-Content "$prog\cases.json" -Encoding UTF8
-Go 's' 0 0 @{ClinicToken=$tok}
+Go 's' 0 0 $t @{ClinicToken=$tok}
 Keys '^f'; Keys 'Omar Nabil'; Start-Sleep 2; Shot 's-2-search'; Keys '{ENTER}'; Start-Sleep 5; Shot 's-3-patient'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $ae=[Windows.Automation.AutomationElement]
