@@ -1,10 +1,13 @@
-2026-12-31 12:21:48 [v3.16.0] Logo refreshed for 3.16.0
-2026-12-31 12:21:50 [v3.16.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
-2026-12-31 12:21:50 [v3.16.0] Opening: window built after 2483 ms (data 571), shown after 2680 ms; home 1, update 4, startup 45, settings 335, look 132, data.own 54, data 0, ui.rail 127, ui.home 169, ui.patient 333, set.places 162, set.logins 9, set.middle 274, ui.settings 750, screens 66, kplink 0, sensor 8, rest 14, shown 196
-2026-12-31 12:21:51 [v3.16.0] App started
-2026-12-31 12:21:53 [v3.16.0] Hataba is ready behind the window: brain 263 ms, what he learned 9 ms
-2026-12-31 12:21:55 [v3.16.0] Driver check:
+2026-12-31 12:23:24 [v3.16.0] Logo refreshed for 3.16.0
+2026-12-31 12:23:26 [v3.16.0] KP's sensor driver (FpdSys.dll) was not found; saved folder: C:\fakekp
+2026-12-31 12:23:26 [v3.16.0] Opening: window built after 2429 ms (data 544), shown after 2724 ms; home 1, update 3, startup 34, settings 360, look 74, data.own 72, data 0, ui.rail 112, ui.home 139, ui.patient 306, set.places 131, set.logins 6, set.middle 195, ui.settings 707, screens 270, kplink 0, sensor 7, rest 12, shown 294
+2026-12-31 12:23:27 [v3.16.0] App started
+2026-12-31 12:23:28 [v3.16.0] Clinic live: not connected (No connection could be made because the target machine actively refused it 127.0.0.1:443), trying again
+2026-12-31 12:23:29 [v3.16.0] Hataba is ready behind the window: brain 435 ms, what he learned 7 ms
+2026-12-31 12:23:30 [v3.16.0] Driver check:
 KP's sensor driver: missing in C:\fakekp and no backup to use
 Sensor service: not running
 Sensor on USB: not found. Is the sensor plugged in? (If it is, Windows may list it under another name.)
 Driver backup: none yet
+2026-12-31 12:23:53 [v3.16.0] Clinic sync: a booking set to Done waits for the next sync
+2026-12-31 12:23:55 [v3.16.0] Clinic sync failed :: HttpRequestException: An error occurred while sending the request. (inner SocketException: No connection could be made because the target machine actively refused it 127.0.0.1:443) @ System.Net.Sockets.Socket.InternalEndConnect(IAsyncResult asyncResult) | System.Net.Sockets.Socket.EndConnect(IAsyncResult asyncResult) | System.Net.ServicePoint.ConnectSocketInternal(Boolean connectFailure, Socket s4, Socket s6, Socket& socket, IPAddress& address, ConnectSocketState state, IAsyncResult asyncResult, Exception& exception)

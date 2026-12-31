@@ -1,25 +1,2 @@
-[{"FirstXray":"","Laps":[],"PatientId":"p3","PatientName":"Omar Nabil Demo","PausedSeconds":0,"Start":"2026-12-31 11:45:45","PausedAt":"","LastXray":"","Xrays":0,"Auto":false,"End":""}]
-{
-    "Today":  [
-                  {
-                      "id":  "A1",
-                      "n":  "Omar Nabil Demo",
-                      "x":  "p3",
-                      "p":  "",
-                      "t":  "10:00",
-                      "s":  "Scheduled",
-                      "d":  "2026-12-31",
-                      "op":  "Filling"
-                  },
-                  {
-                      "id":  "A2",
-                      "n":  "Laila Kamal Demo",
-                      "x":  "p4",
-                      "p":  "",
-                      "t":  "11:30",
-                      "s":  "Scheduled",
-                      "d":  "2026-12-31",
-                      "op":  "Endo"
-                  }
-              ]
-}
+[{"PatientId":"p3","PatientName":"Omar Nabil Demo","Start":"2026-12-31 11:47:21","End":"2026-12-31 12:23:53","FirstXray":"","LastXray":"","Xrays":0,"Auto":false,"PausedAt":"","PausedSeconds":0,"Laps":[]}]
+{"St":{},"Pending":{},"Hash":{},"AskAdd":[],"Merged":[],"Unmerged":[],"Acks":[],"DoneQ":[],"Appts":[{"k":"6ed123b035de487ba91804dd5a5d3933","id":"A1","x":"p3","patient":"Omar Nabil Demo","status":"Done","sec":2192,"at":1798719833438}],"Ops":[],"Today":[{"id":"A1","n":"Omar Nabil Demo","x":"p3","p":"","t":"10:00","s":"Scheduled","d":"2026-12-31","op":"Filling"},{"id":"A2","n":"Laila Kamal Demo","x":"p4","p":"","t":"11:30","s":"Scheduled","d":"2026-12-31","op":"Endo"}],"Owed":{},"Every":180}
