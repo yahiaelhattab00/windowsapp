@@ -54,7 +54,7 @@ namespace ElhattabXRay
         bool syncManual;
         LinkLabel updateLink, updateLink2;
         // patient page
-        Pill codeChip, editBtn, notesBtn, pinBtn, bookBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
+        Pill codeChip, editBtn, notesBtn, pinBtn, bookBtn, statusBtn, toothBtn, removedBtn, fileAllBtn, chartBtn;
         Label greet, greetSub;
         ClockCard clock, clockSmall;
         CasePill casePill;
@@ -239,7 +239,7 @@ namespace ElhattabXRay
             {
                 // short here ("Update 3.5.0 ready"), and only where it's clear of the name and the buttons (the patients page always shows it)
                 if (updateLink2.Text != updateText.Split('–')[0].Trim()) { updateLink2.Text = updateText.Split('–')[0].Trim(); tips.SetToolTip(updateLink2, updateText); }
-                int left = pinOn ? (ClinicSync.Linked ? bookBtn : pinBtn).Right + 12 : lName.Right + 12, right = headRight - 14;
+                int left = pinOn ? (ClinicSync.Linked ? statusBtn : pinBtn).Right + 12 : lName.Right + 12, right = headRight - 14;
                 updateLink2.Location = new Point(right - updateLink2.PreferredWidth, pageRef.Top + (pageRef.Height - updateLink2.PreferredHeight) / 2);
                 updateLink2.Visible = updateReady && right - updateLink2.PreferredWidth >= left;
                 updateLink2.BringToFront();
@@ -878,6 +878,8 @@ namespace ElhattabXRay
             tips.SetToolTip(pinBtn, "Pin this patient to the top of the patients page");
             bookBtn = Theme.Btn("Add to schedule", (s, e) => AddToSchedule(current)); bookBtn.Glyph = "\uE787"; bookBtn.AutoWidth();
             tips.SetToolTip(bookBtn, "Add this patient to the clinic schedule");
+            statusBtn = Theme.Btn("Status", (s, e) => { var m = new ContextMenuStrip(); StatusItems(m.Items, current, null); m.Show(statusBtn, new Point(0, statusBtn.Height)); }); statusBtn.Glyph = "\uE73E"; statusBtn.AutoWidth();
+            tips.SetToolTip(statusBtn, "Today's visit in the clinic app: Done, Postponed, Cancelled, No show.\nDone also stops the case timer and records the finish time.");
             clockSmall = new ClockCard { Compact = true, Height = 36, Width = 260, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             casePill = new CasePill { CurrentPatientId = () => current != null && !inboxSelected ? current.Id : null, Width = 230, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             casePill.Click += (s, e) => { var me = e as MouseEventArgs; if (me == null || me.Button == MouseButtons.Left) CaseClick(); };
@@ -897,14 +899,14 @@ namespace ElhattabXRay
             pagePause = SmallBtn("\uE769", "Case timer: pause / carry on (F7, or 4 on the number pad)", () => CaseKey(Keys.F7));
             pageEnd = SmallBtn("\uE71A", "Case timer: end the case (F8, or 6 on the number pad)", () => CaseKey(Keys.F8));
             header.Controls.Add(pageUpd); header.Controls.Add(pageRef); header.Controls.Add(pageGo); header.Controls.Add(pagePause); header.Controls.Add(pageEnd);
-            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(bookBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
+            header.Controls.Add(back); header.Controls.Add(codeChip); header.Controls.Add(lName); header.Controls.Add(editBtn); header.Controls.Add(notesBtn); header.Controls.Add(pinBtn); header.Controls.Add(bookBtn); header.Controls.Add(statusBtn); header.Controls.Add(casePill); header.Controls.Add(chairPill2 = MakeChairPill()); header.Controls.Add(clockSmall); header.Controls.Add(pageStatus); header.Controls.Add(updateLink2);
             layoutHead = () =>
             {
                 Func<Control, int> mid = c => back.Top + (back.Height - c.Height) / 2;
                 pinOn = current != null && !inboxSelected;
                 lName.Left = !pinOn ? codeChip.Right + 16 : headFace.Right + 12; lName.MaximumSize = Size.Empty;
-                var mine = new[] { editBtn, notesBtn, pinBtn, bookBtn }; var words = new[] { "Edit", "Notes", current != null && S.IsPinned(current.Id) ? "Pinned" : "Pin", "Add to schedule" };
-                bookBtn.Visible = pinOn && ClinicSync.Linked; if (!ClinicSync.Linked) mine = mine.Take(3).ToArray();
+                var mine = new[] { editBtn, notesBtn, pinBtn, bookBtn, statusBtn }; var words = new[] { "Edit", "Notes", current != null && S.IsPinned(current.Id) ? "Pinned" : "Pin", "Add to schedule", "Status" };
+                bookBtn.Visible = statusBtn.Visible = pinOn && ClinicSync.Linked; if (!ClinicSync.Linked) mine = mine.Take(3).ToArray();
                 // what gives way on a small screen, in this order: Chairside (it's in the side bar too), the words on Edit / Notes / Pin, the clock, the end of a long name
                 for (int less = 0; ; less++)
                 {
@@ -1539,8 +1541,45 @@ namespace ElhattabXRay
             var m = new ContextMenuStrip();
             m.Items.Add(p != null ? "Open " + p.Name : "Add " + b.Name + " as a new patient", null, (s, e) => OpenBooking(b, p));
             if (p == null) m.Items.Add("Search for " + b.Name, null, (s, e) => { search.Text = b.Name; search.Focus(); });
+            if (b.Day == DateTime.Today) { m.Items.Add(new ToolStripSeparator()); StatusItems(m.Items, p, b); m.Items.Add(new ToolStripSeparator()); }
             m.Items.Add("Refresh the schedule", null, (s, e) => SyncPatientsNow());
             return m;
+        }
+
+        /// <summary>The clinic app's statuses for a booking of today (only = that one, null = all of this patient's), the current one ticked.</summary>
+        void StatusItems(ToolStripItemCollection items, Patient p, ClinicSync.Booking only)
+        {
+            var list = only != null ? new List<ClinicSync.Booking> { only } : ClinicSync.TodayOf(p);
+            if (list.Count == 0)
+            {
+                items.Add("Not on today's schedule").Enabled = false;
+                items.Add("Add to schedule…", null, (s, e) => AddToSchedule(p));
+                return;
+            }
+            foreach (var b in list)
+            {
+                if (b != list[0]) items.Add(new ToolStripSeparator());
+                string t = (b.Time.HasValue ? DateTime.Today.Add(b.Time.Value).ToString(Settings.TimeFormat) : "Today") + (b.Op != "" ? "  ·  " + b.Op : "") + (b.FinText != "" ? "  ·  " + b.FinText : "");
+                items.Add(t.Replace("&", "&&")).Enabled = false;
+                foreach (var st in PatientCardForm.StatusEn)
+                { string v = st; items.Add(new ToolStripMenuItem(v, null, (s, e) => SetCaseStatus(b, p, v)) { Checked = b.Status == v }); }
+            }
+        }
+
+        void SetCaseStatus(ClinicSync.Booking b, Patient p, string status)
+        {
+            Activity.Use("schedule.status");
+            bool done = status == "Done", again = false;
+            if (!done && status == b.Status) return;
+            if (done && b.FinText != "")
+            {
+                again = MessageBox.Show(this, "Already recorded: " + b.FinText + ".\nReplace it with the time now?", "Case status", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                if (!again && b.Done) return;
+            }
+            ClinicSync.SetStatus(b, p, status, again);
+            if (casePill != null) casePill.Invalidate();
+            var now = done && p != null ? ClinicSync.TodayOf(p).FirstOrDefault(x => x.Id == b.Id) : null;
+            Balloon((p != null ? p.Name : b.Name) + ": " + status + (now != null && now.FinText != "" ? ", " + now.FinText : "") + ". Sent to the clinic app.");
         }
 
         ContextMenuStrip RecentMenu(Patient p)
@@ -3790,6 +3829,7 @@ namespace ElhattabXRay
             m.Items.Add("Notes…   (N)", null, (s, e) => EditNotes());
             m.Items.Add((S.IsPinned(p.Id) ? "Unpin" : "Pin to the top") + "   (P)", null, (s, e) => TogglePin());
             if (ClinicSync.Linked) m.Items.Add("Add to schedule…", null, (s, e) => AddToSchedule(p));
+            if (ClinicSync.Linked) { var sm = new ToolStripMenuItem("Status of today's visit"); StatusItems(sm.DropDownItems, p, null); m.Items.Add(sm); }
             var a = Cases.Active;
             m.Items.Add((a != null && a.PatientId == p.Id ? "Stop the case timer" : "Start the case timer") + "   (Ctrl+T)", null, (s, e) => CaseClick());
             m.Items.Add("Import X-ray files…   (Ctrl+I)", null, (s, e) => ImportFiles());

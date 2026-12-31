@@ -122,6 +122,22 @@ namespace ElhattabXRay
             Save();
         }
 
+        /// <summary>The patient's case is done: stops their timer when it runs (or is paused) and gives the seconds on it, pauses left out.
+        /// When it was already ended today, its time; 0 when there was none. Another patient's timer is left alone.</summary>
+        public static double Finish(string patientId)
+        {
+            CaseRecord c;
+            lock (L)
+            {
+                c = All_().LastOrDefault(r => r.PatientId == patientId && (r.Running || r.EndAt.Date == DateTime.Today));
+                if (c == null) return 0;
+                if (!c.Running) return c.Length.TotalSeconds;
+                Unpause(c); c.End = Store.Now();
+            }
+            Save();
+            return c.Length.TotalSeconds;
+        }
+
         static void Unpause(CaseRecord c)
         {
             if (!c.Paused) return;

@@ -110,6 +110,26 @@ namespace ElhattabXRay
                 var d21 = new DateTime(2026, 12, 21);
                 check(ClinicSync.BookedText(here[2], bk, here, d21) == "Already on the schedule today at 4:00 PM." && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(-1)).Contains("tomorrow"), "Add to schedule says when the patient is already booked");
                 check(ClinicSync.BookedText(here[1], bk, here, d21) == "" && ClinicSync.BookedText(here[2], bk, here, d21.AddDays(1)) == "", "Add to schedule: another patient of the same name, or yesterday's list, is not taken for this patient's booking");
+                // 5c. a status set here shows at once, before the clinic app has it; Done brings the finish time and the case timer
+                var day1 = new List<Dictionary<string, object>> { new Dictionary<string, object> { { "id", "A1" }, { "d", "2026-12-21" }, { "t", "10:00" }, { "n", "Ahmed K" }, { "x", "k7" }, { "s", "Scheduled" } } };
+                long at = (long)(new DateTime(2026, 12, 21, 15, 10, 0, DateTimeKind.Local).ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                var q1 = new Dictionary<string, object> { { "id", "A1" }, { "status", "Done" }, { "at", at }, { "sec", 2110.0 } };
+                var o1 = ClinicSync.Parse(ClinicSync.Overlaid(day1, new List<Dictionary<string, object>> { q1 }))[0];
+                check(o1.Done && o1.FinText == "finished 3:10 PM · case 35 min", "a visit marked Done shows its finish time and case time: " + o1.FinText);
+                var o2 = ClinicSync.Parse(ClinicSync.Overlaid(day1, new List<Dictionary<string, object>> { q1, new Dictionary<string, object> { { "id", "A1" }, { "status", "Postponed" } } }))[0];
+                check(o2.Off && o2.Fin == o1.Fin && ClinicSync.BookedText(here[0], new List<ClinicSync.Booking> { o2 }, here, d21) == "", "another status keeps the finish time; a postponed visit doesn't count as booked");
+                check(ClinicSync.Parse(day1)[0].Status == "Scheduled", "the list from the clinic app itself isn't changed");
+                var held0 = Cases.All();
+                if (held0.Count == 0)
+                {
+                    var tp = new Patient { Id = "timer1", Name = "Timer" };
+                    var tc = Cases.Start(tp, false); tc.Start = DateTime.Now.AddMinutes(-40).ToString("yyyy-MM-dd HH:mm:ss"); tc.PausedSeconds = 300; tc.PausedAt = DateTime.Now.AddMinutes(-5).ToString("yyyy-MM-dd HH:mm:ss");
+                    check(Cases.Finish("someone else") == 0 && Cases.Active == tc, "Done on another patient leaves the running timer alone");
+                    double s1 = Cases.Finish("timer1");
+                    check(Cases.Active == null && Math.Abs(s1 - 1800) < 5, "Done stops a paused timer and leaves the pauses out: " + s1);
+                    check(DateTime.Now.Hour == 0 || Math.Abs(Cases.Finish("timer1") - s1) < 1, "a timer ended before Done still gives its time");
+                    Cases.Delete(tc);
+                }
                 check(ClinicSync.PhoneForHere("1055555555") == "01055555555" && ClinicSync.PhoneForHere("01055555555") == "01055555555", "a mobile the clinic sheet kept without its first 0 gets it back on the new patient card");
 
                 // 6. moving a KP X-ray to another patient is all-or-nothing

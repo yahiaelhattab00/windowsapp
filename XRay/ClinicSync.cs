@@ -327,6 +327,7 @@ namespace ElhattabXRay
             if (p == null || string.IsNullOrEmpty(p.Id) || a == null) return;
             a["k"] = Guid.NewGuid().ToString("N");
             a["x"] = p.Id; a["patient"] = p.Name ?? ""; a["phone"] = p.Phone1 ?? "";
+            if (Str(a, "status") == "Done" && Str(a, "date") == DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) Finish(a, p);
             lock (L)
             {
                 var s = St();
@@ -337,13 +338,59 @@ namespace ElhattabXRay
             RunNow();
         }
 
+        /// <summary>Marking Done: the finish time is now, a running case timer of this patient stops, and its time goes along.</summary>
+        static void Finish(Dictionary<string, object> a, Patient p) { a["sec"] = p == null ? 0 : Math.Round(Cases.Finish(p.Id)); a["at"] = Ms(DateTime.Now); }
+
+        /// <summary>Gives a booking another status in the clinic app (the same five as there), with the next sync (it starts one now).
+        /// Done also sends the finish time and the case timer; replace = in place of the ones already recorded there.</summary>
+        public static void SetStatus(Booking b, Patient p, string status, bool replace)
+        {
+            if (b == null || b.Id == "" || !Linked) return;
+            var a = new Dictionary<string, object> { { "k", Guid.NewGuid().ToString("N") }, { "id", b.Id }, { "x", p != null ? p.Id : b.XId }, { "patient", b.Name }, { "status", status } };
+            if (status == "Done") { Finish(a, p); if (replace) a["re"] = true; }
+            lock (L) { St().Appts.Add(a); SaveState(); }
+            Interlocked.Increment(ref scheduleVer);
+            Log.Write("Clinic sync: a booking set to " + status + " waits for the next sync");
+            RunNow();
+        }
+
+        /// <summary>The schedule from the last sync, with the statuses set here that the clinic app doesn't have yet.</summary>
+        static List<Dictionary<string, object>> Now()
+        {
+            lock (L) return Overlaid(St().Today, St().Appts);
+        }
+        internal static List<Dictionary<string, object>> Overlaid(List<Dictionary<string, object>> today, List<Dictionary<string, object>> waiting)
+        {
+            var list = today.ToList();
+            foreach (var a in waiting.Where(w => Str(w, "id") != ""))
+            {
+                int i = list.FindIndex(d => Str(d, "id") == Str(a, "id")); if (i < 0) continue;
+                var d2 = new Dictionary<string, object>(list[i]); d2["s"] = Str(a, "status"); long at; double sec;
+                if (a.ContainsKey("at") && (Str(d2, "fin") == "" || a.ContainsKey("re")) && long.TryParse(Str(a, "at"), out at))
+                {
+                    d2["fin"] = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(at).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                    d2["dur"] = double.TryParse(Str(a, "sec"), out sec) && sec > 0 ? (object)Math.Max(1, (int)Math.Round(sec / 60)) : "";
+                }
+                list[i] = d2;
+            }
+            return list;
+        }
+
+        /// <summary>This patient's bookings today, cancelled and postponed ones too.</summary>
+        public static List<Booking> TodayOf(Patient p)
+        {
+            if (p == null || !Linked) return new List<Booking>();
+            var here = Store.Patients;
+            return Parse(Now()).Where(b => b.Id != "" && b.Day == DateTime.Today).Where(b => { var m = Match(b, here); return m != null && m.Id == p.Id; }).ToList();
+        }
+
         /// <summary>Where this patient already is on the clinic schedule today or tomorrow (or waiting to be sent), "" when nowhere:
         /// shown before booking, so nobody is added twice.</summary>
         public static string AlreadyBooked(Patient p)
         {
             if (p == null || !Linked) return "";
             Dictionary<string, object> w; List<Dictionary<string, object>> raw;
-            lock (L) { w = St().Appts.FirstOrDefault(a => Str(a, "x") == p.Id); raw = St().Today.ToList(); }
+            lock (L) { w = St().Appts.FirstOrDefault(a => Str(a, "x") == p.Id && Str(a, "id") == ""); raw = Now(); }
             if (w != null) return "Already waiting to go on the schedule: " + Str(w, "date") + " " + Str(w, "time") + ".";
             return BookedText(p, Parse(raw), Store.Patients, DateTime.Today);
         }
@@ -351,7 +398,7 @@ namespace ElhattabXRay
         {
             foreach (var b in list)
             {
-                if (b.Day < today) continue;                    // the list of an earlier sync
+                if (b.Day < today || b.Off) continue;                    // the list of an earlier sync
                 var m = Match(b, here); if (m == null || m.Id != p.Id) continue;
                 return "Already on the schedule " + (b.Day == today ? "today" : b.Day == today.AddDays(1) ? "tomorrow" : b.Day.ToString("dd/MM/yyyy")) +
                     (b.Time.HasValue ? " at " + today.Add(b.Time.Value).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "") + ".";
@@ -399,11 +446,21 @@ namespace ElhattabXRay
         /// <summary>One booking in the clinic app's schedule (today or tomorrow), as the clinic app sends it: no money, no notes.</summary>
         public class Booking
         {
-            public string Id, Name, Phone, XId, Op, Status;
+            public string Id, Name, Phone, XId, Op, Status, Fin = "", Dur = "";     // Fin: "yyyy-MM-dd HH:mm" when Done was marked here, Dur: minutes on the case timer
             public DateTime Day;
             public TimeSpan? Time;
             public bool Done { get { return Status == "Done"; } }
             public bool NoShow { get { return Status == "No show"; } }
+            public bool Off { get { return Status == "Cancelled" || Status == "Postponed"; } }
+            /// <summary>"finished 3:10 PM · case 35 min", "" when nothing is recorded.</summary>
+            public string FinText
+            {
+                get
+                {
+                    DateTime t; if (!DateTime.TryParseExact(Fin, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t)) return "";
+                    return "finished " + t.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture) + (Dur != "" ? " · case " + Dur + " min" : "");
+                }
+            }
         }
 
         /// <summary>Bookings for one day (today unless told otherwise) in time order, from the last sync. Empty when not linked.</summary>
@@ -411,8 +468,7 @@ namespace ElhattabXRay
         {
             var list = new List<Booking>();
             if (!Linked) return list;
-            List<Dictionary<string, object>> raw; lock (L) raw = St().Today.ToList();
-            return Parse(raw).Where(b => b.Day == day.Date).ToList();
+            return Parse(Now()).Where(b => b.Day == day.Date && !b.Off).ToList();
         }
 
         internal static List<Booking> Parse(IEnumerable<Dictionary<string, object>> raw)
@@ -425,7 +481,7 @@ namespace ElhattabXRay
                 string name = Str(d, "n").Trim(); if (name == "") continue;
                 TimeSpan t; TimeSpan? time = null;
                 if (TimeSpan.TryParseExact(Str(d, "t"), @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out t)) time = t;
-                list.Add(new Booking { Id = Str(d, "id"), Day = day.Date, Time = time, Name = name, Phone = Str(d, "p").Trim(), XId = Str(d, "x").Trim(), Op = Str(d, "op").Trim(), Status = Str(d, "s").Trim() });
+                list.Add(new Booking { Id = Str(d, "id"), Day = day.Date, Time = time, Name = name, Phone = Str(d, "p").Trim(), XId = Str(d, "x").Trim(), Op = Str(d, "op").Trim(), Status = Str(d, "s").Trim(), Fin = Str(d, "fin"), Dur = Str(d, "dur") });
             }
             return list.OrderBy(b => b.Day).ThenBy(b => b.Time.HasValue ? b.Time.Value : TimeSpan.MaxValue).ToList();
         }
@@ -657,7 +713,7 @@ namespace ElhattabXRay
                 foreach (var k in st.Hash.Keys.Where(k => !ids.Contains(k)).ToList()) st.Hash.Remove(k);
             }
             var created = st.Pending.Select(kv => new Dictionary<string, object> { { "x", kv.Value }, { "pid", kv.Key } }).ToList();
-            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop", "appt", "today" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
+            var body = new Dictionary<string, object> { { "action", "xr_sync" }, { "token", Token(S) }, { "ver", Updater.CurrentText }, { "caps", new[] { "drop", "merge", "mergeop", "appt", "today", "stat" } }, { "patients", list }, { "created", created }, { "hw", Hw() } };
             List<string> sentMerged, sentUnmerged;
             lock (L) { sentMerged = st.Merged.ToList(); sentUnmerged = st.Unmerged.ToList(); }
             if (sentMerged.Count > 0) body["merged"] = Pairs(sentMerged);
