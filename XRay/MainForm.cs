@@ -240,7 +240,7 @@ namespace ElhattabXRay
             {
                 // short here ("Update 3.5.0 ready"), and only where it's clear of the name and the buttons (the patients page always shows it)
                 if (updateLink2.Text != updateText.Split('–')[0].Trim()) { updateLink2.Text = updateText.Split('–')[0].Trim(); tips.SetToolTip(updateLink2, updateText); }
-                int left = pinOn ? (ClinicSync.Linked ? statusBtn : pinBtn).Right + 12 : lName.Right + 12, right = headRight - 14;
+                int left = pinOn ? (!ClinicSync.Linked ? pinBtn : S.ClinicPage ? fileBtn : statusBtn).Right + 12 : lName.Right + 12, right = headRight - 14;
                 updateLink2.Location = new Point(right - updateLink2.PreferredWidth, pageRef.Top + (pageRef.Height - updateLink2.PreferredHeight) / 2);
                 updateLink2.Visible = updateReady && right - updateLink2.PreferredWidth >= left;
                 updateLink2.BringToFront();

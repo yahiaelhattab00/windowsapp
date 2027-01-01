@@ -21,7 +21,7 @@ namespace ElhattabXRay
         /// <summary>The patient new X-rays go to now (null = the Inbox).</summary>
         public Func<Patient> Taking;
         public Action<Patient> OpenHere;
-        public Action Leave;
+        public new Action Leave;      // back to the X-rays (not the Windows Forms event of that name)
         readonly Panel bar = new Panel { Dock = DockStyle.Top, Height = 54 }, body = new Panel { Dock = DockStyle.Fill };
         readonly Pill back, open, reload, again;
         readonly Label takes, note;

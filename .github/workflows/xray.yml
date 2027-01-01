@@ -193,8 +193,13 @@ jobs:
           $b = [IO.File]::ReadAllBytes("$pwd\xrdist\WebView2Loader.dll"); $pe = [BitConverter]::ToInt32($b, 0x3C)
           if ([BitConverter]::ToUInt16($b, $pe + 4) -ne 0x8664) { throw 'WebView2Loader.dll is not 64-bit' }
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
-          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-clinicweb', "$pwd\webtest" -PassThru
-          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'Timed out' }
+          # the real clinic app can't be reached while this runs, because part of it uses a made-up link
+          $h = "$env:SystemRoot\System32\drivers\etc\hosts"; $was = [IO.File]::ReadAllText($h)
+          [IO.File]::WriteAllText($h, $was + "`r`n127.0.0.1 app.elhattab.online`r`n"); ipconfig /flushdns | Out-Null; $env:XR_CLINIC_BLOCKED = '1'
+          try {
+            $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-clinicweb', "$pwd\webtest" -PassThru
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'Timed out' }
+          } finally { [IO.File]::WriteAllText($h, $was); ipconfig /flushdns | Out-Null }
           Get-Content webtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "clinic app page self-test failed ($($p.ExitCode))" }
       - uses: actions/upload-artifact@v4

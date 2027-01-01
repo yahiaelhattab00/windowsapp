@@ -77,8 +77,8 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
 
         static async Task Steps(Form f, Patient mona, Patient ahmed, Patient away)
         {
-            Patient taking = ahmed, here = null; bool left = false;
-            Func<ClinicWebPage> make = () => new ClinicWebPage { Taking = () => taking, OpenHere = p => here = p, Leave = () => left = true };
+            Patient taking = ahmed, here = null;
+            Func<ClinicWebPage> make = () => new ClinicWebPage { Taking = () => taking, OpenHere = p => here = p, Leave = () => { } };
             var page = make(); f.Controls.Add(page);
             Ok(ClinicWebPage.TestView == null, "nothing of the clinic page runs before it is opened");
             page.Open(mona); var v = ClinicWebPage.TestView;
@@ -125,7 +125,7 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
             // trouble
             answer = 500; page.Reload_(); Ok(await Until(() => v.Now == ClinicWebView.State.Failed, 15) && page.TestNote.Contains("error 500") && !v.view.Visible, "a website error is said in words", v.Now + " " + page.TestNote); answer = 200;
             Ok(await Until(() => v.Now == ClinicWebView.State.Ready, 30), "and the page comes back by itself");
-            srv.Close(); page.Reload_(); Ok(await Until(() => v.Now == ClinicWebView.State.NoNet, 30) && page.TestNote.StartsWith("No internet"), "no internet is said in words", v.Now + " " + page.TestNote); Shot("3-no-internet");
+            srv.Close(); page.Reload_(); Ok(await Until(() => v.Now == ClinicWebView.State.NoNet, 30) && page.TestNote.StartsWith("No internet"), "no internet is said in words", v.Now + " " + page.TestNote); await Task.Delay(900); Shot("3-no-internet");
             Serve(); Ok(await Until(() => v.Now == ClinicWebView.State.Ready && v.view.Visible, 60), "back by itself when the internet is back", v.Now.ToString());
             System.Diagnostics.Process.GetProcessById((int)v.view.CoreWebView2.BrowserProcessId).Kill();
             Ok(await Until(() => v.Now == ClinicWebView.State.Failed, 20), "the browser part is killed: only this page says so", v.Now.ToString());
@@ -139,7 +139,7 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
         internal async Task ClinicWebSteps(Action<bool, string> ok, Action<string> shot, Action<string> serve, Func<string, Task<string>> js)
         {
             await Task.Delay(6000);
-            S.ClinicPage = true;
+            S.ClinicPage = true; TopMost = true; Passcode.Touch();       // in front of the build machine's own window, and Settings open without its passcode window
             var p = new Patient { Name = "Mona Demo", Phone1 = "01000000007", Code = Store.NewCode(), AgeYears = 30 }; Store.SavePatient(p);
             serve(p.Id); await Task.Delay(1000);
             ShowHome(); await Task.Delay(800); ok(rbWeb.Visible && rbWeb.Bottom <= rbInbox.Top, "the Clinic app button is on the left bar, above Inbox"); shot("4-home");
@@ -156,7 +156,17 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
             webPage.TestOpen.PerformClick(); await Task.Delay(800); ok(!onWeb && page.Visible && !webPage.Visible && current.Id == p.Id, "Open in X-Ray goes to the patient's X-rays");
             OpenStats(); await Task.Delay(400); OpenWeb(null); await Task.Delay(400); OpenSettings(); await Task.Delay(400); ok(!webPage.Visible && !onWeb, "Settings takes its place");
             OpenWeb(null); await Task.Delay(300); LeaveWeb(); ok(page.Visible && !onWeb, "Back goes to the open patient");
-            S.ClinicPage = false; setPage.ClinicPageChanged(); OpenWeb(null); ok(!rbWeb.Visible && !onWeb, "switched off in Settings: no button, no page"); S.ClinicPage = true;
+            S.ClinicPage = false; setPage.ClinicPageChanged(); OpenWeb(null); ok(!rbWeb.Visible && !onWeb, "switched off in Settings: no button, no page"); S.ClinicPage = true; setPage.ClinicPageChanged();
+            // linked to the clinic app (made-up link, and only where the build machine can't reach the real one): the patient's buttons fit, also on a small screen
+            if (Environment.GetEnvironmentVariable("XR_CLINIC_BLOCKED") != "1") return;
+            S.ClinicToken = Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes("made-up"), Encoding.UTF8.GetBytes("ElhattabXRay|clinic"), System.Security.Cryptography.DataProtectionScope.LocalMachine));
+            foreach (int w in new[] { 1920, 1366 })
+            {
+                WindowState = FormWindowState.Normal; Bounds = new Rectangle(0, 0, w, w == 1920 ? 1040 : 728); OpenPatient(p); await Task.Delay(1500);
+                var row = new Control[] { editBtn, notesBtn, pinBtn, bookBtn, statusBtn, fileBtn }; bool fit = fileBtn.Visible && fileBtn.Right <= headRight; for (int i = 1; i < row.Length; i++) fit &= row[i].Visible && row[i].Left >= row[i - 1].Right;
+                ok(fit, "the patient's buttons fit with Clinic file, window " + w + " wide"); shot("9-linked-" + w);
+            }
+            S.ClinicToken = ""; S.Save();
         }
     }
 }
