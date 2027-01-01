@@ -186,6 +186,36 @@ jobs:
           name: compare-selftest
           path: comparetest
           if-no-files-found: ignore
+      - name: Self-test (the clinic app page - files both ways, links, redraw, no internet)
+        shell: pwsh
+        run: |
+          foreach ($f in 'Microsoft.Web.WebView2.WinForms.dll','Microsoft.Web.WebView2.Core.dll','WebView2Loader.dll') { if (-not (Test-Path "xrdist\$f")) { throw "Missing $f in build output" } }
+          $b = [IO.File]::ReadAllBytes("$pwd\xrdist\WebView2Loader.dll"); $pe = [BitConverter]::ToInt32($b, 0x3C)
+          if ([BitConverter]::ToUInt16($b, $pe + 4) -ne 0x8664) { throw 'WebView2Loader.dll is not 64-bit' }
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-clinicweb', "$pwd\webtest" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'Timed out' }
+          Get-Content webtest\report.txt -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "clinic app page self-test failed ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clinicweb-selftest
+          path: |
+            webtest/*.png
+            webtest/report.txt
+          if-no-files-found: ignore
+      - name: Pictures for review (test branch only)
+        if: always() && github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+          $q = New-Object Drawing.Imaging.EncoderParameters 1; $q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 72L
+          foreach ($f in Get-ChildItem webtest\*.png -ErrorAction SilentlyContinue) {
+            $i = [Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, $enc, $q); $i.Dispose()
+            $s = [Convert]::ToBase64String($m.ToArray()); "PIC>$($f.BaseName)"; for ($k = 0; $k -lt $s.Length; $k += 4000) { 'PICB>' + $s.Substring($k, [Math]::Min(4000, $s.Length - $k)) }; 'PICEND>'
+          }
       - name: Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
         shell: pwsh
         run: |

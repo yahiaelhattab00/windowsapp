@@ -30,6 +30,8 @@ namespace ElhattabXRay
         {
             // build check: ElhattabXRay.exe --selftest-levels <folder>  (writes report.txt there, exit code 0 = passed)
             if (args.Length >= 2 && args[0] == "--selftest-levels") { Environment.Exit(Levels.SelfTest(args[1])); return; }
+            // build check: ElhattabXRay.exe --selftest-clinicweb <folder>  (the clinic app page: files both ways, links, redraw, no internet; on a made-up page)
+            if (args.Length >= 2 && args[0] == "--selftest-clinicweb") { Environment.Exit(ClinicWebTest.Run(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-compare <folder>  (Compare: Link, fit, dates, take off)
             if (args.Length >= 2 && args[0] == "--selftest-compare") { Environment.Exit(CompareForm.SelfTest(args[1])); return; }
             // build check: ElhattabXRay.exe --selftest-preview <folder>  (patients page: the preview under the mouse)

@@ -25,7 +25,7 @@ namespace ElhattabXRay
         Label lOwner;
         /// <summary>Who has the sensor now, under Settings → Sensor → Who uses the sensor.</summary>
         public void SetOwner(string t) { if (lOwner != null && lOwner.Text != t) lOwner.Text = t; }
-        public Action StyleChanged, ThemeChanged, AutoChanged, Reconnect, OpenShots, OpenPutBack, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
+        public Action StyleChanged, ThemeChanged, AutoChanged, ClinicPageChanged, Reconnect, OpenShots, OpenPutBack, CheckUpdates, LookChanged, StudyNow, TeachNow, TurnNow;
         public Action<string, string, string, bool, bool> FoldersChanged;   // old data, old KP folder, old KP data, old mirror, recover
 
         Label lKpData, lData, lKpFolder, lUsed, lExample, lKpInstall, lCalib;
@@ -365,6 +365,7 @@ namespace ElhattabXRay
             ca.Intro = "Patients are kept in step with the clinic app: the same patient is matched by name and phone, details follow the newest edit, and a tick shows on each patient that is in both. Link one PC only, the one that keeps KP Dental's data.";
             var lClinic = ca.Row("Patients with the clinic app", ClinicText()).Desc;
             ClinicSync.Changed += () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => lClinic.Text = ClinicText())); } catch { } };
+            ca.Row("Clinic app inside this window", "A Clinic app button on the left opens the whole clinic website here: schedule, patients, money, stock, messages and reports. Everyone signs in with their own name, as on the website. Off takes the button away and nothing of it runs.", Tg(S.ClinicPage, v => { S.ClinicPage = v; var a = ClinicPageChanged; if (a != null) a(); }));
             var codeBox = new Field("", false) { Placeholder = "6-digit code from the clinic app (Elhattab X-Ray screen)", Tag = "wide" };
             ca.Row("Link this PC", "In the clinic app, open Elhattab X-Ray and press \"Make a link code\". Type the code here. No password is kept on this PC.", null, codeBox);
             ca.Row("", null, null, Buttons(

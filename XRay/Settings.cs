@@ -168,6 +168,7 @@ namespace ElhattabXRay
         public string ClinicToken { get; set; }           // encrypted on this PC
         public string ClinicLast { get; set; }
         public string ClinicNote { get; set; }
+        public bool ClinicPage { get; set; } = true;      // the clinic app as a page of this window (ClinicWeb.cs)
         public int PrintPerPage { get; set; }             // X-rays on each printed page: 1 to 6 (0 = 1)
         public bool PrintLandscape { get; set; }
         public bool PrintNoHeading { get; set; }          // leave out the clinic name, address and logo
