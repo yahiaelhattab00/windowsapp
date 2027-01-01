@@ -139,7 +139,7 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
         internal async Task ClinicWebSteps(Action<bool, string> ok, Action<string> shot, Action<string> serve, Func<string, Task<string>> js)
         {
             await Task.Delay(6000);
-            S.ClinicPage = true; TopMost = true; Passcode.Touch();       // in front of the build machine's own window, and Settings open without its passcode window
+            S.ClinicPage = true; TopMost = true; Passcode.Touch(); setPage.ClinicPageChanged();       // switched on as in Settings; in front of the build machine's own window, and Settings open without its passcode window
             var p = new Patient { Name = "Mona Demo", Phone1 = "01000000007", Code = Store.NewCode(), AgeYears = 30 }; Store.SavePatient(p);
             serve(p.Id); await Task.Delay(1000);
             ShowHome(); await Task.Delay(800); ok(rbWeb.Visible && rbWeb.Bottom <= rbInbox.Top, "the Clinic app button is on the left bar, above Inbox"); shot("4-home");

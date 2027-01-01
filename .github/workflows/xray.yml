@@ -211,17 +211,6 @@ jobs:
             webtest/*.png
             webtest/report.txt
           if-no-files-found: ignore
-      - name: Pictures for review (test branch only)
-        if: always() && github.ref != 'refs/heads/main'
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
-          $q = New-Object Drawing.Imaging.EncoderParameters 1; $q.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 72L
-          foreach ($f in Get-ChildItem webtest\*.png -ErrorAction SilentlyContinue) {
-            $i = [Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, $enc, $q); $i.Dispose()
-            $s = [Convert]::ToBase64String($m.ToArray()); "PIC>$($f.BaseName)"; for ($k = 0; $k -lt $s.Length; $k += 4000) { 'PICB>' + $s.Substring($k, [Math]::Min(4000, $s.Length - $k)) }; 'PICEND>'
-          }
       - name: Smoke test (the app opens, keeps running, opens in safe mode after two crashes, and in light mode on a slow PC)
         shell: pwsh
         run: |
