@@ -920,9 +920,11 @@ namespace ElhattabXRay
                 bookBtn.Visible = statusBtn.Visible = pinOn && ClinicSync.Linked; if (!ClinicSync.Linked) mine = mine.Take(3).ToArray();
                 fileBtn.Visible = pinOn && ClinicSync.Linked && S.ClinicPage; if (!S.ClinicPage) mine = mine.Where(b => b != fileBtn).ToArray();
                 // what gives way on a small screen, in this order: Chairside (it's in the side bar too), the words on Edit / Notes / Pin, the clock, the end of a long name
+                // (with the clinic app inside, Edit / Notes / Pin lose their words first, so Status and Clinic file keep theirs on a full HD screen)
+                bool some = false;
                 for (int less = 0; ; less++)
                 {
-                    for (int i = 0; i < mine.Length; i++) { mine[i].Text = less >= 2 ? "" : words[i]; if (less >= 2) mine[i].Width = mine[i].Height; else mine[i].AutoWidth(); }
+                    for (int i = 0; i < mine.Length; i++) { bool icon = less >= 2 || (some && i < 3); mine[i].Text = icon ? "" : words[i]; if (icon) mine[i].Width = mine[i].Height; else mine[i].AutoWidth(); }
                     int x = header.Width - pageStatus.Width;
                     pageStatus.Location = new Point(x, mid(pageStatus));
                     clockSmall.Visible = less < 3;
@@ -940,6 +942,7 @@ namespace ElhattabXRay
                     foreach (var c in mine) { c.Location = new Point(at, mid(c)); at += c.Width + 8; }
                     headRight = x;
                     if (less >= 3 || lName.Right + buttons + 16 <= x) break;
+                    if (less == 1 && S.ClinicPage && !some) { some = true; less--; }
                 }
                 pagePause.Quiet = pageEnd.Quiet = Cases.Active == null;
                 foreach (var c in new Control[] { pageUpd, pageRef, pageEnd, pagePause, pageGo, chairPill2 }) c.BringToFront();

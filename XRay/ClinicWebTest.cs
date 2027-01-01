@@ -164,7 +164,7 @@ var LIB=[{pid:'9',name:'Somebody Else',phone:'01000000009',x:['d2:MONAID']},{pid
             {
                 WindowState = FormWindowState.Normal; Bounds = new Rectangle(0, 0, w, w == 1920 ? 1040 : 728); OpenPatient(p); await Task.Delay(1500);
                 var row = new Control[] { editBtn, notesBtn, pinBtn, bookBtn, statusBtn, fileBtn }; bool fit = fileBtn.Visible && fileBtn.Right <= headRight; for (int i = 1; i < row.Length; i++) fit &= row[i].Visible && row[i].Left >= row[i - 1].Right;
-                ok(fit, "the patient's buttons fit with Clinic file, window " + w + " wide"); shot("9-linked-" + w);
+                ok(fit, "the patient's buttons fit with Clinic file, window " + w + " wide"); if (w == 1920) ok(fileBtn.Text == "Clinic file" && statusBtn.Text == "Status", "and say what they are in words on a full HD screen"); shot("9-linked-" + w);
             }
             S.ClinicToken = ""; S.Save();
         }

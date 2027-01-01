@@ -196,6 +196,7 @@ jobs:
           # the real clinic app can't be reached while this runs, because part of it uses a made-up link
           $h = "$env:SystemRoot\System32\drivers\etc\hosts"; $was = [IO.File]::ReadAllText($h)
           [IO.File]::WriteAllText($h, $was + "`r`n127.0.0.1 app.elhattab.online`r`n"); ipconfig /flushdns | Out-Null; $env:XR_CLINIC_BLOCKED = '1'
+          try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { "$_" }      # the build machine's own window out of the pictures
           try {
             $p = Start-Process -FilePath "xrdist\ElhattabXRay.exe" -ArgumentList '--selftest-clinicweb', "$pwd\webtest" -PassThru
             if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'Timed out' }
